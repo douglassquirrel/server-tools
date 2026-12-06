@@ -134,7 +134,7 @@ def unquote(value):
 
 def format_duration(seconds):
     """A duration for people: 12s, 41m, 2h, 2h05m."""
-    seconds = int(round(seconds))
+    seconds = round(seconds)
     if seconds < 60:
         return f"{seconds}s"
     hours, minutes = divmod(seconds // 60, 60)
@@ -330,10 +330,14 @@ def stop(child, number, grace, clock):
 def command_run(folder, args, clock):
     """card run: queue the job, wait its turn, run it, record its end."""
     if args.dry_run:
-        job = new_job(folder.load(), args, clock.now())
+        state = looking(folder, clock.now())
+        job = new_job(state, args, clock.now())
+        state["jobs"].append(job)
+        reason = why_waiting(state, folder.conf, job, clock.now())
         stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
         print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} "
-              f"(limit {format_duration(job['limit'])}, {stopping}); nothing ahead of it.")
+              f"(limit {format_duration(job['limit'])}, {stopping}); "
+              + (f"it would wait: {reason}." if reason else "nothing ahead of it."))
         return 0
     job = queue(folder, args, clock)
     number = job["id"]

@@ -97,3 +97,14 @@ def test_refuses_a_bad_limit_with_exit_2(clock, folder, capsys):
     assert capsys.readouterr().err.splitlines()[-1] == (
         "card: 'soon' is not a duration: give a number and s, m or h, such as 90s, 45m or 2h"
     )
+
+
+def test_a_dry_run_says_why_the_job_would_wait(clock, folder, record, stand_in_process, capsys):
+    from conftest import other_job, write_state
+    write_state(folder, [other_job(1, stand_in_process)])
+    assert card_main(clock, "--dir", str(folder), "run", "--who", "voices", "--limit", "1h",
+                     "--stoppable", "--dry-run", "--", RECORD) == 0
+    assert capsys.readouterr().out == (
+        f"card: would queue job 2 for voices: {RECORD} (limit 1h, can be stopped); "
+        "it would wait: job 1 (film) is running, since 07:59Z.\n"
+    )

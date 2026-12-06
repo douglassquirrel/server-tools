@@ -1,5 +1,5 @@
 """Tier 2: card run waits its turn behind other card processes' jobs and reservations."""
-from conftest import (START, STUBS, card_main, end, other_job, read_state, write_state)
+from conftest import START, STUBS, card_main, end, other_job, read_state, write_state
 
 RECORD = str(STUBS / "record-args")
 

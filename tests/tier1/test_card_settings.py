@@ -59,6 +59,6 @@ def test_refuses_a_setting_whose_duration_is_wrong_naming_it():
         card.parse_conf("OWNER=ana\nGRACE=soon\n")
     assert (caught.value.code, caught.value.message) == (
         120,
-        "card: card.conf line 2: GRACE: 'soon' is not a duration: give a number and s, m or h, "
-        "such as 90s, 45m or 2h",
+        ("card: card.conf line 2: GRACE: 'soon' is not a duration: give a number and s, m or h, "
+         "such as 90s, 45m or 2h"),
     )

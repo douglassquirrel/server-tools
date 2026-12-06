@@ -3,7 +3,6 @@ import os
 import signal
 
 import pytest
-
 from conftest import card_main, other_job, read_state, write_state
 
 
