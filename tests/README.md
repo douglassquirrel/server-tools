@@ -15,3 +15,16 @@
   the state as that job's process; ending it makes the job "gone".
 
 No test is marked slow. Run one tier with `.venv/bin/pytest tests/tier1`.
+
+For `after-job` (`test_afterjob_*.py`), `conftest.py`'s `site` fixture makes an invented project
+(`servers.conf`, known_hosts, a key that is not one), an invented server's disk (a card queue and
+results), and puts `tests/stubs/` first on PATH:
+
+- `ssh`: records every call in `$AFTER_TEST_SSH_LOG`; fails as a lost connection (exit 255) while
+  `$AFTER_TEST_SSH_FAILS` counts down (only for commands containing `$AFTER_TEST_SSH_FAIL_IF`, if
+  set); otherwise runs the command for the server with sh, here, so the real `card` and `tar`
+  answer it.
+- `who`: prints `$AFTER_TEST_WHO`'s lines. `tmux`: `has-session` is true while
+  `$AFTER_TEST_TMUX/NAME` exists; `$AFTER_TEST_TMUX_EXIT` makes it fail.
+- `stop-server` and `server-state`: the project's stop and state commands; the first records each
+  stop in `$AFTER_TEST_STOPPED`.

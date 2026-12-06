@@ -13,10 +13,17 @@ the server whose card it shares, keeps its queue in one folder there, and has no
 process: each `card run` waits its own turn. Nothing in it assumes a particular cloud, machine,
 user or path.
 
+The second is **`after-job`**, run on the Mac: it waits for a job on a server to end (a `card` job,
+or a tmux session and a line in its log), copies the results home, and, only when asked and only
+when it is safe, stops the server with a command you give it. It connects by ssh only to a server
+named in your settings file and present in your known_hosts.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
-  may write in. Nothing else is installed.
+  may write in. Nothing else is installed. For `after-job`, also `tar`, `tail`, `who` and, with
+  `--tmux`, `tmux`, which any Linux server has.
+- On the Mac, for `after-job`: `ssh` and `tar`, which macOS has.
 - For development: macOS or Linux with Python 3.9 or later.
 
 ## Installation
@@ -145,7 +152,95 @@ job 1 (film) ended at 17:22Z with exit 0 after 0s: echo hello
 A job whose `card run` process has gone (killed with its tmux session, say) is taken off the queue
 the next time `card` looks, and shown as gone.
 
-## Errors and exit codes
+## after-job
+
+```
+after-job [--settings FILE] [--dry-run] NAME --card-job N [--expect-exit CODE] [options]
+after-job [--settings FILE] [--dry-run] NAME --tmux SESSION --log PATH --marker TEXT [options]
+options: [--copy SERVER_PATH LOCAL_FOLDER]... [--exclude PATTERN]... [--stop] [--ignore-user NAME]... [--give-up DURATION]
+```
+
+### The settings file
+
+`--settings FILE`, by default `servers.conf` in the working folder. Relative paths in it are from
+its own folder, and `~` is your home folder:
+
+```
+[project]
+log = server-log
+known_hosts = known_hosts
+
+[server gex]
+address = 203.0.113.7
+user = root
+key = keys/id_example
+# optional: port = 22
+# the card command on the server (needed for --card-job and --stop)
+card = /srv/card/card --dir /srv/card-queue
+# commands run here, on the Mac, to stop the server and to say its state (needed for --stop)
+stop = ./stop-my-server
+state = ./say-server-state
+```
+
+A server must be in this file, and its address must have a line in the `known_hosts` named here
+(`after-job` never adds one), or it is refused before anything connects. ssh is run with that
+known_hosts only, the key given, `BatchMode` and `StrictHostKeyChecking=yes`. The stop and state
+commands are split into words as a shell would, and run without one.
+
+### What it does
+
+1. **Waits** for the job to end, asking the server every minute on a new connection: with
+   `--card-job N`, until `card status --json` shows job N ended; with `--tmux SESSION`, until the
+   tmux session has gone. A lost connection is asked again; after `--give-up` (default 1h) with no
+   connection it gives up and stops nothing.
+2. **Copies** each `--copy SERVER_PATH LOCAL_FOLDER`, whatever the job's outcome, by tar over the
+   same ssh, leaving out `--exclude` patterns, into LOCAL_FOLDER (made if missing). Files of the
+   same name there are replaced; nothing is deleted.
+3. **Checks the outcome:** a card job must have ended by itself with exit `--expect-exit` (default
+   0); a tmux job must have `--marker` in the last five lines of `--log`.
+4. **Stops**, only with `--stop`, only if the outcome is right, every copy worked, card has nothing
+   running or waiting and no reservation, and nobody is logged in (`who`) but `--ignore-user`
+   names. Then it runs `stop`, then `state`, and prints their output.
+
+Every step goes to stdout with its UTC time, and to `after-job-YYYY-MM-DD.log` in the project's
+log folder. The last line says how it ended. From a test run against an invented server (its long
+temporary paths shortened here):
+
+```
+08:00:00Z gex: waiting for card job 7.
+08:03:00Z gex: job 7 ended with exit 0.
+08:03:00Z gex: copied /srv/results to /Users/me/results: 3 files, 20 bytes.
+08:03:00Z gex: safe to stop: card is idle and nobody is logged in.
+08:03:00Z gex: stop: stopping the server
+08:03:00Z gex: state: stopped
+08:03:00Z gex: stopped gex after job 7.
+```
+
+`--dry-run` connects once, says where the job stands, what it would wait for and copy, and
+whether it would stop as things are now; it copies, stops and logs nothing.
+
+```
+$ after-job gpu --card-job 7
+after-job: there is no server 'gpu' in the settings file: it has gex
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | done: the job ended as expected (and, with `--stop`, the server was stopped) |
+| 2 | bad arguments |
+| 120 | the settings file is missing or wrong, or lacks `card`, `stop` or `state` for this run |
+| 121 | the server is refused: not in the settings file, or not in known_hosts |
+| 122 | the server's key cannot be read |
+| 123 | gave up: no connection for the `--give-up` time; nothing stopped |
+| 124 | the job did not end as expected, or card or tmux did not answer; nothing stopped |
+| 125 | a copy failed; nothing stopped |
+| 126 | not safe to stop (a card job, a reservation, someone logged in); nothing stopped |
+| 127 | the stop or state command failed or could not start |
+| 130 | interrupted (Ctrl-C); nothing stopped |
+
+## Errors and exit codes: card
 
 | Code | Meaning | What to do |
 |---|---|---|
@@ -163,17 +258,20 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 95 tests, about 3 seconds, coverage 100%
+.venv/bin/pytest          # the whole suite: 175 tests, about 6 seconds, coverage 100%
 .venv/bin/ruff check .    # lint
 ```
 
 No test touches the network or a real server. `tests/tier1/` tests pure functions;
-`tests/tier2/` runs `card` against stand-in commands kept in `tests/stubs/`, mostly by calling its
-`main` in the test's own process with a fake clock, and in three tests by starting it as a
+`tests/tier2/` runs `card` and `after-job` against stand-in commands kept in `tests/stubs/` (for
+`after-job`, a stand-in ssh that records every call and runs the server's command here), mostly by calling their
+`main` in the test's own process with a fake clock, and in a few tests by starting them as a
 program. `tests/README.md` says more.
 
 Manual check (Tier 3): on a server, in a scratch folder with a `card.conf`, run `./card run --who
-me --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`.
+me --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`. For `after-job`,
+from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-run` against the real
+server, which connects once and changes nothing.
 
 ## Known limitations and non-goals
 
@@ -183,10 +281,13 @@ me --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`
 - It does not send mail or notices; `card wait` is how a user learns that a job has ended.
 - It knows names, not people: anyone using the folder can reserve or release under any name.
 - One card per folder: a server with several cards needs one folder for each.
+- `after-job` copies with tar, not rsync: it copies everything each time, and does not delete what
+  is gone on the server. It decides only whether a stop is safe; you decide whether to ask for one.
 
 ## Notes for users
 
 - 6 December 2026: `card` is new; `card status --json` added the same day.
+- 6 December 2026: `after-job` is new.
 
 ## Contributing
 
