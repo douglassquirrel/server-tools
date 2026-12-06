@@ -50,7 +50,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 
 ```
 card [--dir DIR] run --who NAME --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
-card [--dir DIR] status
+card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--dry-run]
 card [--dir DIR] release [--dry-run]
 card [--dir DIR] wait JOB
@@ -104,7 +104,8 @@ that outlives your connection, start `card run` inside `tmux` or `nohup`.
 
 ### card status
 
-Reads only.
+Reads only. With `--json`, the same facts as one JSON object for programs: `reservation` (or null),
+`running` (or null), `waiting` (in turn order) and `ended` (the last ten).
 
 ```
 $ ./card status
@@ -162,7 +163,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 93 tests, about 3 seconds, coverage 100%
+.venv/bin/pytest          # the whole suite: 95 tests, about 3 seconds, coverage 100%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -185,7 +186,7 @@ me --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`
 
 ## Notes for users
 
-- 6 December 2026: `card` is new.
+- 6 December 2026: `card` is new; `card status --json` added the same day.
 
 ## Contributing
 

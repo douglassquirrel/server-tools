@@ -115,3 +115,27 @@ def test_status_names_a_job_that_could_not_start_or_was_stopped_with_card(clock,
         "  job 1 (film) could not start at 07:59Z: make 'it now'",
         "  job 2 (film) stopped with card at 07:59Z after 40m: make 'it now'",
     ]
+
+
+def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_in_process, capsys):
+    import json
+    running = other_job(1, stand_in_process, who="voices", stoppable=True)
+    long_wait = other_job(2, stand_in_process, state="waiting", limit=7200)
+    short_wait = other_job(3, stand_in_process, state="waiting", limit=600)
+    write_state(folder, [running, long_wait, short_wait],
+                reservation={"who": "ana", "until": START + 600},
+                ended=[ended(number) for number in range(1, 13)], next_number=13)
+    assert card_main(clock, "--dir", str(folder), "status", "--json") == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "reservation": {"who": "ana", "until": START + 600},
+        "running": running,
+        "waiting": [short_wait, long_wait],
+        "ended": [ended(number) for number in range(3, 13)],
+    }
+
+
+def test_status_as_json_of_an_idle_card(clock, folder, capsys):
+    import json
+    card_main(clock, "--dir", str(folder), "status", "--json")
+    assert json.loads(capsys.readouterr().out) == {
+        "reservation": None, "running": None, "waiting": [], "ended": []}

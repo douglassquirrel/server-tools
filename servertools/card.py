@@ -490,17 +490,21 @@ def command_status(folder, args, clock):
     now = clock.now()
     state = looking(folder, now)
     held = active_reservation(state, now)
+    running = [job for job in state["jobs"] if job["state"] == "running"]
+    waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
+                     key=lambda job: turn_key(job, folder.conf))
+    if args.json:
+        print(json.dumps({"reservation": held, "running": running[0] if running else None,
+                          "waiting": waiting, "ended": state["ended"][-10:]}))
+        return 0
     print(f"Reserved: for {held['who']} until {clock_time(held['until'])}." if held
           else "Reserved: no.")
-    running = [job for job in state["jobs"] if job["state"] == "running"]
     if running:
         job = running[0]
         print(f"Running: job {job['id']} ({job['who']}) since {clock_time(job['started'])}, "
               f"{job_line(job)}")
     else:
         print("Running: nothing.")
-    waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
-                     key=lambda job: turn_key(job, folder.conf))
     print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
     for job in waiting:
         print(f"  job {job['id']} ({job['who']}), {job_line(job)}")
@@ -557,7 +561,8 @@ def build_parser():
                      help="if it cannot start at once, refuse instead of waiting")
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
-    verbs.add_parser("status", help="what runs, what waits, what is reserved")
+    status = verbs.add_parser("status", help="what runs, what waits, what is reserved")
+    status.add_argument("--json", action="store_true", help="the same facts as JSON, for programs")
     reserve = verbs.add_parser("reserve", help="hold the card for a name for a while")
     reserve.add_argument("duration", help="for how long: 90s, 45m, 2h")
     reserve.add_argument("--who", help="for whom (default: OWNER in card.conf)")
