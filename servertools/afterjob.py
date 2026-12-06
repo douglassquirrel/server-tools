@@ -194,6 +194,7 @@ class Run:
             settings, name, server, args, clock)
         self.last_contact = clock.now()
         self.log_path = None
+        self.dry = args.dry_run
 
     def note(self, text):
         """Say one step, with its UTC time, on stdout and in the log."""
@@ -225,6 +226,8 @@ class Run:
             if done.returncode != 255:
                 self.last_contact = self.clock.now()
                 return done.returncode, done.stdout
+            if self.dry:
+                raise Finished(f"no connection to {self.name} (ssh exit 255).", 123)
             self.connection_lost()
 
     def card_status(self):
@@ -342,15 +345,20 @@ def carry_out(run):
     raise Finished(f"stopped {run.name} after {what}.", 0)
 
 
-def why_unsafe(run):
-    """Why stopping the server now would not be safe, in words; None if it would be."""
-    status = run.card_status()
+def why_unsafe(run, status=None, leave_out=None):
+    """Why stopping the server now would not be safe, in words; None if it would be.
+
+    leave_out is a card job not to count (the one a dry run would wait for).
+    """
+    status = status or run.card_status()
     name = run.name
-    if status["running"]:
-        job = status["running"]
+    running = [job for job in [status["running"]] if job and job["id"] != leave_out]
+    waiting = [job for job in status["waiting"] if job["id"] != leave_out]
+    if running:
+        job = running[0]
         return f"card on {name} has job {job['id']} ({job['who']}) running"
-    if status["waiting"]:
-        job = status["waiting"][0]
+    if waiting:
+        job = waiting[0]
         return f"card on {name} has job {job['id']} ({job['who']}) waiting"
     if status["reservation"]:
         held = status["reservation"]
@@ -363,6 +371,57 @@ def why_unsafe(run):
         verb = "is" if len(people) == 1 else "are"
         return f"{', '.join(people)} {verb} logged in on {name}"
     return None
+
+
+def dry_run(run):
+    """Look once and say what a real run would do; copy, stop and log nothing. Its exit code."""
+    args, name = run.args, run.name
+    print(f"dry run: {name} is in the settings and in known_hosts, and its key can be read.")
+    status = None
+    try:
+        if args.card_job is not None:
+            status = run.card_status()
+            where = card_job_now(status, args.card_job, name)
+            still_going, then = "has ended" not in where, ""
+        else:
+            code, _output = run.ask(["tmux", "has-session", "-t", f"={args.tmux}"])
+            still_going = code == 0
+            where = f"tmux session {args.tmux} {'is running' if still_going else 'has gone'}."
+            then = f", then look for \"{args.marker}\" in the last lines of {args.log}"
+        print(f"dry run: {where}")
+        if still_going:
+            print(f"dry run: would wait for it, asking every {format_duration(POLL)}, giving up "
+                  f"after {format_duration(args.give_up)} without a connection{then}.")
+        for server_path, local in args.copy:
+            leaving = f", leaving out {', '.join(args.exclude)}" if args.exclude else ""
+            print(f"dry run: would copy {server_path} to {local}{leaving}.")
+        if args.stop:
+            unsafe = why_unsafe(run, status, leave_out=args.card_job)
+            now = f"it would not: {unsafe}" if unsafe else (
+                "it would: card is otherwise idle and nobody is logged in")
+            ends = (f"job {args.card_job} ends with exit {args.expect_exit}"
+                    if args.card_job is not None else "the log has the marker")
+            print(f"dry run: would stop {name} if {ends} and every copy succeeds; as things are "
+                  f"now, {now}.")
+        else:
+            print(f"dry run: would not stop {name} (no --stop).")
+    except Finished as finished:
+        print(f"dry run: {finished.line}")
+        return finished.code
+    print("dry run: nothing copied, nothing stopped, no log written.")
+    return 0
+
+
+def card_job_now(status, number, name):
+    """Where the card job stands now, in words; Finished if card does not know it."""
+    for entry in status["ended"]:
+        if entry["id"] == number:
+            how = f"exit {entry['exit']}" if entry["how"] == "ended" else entry["how"]
+            return f"job {number} ({entry['who']}) has ended: {how}."
+    for job in [status["running"]] + status["waiting"]:
+        if job and job["id"] == number:
+            return f"job {number} ({job['who']}) is {job['state']}."
+    raise Finished(f"card on {name} does not know job {number}.", 124)
 
 
 def run_here(run, key):
@@ -465,6 +524,8 @@ def main(argv, clock=None):
         return error.code
     run = Run(settings, args.name, server, args, clock)
     try:
+        if args.dry_run:
+            return dry_run(run)
         carry_out(run)
     except Finished as finished:
         run.note(finished.line)
