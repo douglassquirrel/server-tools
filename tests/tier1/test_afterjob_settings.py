@@ -82,16 +82,16 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
      "[project] has an unknown key 'colour': it has log and known_hosts"),
     (("user = root\n", ""), "[server gex] needs address, user and key"),
     (("user = root\n", "user = root\nhost = x\n"),
-     "[server gex] has an unknown key 'host': a server may have address, user, key, port, card, "
-     "stop and state"),
+     ("[server gex] has an unknown key 'host': a server may have address, user, key, port, card, "
+     "stop and state")),
     (("[server gex]", "[server -gex]"),
      "[server -gex]: a name is letters, digits, '.', '_' and '-', beginning with a letter or digit"),
     (("203.0.113.7", "-oProxyCommand=x"),
-     "[server gex] address '-oProxyCommand=x': an address is letters, digits, '.', ':' and '-', "
-     "beginning with a letter or digit"),
+     ("[server gex] address '-oProxyCommand=x': an address is letters, digits, '.', ':' and '-', "
+     "beginning with a letter or digit")),
     (("user = root", "user = -l"),
-     "[server gex] user '-l': a user is letters, digits, '.', '_' and '-', beginning with a "
-     "letter or '_'"),
+     ("[server gex] user '-l': a user is letters, digits, '.', '_' and '-', beginning with a "
+     "letter or '_'")),
     (("port = 2222", "port = 70000"), "[server desk] port '70000': a port is a number, 1 to 65535"),
     (("key = keys/id_example", "key = keys/%h"),
      "[server gex] key 'keys/%h': a path may not have %, \" or a control character in it"),
@@ -123,8 +123,8 @@ def test_refuses_a_server_with_no_line_of_its_own_in_known_hosts(tmp_path, known
     path = write_files(tmp_path, known_hosts=known_hosts)
     settings = afterjob.read_settings(path)
     assert refusal(lambda: afterjob.check_server(settings, "gex")) == (
-        121, f"after-job: server gex (203.0.113.7) has no line in {path.parent / 'known_hosts'}: "
-             "add its host key there first; after-job never adds one")
+        121, (f"after-job: server gex (203.0.113.7) has no line in {path.parent / 'known_hosts'}: "
+             "add its host key there first; after-job never adds one"))
 
 
 def test_a_server_on_another_port_needs_its_bracketed_line(tmp_path):
@@ -150,8 +150,8 @@ def test_refuses_a_server_whose_key_cannot_be_read(tmp_path):
     (path.parent / "keys" / "id_example").unlink()
     settings = afterjob.read_settings(path)
     assert refusal(lambda: afterjob.check_server(settings, "gex")) == (
-        122, f"after-job: the key {path.parent / 'keys' / 'id_example'} for server gex cannot be "
-             "read: check the path in the settings file")
+        122, (f"after-job: the key {path.parent / 'keys' / 'id_example'} for server gex cannot be "
+             "read: check the path in the settings file"))
 
 
 def test_starts_ssh_exactly_as_the_task_gives_it_with_a_connect_timeout(tmp_path):
