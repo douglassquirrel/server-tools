@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for a job that will not stop when asked: ignores SIGTERM, writes the file named by
+# CARD_TEST_READY once it does, then waits until it is killed.
+trap '' TERM
+: > "$CARD_TEST_READY"
+while :; do sleep 1; done

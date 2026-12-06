@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -279,6 +280,33 @@ def wait_turn(folder, number, clock):
         clock.sleep(POLL)
 
 
+def exit_code(code):
+    """A child's return code as a shell gives it: 128 and the signal for one killed by a signal."""
+    return 128 - code if code < 0 else code
+
+
+def signal_group(child, signal_number):
+    """Send the signal to the child's process group, which card made; gone already is fine."""
+    try:
+        os.killpg(child.pid, signal_number)
+    except ProcessLookupError:
+        pass
+
+
+def stop(child, number, grace, clock):
+    """Ask the job to stop (SIGTERM), kill it (SIGKILL) if it has not after grace; its exit code."""
+    signal_group(child, signal.SIGTERM)
+    asked = clock.now()
+    while clock.now() - asked < grace:
+        code = clock.wait_for(child, POLL)
+        if code is not None:
+            return exit_code(code)
+    signal_group(child, signal.SIGKILL)
+    say(f"job {number} did not stop within {format_duration(grace)} of being asked, "
+        "so it was killed.")
+    return exit_code(child.wait())
+
+
 def command_run(folder, args, clock):
     """card run: queue the job, wait its turn, run it, record its end."""
     if args.dry_run:
@@ -293,27 +321,109 @@ def command_run(folder, args, clock):
     if not job["stoppable"]:
         say(f"job {number} cannot be stopped: a reservation will wait for it to end, "
             f"at most {format_duration(job['limit'])}.")
-    job = wait_turn(folder, number, clock)
-    say(f"job {number} starts: {describe(job)}")
+    while True:
+        job = wait_turn(folder, number, clock)
+        say(f"job {number} starts: {describe(job)}")
+        child = start(folder, job, clock)
+        outcome, code = watch(folder, job, child, clock)
+        if outcome != "reserved":
+            break
+        reservation = put_back(folder, number, clock)
+        say(f"job {number} is stopped for {reservation['who']}'s reservation until "
+            f"{clock_time(reservation['until'])}; it will start again after it.")
+    with folder.changing(clock.now()) as state:
+        record_end(state, job, clock.now(), outcome, code)
+    if outcome == "stopped at limit":
+        say(f"job {number} was stopped at its limit of {format_duration(job['limit'])}.")
+        return 122
+    say(f"job {number} ended with exit {code} after "
+        f"{format_duration(clock.now() - job['started'])}.")
+    return code
+
+
+def start(folder, job, clock):
+    """The job's command, started in a process group of its own; exit 123 if it cannot start."""
     try:
-        child = subprocess.Popen(job["command"], start_new_session=True)
+        return subprocess.Popen(job["command"], start_new_session=True)
     except OSError as error:
         with folder.changing(clock.now()) as state:
             record_end(state, job, clock.now(), "could not start", None)
         reason = "no such program" if isinstance(error, FileNotFoundError) else error.strerror
-        say(f"job {number} could not start '{job['command'][0]}': {reason}. "
-            "Check the command's name and path.")
-        return 123
-    code = None
-    while code is None:
+        raise CardError(f"card: job {job['id']} could not start '{job['command'][0]}': "
+                        f"{reason}. Check the command's name and path.", 123) from None
+
+
+def watch(folder, job, child, clock):
+    """Wait for the job to end, stopping it at its limit or for a reservation; (outcome, code)."""
+    grace = folder.conf["GRACE"]
+    while True:
         code = clock.wait_for(child, POLL)
-    if code < 0:
-        code = 128 - code
+        if code is not None:
+            return "ended", exit_code(code)
+        if clock.now() - job["started"] >= job["limit"]:
+            return "stopped at limit", stop(child, job["id"], grace, clock)
+        reservation = active_reservation(folder.load(), clock.now())
+        if job["stoppable"] and reservation and reservation["who"] != job["who"]:
+            return "reserved", stop(child, job["id"], grace, clock)
+
+
+def put_back(folder, number, clock):
+    """Put a job stopped for a reservation back at the head of the queue; the reservation."""
     with folder.changing(clock.now()) as state:
-        record_end(state, job, clock.now(), "ended", code)
-    say(f"job {number} ended with exit {code} after "
-        f"{format_duration(clock.now() - job['started'])}.")
-    return code
+        job = next(other for other in state["jobs"] if other["id"] == number)
+        job["state"], job["started"], job["requeued"] = "waiting", None, True
+        return active_reservation(state, clock.now())
+
+
+def command_reserve(folder, args, clock):
+    """card reserve: hold the card for a name, and say what happens to the job running."""
+    now = clock.now()
+    until = now + args.duration
+    state = folder.load() if args.dry_run else None
+    with contextlib.ExitStack() as stack:
+        if state is None:
+            state = stack.enter_context(folder.changing(now))
+        else:
+            clear_gone(state, now)
+        held = active_reservation(state, now)
+        if held and held["who"] != args.who:
+            raise CardError(
+                f"card: the card is reserved for {held['who']} until {clock_time(held['until'])}: "
+                f"it cannot be reserved for {args.who} as well. Wait, or ask for it to be released.",
+                121)
+        if not args.dry_run:
+            state["reservation"] = {"who": args.who, "until": until}
+        running = [job for job in state["jobs"] if job["state"] == "running"]
+    verb = "would reserve" if args.dry_run else "reserved"
+    print(f"card: {verb} for {args.who} until {clock_time(until)}. {effect_on(running, args.who)}")
+    return 0
+
+
+def effect_on(running, who):
+    """What a reservation for who does to the job running, in words."""
+    if not running:
+        return "Nothing is running."
+    job = running[0]
+    if job["stoppable"] and job["who"] != who:
+        return (f"Job {job['id']} ({job['who']}) will be stopped and put back at the head of "
+                "the queue.")
+    return (f"Job {job['id']} ({job['who']}) cannot be stopped: the reservation waits for it to "
+            f"end, by {clock_time(job['started'] + job['limit'])} at the latest.")
+
+
+def command_release(folder, args, clock):
+    """card release: end the reservation now."""
+    if args.dry_run:
+        held = active_reservation(folder.load(), clock.now())
+        print(f"card: would end the reservation for {held['who']}." if held
+              else "card: the card is not reserved.")
+        return 0
+    with folder.changing(clock.now()) as state:
+        held = active_reservation(state, clock.now())
+        state["reservation"] = None
+    print(f"card: the reservation for {held['who']} is ended." if held
+          else "card: the card is not reserved.")
+    return 0
 
 
 def command_status(folder, args, clock):
@@ -341,10 +451,17 @@ def build_parser():
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
     verbs.add_parser("status", help="what runs, what waits, what is reserved")
+    reserve = verbs.add_parser("reserve", help="hold the card for a name for a while")
+    reserve.add_argument("duration", help="for how long: 90s, 45m, 2h")
+    reserve.add_argument("--who", help="for whom (default: OWNER in card.conf)")
+    reserve.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    release = verbs.add_parser("release", help="end the reservation now")
+    release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     return parser
 
 
-VERBS = {"run": command_run, "status": command_status}
+VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
+         "release": command_release}
 
 
 def parse(argv):
@@ -361,6 +478,8 @@ def parse(argv):
             raise CardError("card: give the command to run after --: "
                             "card run --who NAME --limit DURATION -- COMMAND", 2)
         args.limit = parse_duration(args.limit)
+    if args.verb == "reserve":
+        args.duration = parse_duration(args.duration)
     return args
 
 
@@ -373,7 +492,10 @@ def main(argv, clock=None):
         if not where:
             raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that "
                             "holds card.conf")
-        return VERBS[args.verb](Folder(where), args, clock)
+        folder = Folder(where)
+        if args.verb == "reserve" and not args.who:
+            args.who = folder.conf["OWNER"]
+        return VERBS[args.verb](folder, args, clock)
     except CardError as error:
         if error.message:
             print(error.message, file=sys.stderr)
