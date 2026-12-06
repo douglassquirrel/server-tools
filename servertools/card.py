@@ -234,6 +234,21 @@ def why_waiting(state, conf, job, now):
     return f"{ahead} job goes first" if ahead == 1 else f"{ahead} jobs go first"
 
 
+STOPPED = {"signal": None}
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def on_signal(number, _frame):
+    """Only record that card was asked to stop; the loops act on it."""
+    STOPPED["signal"] = number
+
+
+def stop_signal():
+    """The name of the signal that stopped card, or None."""
+    number = STOPPED["signal"]
+    return signal.Signals(number).name if number else None
+
+
 def say(message):
     print(f"card: {message}", file=sys.stderr, flush=True)
 
@@ -274,6 +289,11 @@ def wait_turn(folder, number, clock):
             if reason is None:
                 job["state"], job["started"] = "running", clock.now()
                 return job
+            if stop_signal():
+                record_end(state, job, clock.now(), "card stopped", None)
+        if stop_signal():
+            raise CardError(f"card: job {number} was taken off the queue before it started, "
+                            f"as card itself was stopped ({stop_signal()}).", 124)
         if reason != said:
             say(f"job {number} waits: {reason}.")
             said = reason
@@ -336,6 +356,10 @@ def command_run(folder, args, clock):
     if outcome == "stopped at limit":
         say(f"job {number} was stopped at its limit of {format_duration(job['limit'])}.")
         return 122
+    if outcome == "card stopped":
+        say(f"job {number} was stopped and taken off the queue, as card itself was stopped "
+            f"({stop_signal()}).")
+        return 124
     say(f"job {number} ended with exit {code} after "
         f"{format_duration(clock.now() - job['started'])}.")
     return code
@@ -360,6 +384,8 @@ def watch(folder, job, child, clock):
         code = clock.wait_for(child, POLL)
         if code is not None:
             return "ended", exit_code(code)
+        if stop_signal():
+            return "card stopped", stop(child, job["id"], grace, clock)
         if clock.now() - job["started"] >= job["limit"]:
             return "stopped at limit", stop(child, job["id"], grace, clock)
         reservation = active_reservation(folder.load(), clock.now())
@@ -426,17 +452,94 @@ def command_release(folder, args, clock):
     return 0
 
 
+def looking(folder, now):
+    """The state as it is now, gone jobs counted as gone, for reading only: nothing is written."""
+    state = folder.load()
+    clear_gone(state, now)
+    return state
+
+
+def ending_line(entry):
+    """One line about a job's end."""
+    head = f"job {entry['id']} ({entry['who']})"
+    when = clock_time(entry["ended"])
+    if entry["how"] == "gone":
+        middle = f"gone at {when}, its card process ended"
+    elif entry["how"] == "could not start":
+        middle = f"could not start at {when}"
+    else:
+        took = format_duration(entry["ended"] - entry["started"])
+        middle = {"stopped at limit": f"stopped at its limit at {when} after {took}",
+                  "card stopped": f"stopped with card at {when} after {took}"}.get(
+                      entry["how"], f"ended at {when} with exit {entry['exit']} after {took}")
+    return f"{head} {middle}: {describe(entry)}"
+
+
+def job_line(job):
+    """The facts about a job waiting or running, after its number and who."""
+    stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
+    return f"limit {format_duration(job['limit'])}, {stopping}: {describe(job)}"
+
+
 def command_status(folder, args, clock):
-    """card status: what runs, what waits, what is reserved, what has ended."""
-    folder.load()
+    """card status: what is reserved, what runs, what waits, what has ended. Reads only."""
+    now = clock.now()
+    state = looking(folder, now)
+    held = active_reservation(state, now)
+    print(f"Reserved: for {held['who']} until {clock_time(held['until'])}." if held
+          else "Reserved: no.")
+    running = [job for job in state["jobs"] if job["state"] == "running"]
+    if running:
+        job = running[0]
+        print(f"Running: job {job['id']} ({job['who']}) since {clock_time(job['started'])}, "
+              f"{job_line(job)}")
+    else:
+        print("Running: nothing.")
+    waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
+                     key=lambda job: turn_key(job, folder.conf))
+    print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
+    for job in waiting:
+        print(f"  job {job['id']} ({job['who']}), {job_line(job)}")
+    print("Ended lately:" if state["ended"] else "Ended lately: nothing.")
+    for entry in state["ended"][-10:]:
+        print(f"  {ending_line(entry)}")
     return 0
+
+
+def command_wait(folder, args, clock):
+    """card wait: return when the job has ended, saying how."""
+    while True:
+        state = looking(folder, clock.now())
+        for entry in state["ended"]:
+            if entry["id"] == args.job:
+                print(ending_line(entry))
+                return 0
+        if not any(job["id"] == args.job for job in state["jobs"]):
+            raise CardError(f"card: there is no job {args.job}: card status lists the jobs "
+                            "waiting, running and ended lately.", 125)
+        clock.sleep(POLL)
+
+
+EXIT_CODES = """exit codes:
+  0    done (for run: the command's own exit code)
+  2    bad arguments
+  120  the folder or its card.conf is missing or wrong
+  121  refused: --no-wait and the job cannot start now, or reserved for another name
+  122  the job was stopped at its limit
+  123  the command could not be started
+  124  card itself was stopped (Ctrl-C, SIGTERM, SIGHUP); its job was stopped and taken off
+  125  no such job (wait)"""
 
 
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="card",
         description="Share one graphics card on a server: one job at a time, the owner's first, "
-                    "with reservations.",
+                    "then short jobs, then long ones, with reservations. The folder (--dir or "
+                    "CARD_DIR) holds card.conf (OWNER=NAME; SHORT and GRACE optional) and card's "
+                    "state.",
+        epilog=EXIT_CODES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--dir", help="the folder holding card.conf and card's state "
                                       "(default: CARD_DIR)")
@@ -457,11 +560,13 @@ def build_parser():
     reserve.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     release = verbs.add_parser("release", help="end the reservation now")
     release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    wait = verbs.add_parser("wait", help="return when a job has ended, saying how")
+    wait.add_argument("job", type=int, help="the job's number")
     return parser
 
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
-         "release": command_release}
+         "release": command_release, "wait": command_wait}
 
 
 def parse(argv):
@@ -486,6 +591,8 @@ def parse(argv):
 def main(argv, clock=None):
     """Run card with these arguments; returns the exit code."""
     clock = clock or Clock()
+    STOPPED["signal"] = None
+    before = {number: signal.signal(number, on_signal) for number in SIGNALS}
     try:
         args = parse(argv)
         where = args.dir or os.environ.get("CARD_DIR")
@@ -500,3 +607,6 @@ def main(argv, clock=None):
         if error.message:
             print(error.message, file=sys.stderr)
         return error.code
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
