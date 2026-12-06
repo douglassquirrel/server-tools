@@ -28,3 +28,11 @@ def test_the_real_clock_returns_a_childs_exit_code_or_none_after_waiting():
         slow.wait()
     clock.sleep(0)
     assert clock.now() >= before
+
+
+def test_after_jobs_real_clock_tells_the_time_and_sleeps():
+    from servertools import afterjob
+    clock = afterjob.Clock()
+    before = clock.now()
+    clock.sleep(0)
+    assert clock.now() >= before

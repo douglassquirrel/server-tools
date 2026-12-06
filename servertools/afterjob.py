@@ -308,7 +308,8 @@ class Run:
         if (local / source.name).is_file():
             files = [local / source.name]
         size = sum(path.stat().st_size for path in files)
-        self.note(f"copied {server_path} to {local}: {len(files)} files, {size} bytes.")
+        count = "1 file" if len(files) == 1 else f"{len(files)} files"
+        self.note(f"copied {server_path} to {local}: {count}, {size} bytes.")
 
 
 def outcome_problem(args, ending):
@@ -449,11 +450,27 @@ def stop_server(run):
                        "at the server's state yourself.", 127)
 
 
+EXIT_CODES = """exit codes:
+  0    done: the job ended as expected (and, with --stop, the server was stopped)
+  2    bad arguments
+  120  the settings file is missing or wrong, or lacks card, stop or state for this run
+  121  the server is refused: not in the settings file or not in known_hosts
+  122  the server's key cannot be read
+  123  gave up: no connection for the --give-up time; nothing stopped
+  124  the job did not end as expected, or card or tmux did not answer; nothing stopped
+  125  a copy failed; nothing stopped
+  126  not safe to stop (a card job, a reservation, someone logged in); nothing stopped
+  127  the stop or state command failed or could not start
+  130  interrupted (Ctrl-C); nothing stopped"""
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="after-job",
         description="Wait for a job on a server to end, copy its results home, and stop the "
-                    "server only when it is safe.")
+                    "server only when it is safe. The server must be in the settings file "
+                    "(servers.conf here, unless --settings names another) and in its known_hosts.",
+        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", metavar="NAME", help="the server, as the settings file names it")
     parser.add_argument("--settings", default="servers.conf",
                         help="the settings file (default: servers.conf here)")
@@ -526,11 +543,10 @@ def main(argv, clock=None):
     try:
         if args.dry_run:
             return dry_run(run)
-        carry_out(run)
+        carry_out(run)  # always ends by raising Finished
     except Finished as finished:
         run.note(finished.line)
         return finished.code
     except KeyboardInterrupt:
         run.note("not stopped: interrupted.")
         return 130
-    return 0

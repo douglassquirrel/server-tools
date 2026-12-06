@@ -1,0 +1,45 @@
+"""Tier 2: after-job started as a program, as a user starts it (a few tests; the rest call main)."""
+import signal
+import subprocess
+import time
+
+from conftest import STUBS, ended_job, other_job
+
+AFTER_JOB = str(STUBS.parent.parent / "after-job")
+
+
+def test_help_names_every_way_of_waiting_and_every_exit_code(tmp_path):
+    done = subprocess.run([AFTER_JOB, "--help"], cwd=tmp_path, capture_output=True, text=True,
+                          check=False)
+    assert done.returncode == 0
+    for word in ("--card-job", "--tmux", "--copy", "--stop", "--dry-run", "servers.conf"):
+        assert word in done.stdout
+    for code in (*range(120, 128), 130):
+        assert f"{code} " in done.stdout, f"--help does not name exit code {code}"
+
+
+def test_runs_as_a_program_from_the_project_folder(site):
+    site.card_state(ended=[ended_job(7)])
+    done = subprocess.run([AFTER_JOB, "gex", "--card-job", "7"], cwd=site.project,
+                          capture_output=True, text=True, check=False, timeout=60)
+    assert done.returncode == 0
+    assert done.stdout.splitlines()[-1].endswith(
+        "gex: done: job 7 ended as expected; nothing stopped (no --stop).")
+
+
+def test_ctrl_c_to_the_program_stops_nothing_and_is_exit_130(site, stand_in_process):
+    site.card_state([other_job(7, stand_in_process, who="local-llm-trial")])
+    program = subprocess.Popen([AFTER_JOB, "gex", "--card-job", "7", "--stop"], cwd=site.project,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    log_folder = site.project / "server log"
+    for _ in range(500):
+        logs = list(log_folder.glob("*.log")) if log_folder.exists() else []
+        if logs and len(site.ssh_calls()) >= 1:
+            break
+        time.sleep(0.01)
+    time.sleep(0.2)
+    program.send_signal(signal.SIGINT)
+    out, _err = program.communicate(timeout=30)
+    assert program.returncode == 130
+    assert out.splitlines()[-1].endswith("gex: not stopped: interrupted.")
+    assert not site.stopped.exists()
