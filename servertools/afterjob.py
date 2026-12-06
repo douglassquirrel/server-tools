@@ -164,6 +164,7 @@ def remote(parts):
 
 
 POLL = 60.0
+MARKER_LINES = 5
 
 
 class Clock:
@@ -255,6 +256,31 @@ class Run:
                 raise Finished(f"not stopped: card on {self.name} does not know job {number}.", 124)
             self.clock.sleep(POLL)
 
+    def wait_for_tmux(self):
+        """Wait until the tmux session on the server has gone."""
+        session = self.args.tmux
+        self.note(f"waiting for tmux session {session} to end.")
+        while True:
+            code, _output = self.ask(["tmux", "has-session", "-t", f"={session}"])
+            if code == 1:
+                self.note(f"tmux session {session} has gone.")
+                return
+            if code != 0:
+                raise Finished(f"not stopped: tmux on {self.name} did not answer as expected "
+                               f"(exit {code}).", 124)
+            self.clock.sleep(POLL)
+
+    def marker_problem(self):
+        """Why the log does not show the job ended as expected; None if its marker is there."""
+        log, marker = self.args.log, self.args.marker
+        code, output = self.ask(["tail", "-n", str(MARKER_LINES), log])
+        if code:
+            return f"the log {log} on {self.name} cannot be read (tail: exit {code})"
+        if any(marker in line for line in output.splitlines()):
+            return None
+        return (f"tmux session {self.args.tmux} has gone, but \"{marker}\" is not in the last "
+                f"lines of {log}")
+
     def copy(self, server_path, local):
         """Copy a folder or file from the server into the local folder, by tar over ssh."""
         source = PurePosixPath(server_path)
@@ -295,21 +321,25 @@ def outcome_problem(args, ending):
 def carry_out(run):
     """Wait, copy, and say how it ended; raises Finished with the last line."""
     args = run.args
-    ending = run.wait_for_card_job()
+    if args.card_job is not None:
+        what = f"job {args.card_job}"
+        ending = run.wait_for_card_job()
+    else:
+        what = f"tmux session {args.tmux}"
+        run.wait_for_tmux()
     for server_path, local in args.copy:
         run.copy(server_path, local)
-    problem = outcome_problem(args, ending)
+    problem = outcome_problem(args, ending) if args.card_job is not None else run.marker_problem()
     if problem:
         raise Finished(f"not stopped: {problem}.", 124)
     if not args.stop:
-        raise Finished(f"done: job {args.card_job} ended as expected; nothing stopped "
-                       "(no --stop).", 0)
+        raise Finished(f"done: {what} ended as expected; nothing stopped (no --stop).", 0)
     unsafe = why_unsafe(run)
     if unsafe:
         raise Finished(f"not stopped: {unsafe}.", 126)
     run.note("safe to stop: card is idle and nobody is logged in.")
     stop_server(run)
-    raise Finished(f"stopped {run.name} after job {args.card_job}.", 0)
+    raise Finished(f"stopped {run.name} after {what}.", 0)
 
 
 def why_unsafe(run):
