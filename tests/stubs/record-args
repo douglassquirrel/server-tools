@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for a job's command: writes each argument it was given, ended by a NUL, to the file
+# named by CARD_TEST_RECORD, then exits with CARD_TEST_EXIT (default 0).
+for a in "$@"; do printf '%s\0' "$a"; done > "$CARD_TEST_RECORD"
+exit "${CARD_TEST_EXIT:-0}"
