@@ -301,7 +301,63 @@ def carry_out(run):
     problem = outcome_problem(args, ending)
     if problem:
         raise Finished(f"not stopped: {problem}.", 124)
-    raise Finished(f"done: job {args.card_job} ended as expected; nothing stopped (no --stop).", 0)
+    if not args.stop:
+        raise Finished(f"done: job {args.card_job} ended as expected; nothing stopped "
+                       "(no --stop).", 0)
+    unsafe = why_unsafe(run)
+    if unsafe:
+        raise Finished(f"not stopped: {unsafe}.", 126)
+    run.note("safe to stop: card is idle and nobody is logged in.")
+    stop_server(run)
+    raise Finished(f"stopped {run.name} after job {args.card_job}.", 0)
+
+
+def why_unsafe(run):
+    """Why stopping the server now would not be safe, in words; None if it would be."""
+    status = run.card_status()
+    name = run.name
+    if status["running"]:
+        job = status["running"]
+        return f"card on {name} has job {job['id']} ({job['who']}) running"
+    if status["waiting"]:
+        job = status["waiting"][0]
+        return f"card on {name} has job {job['id']} ({job['who']}) waiting"
+    if status["reservation"]:
+        held = status["reservation"]
+        until = time.strftime("%H:%MZ", time.gmtime(held["until"]))
+        return f"card on {name} is reserved for {held['who']} until {until}"
+    _code, output = run.ask(["who"])
+    people = sorted({line.split()[0] for line in output.splitlines() if line.strip()}
+                    - set(run.args.ignore_user))
+    if people:
+        verb = "is" if len(people) == 1 else "are"
+        return f"{', '.join(people)} {verb} logged in on {name}"
+    return None
+
+
+def run_here(run, key):
+    """Run the stop or state command from the settings, here, with no shell; (exit code, output)."""
+    try:
+        done = subprocess.run(run.server[key], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, check=False)
+    except OSError as error:
+        raise Finished(f"the {key} command could not start ({error.strerror}): the server may "
+                       "still be running.", 127) from None
+    for line in (done.stdout + done.stderr).splitlines():
+        run.note(f"{key}: {line}")
+    return done.returncode
+
+
+def stop_server(run):
+    """Run the stop command, then the state command."""
+    code = run_here(run, "stop")
+    if code:
+        raise Finished(f"the stop command failed (exit {code}): the server may still be running.",
+                       127)
+    code = run_here(run, "state")
+    if code:
+        raise Finished(f"the stop command ran, but the state command failed (exit {code}): look "
+                       "at the server's state yourself.", 127)
 
 
 def build_parser():
