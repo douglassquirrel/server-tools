@@ -1,0 +1,176 @@
+"""Tier 2: after-job waits for a card job, copies its results, and refuses before connecting."""
+import stat
+
+from conftest import START, end, ended_job, other_job
+
+from servertools import afterjob
+
+
+def after(clock, *args):
+    return afterjob.main(list(args), clock=clock)
+
+
+def last_line(capsys):
+    return capsys.readouterr().out.splitlines()[-1]
+
+
+def test_waits_for_the_card_job_to_end_then_copies_and_stops_nothing_without_stop(
+        clock, site, stand_in_process, capsys):
+    site.card_state([other_job(7, stand_in_process, who="local-llm-trial")])
+
+    def job_ends():
+        end(stand_in_process)
+        site.card_state(ended=[ended_job(7)])
+
+    clock.at(180, job_ends)
+    code = after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home))
+    assert code == 0
+    assert clock.now() == START + 180
+    assert (site.home / "results it's" / "sub" / "b.txt").read_text(encoding="utf-8") == "beta beta\n"
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "08:00:00Z gex: waiting for card job 7."
+    assert out[1] == "08:03:00Z gex: job 7 ended with exit 0."
+    assert out[2] == (f"08:03:00Z gex: copied {site.results} to {site.home}: "
+                      "3 files, 20 bytes.")
+    assert out[-1] == "08:03:00Z gex: done: job 7 ended as expected; nothing stopped (no --stop)."
+    assert not site.stopped.exists()
+
+
+def test_does_not_wait_for_a_job_that_has_already_ended(clock, site, capsys):
+    site.card_state(ended=[ended_job(7)])
+    assert after(clock, "gex", "--card-job", "7") == 0
+    assert clock.now() == START
+
+
+def test_every_ssh_call_goes_to_the_listed_server_with_its_known_hosts_and_key(clock, site):
+    site.card_state(ended=[ended_job(7)])
+    after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home))
+    calls = site.ssh_calls()
+    assert len(calls) == 2
+    for call in calls:
+        assert call[:-1] == afterjob.ssh_argv(afterjob.read_settings(site.settings),
+                                              afterjob.read_settings(site.settings)["servers"]["gex"],
+                                              "")[1:-1]
+        assert call[-2] == "root@203.0.113.7"
+
+
+def test_leaves_out_what_is_excluded(clock, site):
+    site.card_state(ended=[ended_job(7)])
+    after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home),
+          "--exclude", "*.safetensors")
+    copied = sorted(p.name for p in (site.home / "results it's").rglob("*") if p.is_file())
+    assert copied == ["a.txt", "b.txt"]
+
+
+def test_asks_again_after_a_lost_connection(clock, site, capsys):
+    site.card_state(ended=[ended_job(7)])
+    site.ssh_fails.write_text("2\n", encoding="utf-8")
+    assert after(clock, "gex", "--card-job", "7") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == "08:00:00Z gex: no connection (ssh exit 255); asking again in 1m."
+    assert out[2] == "08:01:00Z gex: no connection (ssh exit 255); asking again in 1m."
+    assert out[3] == "08:02:00Z gex: job 7 ended with exit 0."
+
+
+def test_gives_up_with_no_connection_for_the_give_up_time_and_stops_nothing(clock, site, capsys):
+    site.card_state(ended=[ended_job(7)])
+    site.ssh_fails.write_text("1000\n", encoding="utf-8")
+    assert after(clock, "gex", "--card-job", "7", "--give-up", "10m", "--stop") == 123
+    assert last_line(capsys) == (
+        "08:10:00Z gex: not stopped: no connection for 10m, so after-job gave up.")
+    assert not site.stopped.exists()
+
+
+def test_a_job_that_did_not_end_as_expected_is_still_copied_but_is_exit_124(clock, site, capsys):
+    site.card_state(ended=[ended_job(7, code=1)])
+    code = after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home))
+    assert code == 124
+    assert (site.home / "results it's" / "a.txt").exists()
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: job 7 ended with exit 1, not 0."
+
+
+def test_expect_exit_names_the_exit_code_that_counts_as_ended_well(clock, site):
+    site.card_state(ended=[ended_job(7, code=3)])
+    assert after(clock, "gex", "--card-job", "7", "--expect-exit", "3") == 0
+
+
+def test_a_job_stopped_at_its_limit_did_not_end_as_expected(clock, site, capsys):
+    site.card_state(ended=[ended_job(7, how="stopped at limit", code=143)])
+    assert after(clock, "gex", "--card-job", "7") == 124
+    assert last_line(capsys) == (
+        "08:00:00Z gex: not stopped: job 7 did not end by itself: stopped at limit.")
+
+
+def test_a_job_card_does_not_know_is_exit_124(clock, site, capsys):
+    site.card_state(ended=[ended_job(7)])
+    assert after(clock, "gex", "--card-job", "99") == 124
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex does not know job 99."
+
+
+def test_a_copy_that_fails_is_exit_125(clock, site, capsys):
+    site.card_state(ended=[ended_job(7)])
+    missing = site.server / "nothing here"
+    assert after(clock, "gex", "--card-job", "7", "--copy", str(missing), str(site.home)) == 125
+    assert last_line(capsys).startswith(
+        f"08:00:00Z gex: not stopped: the copy of {missing} failed (tar on the server: exit ")
+
+
+def test_keeps_a_log_of_every_step_in_the_project_log_folder(clock, site, capsys):
+    site.card_state(ended=[ended_job(7)])
+    after(clock, "gex", "--card-job", "7")
+    log_folder = site.project / "server log"
+    log = log_folder / "after-job-2027-01-15.log"
+    assert log.read_text(encoding="utf-8") == capsys.readouterr().out.replace(
+        "08:00:00Z", "2027-01-15T08:00:00Z")
+    assert stat.S_IMODE(log_folder.stat().st_mode) == 0o700
+    assert stat.S_IMODE(log.stat().st_mode) == 0o600
+
+
+def test_refuses_a_server_not_in_the_settings_before_connecting(clock, site, capsys):
+    assert after(clock, "gpu", "--card-job", "7") == 121
+    assert capsys.readouterr().err == (
+        "after-job: there is no server 'gpu' in the settings file: it has gex\n")
+    assert site.ssh_calls() == []
+
+
+def test_refuses_a_server_missing_from_known_hosts_before_connecting(clock, site):
+    (site.project / "known_hosts").write_text("198.51.100.1 ssh-ed25519 AAAA\n", encoding="utf-8")
+    assert after(clock, "gex", "--card-job", "7") == 121
+    assert site.ssh_calls() == []
+
+
+def test_refuses_a_card_job_when_the_server_has_no_card_command(clock, site, capsys):
+    site.write_settings(card=False)
+    assert after(clock, "gex", "--card-job", "7") == 120
+    assert capsys.readouterr().err == (
+        f"after-job: server gex has no card in {site.settings}: add a line card = THE CARD "
+        "COMMAND ON THE SERVER\n")
+    assert site.ssh_calls() == []
+
+
+def test_takes_the_settings_file_named(clock, site, tmp_path):
+    site.card_state(ended=[ended_job(7)])
+    moved = tmp_path / "other.conf"
+    site.settings.rename(moved)
+    assert after(clock, "gex", "--card-job", "7") == 120
+    for name in ("keys", "known_hosts"):
+        (site.project / name).rename(tmp_path / name)
+    assert after(clock, "--settings", str(moved), "gex", "--card-job", "7") == 0
+
+
+def test_refuses_both_ways_of_waiting_or_neither(clock, site, capsys):
+    assert after(clock, "gex") == 2
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        "after-job: say what to wait for: --card-job N, or --tmux SESSION --log PATH --marker TEXT")
+    assert after(clock, "gex", "--card-job", "7", "--tmux", "night", "--log", "x", "--marker",
+                 "y") == 2
+    assert after(clock, "gex", "--tmux", "night") == 2
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        "after-job: --tmux needs --log PATH and --marker TEXT too")
+
+
+def test_refuses_a_bad_give_up_time(clock, site, capsys):
+    assert after(clock, "gex", "--card-job", "7", "--give-up", "soon") == 2
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        "after-job: --give-up: 'soon' is not a duration: give a number and s, m or h, such as "
+        "90s, 45m or 2h")

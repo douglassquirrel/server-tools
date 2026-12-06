@@ -3,10 +3,18 @@
 Runs on the Mac; connects by ssh only to a server in the project's settings file and known_hosts.
 PLAN.md, "after-job", says what it does.
 """
+import argparse
 import configparser
+import json
+import os
 import re
 import shlex
-from pathlib import Path
+import subprocess
+import sys
+import time
+from pathlib import Path, PurePosixPath
+
+from servertools.card import CardError, format_duration, parse_duration
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
@@ -153,3 +161,229 @@ def ssh_argv(settings, server, command):
 def remote(parts):
     """A command for the server's shell, each part quoted so it arrives whole."""
     return " ".join(shlex.quote(part) for part in parts)
+
+
+POLL = 60.0
+
+
+class Clock:
+    """The real clock; tests hand main a fake one."""
+
+    def now(self):
+        return time.time()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+
+class Finished(Exception):
+    """The run is over: the last line to say, and the exit code."""
+
+    def __init__(self, line, code):
+        super().__init__(line)
+        self.line = line
+        self.code = code
+
+
+class Run:
+    """One run of after-job against one server: its log, its connections, its clock."""
+
+    def __init__(self, settings, name, server, args, clock):
+        self.settings, self.name, self.server, self.args, self.clock = (
+            settings, name, server, args, clock)
+        self.last_contact = clock.now()
+        self.log_path = None
+
+    def note(self, text):
+        """Say one step, with its UTC time, on stdout and in the log."""
+        now = self.clock.now()
+        print(f"{time.strftime('%H:%M:%SZ', time.gmtime(now))} {self.name}: {text}", flush=True)
+        if self.log_path is None:
+            folder = self.settings["log"]
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self.log_path = folder / f"after-job-{time.strftime('%Y-%m-%d', time.gmtime(now))}.log"
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))} {self.name}: {text}\n"
+        descriptor = os.open(self.log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(descriptor, "a", encoding="utf-8") as log:
+            log.write(line)
+
+    def connection_lost(self):
+        """Note a lost connection and wait a minute, or give up after the give-up time."""
+        if self.clock.now() - self.last_contact >= self.args.give_up:
+            raise Finished(f"not stopped: no connection for {format_duration(self.args.give_up)}, "
+                           "so after-job gave up.", 123)
+        self.note(f"no connection (ssh exit 255); asking again in {format_duration(POLL)}.")
+        self.clock.sleep(POLL)
+
+    def ask(self, parts):
+        """Run a command on the server; (exit code, output), asking again while the link is down."""
+        while True:
+            done = subprocess.run(ssh_argv(self.settings, self.server, remote(parts)),
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  check=False)
+            if done.returncode != 255:
+                self.last_contact = self.clock.now()
+                return done.returncode, done.stdout
+            self.connection_lost()
+
+    def card_status(self):
+        """card's status on the server, as JSON."""
+        code, output = self.ask(self.server["card"] + ["status", "--json"])
+        try:
+            if code == 0:
+                return json.loads(output)
+        except ValueError:
+            pass
+        raise Finished(f"not stopped: card on {self.name} did not answer as expected (exit {code}).",
+                       124)
+
+    def wait_for_card_job(self):
+        """Wait until card says the job has ended; its ending."""
+        number = self.args.card_job
+        self.note(f"waiting for card job {number}.")
+        while True:
+            status = self.card_status()
+            for entry in status["ended"]:
+                if entry["id"] == number:
+                    if entry["how"] == "ended":
+                        self.note(f"job {number} ended with exit {entry['exit']}.")
+                    else:
+                        self.note(f"job {number} ended: {entry['how']}.")
+                    return entry
+            jobs = ([status["running"]] if status["running"] else []) + status["waiting"]
+            if not any(job["id"] == number for job in jobs):
+                raise Finished(f"not stopped: card on {self.name} does not know job {number}.", 124)
+            self.clock.sleep(POLL)
+
+    def copy(self, server_path, local):
+        """Copy a folder or file from the server into the local folder, by tar over ssh."""
+        source = PurePosixPath(server_path)
+        parts = (["tar", "-C", str(source.parent), "-cf", "-"]
+                 + [f"--exclude={pattern}" for pattern in self.args.exclude] + [source.name])
+        local = Path(local)
+        while True:
+            local.mkdir(parents=True, exist_ok=True)
+            ssh = subprocess.Popen(ssh_argv(self.settings, self.server, remote(parts)),
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            here = subprocess.Popen(["tar", "-C", str(local), "-xf", "-"], stdin=ssh.stdout)
+            ssh.stdout.close()
+            here_code, ssh_code = here.wait(), ssh.wait()
+            if ssh_code != 255:
+                break
+            self.connection_lost()
+        self.last_contact = self.clock.now()
+        if ssh_code or here_code:
+            where = f"tar on the server: exit {ssh_code}" if ssh_code else f"tar here: exit {here_code}"
+            raise Finished(f"not stopped: the copy of {server_path} failed ({where}).", 125)
+        files = [path for path in (local / source.name).rglob("*") if path.is_file()]
+        if (local / source.name).is_file():
+            files = [local / source.name]
+        size = sum(path.stat().st_size for path in files)
+        self.note(f"copied {server_path} to {local}: {len(files)} files, {size} bytes.")
+
+
+def outcome_problem(args, ending):
+    """Why the job did not end as expected, in words; None if it did."""
+    number = args.card_job
+    if ending["how"] != "ended":
+        return f"job {number} did not end by itself: {ending['how']}"
+    if ending["exit"] != args.expect_exit:
+        return f"job {number} ended with exit {ending['exit']}, not {args.expect_exit}"
+    return None
+
+
+def carry_out(run):
+    """Wait, copy, and say how it ended; raises Finished with the last line."""
+    args = run.args
+    ending = run.wait_for_card_job()
+    for server_path, local in args.copy:
+        run.copy(server_path, local)
+    problem = outcome_problem(args, ending)
+    if problem:
+        raise Finished(f"not stopped: {problem}.", 124)
+    raise Finished(f"done: job {args.card_job} ended as expected; nothing stopped (no --stop).", 0)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="after-job",
+        description="Wait for a job on a server to end, copy its results home, and stop the "
+                    "server only when it is safe.")
+    parser.add_argument("name", metavar="NAME", help="the server, as the settings file names it")
+    parser.add_argument("--settings", default="servers.conf",
+                        help="the settings file (default: servers.conf here)")
+    parser.add_argument("--card-job", type=int, metavar="N", help="wait for card job N")
+    parser.add_argument("--expect-exit", type=int, default=0, metavar="CODE",
+                        help="the exit code that counts as ended well (default 0)")
+    parser.add_argument("--tmux", metavar="SESSION", help="wait until this tmux session has gone")
+    parser.add_argument("--log", metavar="PATH", help="with --tmux: the log on the server")
+    parser.add_argument("--marker", metavar="TEXT", help="with --tmux: the line that says it is done")
+    parser.add_argument("--copy", nargs=2, action="append", default=[],
+                        metavar=("SERVER_PATH", "LOCAL_FOLDER"), help="copy this home afterwards")
+    parser.add_argument("--exclude", action="append", default=[], metavar="PATTERN",
+                        help="leave out what matches, in every copy")
+    parser.add_argument("--stop", action="store_true", help="stop the server if it is safe")
+    parser.add_argument("--ignore-user", action="append", default=[], metavar="NAME",
+                        help="someone logged in who does not stop a stop")
+    parser.add_argument("--give-up", default="1h", metavar="DURATION",
+                        help="give up after this long with no connection (default 1h)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="look once and say what would be done; copy and stop nothing")
+    return parser
+
+
+def parse(argv):
+    """The arguments, checked."""
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as stop:
+        raise AfterJobError("", 0 if stop.code == 0 else 2) from None
+    if (args.card_job is None) == (args.tmux is None):
+        raise AfterJobError("after-job: say what to wait for: --card-job N, or --tmux SESSION "
+                            "--log PATH --marker TEXT", 2)
+    if args.tmux is not None and (args.log is None or args.marker is None):
+        raise AfterJobError("after-job: --tmux needs --log PATH and --marker TEXT too", 2)
+    try:
+        args.give_up = parse_duration(args.give_up)
+    except CardError as error:
+        raise AfterJobError(f"after-job: --give-up: {error.message[len('card: '):]}", 2) from None
+    return args
+
+
+def needed_keys(args):
+    """The server's settings keys this run needs."""
+    return (["card"] if args.card_job is not None or args.stop else []) + (
+        ["stop", "state"] if args.stop else [])
+
+
+HOW_TO_ADD = {"card": "card = THE CARD COMMAND ON THE SERVER",
+              "stop": "stop = THE COMMAND THAT STOPS IT",
+              "state": "state = THE COMMAND THAT SAYS ITS STATE"}
+
+
+def main(argv, clock=None):
+    """Run after-job with these arguments; returns the exit code."""
+    clock = clock or Clock()
+    try:
+        args = parse(argv)
+        args.settings = Path(args.settings).absolute()
+        settings = read_settings(args.settings)
+        server = check_server(settings, args.name)
+        for key in needed_keys(args):
+            if server[key] is None:
+                raise AfterJobError(f"after-job: server {args.name} has no {key} in "
+                                    f"{args.settings}: add a line {HOW_TO_ADD[key]}", 120)
+    except AfterJobError as error:
+        if error.message:
+            print(error.message, file=sys.stderr)
+        return error.code
+    run = Run(settings, args.name, server, args, clock)
+    try:
+        carry_out(run)
+    except Finished as finished:
+        run.note(finished.line)
+        return finished.code
+    except KeyboardInterrupt:
+        run.note("not stopped: interrupted.")
+        return 130
+    return 0

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for tmux: only "has-session -t =NAME", true while the file $AFTER_TEST_TMUX/NAME exists.
+[ "$1" = has-session ] && [ "$2" = -t ] || exit 2
+[ -e "$AFTER_TEST_TMUX/${3#=}" ]

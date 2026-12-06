@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stand-in for ssh. Records every call in $AFTER_TEST_SSH_LOG: each argument ended by a NUL, each
+# call ended by a record separator (octal 036). While $AFTER_TEST_SSH_FAILS holds a number above
+# 0 it counts it down and fails as a lost connection does (exit 255). Otherwise it runs its last
+# argument, the command for the server, with sh here, standing in for the server's shell.
+for a in "$@"; do printf '%s\0' "$a"; done >> "$AFTER_TEST_SSH_LOG"
+printf '\036' >> "$AFTER_TEST_SSH_LOG"
+if [ -s "$AFTER_TEST_SSH_FAILS" ]; then
+  n=$(cat "$AFTER_TEST_SSH_FAILS")
+  if [ "$n" -gt 0 ]; then
+    echo $((n - 1)) > "$AFTER_TEST_SSH_FAILS"
+    echo "ssh: connect to host 203.0.113.7 port 22: Connection refused" >&2
+    exit 255
+  fi
+fi
+eval "command=\${$#}"
+exec sh -c "$command"
