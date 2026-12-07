@@ -69,24 +69,26 @@ def parse_conf(text):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        key, equals, value = line.partition("=")
-        key, value = key.strip(), unquote(value.strip())
+        key, equals, raw = line.partition("=")
+        key, value = key.strip(), unquote(raw.strip())
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
-        if key not in ("OWNER", "SHORT", "GRACE"):
+        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY"):
             raise CardError(
                 f"card: card.conf line {number}: unknown setting '{key}': "
-                "the settings are OWNER, SHORT and GRACE"
+                "the settings are OWNER, SHORT, GRACE, FREE and MEMORY"
             )
         if key == "OWNER":
             conf[key] = value
-            continue
-        try:
-            conf[key] = parse_duration(value)
-        except CardError:
-            raise CardError(
-                f"card: card.conf line {number}: {key}: {not_a_duration(value)}"
-            ) from None
+        elif key in ("FREE", "MEMORY"):
+            conf[key] = split_setting(raw.strip(), number, key)
+        else:
+            try:
+                conf[key] = parse_duration(value)
+            except CardError:
+                raise CardError(
+                    f"card: card.conf line {number}: {key}: {not_a_duration(value)}"
+                ) from None
     if not conf.get("OWNER"):
         raise CardError(
             "card: card.conf names no OWNER: add a line OWNER=NAME, the name whose commands come first"
@@ -124,6 +126,15 @@ def turn_key(job, conf):
     else:
         rank = 2
     return (not job["requeued"], rank, job["id"])
+
+
+def split_setting(value, number, key):
+    """A command from card.conf, split into words as a shell would; it is never run by one."""
+    try:
+        return shlex.split(value)
+    except ValueError as error:
+        raise CardError(f'card: card.conf line {number}: {key}: "{value}" cannot be split into '
+                        f"words: {error}") from None
 
 
 def unquote(value):
@@ -540,20 +551,59 @@ def effect_on(running, who):
 
 
 def command_release(folder, args, clock):
-    """card release: end the reservation now."""
+    """card release: end the reservation now; with --free, then empty the card."""
+    if args.free and not folder.conf.get("FREE"):
+        raise CardError("card: card.conf has no FREE: add a line FREE=THE COMMAND THAT EMPTIES "
+                        "THE CARD")
     if args.dry_run:
         held = active_reservation(folder.load(), clock.now())
         print(f"card: would end the reservation for {held['who']}." if held
               else "card: the card is not reserved.")
+        if args.free:
+            print(f"card: would empty the card: {' '.join(shlex.quote(part) for part in folder.conf['FREE'])}")
         return 0
     with folder.changing(clock.now()) as state:
         held = active_reservation(state, clock.now())
+        if held and args.who and held["who"] != args.who:
+            raise CardError(f"card: the card is reserved for {held['who']}, not {args.who}: "
+                            "nothing released.", 121)
         if held:
             end_reservation(state, clock.now())
         state["reservation"] = None
     print(f"card: the reservation for {held['who']} is ended." if held
           else "card: the card is not reserved.")
+    if args.free:
+        code, lines = run_setting(folder.conf["FREE"], "FREE")
+        for line in lines:
+            print(f"card: free: {line}")
+        if code:
+            raise CardError(f"card: the FREE command failed (exit {code}).", 126)
+        print("card: the card is emptied (FREE ran).")
     return 0
+
+
+def run_setting(command, key):
+    """Run a command from card.conf, without a shell; (exit code, its lines of output)."""
+    try:
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              check=False)
+    except OSError as error:
+        raise CardError(f"card: the {key} command could not start ({error.strerror}): check it "
+                        "in card.conf.", 126) from None
+    return done.returncode, [line for line in done.stdout.splitlines() if line.strip()]
+
+
+def memory_now(conf):
+    """The card's memory in use, as the MEMORY command says it; None without one."""
+    if not conf.get("MEMORY"):
+        return None
+    try:
+        code, lines = run_setting(conf["MEMORY"], "MEMORY")
+    except CardError:
+        return "cannot be read (it could not start)."
+    if code:
+        return f"cannot be read (exit {code})."
+    return lines[0].strip() if lines else "cannot be read (it said nothing)."
 
 
 def looking(folder, now):
@@ -597,8 +647,12 @@ def command_status(folder, args, clock):
         print(json.dumps({"reservation": held, "running": running[0] if running else None,
                           "waiting": waiting, "ended": state["ended"][-10:],
                           "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
-                                                   for entry in state["reserve_queue"]]}))
+                                                   for entry in state["reserve_queue"]],
+                          "memory": memory_now(folder.conf)}))
         return 0
+    memory = memory_now(folder.conf)
+    if memory is not None:
+        print(f"Memory in use: {memory}")
     print(f"Reserved: for {held['who']} until {clock_time(held['until'])}." if held
           else "Reserved: no.")
     if state["reserve_queue"]:
@@ -642,7 +696,8 @@ EXIT_CODES = """exit codes:
   122  the job was stopped at its limit
   123  the command could not be started
   124  card itself was stopped (Ctrl-C, SIGTERM, SIGHUP); its job was stopped and taken off
-  125  no such job (wait)"""
+  125  no such job (wait)
+  126  the FREE command in card.conf failed or could not start (release --free)"""
 
 
 def command_usage(folder, args, clock):
@@ -714,6 +769,9 @@ def build_parser():
                          help="if another holds the card, queue for the next turn instead of refusing")
     reserve.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     release = verbs.add_parser("release", help="end the reservation now")
+    release.add_argument("--who", help="end it only if this name holds it")
+    release.add_argument("--free", action="store_true",
+                         help="then empty the card, with the FREE command in card.conf")
     release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     wait = verbs.add_parser("wait", help="return when a job has ended, saying how")
     wait.add_argument("job", type=int, help="the job's number")
