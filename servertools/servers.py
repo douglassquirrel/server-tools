@@ -6,6 +6,7 @@ command and the stop and state commands run here. No tool connects to a server t
 and in its known_hosts (L1).
 """
 import configparser
+import os
 import re
 import shlex
 from pathlib import Path
@@ -156,3 +157,9 @@ def remote(parts):
     """A command for the server's shell, each part quoted so it arrives whole."""
     return " ".join(shlex.quote(part) for part in parts)
 
+
+
+def settings_path(given):
+    """The settings file: the one named on the command line, else SERVER_TOOLS_SETTINGS, else
+    servers.conf in the working folder (Settled 21)."""
+    return Path(given or os.environ.get("SERVER_TOOLS_SETTINGS") or "servers.conf").absolute()

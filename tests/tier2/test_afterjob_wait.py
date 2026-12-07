@@ -179,3 +179,21 @@ def test_refuses_a_bad_give_up_time(clock, site, capsys):
     assert capsys.readouterr().err.splitlines()[-1] == (
         "after-job: --give-up: 'soon' is not a duration: give a number and s, m or h, such as "
         "90s, 45m or 2h")
+
+
+def test_takes_the_settings_file_from_server_tools_settings(clock, site, tmp_path, monkeypatch):
+    site.card_state(ended=[ended_job(7)])
+    shared = tmp_path / "servers"
+    shared.mkdir()
+    for name in ("servers.conf", "keys", "known_hosts"):
+        (site.project / name).rename(shared / name)
+    monkeypatch.setenv("SERVER_TOOLS_SETTINGS", str(shared / "servers.conf"))
+    assert after(clock, "gex", "--card-job", "7") == 0
+    assert (shared / "server log").is_dir()
+
+
+def test_settings_named_on_the_command_line_win_over_server_tools_settings(clock, site,
+                                                                           monkeypatch):
+    site.card_state(ended=[ended_job(7)])
+    monkeypatch.setenv("SERVER_TOOLS_SETTINGS", "/nowhere/servers.conf")
+    assert after(clock, "--settings", str(site.settings), "gex", "--card-job", "7") == 0

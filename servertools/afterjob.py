@@ -379,8 +379,8 @@ def build_parser():
                     "(servers.conf here, unless --settings names another) and in its known_hosts.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", metavar="NAME", help="the server, as the settings file names it")
-    parser.add_argument("--settings", default="servers.conf",
-                        help="the settings file (default: servers.conf here)")
+    parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
+                                           "else servers.conf here)")
     parser.add_argument("--card-job", type=int, metavar="N", help="wait for card job N")
     parser.add_argument("--expect-exit", type=int, default=0, metavar="CODE",
                         help="the exit code that counts as ended well (default 0)")
@@ -435,7 +435,7 @@ def main(argv, clock=None):
     clock = clock or Clock()
     try:
         args = parse(argv)
-        args.settings = Path(args.settings).absolute()
+        args.settings = servers.settings_path(args.settings)
         settings = read_settings(args.settings)
         server = check_server(settings, args.name)
         for key in needed_keys(args):
