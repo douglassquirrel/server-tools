@@ -42,7 +42,7 @@ def test_refuses_to_reserve_while_another_name_holds_the_card(clock, folder, cap
     assert reserve(clock, folder, "1h") == 121
     assert capsys.readouterr().err == (
         "card: the card is reserved for film until 08:30Z: it cannot be reserved for ana as well. "
-        "Wait, or ask for it to be released.\n"
+        "Queue with --wait, or ask for it to be released.\n"
     )
     assert read_state(folder)["reservation"] == {"who": "film", "until": START + 1800}
 

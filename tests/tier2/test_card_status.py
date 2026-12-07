@@ -131,6 +131,7 @@ def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_i
         "running": running,
         "waiting": [short_wait, long_wait],
         "ended": [ended(number) for number in range(3, 13)],
+        "reservations_waiting": [],
     }
 
 
@@ -138,4 +139,5 @@ def test_status_as_json_of_an_idle_card(clock, folder, capsys):
     import json
     card_main(clock, "--dir", str(folder), "status", "--json")
     assert json.loads(capsys.readouterr().out) == {
-        "reservation": None, "running": None, "waiting": [], "ended": []}
+        "reservation": None, "running": None, "waiting": [], "ended": [],
+        "reservations_waiting": []}

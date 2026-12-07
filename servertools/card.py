@@ -174,9 +174,11 @@ class Folder:
     def load(self):
         """The state as it is now; a fresh one if card has kept none yet."""
         if not self.state_path.exists():
-            return {"next": 1, "jobs": [], "reservation": None, "ended": []}
+            return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
         try:
-            return json.loads(self.state_path.read_text(encoding="utf-8"))
+            state = json.loads(self.state_path.read_text(encoding="utf-8"))
+            state.setdefault("reserve_queue", [])
+            return state
         except (ValueError, OSError):
             raise CardError(
                 f"card: {self.state_path} cannot be read: move it aside, and card will start a "
@@ -209,6 +211,7 @@ def clear_gone(state, now):
     for job in list(state["jobs"]):
         if not is_alive(job["pid"]):
             record_end(state, job, now, "gone", None)
+    state["reserve_queue"] = [entry for entry in state["reserve_queue"] if is_alive(entry["pid"])]
 
 
 def clock_time(moment):
@@ -405,27 +408,89 @@ def put_back(folder, number, clock):
         return active_reservation(state, clock.now())
 
 
+def what_blocks(state, conf, who, entry, now):
+    """Why who may not take the card now, in words; None if it may.
+
+    entry is who's own place in the queue of reservations, if it has one.
+    """
+    held = active_reservation(state, now)
+    if held and held["who"] != who:
+        return f"it is reserved for {held['who']} until {clock_time(held['until'])}"
+    queue = state["reserve_queue"]
+    ahead = queue[:queue.index(entry)] if entry in queue else (
+        [other for other in queue if other["who"] == conf["OWNER"]] if who == conf["OWNER"]
+        else queue)
+    if ahead:
+        return ("1 reservation waits ahead" if len(ahead) == 1
+                else f"{len(ahead)} reservations wait ahead")
+    return None
+
+
+def join_queue(state, conf, args, now):
+    """Put a reservation in the queue: the owner's ahead of the others', first come first."""
+    entry = {"who": args.who, "duration": args.duration, "pid": os.getpid(), "added": now}
+    queue = state["reserve_queue"]
+    place = len(queue)
+    if args.who == conf["OWNER"]:
+        place = sum(1 for other in queue if other["who"] == conf["OWNER"])
+    queue.insert(place, entry)
+    return entry
+
+
 def command_reserve(folder, args, clock):
-    """card reserve: hold the card for a name, and say what happens to the job running."""
+    """card reserve: hold the card for a name (with --wait, once its turn comes), and say what
+    happens to the job running."""
+    if args.dry_run:
+        return dry_reserve(folder, args, clock)
+    entry, said = None, None
+    while True:
+        now = clock.now()
+        with folder.changing(now) as state:
+            blocked = what_blocks(state, folder.conf, args.who, entry, now)
+            if blocked is None:
+                if entry in state["reserve_queue"]:
+                    state["reserve_queue"].remove(entry)
+                state["reservation"] = {"who": args.who, "until": now + args.duration}
+                running = [job for job in state["jobs"] if job["state"] == "running"]
+                break
+            if not args.wait:
+                raise refusal(blocked, args.who)
+            if entry is None:
+                entry = join_queue(state, folder.conf, args, now)
+            if stop_signal():
+                state["reserve_queue"].remove(entry)
+        if stop_signal():
+            raise CardError(f"card: {args.who} is out of the queue for the card, as card itself "
+                            f"was stopped ({stop_signal()}).", 124)
+        if blocked != said:
+            say(f"{args.who} waits for the card: {blocked}.")
+            said = blocked
+        clock.sleep(POLL)
+    print(f"card: reserved for {args.who} until {clock_time(now + args.duration)}. "
+          f"{effect_on(running, args.who)}")
+    return 0
+
+
+def refusal(blocked, who):
+    """The refusal of a reservation that may not be had now and is not to wait."""
+    reason = blocked.replace("it is reserved", "the card is reserved", 1)
+    return CardError(f"card: {reason}: it cannot be reserved for {who} as well. Queue with "
+                     "--wait, or ask for it to be released.", 121)
+
+
+def dry_reserve(folder, args, clock):
+    """card reserve --dry-run: say what would be done; change nothing."""
     now = clock.now()
-    until = now + args.duration
-    state = folder.load() if args.dry_run else None
-    with contextlib.ExitStack() as stack:
-        if state is None:
-            state = stack.enter_context(folder.changing(now))
-        else:
-            clear_gone(state, now)
-        held = active_reservation(state, now)
-        if held and held["who"] != args.who:
-            raise CardError(
-                f"card: the card is reserved for {held['who']} until {clock_time(held['until'])}: "
-                f"it cannot be reserved for {args.who} as well. Wait, or ask for it to be released.",
-                121)
-        if not args.dry_run:
-            state["reservation"] = {"who": args.who, "until": until}
-        running = [job for job in state["jobs"] if job["state"] == "running"]
-    verb = "would reserve" if args.dry_run else "reserved"
-    print(f"card: {verb} for {args.who} until {clock_time(until)}. {effect_on(running, args.who)}")
+    state = looking(folder, now)
+    blocked = what_blocks(state, folder.conf, args.who, None, now)
+    if blocked and args.wait:
+        print(f"card: would wait for the card for {args.who}: {blocked}.")
+        return 0
+    if blocked:
+        raise refusal(blocked, args.who)
+    running = [job for job in state["jobs"] if job["state"] == "running"]
+    print(f"card: would reserve for {args.who} until {clock_time(now + args.duration)}. "
+          f"{effect_on(running, args.who)}")
     return 0
 
 
@@ -495,10 +560,16 @@ def command_status(folder, args, clock):
                      key=lambda job: turn_key(job, folder.conf))
     if args.json:
         print(json.dumps({"reservation": held, "running": running[0] if running else None,
-                          "waiting": waiting, "ended": state["ended"][-10:]}))
+                          "waiting": waiting, "ended": state["ended"][-10:],
+                          "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
+                                                   for entry in state["reserve_queue"]]}))
         return 0
     print(f"Reserved: for {held['who']} until {clock_time(held['until'])}." if held
           else "Reserved: no.")
+    if state["reserve_queue"]:
+        turns = ", ".join(f"{entry['who']} ({format_duration(entry['duration'])})"
+                          for entry in state["reserve_queue"])
+        print(f"Reservations waiting, in turn order: {turns}.")
     if running:
         job = running[0]
         print(f"Running: job {job['id']} ({job['who']}) since {clock_time(job['started'])}, "
@@ -566,6 +637,8 @@ def build_parser():
     reserve = verbs.add_parser("reserve", help="hold the card for a name for a while")
     reserve.add_argument("duration", help="for how long: 90s, 45m, 2h")
     reserve.add_argument("--who", help="for whom (default: OWNER in card.conf)")
+    reserve.add_argument("--wait", action="store_true",
+                         help="if another holds the card, queue for the next turn instead of refusing")
     reserve.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     release = verbs.add_parser("release", help="end the reservation now")
     release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
