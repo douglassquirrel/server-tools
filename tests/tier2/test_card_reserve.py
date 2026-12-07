@@ -86,7 +86,12 @@ def test_a_dry_run_release_changes_nothing(clock, folder, capsys):
 def test_a_stoppable_job_is_stopped_for_a_reservation_and_runs_again_after(clock, folder, tmp_path,
                                                                            monkeypatch, capsys):
     monkeypatch.setenv("CARD_TEST_MARK", str(tmp_path / "mark"))
-    clock.at(3, lambda: reserve(clock, folder, "1m"))
+
+    def reserve_then_wait_longer_for_the_quick_second_run():
+        reserve(clock, folder, "1m")
+        clock.real_wait = 5
+
+    clock.at(3, reserve_then_wait_longer_for_the_quick_second_run)
     code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1h",
                      "--stoppable", "--", str(STUBS / "long-first-time"))
     assert code == 0

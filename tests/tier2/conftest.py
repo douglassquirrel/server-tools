@@ -19,6 +19,7 @@ class FakeClock:
     def __init__(self):
         self.time = START
         self.actions = []
+        self.real_wait = 0.005  # how long, really, a wait gives a child to end before fake time moves
 
     def now(self):
         return self.time
@@ -36,7 +37,7 @@ class FakeClock:
     def wait_for(self, child, seconds):
         """As the real wait: back at once when the child ends, else after `seconds` (of fake time)."""
         try:
-            return child.wait(timeout=0.005)
+            return child.wait(timeout=self.real_wait)
         except subprocess.TimeoutExpired:
             self.sleep(seconds)
             return None
@@ -138,6 +139,8 @@ class Site:
         monkeypatch.setenv("AFTER_TEST_STOPPED", str(self.stopped))
         monkeypatch.setenv("AFTER_TEST_WHO", str(self.who))
         monkeypatch.setenv("AFTER_TEST_TMUX", str(self.tmux))
+        self.caffeinate = root / "caffeinate args"
+        monkeypatch.setenv("AFTER_TEST_CAFFEINATE", str(self.caffeinate))
         monkeypatch.chdir(self.project)
 
     def write_settings(self, card=True, stop=True, state=True):

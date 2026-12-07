@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -165,6 +166,10 @@ def remote(parts):
 
 POLL = 60.0
 MARKER_LINES = 5
+GAP_CAP = 2 * POLL  # the most one gap between tries counts towards --give-up (not time asleep)
+HEARTBEAT = 3600.0  # how often a wait says it is still waiting
+CARD_NEEDED = "3959c15"  # the first server-tools commit whose card has status --json
+KEEP_AWAKE = "caffeinate"  # macOS: keeps the Mac from idle sleep while after-job runs
 
 
 class Clock:
@@ -186,13 +191,32 @@ class Finished(Exception):
         self.code = code
 
 
+class Waiting:
+    """A wait, begun once the server has first answered: says so, then once each hour."""
+
+    def __init__(self, run, what, first_line):
+        self.run, self.what = run, what
+        self.started = run.clock.now()
+        self.next_line = self.started + HEARTBEAT
+        run.note(first_line)
+
+    def still(self, state):
+        """Say it is still waiting, if an hour has gone by since the last time it said so."""
+        now = self.run.clock.now()
+        if now >= self.next_line:
+            self.run.note(f"still waiting for {self.what}, which is {state} "
+                          f"({format_duration(now - self.started)} so far).")
+            self.next_line += HEARTBEAT
+
+
 class Run:
     """One run of after-job against one server: its log, its connections, its clock."""
 
     def __init__(self, settings, name, server, args, clock):
         self.settings, self.name, self.server, self.args, self.clock = (
             settings, name, server, args, clock)
-        self.last_contact = clock.now()
+        self.last_try = clock.now()
+        self.down_for = None  # seconds of failed tries since the last answer; None while connected
         self.log_path = None
         self.dry = args.dry_run
 
@@ -209,11 +233,26 @@ class Run:
         with os.fdopen(descriptor, "a", encoding="utf-8") as log:
             log.write(line)
 
+    def tried(self, answered):
+        """Count a try at the server. Time between tries counts at most GAP_CAP, so that time
+        the Mac spent asleep does not count towards giving up; say when the link is back."""
+        now = self.clock.now()
+        gap = min(now - self.last_try, GAP_CAP)
+        self.last_try = now
+        if not answered:
+            self.down_for = (self.down_for or 0) + gap
+        elif self.down_for is not None:
+            self.note(f"connected after {format_duration(self.down_for + gap)} without a "
+                      "connection.")
+            self.down_for = None
+
     def connection_lost(self):
         """Note a lost connection and wait a minute, or give up after the give-up time."""
-        if self.clock.now() - self.last_contact >= self.args.give_up:
+        self.tried(answered=False)
+        if self.down_for >= self.args.give_up:
             raise Finished(f"not stopped: no connection for {format_duration(self.args.give_up)}, "
-                           "so after-job gave up.", 123)
+                           "so after-job gave up. The server may still be running, and costing: "
+                           "stop it by hand.", 123)
         self.note(f"no connection (ssh exit 255); asking again in {format_duration(POLL)}.")
         self.clock.sleep(POLL)
 
@@ -224,7 +263,7 @@ class Run:
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                   check=False)
             if done.returncode != 255:
-                self.last_contact = self.clock.now()
+                self.tried(answered=True)
                 return done.returncode, done.stdout
             if self.dry:
                 raise Finished(f"no connection to {self.name} (ssh exit 255).", 123)
@@ -238,15 +277,20 @@ class Run:
                 return json.loads(output)
         except ValueError:
             pass
+        if code == 2:
+            raise Finished(f"not stopped: card on {self.name} is too old for after-job (it has no "
+                           "status --json): bring it up to date on the server (server-tools "
+                           f"{CARD_NEEDED} or later).", 124)
         raise Finished(f"not stopped: card on {self.name} did not answer as expected (exit {code}).",
                        124)
 
     def wait_for_card_job(self):
         """Wait until card says the job has ended; its ending."""
         number = self.args.card_job
-        self.note(f"waiting for card job {number}.")
+        waiting = None
         while True:
             status = self.card_status()
+            waiting = waiting or Waiting(self, f"card job {number}", f"waiting for card job {number}.")
             for entry in status["ended"]:
                 if entry["id"] == number:
                     if entry["how"] == "ended":
@@ -255,22 +299,27 @@ class Run:
                         self.note(f"job {number} ended: {entry['how']}.")
                     return entry
             jobs = ([status["running"]] if status["running"] else []) + status["waiting"]
-            if not any(job["id"] == number for job in jobs):
+            mine = [job for job in jobs if job["id"] == number]
+            if not mine:
                 raise Finished(f"not stopped: card on {self.name} does not know job {number}.", 124)
+            waiting.still(mine[0]["state"])
             self.clock.sleep(POLL)
 
     def wait_for_tmux(self):
         """Wait until the tmux session on the server has gone."""
         session = self.args.tmux
-        self.note(f"waiting for tmux session {session} to end.")
+        waiting = None
         while True:
             code, _output = self.ask(["tmux", "has-session", "-t", f"={session}"])
+            waiting = waiting or Waiting(self, f"tmux session {session}",
+                                         f"waiting for tmux session {session} to end.")
             if code == 1:
                 self.note(f"tmux session {session} has gone.")
                 return
             if code != 0:
                 raise Finished(f"not stopped: tmux on {self.name} did not answer as expected "
                                f"(exit {code}).", 124)
+            waiting.still("running")
             self.clock.sleep(POLL)
 
     def marker_problem(self):
@@ -300,7 +349,7 @@ class Run:
             if ssh_code != 255:
                 break
             self.connection_lost()
-        self.last_contact = self.clock.now()
+        self.tried(answered=True)
         if ssh_code or here_code:
             where = f"tar on the server: exit {ssh_code}" if ssh_code else f"tar here: exit {here_code}"
             raise Finished(f"not stopped: the copy of {server_path} failed ({where}).", 125)
@@ -543,6 +592,7 @@ def main(argv, clock=None):
     try:
         if args.dry_run:
             return dry_run(run)
+        keep_awake()
         carry_out(run)  # always ends by raising Finished
     except Finished as finished:
         run.note(finished.line)
@@ -550,3 +600,11 @@ def main(argv, clock=None):
     except KeyboardInterrupt:
         run.note("not stopped: interrupted.")
         return 130
+
+
+def keep_awake():
+    """Keep the Mac from idle sleep for as long as this process lives, where caffeinate exists."""
+    program = shutil.which(KEEP_AWAKE)
+    if program:
+        subprocess.Popen([program, "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

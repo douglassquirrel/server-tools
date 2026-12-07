@@ -44,7 +44,8 @@ def test_a_copy_cut_off_by_a_lost_connection_is_tried_again(clock, site, monkeyp
     assert after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home)) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[2] == "08:00:00Z gex: no connection (ssh exit 255); asking again in 1m."
-    assert out[3].startswith("08:01:00Z gex: copied ")
+    assert out[3] == "08:01:00Z gex: connected after 1m without a connection."
+    assert out[4].startswith("08:01:00Z gex: copied ")
 
 
 def test_a_dry_run_finds_its_job_among_others_that_have_ended(clock, site, stand_in_process,

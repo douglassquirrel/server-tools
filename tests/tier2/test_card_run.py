@@ -36,6 +36,7 @@ def test_hands_every_argument_over_as_given_never_through_a_shell(clock, folder,
 
 def test_says_on_stderr_that_a_job_without_stoppable_cannot_be_stopped(clock, folder, record,
                                                                        capsys):
+    clock.real_wait = 5  # a quick command: give it time to end, so the fake clock does not move
     card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "2h", "--", RECORD)
     err = capsys.readouterr().err.splitlines()
     assert err == [

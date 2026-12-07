@@ -67,9 +67,13 @@ def test_asks_again_after_a_lost_connection(clock, site, capsys):
     site.ssh_fails.write_text("2\n", encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7") == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[1] == "08:00:00Z gex: no connection (ssh exit 255); asking again in 1m."
-    assert out[2] == "08:01:00Z gex: no connection (ssh exit 255); asking again in 1m."
-    assert out[3] == "08:02:00Z gex: job 7 ended with exit 0."
+    assert out[:5] == [
+        "08:00:00Z gex: no connection (ssh exit 255); asking again in 1m.",
+        "08:01:00Z gex: no connection (ssh exit 255); asking again in 1m.",
+        "08:02:00Z gex: connected after 2m without a connection.",
+        "08:02:00Z gex: waiting for card job 7.",
+        "08:02:00Z gex: job 7 ended with exit 0.",
+    ]
 
 
 def test_gives_up_with_no_connection_for_the_give_up_time_and_stops_nothing(clock, site, capsys):
@@ -77,7 +81,8 @@ def test_gives_up_with_no_connection_for_the_give_up_time_and_stops_nothing(cloc
     site.ssh_fails.write_text("1000\n", encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7", "--give-up", "10m", "--stop") == 123
     assert last_line(capsys) == (
-        "08:10:00Z gex: not stopped: no connection for 10m, so after-job gave up.")
+        "08:10:00Z gex: not stopped: no connection for 10m, so after-job gave up. The server may "
+        "still be running, and costing: stop it by hand.")
     assert not site.stopped.exists()
 
 

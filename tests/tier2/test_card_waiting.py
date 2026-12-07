@@ -46,6 +46,7 @@ def test_waits_while_the_card_is_reserved_for_another_and_starts_when_it_runs_ou
 
 def test_the_reservations_holder_starts_at_once(clock, folder, record):
     write_state(folder, reservation={"who": "film", "until": START + 3600})
+    clock.real_wait = 5  # a quick command: give it time to end, so the fake clock does not move
     assert run_film(clock, folder) == 0
     assert clock.now() == START
 
