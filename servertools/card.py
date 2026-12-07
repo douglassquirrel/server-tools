@@ -4,6 +4,7 @@ One folder of state on the server; no background process: each `card run` waits 
 PLAN.md, "card", says what it does.
 """
 import argparse
+import calendar
 import contextlib
 import fcntl
 import json
@@ -192,10 +193,37 @@ class Folder:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state = self.load()
             clear_gone(state, now)
+            expire_reservation(state, now)
             yield state
+            uses = state.pop("_uses", [])
             temporary = self.state_path.with_name("state.json.new")
             temporary.write_text(json.dumps(state, indent=1), encoding="utf-8")
             os.replace(temporary, self.state_path)
+            if uses:
+                with open(self.path / "usage.log", "a", encoding="utf-8") as log:
+                    log.write("".join(json.dumps(use) + "\n" for use in uses))
+
+
+def note_use(state, use):
+    """Keep a line for the log of use; Folder.changing writes it, with the state, under the lock."""
+    state.setdefault("_uses", []).append(use)
+
+
+def end_reservation(state, now):
+    """Log the reservation's use of the card, up to now."""
+    held = state["reservation"]
+    if state.get("reservation_since") is not None:
+        note_use(state, {"kind": "reservation", "who": held["who"],
+                         "from": state["reservation_since"], "to": now})
+    state["reservation_since"] = None
+
+
+def expire_reservation(state, now):
+    """A reservation that has run out is logged to its end and cleared."""
+    held = state["reservation"]
+    if held and held["until"] <= now:
+        end_reservation(state, held["until"])
+        state["reservation"] = None
 
 
 def record_end(state, job, now, how, code):
@@ -203,6 +231,9 @@ def record_end(state, job, now, how, code):
     state["jobs"] = [other for other in state["jobs"] if other["id"] != job["id"]]
     state["ended"].append({"id": job["id"], "who": job["who"], "command": job["command"],
                            "exit": code, "how": how, "started": job.get("started"), "ended": now})
+    if job.get("started") is not None:
+        note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"],
+                         "to": now})
     del state["ended"][:-KEEP_ENDED]
 
 
@@ -450,6 +481,8 @@ def command_reserve(folder, args, clock):
             if blocked is None:
                 if entry in state["reserve_queue"]:
                     state["reserve_queue"].remove(entry)
+                if not (state["reservation"] and state["reservation"]["who"] == args.who):
+                    state["reservation_since"] = now
                 state["reservation"] = {"who": args.who, "until": now + args.duration}
                 running = [job for job in state["jobs"] if job["state"] == "running"]
                 break
@@ -515,6 +548,8 @@ def command_release(folder, args, clock):
         return 0
     with folder.changing(clock.now()) as state:
         held = active_reservation(state, clock.now())
+        if held:
+            end_reservation(state, clock.now())
         state["reservation"] = None
     print(f"card: the reservation for {held['who']} is ended." if held
           else "card: the card is not reserved.")
@@ -610,6 +645,44 @@ EXIT_CODES = """exit codes:
   125  no such job (wait)"""
 
 
+def command_usage(folder, args, clock):
+    """card usage: the card's finished use, summed by name, from the log of use. Reads only."""
+    since = None
+    if args.since is not None:
+        try:
+            since = calendar.timegm(time.strptime(args.since, "%Y-%m-%d"))
+        except ValueError:
+            raise CardError(f"card: --since '{args.since}' is not a date: give it as YYYY-MM-DD, "
+                            "such as 2026-12-07", 2) from None
+    path = folder.path / "usage.log"
+    uses = ([json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            if path.exists() else [])
+    by = {}
+    for use in uses:
+        start = use["from"] if since is None else max(use["from"], since)
+        if use["to"] <= start:
+            continue
+        sums = by.setdefault(use["who"], {"jobs": 0, "job_count": 0, "reserved": 0,
+                                          "reservation_count": 0})
+        time_key, count_key = (("jobs", "job_count") if use["kind"] == "job"
+                               else ("reserved", "reservation_count"))
+        sums[time_key] += use["to"] - start
+        sums[count_key] += 1
+    if args.json:
+        print(json.dumps({"since": args.since, "by": by}))
+        return 0
+    if not by:
+        print("No use of the card recorded yet.")
+        return 0
+    print(f"Use of the card{f' since {args.since}' if args.since else ''}, finished jobs and "
+          "reservations:")
+    for who in sorted(by):
+        sums = by[who]
+        print(f"  {who}: jobs {format_duration(sums['jobs'])} ({sums['job_count']}), reserved "
+              f"{format_duration(sums['reserved'])} ({sums['reservation_count']})")
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="card",
@@ -644,11 +717,14 @@ def build_parser():
     release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     wait = verbs.add_parser("wait", help="return when a job has ended, saying how")
     wait.add_argument("job", type=int, help="the job's number")
+    usage = verbs.add_parser("usage", help="who has used the card, and for how long")
+    usage.add_argument("--since", metavar="YYYY-MM-DD", help="count only use after this day began")
+    usage.add_argument("--json", action="store_true", help="the same as JSON, for programs")
     return parser
 
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
-         "release": command_release, "wait": command_wait}
+         "release": command_release, "wait": command_wait, "usage": command_usage}
 
 
 def parse(argv):
