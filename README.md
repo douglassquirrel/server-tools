@@ -23,7 +23,8 @@ named in your settings file and present in your known_hosts.
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
   may write in. Nothing else is installed. For `after-job`, also `tar`, `tail`, `who` and, with
   `--tmux`, `tmux`, which any Linux server has.
-- On the Mac, for `after-job`: `ssh` and `tar`, which macOS has.
+- On the Mac, for `after-job`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
+  `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
 - For development: macOS or Linux with Python 3.9 or later.
 
 ## Installation
@@ -191,11 +192,16 @@ commands are split into words as a shell would, and run without one.
 
 1. **Waits** for the job to end, asking the server every minute on a new connection: with
    `--card-job N`, until `card status --json` shows job N ended; with `--tmux SESSION`, until the
-   tmux session has gone. A lost connection is asked again; after `--give-up` (default 1h) with no
-   connection it gives up and stops nothing.
+   tmux session has gone. It says when it starts waiting (once the server has answered), and each
+   hour that it is still waiting. A lost connection (ssh timing out or refused) is asked again each
+   minute, and it says when the connection is back. After `--give-up` (default 1h) of failed tries
+   it gives up, stops nothing, and says the server may still be running and costing. Time the Mac
+   spends asleep does not count towards `--give-up`.
 2. **Copies** each `--copy SERVER_PATH LOCAL_FOLDER`, whatever the job's outcome, by tar over the
    same ssh, leaving out `--exclude` patterns, into LOCAL_FOLDER (made if missing). Files of the
-   same name there are replaced; nothing is deleted.
+   same name there are replaced; nothing is deleted. A copy cut off by a lost connection is done
+   again whole once the connection is back (part of it may be in the folder meanwhile), and the
+   server is never stopped on a copy that did not finish.
 3. **Checks the outcome:** a card job must have ended by itself with exit `--expect-exit` (default
    0); a tmux job must have `--marker` in the last five lines of `--log`.
 4. **Stops**, only with `--stop`, only if the outcome is right, every copy worked, card has nothing
@@ -215,6 +221,14 @@ temporary paths shortened here):
 08:03:00Z gex: state: stopped
 08:03:00Z gex: stopped gex after job 7.
 ```
+
+**What it needs from the Mac.** While it runs, `after-job` keeps the Mac from idle sleep itself
+(macOS's `caffeinate -i`, for as long as `after-job` runs), so there is no need to wrap it in
+`caffeinate`. A closed lid, or sleep chosen from the menu, still puts the Mac to sleep: then nothing
+is asked until it wakes. Time asleep does not count towards `--give-up`; an ssh call open when the
+Mac slept ends within about three minutes of waking (ssh's keep-alive) and is asked again. The
+Mac needs a network that the server's firewall lets in; on another network every try fails until
+`--give-up`.
 
 `--dry-run` connects once, says where the job stands, what it would wait for and copy, and
 whether it would stop as things are now; it copies, stops and logs nothing.
@@ -258,7 +272,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 175 tests, about 6 seconds, coverage 100%
+.venv/bin/pytest          # the whole suite: 186 tests, about 12 seconds, coverage 100%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -288,6 +302,11 @@ server, which connects once and changes nothing.
 
 - 6 December 2026: `card` is new; `card status --json` added the same day.
 - 6 December 2026: `after-job` is new.
+- 7 December 2026: `after-job` holds up across a lost connection and a sleeping Mac: time asleep no
+  longer counts towards `--give-up`; it says when the connection is back and each hour that it is
+  still waiting; giving up says the server may still be running; it keeps the Mac from idle sleep
+  itself; a server's `card` too old for `status --json` is named as such. Its output has new lines,
+  and the first "waiting" line now comes once the server has answered.
 
 ## Contributing
 
