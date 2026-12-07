@@ -18,12 +18,15 @@ or a tmux session and a line in its log), copies the results home, and, only whe
 when it is safe, stops the server with a command you give it. It connects by ssh only to a server
 named in your settings file and present in your known_hosts.
 
+The third is **`server-card`**, run on the Mac: a thin front end that runs `card`'s own commands
+on the server, so a project takes and releases the card without writing ssh.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
   may write in. Nothing else is installed. For `after-job`, also `tar`, `tail`, `who` and, with
   `--tmux`, `tmux`, which any Linux server has.
-- On the Mac, for `after-job`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
+- On the Mac, for `after-job` and `server-card`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
   `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
 - For development: macOS or Linux with Python 3.9 or later.
 
@@ -59,8 +62,9 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ```
 card [--dir DIR] run --who NAME --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
-card [--dir DIR] reserve DURATION [--who NAME] [--dry-run]
-card [--dir DIR] release [--dry-run]
+card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
+card [--dir DIR] release [--who NAME] [--free] [--dry-run]
+card [--dir DIR] usage [--since YYYY-MM-DD] [--json]
 card [--dir DIR] wait JOB
 ```
 
@@ -79,6 +83,10 @@ OWNER=ana
 SHORT=30m
 # How long a job is given to stop when asked, before it is killed (default 60s).
 GRACE=60s
+# Optional: a command that empties the card, for release --free (here, ComfyUI's own call).
+FREE=curl -s -X POST http://127.0.0.1:8188/free -H "Content-Type: application/json" -d '{"unload_models": true, "free_memory": true}'
+# Optional: a command whose first line says the card's memory in use, for status.
+MEMORY=nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 ```
 
 ### card run
@@ -129,14 +137,31 @@ Ended lately:
 `reserve DURATION` holds the card for the owner (or `--who NAME`) for that long, then lets go by
 itself. Only the holder's jobs start meanwhile, ahead of the queue. A stoppable job of another
 name that is running is stopped and put back at the head of the queue; one that is not stoppable
-runs to its end first. Reserving again as the holder replaces the reservation; another name is
-refused while it holds.
+runs to its end first. Reserving again as the holder replaces the reservation. Another name is
+refused while it holds; with `--wait` it queues instead (the owner's ahead of the others'), and
+takes the card when its turn comes. `status` lists the reservations waiting.
+
+`release` ends the reservation now; with `--who NAME`, only if that name holds it. With `--free`
+it then runs `FREE` from `card.conf` and prints what it says, so the next holder finds the card
+empty (exit 126 if it fails). Services that keep a model loaded with no call to unload it (vLLM)
+are not emptied this way: stopping them is their own project's job.
 
 ```
 $ ./card reserve 2h
 card: reserved for ana until 19:22Z. Nothing is running.
 $ ./card release
 card: the reservation for ana is ended.
+```
+
+### card usage
+
+Each job that ran, and each reservation when it ends, adds a line to `usage.log` in the folder:
+who, from, to. `usage [--since YYYY-MM-DD] [--json]` sums the finished use by name, to share the
+server's cost; a job run during its own project's reservation counts under both. Reads only.
+
+```
+$ ./card usage
+No use of the card recorded yet.
 ```
 
 ### card wait
@@ -254,6 +279,48 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 127 | the stop or state command failed or could not start |
 | 130 | interrupted (Ctrl-C); nothing stopped |
 
+## server-card
+
+```
+server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VERB]
+```
+
+Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait` and `usage`; its arguments are
+passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
+
+```
+server-card reserve 2h --who film-director --wait
+server-card run --who film-director --limit 45m -- make-video --scene 3
+server-card release --who film-director --free
+server-card status
+server-card usage --since 2026-12-01
+```
+
+It reads the same settings file as `after-job` (the server's `card` line names the `card`
+command there), and connects, with the same checks, only to a server named there and in its
+known_hosts. `--server NAME` picks one; with only one server in the file it may be left out.
+
+**One settings file for every project:** without `--settings`, both `server-card` and `after-job`
+read the file named by `SERVER_TOOLS_SETTINGS`, else `servers.conf` in the working folder. Projects
+that share a server set `SERVER_TOOLS_SETTINGS` to one file (here, `~/projects/servers/servers.conf`,
+with its known_hosts beside it); when the server's address changes at a start, whoever starts it
+writes the new address there once.
+
+It never starts or stops a server. Connections are not retried: a server it cannot reach is exit
+143, and ssh's own line says why. A `run` ended on the Mac (Ctrl-C, a lost connection) is not
+stopped on the server at once: `card` there notices only when it next writes. For long jobs, start
+them on the server inside tmux, or hold the card with `reserve` and run them as usual.
+
+| Code | Meaning |
+|---|---|
+| card's own | whatever `card` on the server returned (see its table below) |
+| 2 | bad arguments, or a verb `card` does not have |
+| 140 | the settings file is missing or wrong, names no `card` for the server, or names several servers and `--server` names none |
+| 141 | the server is refused: not in the settings file, or not in known_hosts |
+| 142 | the server's key cannot be read |
+| 143 | the server cannot be reached (it may be stopped) |
+
 ## Errors and exit codes: card
 
 | Code | Meaning | What to do |
@@ -266,13 +333,14 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 123 | the command could not be started | check its name and path |
 | 124 | `card` itself was stopped (Ctrl-C, SIGTERM, SIGHUP); its job was stopped and taken off | |
 | 125 | `wait`: no such job, or it ended too long ago to be remembered | `card status` |
+| 126 | `release --free`: the `FREE` command failed or could not start | check `FREE` in `card.conf` |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 186 tests, about 12 seconds, coverage 100%
+.venv/bin/pytest          # the whole suite: 234 tests, about 9 seconds, coverage 100%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -307,6 +375,11 @@ server, which connects once and changes nothing.
   still waiting; giving up says the server may still be running; it keeps the Mac from idle sleep
   itself; a server's `card` too old for `status --json` is named as such. Its output has new lines,
   and the first "waiting" line now comes once the server has answered.
+- 7 December 2026: `server-card` is new. `card` gains `reserve --wait` (queued reservations), `release --who`
+  and `--free`, `usage`, and FREE and MEMORY in `card.conf`; a reservation by another name is now refused
+  with a pointer to `--wait`, and `status` shows reservations waiting and the card's memory. The server's
+  `card` must be brought up to date for `server-card`. `after-job` and `server-card` read
+  `SERVER_TOOLS_SETTINGS` when `--settings` is not given.
 
 ## Contributing
 
