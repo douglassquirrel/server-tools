@@ -32,8 +32,8 @@ def read_settings(path, program):
     """The project's settings: its log folder, known_hosts and servers, paths made whole."""
     path = Path(path)
     if not path.is_file():
-        raise ServerError(f"{program}: there is no settings file {path}: write one as the "
-                            "README shows", 120)
+        raise ServerError(f"{program}: there is no settings file {path}: give --settings FILE, or set "
+                          "SERVER_TOOLS_SETTINGS to the file; to write one, see the README", 120)
     parser = configparser.ConfigParser(interpolation=None)
     try:
         parser.read_string(path.read_text(encoding="utf-8"))

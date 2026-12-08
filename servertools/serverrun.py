@@ -461,8 +461,8 @@ class CaseKeepingParser(configparser.ConfigParser):
 def refuse_unreadable_settings(path, error):
     """The one message for a settings file that is not there, and the one for a file that is."""
     if isinstance(error, FileNotFoundError):
-        refuse(EXIT_SETTINGS, f"there is no settings file at {path}; write one, or name the file "
-                              "to read with --settings")
+        refuse(EXIT_SETTINGS, f"there is no settings file at {path}; name the file to read with "
+                              f"--settings, or set {SHARED_SETTINGS_VARIABLE} to it, or write one")
     refuse(EXIT_SETTINGS, f"the settings file {path} cannot be read ({explain(error)}); make it "
                           "readable, or name another file with --settings")
 

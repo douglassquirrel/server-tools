@@ -53,6 +53,12 @@ class SharedSettingsTest(ServerRunTest):
         self.assert_refused(result, 121)
         self.assertIn(self.shared.encode("utf-8"), result.err)
 
+    def test_a_missing_settings_file_is_refused_naming_both_ways_to_give_one(self):
+        result = self.run_program(["gex", COMMAND], cwd=self.folder("empty"))
+        self.assert_refused(result, 121)
+        self.assertIn(b"--settings", result.err)
+        self.assertIn(b"SERVER_TOOLS_SETTINGS", result.err)
+
     def test_help_names_SERVER_TOOLS_SETTINGS(self):
         result = self.run_program(["--help"], cwd=self.folder("empty"))
         self.assertEqual(result.code, 0)

@@ -64,7 +64,8 @@ def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(t
 def test_refuses_a_settings_file_that_does_not_exist(tmp_path):
     missing = tmp_path / "servers.conf"
     assert refusal(lambda: afterjob.read_settings(missing)) == (
-        120, f"after-job: there is no settings file {missing}: write one as the README shows")
+        120, (f"after-job: there is no settings file {missing}: give --settings FILE, or set SERVER_TOOLS_SETTINGS "
+             "to the file; to write one, see the README"))
 
 
 def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
