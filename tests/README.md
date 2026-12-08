@@ -33,16 +33,27 @@ results), and puts `tests/stubs/` first on PATH:
 
 For `server-run`, `server_run/`:
 
-- `test_server_run.py` and `test_mending.py`: the suite `server-run` was written against (150 tests), kept as it was given,
-  so that it can be run again unchanged. Each test makes a world of its own in a temporary folder and starts the program
-  (through the link `server-run`, to the checkout's own) with only PATH and HOME in its environment, PATH holding only that
-  test's folder: `ssh` there is a copy of `standin-ssh`, a pretend ssh that connects to nothing, runs the steps of a plan
-  the test writes, and records its arguments and input. **Marked slow** (`conftest.py`), because every test starts the
-  program as a process and waits on real pipes and signals: about a minute in all. One test needs Python 3.10 and is
-  skipped on 3.9.
+- `test_server_run.py` and `test_mending.py`: the suite `server-run` was written against (150 tests), fitted here to this
+  project's rules (8 December 2026): what each test checks is unchanged. Each test makes a world of its own in a temporary
+  folder, with only PATH and HOME (and coverage's own variables) in the program's environment, PATH holding only that
+  test's folder: `ssh` there is a link to `standin-ssh`, a pretend ssh kept in the repository that connects to nothing,
+  runs the steps of a plan the test writes, and records its arguments and input. Most tests call `server-run`'s `main` in
+  the test's own process (`run_in_process`, which sets up the same environment, folder and umask, catches the output at
+  the file descriptors and puts everything back). Those that need a process of their own start the program (through the
+  link `server-run`, to the checkout's launcher): signals, a closed output, input of its own, a file size limit (set by a
+  small wrapper that then starts the program), and runs whose log entries are told apart by process number. One test
+  needs Python 3.10 and is skipped on 3.9.
 - `test_shared_settings.py`: this project's own, for what was changed here: `SERVER_TOOLS_SETTINGS`.
 
-`server-run`'s lines are not counted in the coverage figure: it is one file started as a program, not imported.
+`servertools/serverrun.py` is counted in the coverage figure, the runs started as programs included (coverage's
+`patch = ["subprocess"]`; the run under a file size limit is left out, as coverage could not write its data). It stands
+at 95%: the lines not reached are the answers to failures of the operating system that these tests do not cause (a log
+that stops taking lines part-way, an output that cannot be read, ssh that cannot be started though it is on PATH, a
+settings file that is not UTF-8, a key path left empty) and two narrow timings of a stop.
+
+Still against the rules here, left as they were given: these tests read the real clock (a test the UTC day changes in is
+skipped) and wait on the program and the stand-in by polling every hundredth of a second, as it is a real process they
+wait on.
 
 `test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
 the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call

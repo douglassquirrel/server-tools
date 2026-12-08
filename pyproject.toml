@@ -9,10 +9,9 @@ markers = ["slow: needs real time (a real render, encode or speech); left out by
 
 [tool.coverage.run]
 branch = true
+# Count the code of the tools the tests start as programs too (server-run's tests start it for each test).
+patch = ["subprocess"]
 
 [tool.ruff]
 target-version = "py39"
 line-length = 100
-# server-run's given suite is kept exactly as it was given, so that it can be run again unchanged:
-# it is not linted here (tests/README.md).
-extend-exclude = ["tests/server_run/test_server_run.py", "tests/server_run/test_mending.py"]

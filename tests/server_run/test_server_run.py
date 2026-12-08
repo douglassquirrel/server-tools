@@ -26,9 +26,14 @@ import time
 import unicodedata
 import unittest
 
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
+from servertools import serverrun
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROGRAM = os.path.abspath(os.environ.get("SERVER_RUN") or os.path.join(HERE, "server-run"))
 STANDIN = os.path.join(HERE, "standin-ssh")
+# The program's code, read by the tests of its source; PROGRAM is the launcher that runs it.
+SOURCE = os.path.normpath(os.path.join(HERE, "..", "..", "servertools", "serverrun.py"))
 
 ADDRESS = "203.0.113.7"
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInventedHostKeyForTestsOnly0000000000"
@@ -127,11 +132,22 @@ def remove_tree(root):
     shutil.rmtree(root, ignore_errors=True)
 
 
+def program_env(bin_dir, home):
+    """The program's whole environment: PATH and HOME, and coverage's own variables, so that a run
+    under coverage is counted; nothing else of the test's environment."""
+    env = {"PATH": bin_dir, "HOME": home}
+    env.update({key: value for key, value in os.environ.items() if key.startswith("COVERAGE_")})
+    return env
+
+
 def default_signals():
-    # The program and the stand-in start with the default action for the stopping signals, whatever the
-    # shell that started the tests ignored.
+    """The program and the stand-in start with the default action for the stopping signals, whatever the
+    shell that started the tests ignored. A started program takes the default for a signal this process
+    handles, but keeps one it ignores: so here, in the tests' own process, an ignored one is set back to the
+    default (no code is run in the child between fork and exec, which is unsafe while threads run)."""
     for number in SIGNALS.values():
-        signal.signal(number, signal.SIG_DFL)
+        if signal.getsignal(number) == signal.SIG_IGN:
+            signal.signal(number, signal.SIG_DFL)
 
 
 def gex(**changes):
@@ -214,9 +230,9 @@ class ServerRunTest(unittest.TestCase):
         self.addCleanup(remove_tree, self.root)
         self.runs = []
         self.addCleanup(self.stop_leftovers)
+        default_signals()
         self.bin = self.folder("bin")
-        shutil.copyfile(STANDIN, os.path.join(self.bin, "ssh"))
-        os.chmod(os.path.join(self.bin, "ssh"), 0o755)
+        os.symlink(STANDIN, os.path.join(self.bin, "ssh"))
         os.symlink(sys.executable, os.path.join(self.bin, "python3"))
         self.home = self.folder("home")
         self.records = self.folder("records")
@@ -283,14 +299,25 @@ class ServerRunTest(unittest.TestCase):
               close_stderr=False):
         started, clock = utc_now().replace(microsecond=0), time.monotonic()
         proc = subprocess.Popen([sys.executable, PROGRAM] + list(args), cwd=cwd or self.root,
-                                env={"PATH": bin_dir or self.bin, "HOME": self.home},
-                                stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                preexec_fn=default_signals, umask=0o022)
+                                env=dict(program_env(bin_dir or self.bin, self.home), **self.extra_env()),
+                                stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, umask=0o022)
         running = Running(proc, started, clock, close_stdout, close_stderr)
         self.runs.append(running)
         return running
 
+
+    # Most tests run the program's main in this process (this project's rule: a program started under coverage pays
+    # for coverage starting each time); a test that needs a process of its own (signals, a closed output, its own
+    # input, two runs whose log entries are told apart by process number) sets in_process = False or uses start().
+    in_process = True
+
+    def extra_env(self):
+        """Variables a subclass adds to the program's environment."""
+        return {}
+
     def run_program(self, args, cwd=None, bin_dir=None, stdin_data=None):
+        if self.in_process and stdin_data is None:
+            return self.run_in_process(args, cwd=cwd, bin_dir=bin_dir)
         stdin = subprocess.PIPE if stdin_data is not None else subprocess.DEVNULL
         running = self.start(args, cwd=cwd, bin_dir=bin_dir, stdin=stdin)
         if stdin_data is not None:
@@ -300,6 +327,45 @@ class ServerRunTest(unittest.TestCase):
             except OSError:
                 pass
         return running.finish()
+
+    def run_in_process(self, args, cwd=None, bin_dir=None):
+        """main(args) here, as a run started by start() would see the world: the same environment, folder and
+        umask, its output caught at the file descriptors; everything put back afterwards."""
+        args = [os.fsdecode(arg) if isinstance(arg, bytes) else arg for arg in args]
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            started, clock = utc_now().replace(microsecond=0), time.monotonic()
+            code = self.main_here(args, cwd, bin_dir, out, err)
+            seconds = time.monotonic() - clock
+            out.seek(0)
+            err.seek(0)
+            return Result(code, out.read(), err.read(), os.getpid(), started, utc_now(), seconds)
+
+    def main_here(self, args, cwd, bin_dir, out, err):
+        """serverrun.main(args) with its world set up as start() sets it, then put back."""
+        saved_env, saved_cwd = dict(os.environ), os.getcwd()
+        saved_signals = {number: signal.getsignal(number) for number in SIGNALS.values()}
+        saved_fds = [os.dup(1), os.dup(2)]
+        os.environ.clear()
+        os.environ.update(dict(program_env(bin_dir or self.bin, self.home), **self.extra_env()))
+        os.chdir(cwd or self.root)
+        saved_umask = os.umask(0o022)
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.dup2(out.fileno(), 1)
+            os.dup2(err.fileno(), 2)
+            return serverrun.main(args)
+        finally:
+            os.dup2(saved_fds[0], 1)
+            os.dup2(saved_fds[1], 2)
+            for fd in saved_fds:
+                os.close(fd)
+            os.umask(saved_umask)
+            os.chdir(saved_cwd)
+            os.environ.clear()
+            os.environ.update(saved_env)
+            for number, handler in saved_signals.items():
+                signal.signal(number, handler)
 
     # -- what happened --
 
@@ -399,7 +465,7 @@ class ServerRunTest(unittest.TestCase):
             if index == 3:
                 self.assertEqual(resolve(cwd, have), want, "the key path")
             elif index == 11:
-                inner = re.match(r'UserKnownHostsFile="(.*)"\Z', have, re.S)
+                inner = re.match(r'UserKnownHostsFile="(.*)"\Z', have, re.DOTALL)
                 self.assertIsNotNone(inner, f"argument {have!r}")
                 self.assertEqual(resolve(cwd, inner.group(1)), want[len('UserKnownHostsFile="'):-1])
             else:
@@ -541,8 +607,8 @@ class SettingsRefusedTests(ServerRunTest):
     def test_refuses_text_that_is_not_ini(self):
         self.check_cases([
             ("no section header", "log = server-log\n"),
-            ("a line that is neither section nor key", "[project]\nlog = server-log\nknown_hosts = known_hosts\n"
-                                                        "just words\n"),
+            ("a line that is neither section nor key", ("[project]\nlog = server-log\nknown_hosts = known_hosts\n"
+                                                         "just words\n")),
             ("empty file", ""),
         ])
 
@@ -987,8 +1053,8 @@ class PassThroughTests(ServerRunTest):
         self.plan(steps=[write("half a line, "), wait_file(go), write("the rest\n")])
         running = self.start(self.args("gex", COMMAND))
         arrived = running.wait_output(which, b"half a line, ")
-        touch_go = open(go, "w")
-        touch_go.close()
+        with open(go, "w"):
+            pass
         result = running.finish()
         self.assertTrue(arrived, f"output without a newline was held back on std{which}")
         self.assertEqual(result.code, 0)
@@ -1000,6 +1066,7 @@ class PassThroughTests(ServerRunTest):
         self.check_passes_part_line_at_once("err")
 
     def test_exits_with_the_commands_own_exit_code(self):
+        self.in_process = False   # its runs' entries are told apart by process number
         for code in (0, 1, 3, 42, 120, 125, 254):
             with self.subTest(code):
                 result = self.run_ok(exit=code)
@@ -1071,6 +1138,7 @@ class LogTests(ServerRunTest):
         self.assertTrue(new_header and int(new_header.group(3)) == result.pid, "the new entry is not appended")
 
     def test_two_runs_append_two_entries_with_different_ids(self):
+        self.in_process = False   # its runs' entries are told apart by process number
         first = self.run_ok(steps=[out("one\n")])
         second = self.run_ok(steps=[out("two\n")])
         first_id = self.assert_entry(first, ["$ " + COMMAND, "| one"], ("exit", 0), only=False)
@@ -1361,7 +1429,7 @@ class SignalTests(ServerRunTest):
                         "the lines between the first and the last are not the command's lines in order")
         for record in self.standin_records():
             self.assertFalse(record["finished"], "ssh ran to its end after the stop")
-            self.assertTrue(wait_until(lambda: not alive(record["pid"])), "ssh was not stopped")
+            self.assertTrue(wait_until(lambda pid=record["pid"]: not alive(pid)), "ssh was not stopped")
 
     def long_script(self):
         lines = [f"echo step {i:06d}" for i in range(200000)]
@@ -1416,6 +1484,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assert_entry(result, ["$ " + COMMAND], ("exit", 0), only=False)
 
     def test_entries_whose_process_is_still_running_are_left_alone(self):
+        self.in_process = False   # its runs' entries are told apart by process number
         day = utc_today()
         old = [self.header(day, "1a1a1a", os.getpid()), "1a1a1a$ serve",
                self.header(day, "1b1b1b", 1), "1b1b1b$ init"]
@@ -1463,7 +1532,7 @@ class NoEndRecordedTests(ServerRunTest):
         result = self.run_ok()
         self.same_day_or_skip(today)
         self.assertEqual(self.read_lines(path), old + ["[4a4a4a unfinished: no end was recorded]"])
-        entry, _, new_path, _ = self.entry_of(result.pid)
+        _, _, new_path, _ = self.entry_of(result.pid)
         self.assertEqual(os.path.basename(new_path), f"{today}.log")
         self.assertNotIn("4a4a4a", "\n".join(self.read_lines(new_path)))
 
@@ -1495,8 +1564,8 @@ class NoEndRecordedTests(ServerRunTest):
         lines = [line for path in self.log_files() for line in self.read_lines(path)]
         marks = [line for line in lines if line == f"[{entry} unfinished: no end was recorded]"]
         self.assertEqual(len(marks), 1)
-        new_header = [n for n, line in enumerate(lines)
-                      if HEADER_RE.match(line) and int(HEADER_RE.match(line).group(3)) == result.pid][0]
+        new_header = next(n for n, line in enumerate(lines)
+                          if HEADER_RE.match(line) and int(HEADER_RE.match(line).group(3)) == result.pid)
         self.assertLess(lines.index(marks[0]), new_header)
         self.assert_entry(result, ["$ " + COMMAND], ("exit", 0), only=False)
 
@@ -1655,12 +1724,13 @@ class LogRefusedTests(ServerRunTest):
 class SourceTests(unittest.TestCase):
 
     def setUp(self):
-        with open(PROGRAM, encoding="utf-8") as handle:
+        with open(SOURCE, encoding="utf-8") as handle:
             self.source = handle.read()
         self.tree = ast.parse(self.source)
 
     def test_first_line_is_env_python3(self):
-        self.assertEqual(self.source.split("\n", 1)[0], "#!/usr/bin/env python3")
+        with open(PROGRAM, encoding="utf-8") as handle:
+            self.assertEqual(handle.readline(), "#!/usr/bin/env python3\n")
 
     def test_the_masks_are_in_one_top_level_constant_named_MASKS(self):
         names = []
@@ -1673,9 +1743,9 @@ class SourceTests(unittest.TestCase):
 
     def test_never_starts_a_shell(self):
         for node in ast.walk(self.tree):
-            if isinstance(node, ast.keyword) and node.arg == "shell":
-                if not (isinstance(node.value, ast.Constant) and node.value.value is False):
-                    self.fail("a call passes shell= with something other than False")
+            if (isinstance(node, ast.keyword) and node.arg == "shell"
+                    and not (isinstance(node.value, ast.Constant) and node.value.value is False)):
+                self.fail("a call passes shell= with something other than False")
             if isinstance(node, ast.Attribute) and node.attr in ("system", "popen", "getoutput",
                                                                  "getstatusoutput", "spawnl", "spawnlp"):
                 self.fail(f"uses .{node.attr}")

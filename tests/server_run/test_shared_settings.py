@@ -1,15 +1,13 @@
 """server-run finds the shared settings file as server-card and after-job do (Settled 21): the file named by
 --settings, else the one named by SERVER_TOOLS_SETTINGS, else servers.conf in the current folder.
 
-These tests are this project's own; they use the given suite's world (test_server_run.py), whose program starts
-with only PATH and HOME in its environment, adding SERVER_TOOLS_SETTINGS where a test sets it.
+These tests are this project's own; they use the given suite's world (test_server_run.py), whose program sees only
+PATH and HOME in its environment, adding SERVER_TOOLS_SETTINGS where a test sets it. One starts the program as a
+program, the rest call its main in this process.
 """
 import os
-import subprocess
-import sys
-import time
 
-from test_server_run import COMMAND, PROGRAM, Running, ServerRunTest, settings_text, utc_now
+from test_server_run import COMMAND, ServerRunTest, settings_text
 
 
 class SharedSettingsTest(ServerRunTest):
@@ -18,18 +16,16 @@ class SharedSettingsTest(ServerRunTest):
         super().setUp()
         self.shared = None
 
-    def start(self, args, cwd=None, bin_dir=None, stdin=subprocess.DEVNULL, close_stdout=False,
-              close_stderr=False):
-        """Start the program as the given suite does, with SERVER_TOOLS_SETTINGS when self.shared is set."""
-        env = {"PATH": bin_dir or self.bin, "HOME": self.home}
-        if self.shared is not None:
-            env["SERVER_TOOLS_SETTINGS"] = self.shared
-        started, clock = utc_now().replace(microsecond=0), time.monotonic()
-        proc = subprocess.Popen([sys.executable, PROGRAM] + list(args), cwd=cwd or self.root, env=env,
-                                stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        running = Running(proc, started, clock, close_stdout, close_stderr)
-        self.runs.append(running)
-        return running
+    def extra_env(self):
+        """SERVER_TOOLS_SETTINGS, when a test has set self.shared."""
+        return {} if self.shared is None else {"SERVER_TOOLS_SETTINGS": self.shared}
+
+    def test_the_program_itself_finds_the_file_named_by_SERVER_TOOLS_SETTINGS(self):
+        self.in_process = False
+        self.shared = self.settings
+        result = self.run_program(["gex", COMMAND], cwd=self.folder("elsewhere"))
+        self.assertEqual(result.code, 0, result.err)
+        self.assert_entry(result, ["$ " + COMMAND], ("exit", 0))
 
     def test_uses_the_file_named_by_SERVER_TOOLS_SETTINGS_when_no_settings_flag_is_given(self):
         self.shared = self.settings

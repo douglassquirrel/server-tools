@@ -459,14 +459,14 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest                 # the whole suite: 412 tests, about a minute
-.venv/bin/pytest -m "not slow"   # all but server-run's given suite: 262 tests, about 13 seconds
-.venv/bin/ruff check .           # lint
+.venv/bin/pytest          # the whole suite: 413 tests, about 30 seconds, coverage 99%
+.venv/bin/ruff check .    # lint
 ```
 
-Coverage is measured for `servertools/` (100%). `server-run` is one file started as a program by
-its tests, so its lines are not measured: `tests/server_run/` holds the suite it was written against
-(150 tests, marked slow) and this project's own tests of what was changed here.
+Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
+for every tool but `server-run`, which is at 95% (`tests/README.md` says which lines and why).
+`tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
+what was changed here. No test is marked slow.
 
 No test touches the network or a real server. `tests/tier1/` tests pure functions;
 `tests/tier2/` runs `card` and `after-job` against stand-in commands kept in `tests/stubs/` (for

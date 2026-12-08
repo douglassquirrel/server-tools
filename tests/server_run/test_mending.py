@@ -12,17 +12,42 @@ docstring quotes that fault's heading in the change request.
 import ast
 import io
 import os
-import resource
 import subprocess
 import sys
 import time
 import tokenize
 import unittest
 
-from test_server_run import (ADDRESS, COMMAND, PROGRAM, Running, ServerRunTest, alive, dead_pid,
-                             default_signals, err, gex, out, settings_text, utc_now, utc_today, wait_until)
+from test_server_run import (
+    ADDRESS,
+    COMMAND,
+    PROGRAM,
+    SOURCE,
+    Running,
+    ServerRunTest,
+    alive,
+    dead_pid,
+    err,
+    gex,
+    out,
+    program_env,
+    settings_text,
+    utc_now,
+    utc_today,
+    wait_until,
+)
 
 MAX_FUNCTION_LINES = 30   # the coding standard's limit for a function, its docstring included
+# Starts a program (the words after the limit) with its files capped at the limit, in bytes. Writing past
+# RLIMIT_FSIZE fails with EFBIG for every user, root included (Python ignores SIGXFSZ), so a log can be made to
+# stop taking lines without tricks that only work for an ordinary user. Set here and then exec, rather than in
+# the child between fork and exec, which is unsafe while threads run.
+LIMITED = """import os, resource, sys
+limit = int(sys.argv[1])
+_, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit if hard == resource.RLIM_INFINITY else min(limit, hard), hard))
+os.execv(sys.argv[2], sys.argv[2:])
+"""
 NOT_UTF8_COMMAND = b"echo caf\xff ok \xfe end"            # two bytes that are not valid UTF-8
 NOT_UTF8_SHOWN = "echo caf� ok � end"            # the same, as the log shows it
 
@@ -36,28 +61,31 @@ class MendingTest(ServerRunTest):
         super().setUp()
         self.file_size_limit = None
 
+    @property
+    def in_process(self):
+        """A run under a file size limit needs a process of its own, which the limit is set in."""
+        return self.file_size_limit is None
+
     def start(self, args, cwd=None, bin_dir=None, stdin=subprocess.DEVNULL, close_stdout=False,
               close_stderr=False):
         """Start the program as the given suite does, with file_size_limit applied to it."""
         started, clock = utc_now().replace(microsecond=0), time.monotonic()
-        proc = subprocess.Popen([sys.executable, PROGRAM] + list(args), cwd=cwd or self.root,
-                                env={"PATH": bin_dir or self.bin, "HOME": self.home},
-                                stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                preexec_fn=self.prepare_child, umask=0o022)
+        command = [sys.executable, PROGRAM] + list(args)
+        if self.file_size_limit is not None:
+            command = [sys.executable, "-c", LIMITED, str(self.file_size_limit)] + command
+        proc = subprocess.Popen(command, cwd=cwd or self.root, env=self.child_env(bin_dir),
+                                stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, umask=0o022)
         running = Running(proc, started, clock, close_stdout, close_stderr)
         self.runs.append(running)
         return running
 
-    def prepare_child(self):
-        """In the program's process before it starts: default signals, and the file size limit.
-
-        Writing past RLIMIT_FSIZE fails with EFBIG for every user, root included (Python ignores SIGXFSZ),
-        so a log can be made to stop taking lines without tricks that only work for an ordinary user."""
-        default_signals()
+    def child_env(self, bin_dir):
+        """The program's environment. Under a file size limit coverage could not write its own data, so
+        such a run is left out of coverage."""
+        env = program_env(bin_dir or self.bin, self.home)
         if self.file_size_limit is not None:
-            _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
-            soft = self.file_size_limit if hard == resource.RLIM_INFINITY else min(self.file_size_limit, hard)
-            resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+            env = {key: value for key, value in env.items() if not key.startswith("COVERAGE_")}
+        return env
 
     def fill_todays_log(self):
         """Give today's log one finished entry of about 60 KB; return (day, its path, its size)."""
@@ -311,7 +339,7 @@ class MendingTests(MendingTest):
         Today's log may grow by 1 KB only: room for the entry's first lines, not for the output."""
         day, path, size = self.fill_todays_log()
         self.file_size_limit = size + 1024
-        flood = "".join("output line %04d %s\n" % (number, "y" * 50) for number in range(2000)).encode("ascii")
+        flood = "".join(f"output line {number:04d} {'y' * 50}\n" for number in range(2000)).encode("ascii")
         remote_err = b"remote: all done\n"
         self.plan(steps=[out(flood), err(remote_err)], exit=7, logdir=self.folder("no-logs"))
         result = self.run_program(self.args("gex", COMMAND))
@@ -408,7 +436,7 @@ class MendingTests(MendingTest):
 class SourceRuleTests(unittest.TestCase):
 
     def setUp(self):
-        with open(PROGRAM, encoding="utf-8") as handle:
+        with open(SOURCE, encoding="utf-8") as handle:
             self.source = handle.read()
 
     def test_K3_no_function_is_longer_than_30_lines(self):
@@ -420,7 +448,7 @@ class SourceRuleTests(unittest.TestCase):
     def test_K4_python_3_9_can_parse_the_program(self):
         """K4. Python 3.9."""
         try:
-            ast.parse(self.source, filename=PROGRAM, feature_version=(3, 9))
+            ast.parse(self.source, filename=SOURCE, feature_version=(3, 9))
         except SyntaxError as error:
             self.fail(f"Python 3.9 cannot parse the program: {error}")
 
