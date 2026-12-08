@@ -1,4 +1,6 @@
 """Tier 2: reserve and release, and what a reservation does to the job running."""
+import time
+
 from conftest import START, STUBS, card_main, end, other_job, read_state, write_state
 
 
@@ -85,13 +87,20 @@ def test_a_dry_run_release_changes_nothing(clock, folder, capsys):
 
 def test_a_stoppable_job_is_stopped_for_a_reservation_and_runs_again_after(clock, folder, tmp_path,
                                                                            monkeypatch, capsys):
-    monkeypatch.setenv("CARD_TEST_MARK", str(tmp_path / "mark"))
+    mark = tmp_path / "mark"
+    monkeypatch.setenv("CARD_TEST_MARK", str(mark))
 
-    def reserve_then_wait_longer_for_the_quick_second_run():
+    def reserve_once_it_has_begun_then_wait_longer_for_the_quick_second_run():
+        # A stand-in macOS has not run from this path before takes a moment to start; stopped
+        # before it has written its mark, its second run would be a long one too.
+        deadline = time.monotonic() + 20
+        while not mark.exists():
+            assert time.monotonic() < deadline, "the job did not begin within the time"
+            time.sleep(0.01)
         reserve(clock, folder, "1m")
         clock.real_wait = 5
 
-    clock.at(3, reserve_then_wait_longer_for_the_quick_second_run)
+    clock.at(3, reserve_once_it_has_begun_then_wait_longer_for_the_quick_second_run)
     code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1h",
                      "--stoppable", "--", str(STUBS / "long-first-time"))
     assert code == 0
