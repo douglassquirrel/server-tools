@@ -26,12 +26,17 @@ over ssh, passes the output through as it arrives, and keeps a log that reads as
 would have, with secrets masked. It was written by an open model working from a task and tests set
 here, and checked against those tests and read line by line before it was taken in.
 
+The fifth is **`server-copy`**, run on the Mac, a temporary tool: it copies files and folders to a
+server (`put`) or from it (`get`), by tar over the same checked ssh, replaces nothing unless asked,
+and checks every file at both ends afterwards. A fuller one, with progress and listing, is to
+replace it.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
   may write in. Nothing else is installed. For `after-job`, also `tar`, `tail`, `who` and, with
-  `--tmux`, `tmux`, which any Linux server has.
-- On the Mac, for `after-job`, `server-card` and `server-run`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
+  `--tmux`, `tmux`, which any Linux server has. For `server-copy`, `tar` and `python3`.
+- On the Mac, for `after-job`, `server-card`, `server-run` and `server-copy`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
   `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
 - For development: macOS or Linux with Python 3.9 or later.
 
@@ -383,6 +388,58 @@ To run a job that uses the graphics card, take the card in turn with `server-car
 A command can itself exit with 120 to 125; the message on stderr, which always starts
 `server-run:`, says when the code is `server-run`'s own.
 
+## server-copy (temporary)
+
+```
+server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER
+server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... LOCAL_FOLDER
+```
+
+`put` copies each local file or folder into SERVER_FOLDER on the server; `get` copies each file or
+folder on the server into LOCAL_FOLDER here. The folder copied into is made if missing. It reads the
+settings file as `server-card` does (`--settings`, else `SERVER_TOOLS_SETTINGS`, else
+`servers.conf` here; `--server NAME`, or the only server there), and connects only to a server
+named there and in its known_hosts. The server needs `tar` and `python3`.
+
+```
+server-copy put "beat 03" voice.wav /data/film-director/in
+server-copy get /data/clips/beat-03.mp4 ~/film/clips
+server-copy --dry-run get /data/clips ~/film/clips
+```
+
+- **It replaces nothing unless asked.** Before copying, it looks whether any name it would make (the
+  last part of each path) is already in the folder copied into; if so it copies nothing and names
+  them all. With `--replace`, files of the same name are written over. Nothing is ever deleted.
+- **It checks the copy.** Afterwards it lists every file copied, with its size, at both ends; a file
+  missing or of another size is an error that names it. Then it says, on stdout:
+  `server-copy: copied 3 files, 37 bytes to /data/in on gex`.
+- `--dry-run` makes the same checks (it connects once, and only reads), says what it would copy and
+  how much, and copies nothing.
+- It shows no progress while it copies, and does not list a folder. To list one, use `server-run`:
+  `server-run gex 'find /data/clips -maxdepth 1 -type f -printf "%s %T@ %f\n"'` (size, time, name).
+- It never starts or stops a server, and does not retry. A lost connection leaves the copy
+  incomplete: run it again with `--replace`.
+
+Its own refusals, run against an invented settings file:
+
+```
+$ ./server-copy put site/nothing /data/in
+server-copy: /…/site/nothing is not here, or is not a file or folder
+```
+
+| Code | Meaning |
+|---|---|
+| 0 | copied, and every file checked at both ends |
+| 2 | bad arguments |
+| 150 | the settings file is missing or wrong, or names several servers and `--server` names none |
+| 151 | the server is refused: not in the settings file, or not in known_hosts |
+| 152 | the server's key cannot be read |
+| 153 | the server cannot be reached (it may be stopped), or the connection was lost part-way |
+| 154 | a name to be copied is already in the folder copied into, and `--replace` was not given |
+| 155 | a path to copy is missing, or is not a file or a folder |
+| 156 | tar failed, here or on the server (the message says which), or the check on the server failed |
+| 157 | the copy is not complete: a file is missing or of another size at the far end |
+
 ## Errors and exit codes: card
 
 | Code | Meaning | What to do |
@@ -402,8 +459,8 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest                 # the whole suite: 389 tests, about a minute
-.venv/bin/pytest -m "not slow"   # all but server-run's given suite: 239 tests, about 10 seconds
+.venv/bin/pytest                 # the whole suite: 412 tests, about a minute
+.venv/bin/pytest -m "not slow"   # all but server-run's given suite: 262 tests, about 13 seconds
 .venv/bin/ruff check .           # lint
 ```
 
@@ -433,6 +490,8 @@ server, which connects once and changes nothing.
 - `after-job` copies with tar, not rsync: it copies everything each time, and does not delete what
   is gone on the server. It decides only whether a stop is safe; you decide whether to ask for one.
 - `server-run` sends a command as one shell line, not as separate arguments; it does not copy files.
+- `server-copy` is temporary: it shows no progress, does not list a folder, and copies a whole
+  folder each time, with no skipping of files already there.
 
 ## Notes for users
 
@@ -450,6 +509,8 @@ server, which connects once and changes nothing.
   `SERVER_TOOLS_SETTINGS` when `--settings` is not given.
 - 8 December 2026: `server-run` is new. It reads `SERVER_TOOLS_SETTINGS` as the others do. It does
   not yet copy files or list a server's folder, pass its own standard input on, or take a time limit.
+- 8 December 2026: `server-copy` is new, and temporary: `put` and `get` by tar over ssh, with no
+  progress; a fuller one is to replace it.
 
 ## Contributing
 

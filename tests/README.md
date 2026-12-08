@@ -43,3 +43,7 @@ For `server-run`, `server_run/`:
 - `test_shared_settings.py`: this project's own, for what was changed here: `SERVER_TOOLS_SETTINGS`.
 
 `server-run`'s lines are not counted in the coverage figure: it is one file started as a program, not imported.
+
+`test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
+the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call
+`server-copy`'s `main` in the test's own process; one starts the `server-copy` file as a program.

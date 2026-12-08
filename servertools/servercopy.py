@@ -1,0 +1,280 @@
+"""server-copy: copy files and folders to and from a server, from the Mac. A temporary tool.
+
+put copies local files or folders into a folder on the server; get copies files or folders on the server into a
+folder here; by tar over the ssh and settings after-job and server-card use. It replaces nothing without --replace
+and checks afterwards that every file arrived whole. It never starts or stops a server. PLAN.md, "server-copy,
+temporary", says what it does.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path, PurePosixPath
+
+from servertools import servers
+
+DIRECTIONS = ("put", "get")
+EXIT_CODES = """exit codes:
+  0    copied, and every file checked at both ends
+  2    bad arguments
+  150  the settings file is missing or wrong, or names several servers and --server names none
+  151  the server is refused: not in the settings file, or not in known_hosts
+  152  the server's key cannot be read
+  153  the server cannot be reached (it may be stopped), or the connection was lost
+  154  a name to be copied is already in the folder copied into, and --replace was not given
+  155  a path to copy is missing, or is not a file or a folder
+  156  tar failed, here or on the server
+  157  the copy is not complete: a file is missing or of another size at the far end"""
+
+
+class Refused(Exception):
+    """A failure of server-copy's own: its message and exit code."""
+
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="server-copy",
+        usage="server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER\n"
+              "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... "
+              "LOCAL_FOLDER",
+        description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
+                    "in the settings file and in its known_hosts. The folder copied into is made if missing. Nothing "
+                    "is replaced without --replace, and every file is checked at both ends afterwards.",
+        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
+                                           "else servers.conf here)")
+    parser.add_argument("--server", metavar="NAME",
+                        help="the server (default: the only one in the settings file)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="make every check, the one on the server included, say what would be "
+                             "copied, and copy nothing")
+    parser.add_argument("--replace", action="store_true",
+                        help="write over files of the same name in the folder copied into")
+    parser.add_argument("direction", metavar="put|get")
+    parser.add_argument("paths", nargs="*", metavar="PATH",
+                        help="the files or folders to copy, then the folder to copy them into")
+    return parser
+
+
+def check_arguments(args):
+    """Refuse a direction or a list of paths that cannot be a copy."""
+    if args.direction not in DIRECTIONS:
+        raise Refused(f"server-copy: '{args.direction}' is not put or get", 2)
+    if len(args.paths) < 2:
+        raise Refused(f"server-copy: {args.direction} needs at least one path to copy and then the "
+                      "folder to copy into", 2)
+
+
+def choose_server(settings, name, path):
+    """The server's name: the one given, or the only one in the settings file."""
+    if name:
+        return name
+    names = sorted(settings["servers"])
+    if len(names) == 1:
+        return names[0]
+    raise Refused("server-copy: the settings file has more than one server: name one with "
+                  f"--server ({', '.join(names)})" if names else
+                  f"server-copy: {path} names no server", 150)
+
+
+def server_for(args):
+    """The settings, the server's name and the server, checked (L1); no connection yet."""
+    path = servers.settings_path(args.settings)
+    try:
+        settings = servers.read_settings(path, "server-copy")
+        name = choose_server(settings, args.server, path)
+        return settings, name, dict(servers.check_server(settings, name, "server-copy"), name=name)
+    except servers.ServerError as error:
+        raise Refused(error.message, error.code + 30) from None
+
+
+
+# Run on the server by its python3, with one JSON argument: what to look at. Prints its answer as JSON:
+# kinds (is each path a file or folder), exists (which names are in a folder), files (each file under some names
+# in a folder, with its size).
+LOOK = """import json, os, sys
+ask = json.loads(sys.argv[1])
+if ask["op"] == "kinds":
+    answer = [os.path.isfile(p) or os.path.isdir(p) for p in ask["paths"]]
+elif ask["op"] == "exists":
+    answer = [n for n in ask["names"] if os.path.lexists(os.path.join(ask["folder"], n))]
+else:
+    answer = []
+    for name in ask["names"]:
+        top = os.path.join(ask["root"], name)
+        tops = [top] if os.path.isfile(top) else [
+            os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs]
+        answer += [[os.path.relpath(p, ask["root"]), os.path.getsize(p)] for p in tops if os.path.isfile(p)]
+print(json.dumps(answer))
+"""
+
+
+def unreachable(name):
+    return Refused(f"server-copy: cannot reach server {name} (ssh exit 255): it may be stopped, or "
+                   "this network not let in. server-copy never starts a server.", 153)
+
+
+def ask_server(settings, server, question):
+    """Ask the server's python3 a question about its files; its answer, decoded."""
+    command = servers.remote(["python3", "-c", LOOK, json.dumps(question)])
+    done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, check=False)
+    if done.returncode == 255:
+        raise unreachable(server["name"])
+    if done.returncode:
+        raise Refused(f"server-copy: the check on {server['name']} failed (python3 there: exit "
+                      f"{done.returncode})", 156)
+    return json.loads(done.stdout)
+
+
+def refuse_existing(names, folder, where):
+    """Refuse, naming them all, the names already in the folder copied into."""
+    if names:
+        listed = ", ".join(repr(name) for name in names)
+        raise Refused(f"server-copy: already in {folder}{where}: {listed}. Nothing was copied; give "
+                      "--replace to write over them.", 154)
+
+
+def check_put(args, settings, name, server):
+    """Before a put: every local path is here, and no name is in the server folder yet."""
+    for path in args.paths[:-1]:
+        if not (Path(path).is_file() or Path(path).is_dir()):
+            raise Refused(f"server-copy: {path} is not here, or is not a file or folder", 155)
+    if not args.replace:
+        names = [Path(path).absolute().name for path in args.paths[:-1]]
+        there = ask_server(settings, server, {"op": "exists", "folder": args.paths[-1], "names": names})
+        refuse_existing(there, args.paths[-1], f" on {name}")
+
+
+def check_get(args, settings, name, server):
+    """Before a get: every server path is a file or folder there, and no name is here yet."""
+    sources = args.paths[:-1]
+    kinds = ask_server(settings, server, {"op": "kinds", "paths": sources})
+    for path, ok in zip(sources, kinds):
+        if not ok:
+            raise Refused(f"server-copy: {path} is not a file or folder on {name}", 155)
+    if not args.replace:
+        local = Path(args.paths[-1])
+        names = [PurePosixPath(path).name for path in sources]
+        refuse_existing([n for n in names if os.path.lexists(local / n)], local, "")
+
+
+def files_under(root, names):
+    """Every file under these names in this folder, as (path relative to it, size)."""
+    found = []
+    for name in names:
+        top = root / name
+        paths = [top] if top.is_file() else sorted(p for p in top.rglob("*") if p.is_file())
+        found += [(str(p.relative_to(root)), p.stat().st_size) for p in paths]
+    return found
+
+
+def pipe(first, second, source, name, server_side):
+    """Run tar | tar, one end of it ssh; refuse a lost connection or a tar that failed."""
+    sender = subprocess.Popen(first, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    receiver = subprocess.Popen(second, stdin=sender.stdout)
+    sender.stdout.close()
+    codes = {"first": sender.wait(), "second": receiver.wait()}
+    ssh_code = codes[server_side]
+    here_code = codes["second" if server_side == "first" else "first"]
+    if ssh_code == 255:
+        raise Refused(f"server-copy: the connection to {name} was lost while copying {source}: the "
+                      "copy is not complete. Run it again with --replace once the server can be "
+                      "reached.", 153)
+    if ssh_code or here_code:
+        where = f"tar on {name}: exit {ssh_code}" if ssh_code else f"tar here: exit {here_code}"
+        raise Refused(f"server-copy: the copy of {source} failed ({where})", 156)
+
+
+def check_complete(sent, arrived, where):
+    """Refuse a copy in which a file sent is missing at the far end, or of another size."""
+    arrived = {path: size for path, size in arrived}
+    short = [path for path, size in sent if arrived.get(path) != size]
+    if short:
+        count = "1 file" if len(short) == 1 else f"{len(short)} files"
+        raise Refused(f"server-copy: the copy {where} is not complete: {count} missing or of another "
+                      f"size: {', '.join(short[:10])}", 157)
+
+
+def get(args, settings, name, server):
+    """Copy each path on the server into the local folder, by tar over ssh."""
+    local = Path(args.paths[-1])
+    sources = [PurePosixPath(path) for path in args.paths[:-1]]
+    local.mkdir(parents=True, exist_ok=True)
+    sent = []
+    for source in sources:
+        command = servers.remote(["tar", "-C", str(source.parent), "-cf", "-", source.name])
+        pipe(servers.ssh_argv(settings, server, command), ["tar", "-C", str(local), "-xf", "-"],
+             source, name, "first")
+        sent += ask_server(settings, server, {"op": "files", "root": str(source.parent),
+                                              "names": [source.name]})
+    where = f"from {name} to {local}"
+    check_complete(sent, files_under(local, [source.name for source in sources]), where)
+    return where, sent
+
+
+def put(args, settings, name, server):
+    """Copy each local path into the folder on the server, by tar over ssh."""
+    folder = args.paths[-1]
+    sources = [Path(path).absolute() for path in args.paths[:-1]]
+    for source in sources:
+        command = (servers.remote(["mkdir", "-p", "--", folder]) + " && "
+                   + servers.remote(["tar", "-C", folder, "-xf", "-"]))
+        pipe(["tar", "-C", str(source.parent), "-cf", "-", source.name],
+             servers.ssh_argv(settings, server, command), source, name, "second")
+    sent = [item for source in sources for item in files_under(source.parent, [source.name])]
+    arrived = ask_server(settings, server, {"op": "files", "root": folder,
+                                            "names": [source.name for source in sources]})
+    where = f"to {folder} on {name}"
+    check_complete(sent, arrived, where)
+    return where, sent
+
+def dry_run(args, settings, name, server):
+    """Say what would be copied, and how much, and copy nothing."""
+    sources = args.paths[:-1]
+    if args.direction == "put":
+        paths = [Path(path).absolute() for path in sources]
+        sent = [item for path in paths for item in files_under(path.parent, [path.name])]
+        where = f"to {args.paths[-1]} on {name}"
+    else:
+        sent = []
+        for path in map(PurePosixPath, sources):
+            sent += ask_server(settings, server, {"op": "files", "root": str(path.parent),
+                                                  "names": [path.name]})
+        where = f"from {name} to {args.paths[-1]}"
+    count = "1 file" if len(sent) == 1 else f"{len(sent)} files"
+    print(f"server-copy: would copy {', '.join(sources)} {where} ({count}, "
+          f"{sum(size for _, size in sent)} bytes)")
+
+
+def report(where, copied):
+    """The one line said when the copy is done."""
+    count = "1 file" if len(copied) == 1 else f"{len(copied)} files"
+    print(f"server-copy: copied {count}, {sum(size for _, size in copied)} bytes {where}")
+
+
+def main(argv):
+    """Run server-copy with these arguments; returns the exit code."""
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as stop:
+        return 0 if stop.code == 0 else 2
+    try:
+        check_arguments(args)
+        settings, name, server = server_for(args)
+        check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
+        check(args, settings, name, server)
+        if args.dry_run:
+            dry_run(args, settings, name, server)
+        else:
+            report(*copy(args, settings, name, server))
+    except Refused as refused:
+        print(refused.message, file=sys.stderr)
+        return refused.code
+    return 0
