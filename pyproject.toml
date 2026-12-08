@@ -13,3 +13,6 @@ branch = true
 [tool.ruff]
 target-version = "py39"
 line-length = 100
+# server-run's given suite is kept exactly as it was given, so that it can be run again unchanged:
+# it is not linted here (tests/README.md).
+extend-exclude = ["tests/server_run/test_server_run.py", "tests/server_run/test_mending.py"]

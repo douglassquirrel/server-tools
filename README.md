@@ -21,12 +21,17 @@ named in your settings file and present in your known_hosts.
 The third is **`server-card`**, run on the Mac: a thin front end that runs `card`'s own commands
 on the server, so a project takes and releases the card without writing ssh.
 
+The fourth is **`server-run`**, run on the Mac: it runs one command, or a script, on a named server
+over ssh, passes the output through as it arrives, and keeps a log that reads as the terminal
+would have, with secrets masked. It was written by an open model working from a task and tests set
+here, and checked against those tests and read line by line before it was taken in.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
   may write in. Nothing else is installed. For `after-job`, also `tar`, `tail`, `who` and, with
   `--tmux`, `tmux`, which any Linux server has.
-- On the Mac, for `after-job` and `server-card`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
+- On the Mac, for `after-job`, `server-card` and `server-run`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
   `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
 - For development: macOS or Linux with Python 3.9 or later.
 
@@ -321,6 +326,63 @@ them on the server inside tmux, or hold the card with `reserve` and run them as 
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
 
+## server-run
+
+```
+server-run [--settings FILE] [--dry-run] NAME COMMAND
+server-run [--settings FILE] [--dry-run] NAME --script FILE
+server-run --help
+```
+
+Runs COMMAND on the server NAME over ssh. COMMAND is one argument, sent to the server's shell
+unchanged, so quote it as a whole (`server-run gex 'ls -l /data'`); a command that begins with `-`
+goes after `--`. `--script FILE` sends the file to `bash -s` on the server instead. The command's
+standard output and error come back as they arrive, byte for byte, and `server-run` exits with the
+command's own exit code. Its own standard input is not passed on.
+
+It reads the same settings file as `after-job` and `server-card` (`--settings`, else
+`SERVER_TOOLS_SETTINGS`, else `servers.conf` here): `[project]` with `log` and `known_hosts`, and a
+`[server NAME]` with `address`, `user`, `key` and, optionally, `port`; the `card`, `stop` and
+`state` lines the other tools use are allowed and left alone. A server not in the file, or not in
+its known_hosts, is refused before anything connects, and ssh is told to check the host key against
+that file only.
+
+Each run is logged in the `log` folder, one file per UTC day (`YYYY-MM-DD.log`, folder mode 700,
+files mode 600, only appended to): a first line with the time, an id and the server, the command,
+each line of output, and the exit code and seconds taken. What is logged is cleaned as a terminal
+shows it (carriage returns settled, colours dropped) and has secrets masked (Hugging Face tokens,
+`--password` and `--token` values, `NAME=` values whose name ends in PASSWORD, TOKEN or SECRET, the
+password in a URL); what is passed through is not. A run stopped by Ctrl-C or a signal, or whose
+connection dropped (ssh's 255), is marked unfinished; one killed outright is marked so by the next
+run.
+
+`--dry-run` makes every check and says what it would do, connecting to nothing:
+
+```
+$ SERVER_TOOLS_SETTINGS=$PWD/site/servers.conf ./server-run --dry-run gex 'nvidia-smi --list-gpus'
+would run: ssh -F /dev/null -i /…/site/keys/id_example -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile="/…/site/known_hosts"' -o GlobalKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -p 22 -T -- root@203.0.113.7 'nvidia-smi --list-gpus'
+would log to: /…/site/server-log/2026-12-08.log
+$ ./server-run nope uptime
+server-run: nope is not a server in the settings file; the servers there are: gex
+```
+
+To run a job that uses the graphics card, take the card in turn with `server-card run`; a plain
+`server-run` does not take it. `server-run` never starts or stops a server.
+
+| Code | Meaning |
+|---|---|
+| the command's own | the command ran; 255 is also ssh's own code for a failed or dropped connection, then logged as unfinished |
+| 120 | the command line is wrong |
+| 121 | the settings file is missing, cannot be read, or is wrong |
+| 122 | the server is refused: not in the settings file (the message names those there are), not in known_hosts, or known_hosts cannot be read |
+| 123 | the key or the script file is missing or cannot be read |
+| 124 | the log cannot be written (before ssh starts; a log that fails later is said once, and the run goes on) |
+| 125 | `ssh` is not on PATH |
+| 128 + N | stopped by signal N |
+
+A command can itself exit with 120 to 125; the message on stderr, which always starts
+`server-run:`, says when the code is `server-run`'s own.
+
 ## Errors and exit codes: card
 
 | Code | Meaning | What to do |
@@ -340,9 +402,14 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 234 tests, about 9 seconds, coverage 100%
-.venv/bin/ruff check .    # lint
+.venv/bin/pytest                 # the whole suite: 389 tests, about a minute
+.venv/bin/pytest -m "not slow"   # all but server-run's given suite: 239 tests, about 10 seconds
+.venv/bin/ruff check .           # lint
 ```
+
+Coverage is measured for `servertools/` (100%). `server-run` is one file started as a program by
+its tests, so its lines are not measured: `tests/server_run/` holds the suite it was written against
+(150 tests, marked slow) and this project's own tests of what was changed here.
 
 No test touches the network or a real server. `tests/tier1/` tests pure functions;
 `tests/tier2/` runs `card` and `after-job` against stand-in commands kept in `tests/stubs/` (for
@@ -365,6 +432,7 @@ server, which connects once and changes nothing.
 - One card per folder: a server with several cards needs one folder for each.
 - `after-job` copies with tar, not rsync: it copies everything each time, and does not delete what
   is gone on the server. It decides only whether a stop is safe; you decide whether to ask for one.
+- `server-run` sends a command as one shell line, not as separate arguments; it does not copy files.
 
 ## Notes for users
 
@@ -380,6 +448,8 @@ server, which connects once and changes nothing.
   with a pointer to `--wait`, and `status` shows reservations waiting and the card's memory. The server's
   `card` must be brought up to date for `server-card`. `after-job` and `server-card` read
   `SERVER_TOOLS_SETTINGS` when `--settings` is not given.
+- 8 December 2026: `server-run` is new. It reads `SERVER_TOOLS_SETTINGS` as the others do. It does
+  not yet copy files or list a server's folder, pass its own standard input on, or take a time limit.
 
 ## Contributing
 

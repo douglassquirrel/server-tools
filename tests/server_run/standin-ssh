@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# standin-ssh: a pretend ssh for test_server_run.py, written 4 December 2026. It connects to nothing.
+"""A pretend ssh, put on each test's PATH under the name `ssh`.
+
+It is controlled by a plan, a JSON file: `standin-plan.json` beside itself (the test's own bin folder),
+or the file named by the environment variable STANDIN_PLAN. The plan may hold:
+
+  "records": a folder; the stand-in writes there <its pid>.json with its arguments, what came on its
+             standard input, whether that was /dev/null, a copy of the logs as it started, the signals
+             it got, any waits that timed out, and whether it finished
+  "logdir":  the folder whose *.log files are copied at the start and watched by "wait_log"
+  "steps":   a list of steps, done in order (below)
+  "exit":    the exit code at the end (default 0)
+
+Steps, each a JSON object with "do":
+  {"do": "out", "data": BASE64}         write the bytes to standard output, at once
+  {"do": "err", "data": BASE64}         the same on standard error
+  {"do": "lines", "count": N, "template": TEXT}
+                                        write N lines TEXT.format(i=line number, pid=own pid), in chunks
+                                        that do not end at line ends
+  {"do": "touch", "path": PATH}         make an empty file (PATH may hold {pid})
+  {"do": "wait_file", "path": PATH}     wait until PATH exists
+  {"do": "wait_count", "pattern": GLOB, "count": N}
+                                        wait until N files match GLOB
+  {"do": "wait_log", "text": TEXT}      wait until a log file in "logdir" holds TEXT
+  {"do": "hang"}                        wait until killed (at most "timeout" seconds, default 60)
+Waits give up after "timeout" seconds (default 30) and note it in the record.
+
+On SIGINT, SIGTERM or SIGHUP it notes the signal and exits with 255, as ssh does.
+"""
+
+import base64
+import glob
+import json
+import os
+import signal
+import stat
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+POLL = 0.01
+
+
+def load_plan():
+    path = os.environ.get("STANDIN_PLAN") or os.path.join(HERE, "standin-plan.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return {}
+
+
+class Recorder:
+    def __init__(self, folder):
+        self.path = os.path.join(folder, f"{os.getpid()}.json") if folder else None
+        self.record = {"pid": os.getpid(), "argv0": sys.argv[0], "argv": sys.argv[1:],
+                       "signals": [], "timeouts": [], "finished": False}
+
+    def save(self):
+        if self.path is None:
+            return
+        temporary = self.path + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(self.record, handle)
+        os.replace(temporary, self.path)
+
+
+def read_stdin():
+    """Return (is it /dev/null, the bytes read from it)."""
+    try:
+        facts = os.fstat(0)
+    except OSError:
+        return False, None
+    null = os.stat(os.devnull)
+    is_null = stat.S_ISCHR(facts.st_mode) and facts.st_rdev == null.st_rdev
+    chunks = []
+    while True:
+        try:
+            chunk = os.read(0, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        chunks.append(chunk)
+    return is_null, b"".join(chunks)
+
+
+def logs_now(logdir):
+    copies = {}
+    for path in sorted(glob.glob(os.path.join(glob.escape(logdir), "*.log"))) if logdir else []:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                copies[os.path.basename(path)] = handle.read()
+        except OSError:
+            pass
+    return copies
+
+
+def write_all(fd, data):
+    try:
+        while data:
+            data = data[os.write(fd, data):]
+    except OSError:
+        pass
+
+
+def wait_for(condition, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(POLL)
+    return condition()
+
+
+def lines_step(step):
+    text = "".join(step["template"].format(i=i, pid=os.getpid()) + "\n" for i in range(step["count"]))
+    data = text.encode("utf-8")
+    for start in range(0, len(data), 4093):
+        write_all(1, data[start:start + 4093])
+
+
+def do_step(step, plan, recorder):
+    kind, timeout = step["do"], step.get("timeout", 30)
+    path = step.get("path", "").replace("{pid}", str(os.getpid()))
+    if kind in ("out", "err"):
+        write_all(1 if kind == "out" else 2, base64.b64decode(step["data"]))
+        return
+    if kind == "lines":
+        lines_step(step)
+        return
+    if kind == "touch":
+        open(path, "w").close()
+        return
+    if kind == "hang":
+        wait_for(lambda: False, step.get("timeout", 60))
+        return
+    if kind == "wait_file":
+        done = wait_for(lambda: os.path.exists(path), timeout)
+    elif kind == "wait_count":
+        done = wait_for(lambda: len(glob.glob(step["pattern"])) >= step["count"], timeout)
+    elif kind == "wait_log":
+        done = wait_for(lambda: any(step["text"] in text for text in logs_now(plan.get("logdir")).values()),
+                        timeout)
+    else:
+        raise SystemExit(f"standin-ssh: unknown step {kind!r}")
+    if not done:
+        recorder.record["timeouts"].append(step)
+        recorder.save()
+
+
+def main():
+    plan = load_plan()
+    recorder = Recorder(plan.get("records"))
+
+    def on_signal(signum, frame):
+        recorder.record["signals"].append(int(signum))
+        recorder.save()
+        os._exit(255)
+
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, on_signal)
+    recorder.record["logs_at_start"] = logs_now(plan.get("logdir"))
+    recorder.save()
+    is_null, data = read_stdin()
+    recorder.record["stdin_is_dev_null"] = is_null
+    recorder.record["stdin"] = None if data is None else base64.b64encode(data).decode("ascii")
+    recorder.save()
+    for step in plan.get("steps", []):
+        do_step(step, plan, recorder)
+    recorder.record["finished"] = True
+    recorder.save()
+    return plan.get("exit", 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
