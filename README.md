@@ -336,14 +336,24 @@ them on the server inside tmux, or hold the card with `reserve` and run them as 
 ```
 server-run [--settings FILE] [--dry-run] NAME COMMAND
 server-run [--settings FILE] [--dry-run] NAME --script FILE
+server-run [--settings FILE] [--dry-run] [--stdin] NAME --args PROGRAM [ARG...]
 server-run --help
 ```
 
-Runs COMMAND on the server NAME over ssh. COMMAND is one argument, sent to the server's shell
-unchanged, so quote it as a whole (`server-run gex 'ls -l /data'`); a command that begins with `-`
-goes after `--`. `--script FILE` sends the file to `bash -s` on the server instead. The command's
-standard output and error come back as they arrive, byte for byte, and `server-run` exits with the
-command's own exit code. Its own standard input is not passed on.
+Runs a command on the server NAME over ssh, given one of three ways:
+
+- **`--args PROGRAM [ARG...]`**, for programs that call it: every word after `--args` is one
+  argument of the command, quoted for the server's shell, so it arrives exactly as given (spaces,
+  quotes, `$`, newlines, words that begin with `-`); none is read as `server-run`'s own flag.
+  `server-run gex --args ls -l "/data/my clips"`.
+- **COMMAND**, one argument, sent to the server's shell unchanged, so quote it as a whole
+  (`server-run gex 'ls -l /data'`); a command that begins with `-` goes after `--`.
+- **`--script FILE`** sends the file to `bash -s` on the server.
+
+The command's standard output and error come back as they arrive, byte for byte, and `server-run`
+exits with the command's own exit code. Its own standard input is passed on to the command only with
+`--stdin` (for a JSON job, say; not with `--script`), and is not logged; without it the command gets
+none. A dry run with `--stdin` says `would pass on: standard input` and reads nothing.
 
 It reads the same settings file as `after-job` and `server-card` (`--settings`, else
 `SERVER_TOOLS_SETTINGS`, else `servers.conf` here): `[project]` with `log` and `known_hosts`, and a
@@ -459,7 +469,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 417 tests, about 35 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 427 tests, about 35 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -489,7 +499,7 @@ server, which connects once and changes nothing.
 - One card per folder: a server with several cards needs one folder for each.
 - `after-job` copies with tar, not rsync: it copies everything each time, and does not delete what
   is gone on the server. It decides only whether a stop is safe; you decide whether to ask for one.
-- `server-run` sends a command as one shell line, not as separate arguments; it does not copy files.
+- `server-run` does not copy files (use `server-copy`), and takes no time limit yet.
 - `server-copy` is temporary: it shows no progress, does not list a folder, and copies a whole
   folder each time, with no skipping of files already there.
 
@@ -509,6 +519,8 @@ server, which connects once and changes nothing.
   `SERVER_TOOLS_SETTINGS` when `--settings` is not given.
 - 8 December 2026: `server-run` is new. It reads `SERVER_TOOLS_SETTINGS` as the others do. It does
   not yet copy files or list a server's folder, pass its own standard input on, or take a time limit.
+- 8 December 2026: `server-run` gains `--args PROGRAM [ARG...]`, each word sent to the server as given,
+  and `--stdin`, which passes its own standard input on to the command.
 - 8 December 2026: `server-copy` is new, and temporary: `put` and `get` by tar over ssh, with no
   progress; a fuller one is to replace it.
 - 8 December 2026: `server-copy put` no longer sends macOS's extended attributes or its hidden `._`

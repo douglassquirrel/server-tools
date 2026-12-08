@@ -140,6 +140,7 @@ def code_table():
 HELP_TOP = f"""\
 usage: server-run [--settings FILE] [--dry-run] NAME COMMAND
        server-run [--settings FILE] [--dry-run] NAME --script FILE
+       server-run [--settings FILE] [--dry-run] [--stdin] NAME --args PROGRAM [ARG...]
        server-run --help
 
 Runs COMMAND on the server NAME over ssh, passes the command's output
@@ -163,8 +164,15 @@ flags:
                     else '{DEFAULT_SETTINGS}' in the current folder.
   --script FILE     instead of a command, send the file's bytes,
                     unchanged, on standard input, to the remote command
-                    '{SCRIPT_COMMAND}'. Give exactly one of COMMAND and
-                    --script.
+                    '{SCRIPT_COMMAND}'. Give exactly one of COMMAND,
+                    --script and --args.
+  --args PROGRAM    every word after this flag is one argument of the
+                    command to run on the server, quoted for its shell.
+                    None are read as server-run's own flags. Give exactly
+                    one of COMMAND, --script and --args.
+  --stdin           pass server-run's own standard input to the command,
+                    in place of /dev/null. Not logged. Cannot be given
+                    with --script.
   --dry-run         make every check a real run makes, then print the ssh
                     command and the log file that would be used, and
                     start nothing, make nothing and write nothing.
@@ -242,9 +250,11 @@ def read_option(argv, position, given):
 
 
 def parse_arguments(argv):
-    """The command line as a job's values: settings path, dry run, name, command, script."""
+    """The command line as a job's values: settings path, dry run, name, command, script, the
+    words after --args (all of them: none is read as a flag) and --stdin."""
     given = {"settings": None, "dry_run": False, "help": False,
-             "name": None, "command": None, "script": None}
+             "name": None, "command": None, "script": None,
+             "args_words": None, "stdin": False}
     positional, explicit, position = [], False, 0
     while position < len(argv):
         word = argv[position]
@@ -257,6 +267,12 @@ def parse_arguments(argv):
         elif word == "--help":
             given["help"] = True
             return given
+        elif word == "--args":
+            given["args_words"] = list(argv[position + 1:])
+            break
+        elif word == "--stdin":
+            given["stdin"] = True
+            position += 1
         else:
             position = read_option(argv, position, given)
     if not positional:
@@ -266,13 +282,24 @@ def parse_arguments(argv):
 
 
 def take_command(given, positional, explicit):
-    """The name and its one command, refused when they are not exactly one of command or script."""
+    """The name and its one command: exactly one of a COMMAND, --script FILE and --args PROGRAM.
+    With --args, the command is its words, each quoted for the server's shell."""
     given["name"] = positional[0]
     left = positional[1:]
-    if given["script"] is not None:
-        if left:
-            refuse(EXIT_COMMAND_LINE, "give either a command or --script FILE, not both")
+    has_script, has_args = given["script"] is not None, given["args_words"] is not None
+    if [bool(left), has_script, has_args].count(True) > 1:
+        refuse(EXIT_COMMAND_LINE,
+               "give either a command, --script FILE or --args PROGRAM, not two of them")
+    if has_args:
+        if not given["args_words"]:
+            refuse(EXIT_COMMAND_LINE, "--args needs the program to run")
+        given["command"] = " ".join(shlex.quote(word) for word in given["args_words"])
         return given
+    if given["stdin"] and has_script:
+        refuse(EXIT_COMMAND_LINE, "--stdin cannot be given with --script")
+    if has_script:
+        return given
+
     given["command"] = check_command(left, explicit, given["name"])
     return given
 
@@ -450,7 +477,8 @@ def read_settings(path):
 
 
 def settings_path(given):
-    """The settings file: the one named by --settings, else by the shared variable, else the default."""
+    """The settings file: the one named by --settings, else by the shared variable, else
+    the default."""
     return given or os.environ.get(SHARED_SETTINGS_VARIABLE) or DEFAULT_SETTINGS
 
 
@@ -787,15 +815,19 @@ class Run:
         self.log_lines([f"[{self.entry} {reason}]"])
 
     def start_ssh(self):
-        """Start ssh: the script, or /dev/null, on its input, its two output streams on pipes."""
+        """Start ssh: on its input the script, our own input (--stdin) or /dev/null; its two
+        output streams on pipes."""
         script = self.job["script"]
         try:
             with open(os.devnull, "rb") as null:
+                if script is not None:
+                    source = subprocess.PIPE
+                else:
+                    source = None if self.job["use_stdin"] else null
                 # No "with" on Popen itself: its __exit__ waits for ssh, and the run must go on
                 # while ssh is running. The pipes are closed at the end of pass_through.
                 self.process = subprocess.Popen(  # pylint: disable=consider-using-with
-                    self.job["ssh_arguments"],
-                    stdin=null if script is None else subprocess.PIPE,
+                    self.job["ssh_arguments"], stdin=source,
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as error:
             refuse(EXIT_NO_SSH, f"{SSH_NAME} could not be started ({explain(error)}); check that "
@@ -965,7 +997,8 @@ def prepare(argv):
     return {"given": given, "project": settings["project"], "server": server, "command": command,
             "script_path": script_path, "script": script,
             "ssh_arguments": build_ssh_arguments(server, command,
-                                                 settings["project"]["known_hosts"])}
+                                                 settings["project"]["known_hosts"]),
+            "use_stdin": given["stdin"]}
 
 
 def dry_run_lines(job):
@@ -975,6 +1008,8 @@ def dry_run_lines(job):
     lines = ["would run: " + shlex.join(arguments)]
     if job["script_path"] is not None:
         lines.append(f"would send: {job['script_path']} ({len(job['script'])} bytes)")
+    if job["use_stdin"]:
+        lines.append("would pass on: standard input")
     lines.append("would log to: " + log_path(job["project"], datetime.now(timezone.utc).date()))
     return lines
 
