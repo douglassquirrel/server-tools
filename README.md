@@ -373,13 +373,26 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 ## server-run
 
 ```
-server-run [--settings FILE] [--dry-run] NAME COMMAND
-server-run [--settings FILE] [--dry-run] NAME --script FILE
-server-run [--settings FILE] [--dry-run] [--stdin] NAME --args PROGRAM [ARG...]
+server-run [--settings FILE] [--dry-run] (--server NAME | NAME) COMMAND
+server-run [--settings FILE] [--dry-run] (--server NAME | NAME) --script FILE
+server-run [--settings FILE] [--dry-run] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
 server-run --help
 ```
 
-Runs a command on the server NAME over ssh, given one of three ways:
+Runs a command on the server NAME over ssh. The server is named either as the first argument or
+with `--server NAME`, as in `server-copy` and `server-card`; not both. With `--args`, it may be left
+out when the settings file has only one server (refused, naming them, when it has several or none);
+with a COMMAND or `--script`, it must be given, since `server-run 'ls'` would read `ls` as a server.
+
+```
+$ server-run --dry-run --args ls -l "/data/my clips"
+would run: ssh -F /dev/null -i …/keys/id_example -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile="…/known_hosts"' -o GlobalKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -p 22 -T -- root@203.0.113.7 'ls -l '"'"'/data/my clips'"'"''
+would log to: …/server log/2026-12-08.log
+$ server-run --server gex gex 'ls'
+server-run: give the server either with --server or as NAME, not both
+```
+
+The command is given one of three ways:
 
 - **`--args PROGRAM [ARG...]`**, for programs that call it: every word after `--args` is one
   argument of the command, quoted for the server's shell, so it arrives exactly as given (spaces,
@@ -428,7 +441,7 @@ To run a job that uses the graphics card, take the card in turn with `server-car
 | the command's own | the command ran; 255 is also ssh's own code for a failed or dropped connection, then logged as unfinished |
 | 120 | the command line is wrong |
 | 121 | the settings file is missing, cannot be read, or is wrong |
-| 122 | the server is refused: not in the settings file (the message names those there are), not in known_hosts, or known_hosts cannot be read |
+| 122 | the server is refused: not in the settings file (the message names those there are), not in known_hosts, or known_hosts cannot be read; with `--args` and no name, the file has several servers or none |
 | 123 | the key or the script file is missing or cannot be read |
 | 124 | the log cannot be written (before ssh starts; a log that fails later is said once, and the run goes on) |
 | 125 | `ssh` is not on PATH |
@@ -510,12 +523,12 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 429 tests, about 35 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 455 tests, about 41 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
-for every tool but `server-run`, which is at 95% (`tests/README.md` says which lines and why).
+for every tool but `server-run`, which is at 96% (`tests/README.md` says which lines and why).
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
 what was changed here. No test is marked slow.
 
@@ -574,6 +587,9 @@ server, which connects once and changes nothing.
   `card run` gave the job (it used to exit 0 for any ended job), 127 for a job whose `card run` had
   gone; `--output` prints the kept output. `card stop N [--who NAME]` is new (exit 128 for the job).
   `server-card` passes `stop` on. The server's `card` must be brought up to date for these.
+- 8 December 2026: `server-run` takes `--server NAME` in place of the NAME argument, as `server-copy`
+  and `server-card` do; with `--args`, the name may be left out when the settings file has only one
+  server. NAME as the first argument works as before.
 
 ## Contributing
 

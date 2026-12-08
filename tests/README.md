@@ -50,7 +50,7 @@ For `server-run`, `server_run/`:
 
 `servertools/serverrun.py` is counted in the coverage figure, the runs started as programs included (coverage's
 `patch = ["subprocess"]`; the run under a file size limit is left out, as coverage could not write its data). It stands
-at 95%: the lines not reached are the answers to failures of the operating system that these tests do not cause (a log
+at 96%: the lines not reached are the answers to failures of the operating system that these tests do not cause (a log
 that stops taking lines part-way, an output that cannot be read, ssh that cannot be started though it is on PATH, a
 settings file that is not UTF-8, a key path left empty) and two narrow timings of a stop.
 

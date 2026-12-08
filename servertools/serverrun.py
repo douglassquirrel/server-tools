@@ -138,9 +138,9 @@ def code_table():
 
 # The text of --help up to the exit-code table, which code_table() builds and usage() appends.
 HELP_TOP = f"""\
-usage: server-run [--settings FILE] [--dry-run] NAME COMMAND
-       server-run [--settings FILE] [--dry-run] NAME --script FILE
-       server-run [--settings FILE] [--dry-run] [--stdin] NAME --args PROGRAM [ARG...]
+usage: server-run [--settings FILE] [--dry-run] (--server NAME | NAME) COMMAND
+       server-run [--settings FILE] [--dry-run] (--server NAME | NAME) --script FILE
+       server-run [--settings FILE] [--dry-run] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
        server-run --help
 
 Runs COMMAND on the server NAME over ssh, passes the command's output
@@ -162,6 +162,11 @@ flags:
   --settings FILE   the settings file to read; the default is the file
                     named by {SHARED_SETTINGS_VARIABLE}, if it is set,
                     else '{DEFAULT_SETTINGS}' in the current folder.
+  --server NAME     name the server with this flag instead of as the first
+                    argument. With this flag, no argument is the server's
+                    name. Give either --server NAME or NAME, not both.
+                    With --args, both may be left out when the settings
+                    file has only one server.
   --script FILE     instead of a command, send the file's bytes,
                     unchanged, on standard input, to the remote command
                     '{SCRIPT_COMMAND}'. Give exactly one of COMMAND,
@@ -228,9 +233,11 @@ def logged_lines(text):
 
 
 def option_with_file(argv, position, given, word):
-    """An option that names a file: read the file's name into the job, and step over both words."""
-    key = {"--settings": "settings", "--script": "script"}[word]
+    """An option that names a file or value: read it into the job, and step over both words."""
+    key = {"--settings": "settings", "--script": "script", "--server": "server"}[word]
     if position + 1 == len(argv) or not argv[position + 1]:
+        if word == "--server":
+            refuse(EXIT_COMMAND_LINE, f"{word} needs the server's name after it")
         refuse(EXIT_COMMAND_LINE, f"{word} needs the file named after it")
     given[key] = argv[position + 1]
     return position + 2
@@ -242,7 +249,7 @@ def read_option(argv, position, given):
     if word == "--dry-run":
         given["dry_run"] = True
         return position + 1
-    if word in ("--settings", "--script"):
+    if word in ("--settings", "--script", "--server"):
         return option_with_file(argv, position, given, word)
     refuse(EXIT_COMMAND_LINE,
            f"unknown flag {word}; a command that begins with '-' goes after '--', and "
@@ -254,7 +261,7 @@ def parse_arguments(argv):
     words after --args (all of them: none is read as a flag) and --stdin."""
     given = {"settings": None, "dry_run": False, "help": False,
              "name": None, "command": None, "script": None,
-             "args_words": None, "stdin": False}
+             "args_words": None, "stdin": False, "server": None}
     positional, explicit, position = [], False, 0
     while position < len(argv):
         word = argv[position]
@@ -275,7 +282,7 @@ def parse_arguments(argv):
             position += 1
         else:
             position = read_option(argv, position, given)
-    if not positional:
+    if not positional and given["server"] is None and given["args_words"] is None:
         refuse(EXIT_COMMAND_LINE,
                "no server name: give a name and a command, or a name and --script FILE")
     return take_command(given, positional, explicit)
@@ -284,8 +291,8 @@ def parse_arguments(argv):
 def take_command(given, positional, explicit):
     """The name and its one command: exactly one of a COMMAND, --script FILE and --args PROGRAM.
     With --args, the command is its words, each quoted for the server's shell."""
-    given["name"] = positional[0]
-    left = positional[1:]
+    name, left = server_and_words(given, positional)
+    given["name"] = name
     has_script, has_args = given["script"] is not None, given["args_words"] is not None
     if [bool(left), has_script, has_args].count(True) > 1:
         refuse(EXIT_COMMAND_LINE,
@@ -300,8 +307,22 @@ def take_command(given, positional, explicit):
     if has_script:
         return given
 
-    given["command"] = check_command(left, explicit, given["name"])
+    given["command"] = check_command(left, explicit, given["name"] or "")
     return given
+
+
+def server_and_words(given, positional):
+    """The server name (or None) and the words left for the command."""
+    has_server_flag = given["server"] is not None
+    if has_server_flag:
+        other_form = given["script"] is not None or given["args_words"] is not None
+        if (positional and other_form) or len(positional) > 1:
+            refuse(EXIT_COMMAND_LINE,
+                   "give the server either with --server or as NAME, not both")
+        return given["server"], positional
+    if not positional:  # only with --args: parse has refused the other forms without a name
+        return None, []
+    return positional[0], positional[1:]
 
 
 def check_command(left, explicit, name):
@@ -489,6 +510,21 @@ def choose_server(settings, name):
                f"{name} is not a server in the settings file; the servers there are: "
                + ", ".join(sorted(settings["servers"]) or ["none"]))
     return settings["servers"][name]
+
+
+def resolve_name(settings, given):
+    """The server name: from --server, the NAME argument, or the only server if --args allows it."""
+    name = given["name"]
+    if name is not None:
+        return name
+    servers = sorted(settings["servers"])
+    if not servers:
+        refuse(EXIT_SERVER, "no server in the settings file; add one, or name one with --server")
+    if len(servers) > 1:
+        refuse(EXIT_SERVER,
+               f"the settings file has several servers ({', '.join(servers)}); "
+               "give one with --server")
+    return servers[0]
 
 
 def known_hosts_field(address, port):
@@ -981,7 +1017,8 @@ def prepare(argv):
     if given["help"]:
         return None
     settings = read_settings(settings_path(given["settings"]))
-    server = choose_server(settings, given["name"])
+    name = resolve_name(settings, given)
+    server = choose_server(settings, name)
     check_known_hosts(settings["project"]["known_hosts"], server["address"], server["port"])
     check_readable(server["key"], "key")
     script_path, command = given["script"], given["command"]
