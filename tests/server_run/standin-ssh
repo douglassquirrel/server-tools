@@ -11,6 +11,8 @@ or the file named by the environment variable STANDIN_PLAN. The plan may hold:
   "logdir":  the folder whose *.log files are copied at the start and watched by "wait_log"
   "steps":   a list of steps, done in order (below)
   "exit":    the exit code at the end (default 0)
+  "read_stdin": false: leave standard input unread, as a command that ends before reading its input does
+                (added 8 December 2026)
 
 Steps, each a JSON object with "do":
   {"do": "out", "data": BASE64}         write the bytes to standard output, at once
@@ -163,7 +165,7 @@ def main():
         signal.signal(signum, on_signal)
     recorder.record["logs_at_start"] = logs_now(plan.get("logdir"))
     recorder.save()
-    is_null, data = read_stdin()
+    is_null, data = read_stdin() if plan.get("read_stdin", True) else (False, None)
     recorder.record["stdin_is_dev_null"] = is_null
     recorder.record["stdin"] = None if data is None else base64.b64encode(data).decode("ascii")
     recorder.save()

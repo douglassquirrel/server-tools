@@ -44,6 +44,9 @@ For `server-run`, `server_run/`:
   small wrapper that then starts the program), and runs whose log entries are told apart by process number. One test
   needs Python 3.10 and is skipped on 3.9.
 - `test_shared_settings.py`: this project's own, for what was changed here: `SERVER_TOOLS_SETTINGS`.
+- `test_own.py`: this project's own, for three faults found in models' attempts that the given suite does not check:
+  two streams sharing one buffer for a line not yet ended, a broken pipe when the command ends before reading its
+  script (the stand-in's `"read_stdin": false`), and a secret whose line arrives in two reads.
 
 `servertools/serverrun.py` is counted in the coverage figure, the runs started as programs included (coverage's
 `patch = ["subprocess"]`; the run under a file size limit is left out, as coverage could not write its data). It stands
