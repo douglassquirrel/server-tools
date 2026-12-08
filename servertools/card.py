@@ -614,13 +614,18 @@ def looking(folder, now):
 
 
 def ending_line(entry):
-    """One line about a job's end."""
+    """One line about a job's end; a job that ended before it started has no start time."""
     head = f"job {entry['id']} ({entry['who']})"
     when = clock_time(entry["ended"])
     if entry["how"] == "gone":
         middle = f"gone at {when}, its card process ended"
     elif entry["how"] == "could not start":
         middle = f"could not start at {when}"
+    elif entry.get("started") is None and entry["how"] == "card stopped":
+        middle = f"taken off at {when} before it started, as card itself was stopped"
+    elif entry.get("started") is None:
+        how = {"stopped at limit": "stopped at its limit"}.get(entry["how"], entry["how"])
+        middle = f"{how} at {when}, with no start time recorded"
     else:
         took = format_duration(entry["ended"] - entry["started"])
         middle = {"stopped at limit": f"stopped at its limit at {when} after {took}",

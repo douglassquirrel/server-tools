@@ -142,3 +142,26 @@ def test_status_as_json_of_an_idle_card(clock, folder, capsys):
     assert json.loads(capsys.readouterr().out) == {
         "reservation": None, "running": None, "waiting": [], "ended": [],
         "reservations_waiting": [], "memory": None}
+
+
+def test_status_lists_a_job_that_never_started_and_every_ending_after_it(clock, folder, capsys):
+    """film-director's request 07: a job taken off the queue before it started, when card itself was stopped, has no
+    start time; status crashed on it and left out every ending after it."""
+    never = ended(6, how="card stopped", code=None, started=None)
+    no_key = {key: value for key, value in ended(7, how="stopped at limit", code=None).items() if key != "started"}
+    write_state(folder, ended=[ended(5), never, no_key, ended(8)], next_number=9)
+    assert status(clock, folder) == 0
+    assert capsys.readouterr().out.endswith(
+        "Ended lately:\n"
+        "  job 5 (film) ended at 07:59Z with exit 0 after 40m: make 'it now'\n"
+        "  job 6 (film) taken off at 07:59Z before it started, as card itself was stopped: make 'it now'\n"
+        "  job 7 (film) stopped at its limit at 07:59Z, with no start time recorded: make 'it now'\n"
+        "  job 8 (film) ended at 07:59Z with exit 0 after 40m: make 'it now'\n"
+    )
+
+
+def test_wait_for_a_job_that_never_started_says_so(clock, folder, capsys):
+    write_state(folder, ended=[ended(6, how="card stopped", code=None, started=None)], next_number=7)
+    card_main(clock, "--dir", str(folder), "wait", "6")
+    assert capsys.readouterr().out == (
+        "job 6 (film) taken off at 07:59Z before it started, as card itself was stopped: make 'it now'\n")

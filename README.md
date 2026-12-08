@@ -469,7 +469,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 427 tests, about 35 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 429 tests, about 35 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -521,6 +521,8 @@ server, which connects once and changes nothing.
   not yet copy files or list a server's folder, pass its own standard input on, or take a time limit.
 - 8 December 2026: `server-run` gains `--args PROGRAM [ARG...]`, each word sent to the server as given,
   and `--stdin`, which passes its own standard input on to the command.
+- 8 December 2026: `card status` and `card wait` no longer crash on a job taken off the queue before it
+  started (when card itself was stopped while it waited): it is listed as "taken off ... before it started".
 - 8 December 2026: `server-copy` is new, and temporary: `put` and `get` by tar over ssh, with no
   progress; a fuller one is to replace it.
 - 8 December 2026: `server-copy put` no longer sends macOS's extended attributes or its hidden `._`
