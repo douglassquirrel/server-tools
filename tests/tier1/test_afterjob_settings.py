@@ -54,7 +54,7 @@ def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(t
         "address": "203.0.113.7", "user": "root", "key": folder / "keys" / "id_example", "port": 22,
         "card": ["/srv/card/card", "--dir", "/srv/card queue"],
         "stop": ["secrets", "run", "aws", "--", "python3", "tools/stop.py", "stop"],
-        "state": ["python3", "tools/stop.py", "state"],
+        "state": ["python3", "tools/stop.py", "state"], "processes": None,
     }
     desk = settings["servers"]["desk"]
     assert (desk["port"], desk["card"], desk["stop"]) == (2222, None, None)
@@ -83,7 +83,7 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
     (("user = root\n", ""), "[server gex] needs address, user and key"),
     (("user = root\n", "user = root\nhost = x\n"),
      ("[server gex] has an unknown key 'host': a server may have address, user, key, port, card, "
-     "stop and state")),
+     "stop, state and processes")),
     (("[server gex]", "[server -gex]"),
      "[server -gex]: a name is letters, digits, '.', '_' and '-', beginning with a letter or digit"),
     (("203.0.113.7", "-oProxyCommand=x"),
@@ -180,3 +180,13 @@ def test_refuses_a_settings_file_with_no_project_section(tmp_path):
                                               ""))
     assert refusal(lambda: afterjob.read_settings(path)) == (
         120, f"after-job: {path}: [project] needs log and known_hosts")
+
+
+def test_a_server_may_name_the_command_that_lists_the_processes_using_the_card(tmp_path):
+    text = GOOD.replace("state = python3 tools/stop.py state\n",
+                        "state = python3 tools/stop.py state\n"
+                        "processes = nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader\n")
+    settings = afterjob.read_settings(write_files(tmp_path, text))
+    assert settings["servers"]["gex"]["processes"] == [
+        "nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"]
+    assert settings["servers"]["desk"]["processes"] is None

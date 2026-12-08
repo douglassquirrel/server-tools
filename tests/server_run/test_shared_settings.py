@@ -7,7 +7,7 @@ program, the rest call its main in this process.
 """
 import os
 
-from test_server_run import COMMAND, ServerRunTest, settings_text
+from test_server_run import COMMAND, ServerRunTest, gex, out, settings_text
 
 
 class SharedSettingsTest(ServerRunTest):
@@ -57,3 +57,14 @@ class SharedSettingsTest(ServerRunTest):
         result = self.run_program(["--help"], cwd=self.folder("empty"))
         self.assertEqual(result.code, 0)
         self.assertIn(b"SERVER_TOOLS_SETTINGS", result.out)
+
+
+class SharedKeysTest(ServerRunTest):
+
+    def test_a_server_section_with_a_processes_line_is_accepted(self):
+        """card-view's processes line (Settled 44) is in the shared file; server-run reads past it."""
+        self.use_settings(servers={"gex": gex(card="gpu-card-report",
+                                              processes="nvidia-smi --query-compute-apps=pid,used_memory")})
+        result = self.run_ok(steps=[out("GPU 0: Example\n")], exit=0)
+        self.assertEqual(result.code, 0, f"stderr was {result.err!r}")
+        self.assertEqual(result.out, b"GPU 0: Example\n")

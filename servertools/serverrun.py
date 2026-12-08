@@ -43,7 +43,7 @@ PROJECT_KEYS = ("log", "known_hosts")
 SERVER_KEYS = ("address", "user", "key", "port")
 REQUIRED_SERVER_KEYS = ("address", "user", "key")
 # Commands for another tool that shares this settings file: read, and nothing is done with them.
-SHARED_SERVER_KEYS = ("card", "stop", "state")
+SHARED_SERVER_KEYS = ("card", "stop", "state", "processes")
 ALLOWED_SERVER_KEYS = SERVER_KEYS + SHARED_SERVER_KEYS
 STOPPING_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 LOG_FOLDER_MODE = 0o700

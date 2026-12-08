@@ -15,8 +15,8 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
-SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state")
-COMMAND_KEYS = ("card", "stop", "state")
+SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes")
+COMMAND_KEYS = ("card", "stop", "state", "processes")
 
 
 class ServerError(Exception):
@@ -78,7 +78,7 @@ def read_server(name, section, folder, wrong):
     for key in section:
         if key not in SERVER_KEYS:
             raise wrong(f"{where} has an unknown key '{key}': a server may have address, user, "
-                        "key, port, card, stop and state")
+                        "key, port, card, stop, state and processes")
     if not {"address", "user", "key"} <= set(section):
         raise wrong(f"{where} needs address, user and key")
     address, user = section["address"], section["user"]
