@@ -31,6 +31,11 @@ server (`put`) or from it (`get`), by tar over the same checked ssh, replaces no
 and checks every file at both ends afterwards. A fuller one, with progress and listing, is to
 replace it.
 
+The sixth is **`card-view`**, run on the Mac in Terminal: a live page of the card's queue on a
+server, in your browser, served on this Mac only while the command runs. It shows what runs, what
+waits, who holds the card, the card's memory and the processes using it, and what ended lately, and
+looks again by itself. It reads only.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -252,6 +257,8 @@ card = /srv/card/card --dir /srv/card-queue
 # commands run here, on the Mac, to stop the server and to say its state (needed for --stop)
 stop = ./stop-my-server
 state = ./say-server-state
+# optional: the command on the server listing the processes using the card (for card-view)
+processes = nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
 ```
 
 A server must be in this file, and its address must have a line in the `known_hosts` named here
@@ -370,6 +377,63 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
 
+## card-view
+
+```
+card-view [--settings FILE] [--server NAME] [--port N] [--no-open] [--every SECONDS]
+```
+
+Run on the Mac, in Terminal, to keep a page of the card's queue open in your browser. It prints the
+page's link, opens it, and serves it until you press Ctrl-C (or close the window):
+
+```
+$ card-view
+card-view is serving aws's card at http://127.0.0.1:8418/?t=…
+It runs only while this command runs: stop it with Ctrl-C.
+^Ccard-view stopped.
+```
+
+The page shows the server (its address, whether it can be reached and how long it has been up, or
+since when it has not been reached and when it was last seen); the reservation; the job running
+(its number, who, its command, since when, its limit, whether it can be stopped); the reservations
+and jobs waiting, in turn order; the card's memory in use (`MEMORY` in `card.conf`) and each process
+using the card, with its memory and its command line, marked when memory is held while no job runs;
+and the last ten jobs ended, newest first, with how each ended. It looks again every 30 seconds
+(`--every`, at least 10) and when you press Refresh; it follows your light or dark setting and fits
+a phone's width.
+
+- **It reads only.** Each look is one ssh connection to the server, with the same checks as
+  `server-card` (a server named in the settings file and in its known_hosts, its key readable, a
+  `card` line), which runs `card status --json` and reads `/proc/uptime`. Nothing on the server is
+  written, started or stopped.
+- **Processes using the card**, optional: give the server a `processes` line in the settings file,
+  a command on the server that prints each process's number, a comma and its memory, one a line:
+
+  ```
+  processes = nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
+  ```
+
+  Each process's command line is then read with `ps` and shown shortened, with secrets masked
+  (values after `--api-key`, `--token` and `--password`, `NAME=` values whose name ends in KEY,
+  TOKEN, PASSWORD or SECRET, and Hugging Face tokens). Without the line the page shows only the
+  card's memory in use.
+- **On this Mac only.** It serves on 127.0.0.1, never on the network, and every address needs the
+  random token in the link it printed (403 without it). It runs no background process: the page
+  stops answering when the command stops, and says so.
+- `--port N`: the port (default 8418; 0 for any free one). If it is in use, a free one is used and
+  it says which. `--no-open`: do not open the browser.
+
+| Code | Meaning |
+|---|---|
+| 0 | stopped with Ctrl-C |
+| 2 | bad arguments (`--every` under 10, a port that is not one) |
+| 160 | the settings file is missing or wrong, names no `card` for the server, or names several servers and `--server` names none |
+| 161 | the server is refused: not in the settings file, or not in known_hosts |
+| 162 | the server's key cannot be read |
+| 164 | it could not serve on 127.0.0.1 at the port |
+
+A server that cannot be reached is not an error: the page says so, and looks again.
+
 ## server-run
 
 ```
@@ -409,7 +473,7 @@ none. A dry run with `--stdin` says `would pass on: standard input` and reads no
 
 It reads the same settings file as `after-job` and `server-card` (`--settings`, else
 `SERVER_TOOLS_SETTINGS`, else `servers.conf` here): `[project]` with `log` and `known_hosts`, and a
-`[server NAME]` with `address`, `user`, `key` and, optionally, `port`; the `card`, `stop` and
+`[server NAME]` with `address`, `user`, `key` and, optionally, `port`; the `card`, `stop`, `processes` and
 `state` lines the other tools use are allowed and left alone. A server not in the file, or not in
 its known_hosts, is refused before anything connects, and ssh is told to check the host key against
 that file only.
@@ -523,7 +587,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 455 tests, about 41 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 507 tests, about 46 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -541,7 +605,8 @@ program. `tests/README.md` says more.
 Manual check (Tier 3): on a server, in a scratch folder with a `card.conf`, run `./card run --who
 me --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`. For `after-job`,
 from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-run` against the real
-server, which connects once and changes nothing.
+server, which connects once and changes nothing. For `card-view`: run `card-view` against the real
+server and look at the page (it reads only), then Ctrl-C.
 
 ## Known limitations and non-goals
 
@@ -590,6 +655,8 @@ server, which connects once and changes nothing.
 - 8 December 2026: `server-run` takes `--server NAME` in place of the NAME argument, as `server-copy`
   and `server-card` do; with `--args`, the name may be left out when the settings file has only one
   server. NAME as the first argument works as before.
+- 8 December 2026: `card-view` is new. A server in the settings file may have a `processes` line,
+  which `card-view` uses and the other tools leave alone.
 
 ## Contributing
 

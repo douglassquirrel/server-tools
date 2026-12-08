@@ -61,3 +61,10 @@ wait on.
 `test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
 the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call
 `server-copy`'s `main` in the test's own process; one starts the `server-copy` file as a program.
+
+`test_card_view.py` (in `tier2/`) uses the same `site` for `card-view`: each look's command goes through the stand-in
+`ssh`, so the real `card` answers it (`/proc/uptime` is not on the Mac, so the up time is left unknown here; reading it is
+tested in `tier1/test_cardview_page.py`). Two more stand-ins: `card-processes`, for a server's `processes` line, prints
+one process, the one numbered `$CARD_VIEW_TEST_PID`, with 34000 MiB; `open`, for macOS's, writes its arguments to
+`$CARD_VIEW_TEST_OPENED` and fails when `$CARD_VIEW_TEST_OPEN_FAILS` is set. The page is asked over the loopback
+(127.0.0.1) while `main` serves it in a thread; one test starts `card-view` as a program and stops it with SIGINT.

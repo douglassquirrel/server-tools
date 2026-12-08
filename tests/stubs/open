@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for macOS's open: writes its arguments, one to a line, to $CARD_VIEW_TEST_OPENED, and
+# fails (exit 1, a line on stderr) when $CARD_VIEW_TEST_OPEN_FAILS is set.
+printf '%s\n' "$@" > "$CARD_VIEW_TEST_OPENED"
+if [ -n "$CARD_VIEW_TEST_OPEN_FAILS" ]; then echo "open: no browser" >&2; exit 1; fi

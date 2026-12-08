@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for the server's processes command (nvidia-smi --query-compute-apps=pid,used_memory
+# --format=csv,noheader): one process using the card, the one numbered $CARD_VIEW_TEST_PID.
+printf '%s, 34000 MiB\n' "$CARD_VIEW_TEST_PID"
