@@ -1,4 +1,5 @@
-"""Tier 2: card itself stopped (Ctrl-C, SIGTERM, SIGHUP) stops its job and takes it off."""
+"""Tier 2: card itself stopped (Ctrl-C, SIGTERM) stops its job and takes it off; a hang-up does not (Settled 37:
+test_card_outlives.py)."""
 import os
 import signal
 
@@ -6,8 +7,7 @@ import pytest
 from conftest import card_main, other_job, read_state, write_state
 
 
-@pytest.mark.parametrize("number, name", [(signal.SIGTERM, "SIGTERM"), (signal.SIGINT, "SIGINT"),
-                                          (signal.SIGHUP, "SIGHUP")])
+@pytest.mark.parametrize("number, name", [(signal.SIGTERM, "SIGTERM"), (signal.SIGINT, "SIGINT")])
 def test_card_stopped_while_its_job_runs_stops_the_job_and_exits_124(clock, folder, capsys,
                                                                      number, name):
     clock.at(3, lambda: os.kill(os.getpid(), number))

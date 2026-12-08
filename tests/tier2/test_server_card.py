@@ -55,6 +55,15 @@ def test_passes_on_cards_own_exit_code(site, capfd):
     assert capfd.readouterr().err.startswith("card: there is no job 99")
 
 
+def test_stop_and_wait_output_are_passed_on_to_card(site, capfd):
+    site.card_state(ended=[{"id": 5, "who": "film", "command": ["make", "video"], "exit": 3,
+                            "how": "ended", "started": 1_799_999_000.0, "ended": 1_799_999_900.0}])
+    assert server_card("stop", "5", "--who", "film") == 125
+    assert "card: job 5 has already ended: nothing to stop." in capfd.readouterr().err
+    assert server_card("wait", "5", "--output") == 3
+    assert "card: job 5 kept no output." in capfd.readouterr().err
+
+
 def test_a_server_that_cannot_be_reached_is_its_own_error_and_is_asked_once(site, capfd):
     site.ssh_fails.write_text("5\n", encoding="utf-8")
     assert server_card("status") == 143
@@ -96,7 +105,7 @@ def test_refuses_a_verb_card_does_not_have(site, capfd):
     assert server_card("start") == 2
     assert capfd.readouterr().err.splitlines()[-1] == (
         "server-card: 'start' is not a verb of card: the verbs are status, reserve, release, run, "
-        "wait and usage")
+        "wait, usage and stop")
     assert site.ssh_calls() == []
 
 
@@ -114,7 +123,7 @@ def test_help_names_the_verbs_and_every_exit_code(tmp_path):
     done = subprocess.run([SERVER_CARD, "--help"], cwd=tmp_path, capture_output=True, text=True,
                           check=False)
     assert done.returncode == 0
-    for word in ("status", "reserve", "release", "run", "wait", "usage", "--server", "card"):
+    for word in ("status", "reserve", "release", "run", "wait", "usage", "stop", "--server", "card"):
         assert word in done.stdout
     for code in range(140, 144):
         assert f"{code} " in done.stdout, f"--help does not name exit code {code}"

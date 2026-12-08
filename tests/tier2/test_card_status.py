@@ -67,7 +67,7 @@ def test_status_leaves_out_a_gone_job_and_changes_nothing(clock, folder, stand_i
 
 def test_wait_for_a_job_that_has_ended_says_how_at_once(clock, folder, capsys):
     write_state(folder, ended=[ended(4, code=3)], next_number=5)
-    assert card_main(clock, "--dir", str(folder), "wait", "4") == 0
+    assert card_main(clock, "--dir", str(folder), "wait", "4") == 3
     assert capsys.readouterr().out == "job 4 (film) ended at 07:59Z with exit 3 after 40m: make 'it now'\n"
     assert clock.now() == START
 
@@ -88,7 +88,7 @@ def test_wait_returns_when_the_job_ends(clock, folder, stand_in_process, capsys)
 def test_wait_for_a_job_whose_card_process_has_gone_says_so(clock, folder, stand_in_process, capsys):
     write_state(folder, [other_job(1, stand_in_process)])
     clock.at(5, lambda: end(stand_in_process))
-    assert card_main(clock, "--dir", str(folder), "wait", "1") == 0
+    assert card_main(clock, "--dir", str(folder), "wait", "1") == 127
     assert capsys.readouterr().out == (
         "job 1 (film) gone at 08:00Z, its card process ended: make video\n"
     )

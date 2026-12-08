@@ -75,7 +75,8 @@ card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
 card [--dir DIR] usage [--since YYYY-MM-DD] [--json]
-card [--dir DIR] wait JOB
+card [--dir DIR] wait JOB [--output]
+card [--dir DIR] stop JOB [--who NAME]
 ```
 
 A duration is a number and a unit, `s`, `m` or `h`: `90s`, `45m`, `2h`.
@@ -83,7 +84,7 @@ A duration is a number and a unit, `s`, `m` or `h`: `90s`, `45m`, `2h`.
 ### The folder and card.conf
 
 `--dir DIR`, or the environment variable `CARD_DIR`, names the folder. It holds `card.conf`, which
-you write, and `state.json` and `lock`, which `card` keeps. `card.conf` has `KEY=value` lines;
+you write, and `state.json`, `lock`, `usage.log` and `output/`, which `card` keeps. `card.conf` has `KEY=value` lines;
 `#` starts a comment, and a value may be quoted:
 
 ```
@@ -103,7 +104,15 @@ MEMORY=nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 
 Queues the command, waits its turn, then runs it with its arguments exactly as given (never
 through a shell), in a process group of its own, and exits with the command's exit code. The
-command's output passes straight through; `card`'s own messages go to stderr.
+command's output passes through as it comes (its stdout to stdout, its stderr to stderr); `card`'s
+own messages go to stderr.
+
+**Every job outlives the connection that started it.** If `card run` is hung up (the ssh connection
+dropped, the terminal closed), or its own output can no longer be written, it carries on without a
+word: the job waits its turn, runs to its end, and its end is recorded, as if nothing had happened.
+Everything the job writes, and `card`'s own lines about it, is also kept in `output/N.log` in the
+folder (readable by `card`'s user only), for `card wait N --output`; it goes when `card` forgets the
+job's end (it remembers the last 50). Ctrl-C and SIGTERM still stop the job (exit 124).
 
 ```
 $ ./card run --who film --limit 1m -- echo hello
@@ -125,8 +134,7 @@ card: job 1 ended with exit 0 after 0s.
 - `--dry-run`: say what would be queued and what it would wait for; change nothing.
 
 When it waits, it says why, once each time the reason changes: `job 1 (voices) is running, since
-07:59Z`, `the card is reserved for ana until 09:00Z`, or `1 job goes first`. To run a long job
-that outlives your connection, start `card run` inside `tmux` or `nohup`.
+07:59Z`, `the card is reserved for ana until 09:00Z`, or `1 job goes first`.
 
 ### card status
 
@@ -177,16 +185,44 @@ No use of the card recorded yet.
 ### card wait
 
 `wait JOB` returns when that job has ended, printing one line about it, at once if it has already
-ended. Run it in the background (over SSH from another machine, if need be) to be told when a job
-ends, without a waiting loop of your own.
+ended, and exits with the code `card run` gave the job: the command's own, or 122 (stopped at its
+limit), 123 (could not start), 124 (stopped with `card` itself), 127 (its `card run` process had
+gone) or 128 (stopped with `card stop`). Run it in the background (over SSH from another machine, if
+need be) to be told when a job ends, without a waiting loop of your own; a session whose connection
+dropped while `card run` ran gets the job's code and output back this way.
 
 ```
 $ ./card wait 1
-job 1 (film) ended at 17:22Z with exit 0 after 0s: echo hello
+job 1 (film) ended at 23:04Z with exit 0 after 0s: echo hello
 ```
 
-A job whose `card run` process has gone (killed with its tmux session, say) is taken off the queue
-the next time `card` looks, and shown as gone.
+With `--output`, the job's kept output comes first on stdout, and the line goes to stderr:
+
+```
+$ ./card wait 1 --output
+card: job 1 (film) is queued.
+card: job 1 cannot be stopped: a reservation will wait for it to end, at most 1m.
+card: job 1 starts: echo hello
+hello
+card: job 1 ended with exit 0 after 0s.
+job 1 (film) ended at 23:04Z with exit 0 after 0s: echo hello
+```
+
+A job whose `card run` process has gone (killed, say) is taken off the queue the next time `card`
+looks, and shown as gone.
+
+### card stop
+
+`stop JOB` stops a job on purpose: one waiting is taken off the queue, and one running is stopped by
+its own `card run` (SIGTERM, then SIGKILL after `GRACE`), which then exits 128. `stop` returns once
+the job has ended, with the line `wait` would print. With `--who NAME` it stops the job only if it is
+that name's (121 if not); 125 if there is no such job, or it has already ended.
+
+```
+$ ./card stop 2
+card: job 2 (film) is being stopped.
+job 2 (film) stopped by card stop at 23:04Z after 1s: sleep 600
+```
 
 ## after-job
 
@@ -296,7 +332,7 @@ server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VER
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait` and `usage`; its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage` and `stop`; its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 ```
@@ -305,6 +341,8 @@ server-card run --who film-director --limit 45m -- make-video --scene 3
 server-card release --who film-director --free
 server-card status
 server-card usage --since 2026-12-01
+server-card wait 7 --output
+server-card stop 7 --who film-director
 ```
 
 It reads the same settings file as `after-job` (the server's `card` line names the `card`
@@ -319,8 +357,9 @@ writes the new address there once.
 
 It never starts or stops a server. Connections are not retried: a server it cannot reach is exit
 143, and ssh's own line says why. A `run` ended on the Mac (Ctrl-C, a lost connection) is not
-stopped on the server at once: `card` there notices only when it next writes. For long jobs, start
-them on the server inside tmux, or hold the card with `reserve` and run them as usual.
+stopped on the server: the job goes on to its end there. `server-card wait N --output` gives its
+code and output when it has ended, and `server-card stop N` stops it on purpose. The job's number is
+in `card`'s first line, `card: job N (NAME) is queued.`
 
 | Code | Meaning |
 |---|---|
@@ -457,12 +496,14 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 0 | done; for `run`, the command's own exit code | |
 | 2 | bad arguments (a duration that is not one, no command after `--`) | see `--help` |
 | 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
-| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name | wait, or ask for the reservation to be released |
+| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's | wait, or ask for the reservation to be released |
 | 122 | the job was still running at its limit and was stopped | give a longer `--limit` |
 | 123 | the command could not be started | check its name and path |
-| 124 | `card` itself was stopped (Ctrl-C, SIGTERM, SIGHUP); its job was stopped and taken off | |
-| 125 | `wait`: no such job, or it ended too long ago to be remembered | `card status` |
+| 124 | `card` itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up does not stop it | |
+| 125 | `wait`, `stop`: no such job, or it ended too long ago to be remembered; `stop`: it has already ended | `card status` |
 | 126 | `release --free`: the `FREE` command failed or could not start | check `FREE` in `card.conf` |
+| 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
+| 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
@@ -527,6 +568,12 @@ server, which connects once and changes nothing.
   progress; a fuller one is to replace it.
 - 8 December 2026: `server-copy put` no longer sends macOS's extended attributes or its hidden `._`
   files, so the server's tar no longer warns about them.
+- 8 December 2026: every `card` job outlives the connection that started it: a hang-up, or output
+  that can no longer be written, no longer stops `card run` (a hang-up used to be exit 124). Each
+  job's output is kept in `output/N.log` in card's folder. `card wait N` now exits with the code
+  `card run` gave the job (it used to exit 0 for any ended job), 127 for a job whose `card run` had
+  gone; `--output` prints the kept output. `card stop N [--who NAME]` is new (exit 128 for the job).
+  `server-card` passes `stop` on. The server's `card` must be brought up to date for these.
 
 ## Contributing
 
