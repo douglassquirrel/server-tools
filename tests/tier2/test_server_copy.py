@@ -258,3 +258,16 @@ def test_tar_failing_here_is_156_and_says_it_was_here(site, capfd, tmp_path):
     finally:
         secret.chmod(0o600)
     assert f"server-copy: the copy of {beat} failed (tar here: exit " in capfd.readouterr().err
+
+
+def test_put_sends_no_macos_extended_attributes_or_apple_double_files(site, tmp_path, monkeypatch):
+    beat, _voice = local_things(tmp_path)
+    tagged = beat / "job.json"
+    subprocess.run(["/usr/bin/xattr", "-w", "org.example.test", "invented", str(tagged)], check=True)
+    sent = tmp_path / "what ssh was sent"
+    monkeypatch.setenv("AFTER_TEST_SSH_STDIN", str(sent))
+    assert server_copy("put", beat, site.server / "in") == 0
+    archive = sent.read_bytes()
+    assert b"job.json" in archive
+    assert b"xattr" not in archive and b"org.example.test" not in archive
+    assert b"._job.json" not in archive

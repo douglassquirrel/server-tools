@@ -459,7 +459,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 416 tests, about 35 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 417 tests, about 35 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -511,6 +511,8 @@ server, which connects once and changes nothing.
   not yet copy files or list a server's folder, pass its own standard input on, or take a time limit.
 - 8 December 2026: `server-copy` is new, and temporary: `put` and `get` by tar over ssh, with no
   progress; a fuller one is to replace it.
+- 8 December 2026: `server-copy put` no longer sends macOS's extended attributes or its hidden `._`
+  files, so the server's tar no longer warns about them.
 
 ## Contributing
 

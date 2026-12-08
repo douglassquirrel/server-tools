@@ -4,7 +4,8 @@
 # 0 it counts it down and fails as a lost connection does (exit 255); with $AFTER_TEST_SSH_FAIL_IF
 # set, only calls whose command for the server contains that text fail so. With
 # $AFTER_TEST_SSH_CUT_BYTES set, such a failure first passes on that many bytes of the command's
-# output, as a connection lost part-way through would. Otherwise it runs its last argument, the
+# output, as a connection lost part-way through would. With $AFTER_TEST_SSH_STDIN set, it appends what it is sent
+# on standard input to that file. Otherwise it runs its last argument, the
 # command for the server, with sh here, standing in for the server's shell.
 for a in "$@"; do printf '%s\0' "$a"; done >> "$AFTER_TEST_SSH_LOG"
 printf '\036' >> "$AFTER_TEST_SSH_LOG"
@@ -23,5 +24,9 @@ if [ "$may_fail" = yes ] && [ -s "$AFTER_TEST_SSH_FAILS" ]; then
     echo "ssh: connect to host 203.0.113.7 port 22: Connection timed out" >&2
     exit 255
   fi
+fi
+if [ -n "$AFTER_TEST_SSH_STDIN" ]; then
+  tee -a "$AFTER_TEST_SSH_STDIN" | sh -c "$command"
+  exit $?
 fi
 exec sh -c "$command"

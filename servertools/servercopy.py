@@ -177,8 +177,10 @@ def files_under(root, names):
 
 def pipe(first, second, source, name, server_side):
     """Run tar | tar, one end of it ssh; refuse a lost connection or a tar that failed."""
-    sender = subprocess.Popen(first, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-    receiver = subprocess.Popen(second, stdin=sender.stdout)
+    # COPYFILE_DISABLE: macOS's tar adds no ._ file of Apple metadata for each file it packs.
+    env = dict(os.environ, COPYFILE_DISABLE="1")
+    sender = subprocess.Popen(first, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=env)
+    receiver = subprocess.Popen(second, stdin=sender.stdout, env=env)
     sender.stdout.close()
     codes = {"first": sender.wait(), "second": receiver.wait()}
     ssh_code = codes[server_side]
@@ -226,7 +228,7 @@ def put(args, settings, name, server):
     for source in sources:
         command = (servers.remote(["mkdir", "-p", "--", folder]) + " && "
                    + servers.remote(["tar", "-C", folder, "-xf", "-"]))
-        pipe(["tar", "-C", str(source.parent), "-cf", "-", source.name],
+        pipe(["tar", "--no-xattrs", "-C", str(source.parent), "-cf", "-", source.name],
              servers.ssh_argv(settings, server, command), source, name, "second")
     sent = [item for source in sources for item in files_under(source.parent, [source.name])]
     arrived = ask_server(settings, server, {"op": "files", "root": folder,
