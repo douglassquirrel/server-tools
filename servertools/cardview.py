@@ -18,7 +18,7 @@ import time
 import urllib.parse
 
 from servertools import servers
-from servertools.card import clock_time, ending_line, format_duration, job_line
+from servertools.card import clock_time, ending_line, format_duration, job_line, label
 
 MARK = "@@card-view@@"
 MASKS = (
@@ -146,7 +146,7 @@ def queue_html(status):
              row("Reserved", f"for {e(held['who'])} until {clock_time(held['until'])}" if held else "no")]
     running = status.get("running")
     if running:
-        parts.append(row("Running", f"job {running['id']} ({e(running['who'])}) since "
+        parts.append(row("Running", f"{e(label(running))} since "
                                     f"{clock_time(running['started'])}, " + command_html(job_line(running), 140),
                          "busy"))
     else:
@@ -154,7 +154,7 @@ def queue_html(status):
     for entry in status.get("reservations_waiting", []):
         parts.append(row("Reservation waits", f"{e(entry['who'])} ({format_duration(entry['duration'])})"))
     for job in status.get("waiting", []):
-        parts.append(row("Waits", f"job {job['id']} ({e(job['who'])}), " + command_html(job_line(job), 140)))
+        parts.append(row("Waits", f"{e(label(job))}, " + command_html(job_line(job), 140)))
     return "".join(parts) + "</section>"
 
 

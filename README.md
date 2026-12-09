@@ -75,7 +75,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME [--name TEXT] --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -129,6 +129,10 @@ card: job 1 ended with exit 0 after 0s.
 ```
 
 - `--who NAME`: whose job it is. The owner's jobs go first.
+- `--name TEXT`: a very short name for the job, 1 to 40 characters on one line, such as
+  `"edit-video test"`. card then speaks of it by number and name, `job 1 "edit-video test" (film)`,
+  in its own lines, in `status` (and `status --json`'s `name`), in `wait` and in `card-view`. Optional for
+  now; it is to become required once the projects that put in jobs give one.
 - `--limit DURATION`: the longest it may run. At its limit it is sent SIGTERM, and SIGKILL after
   `GRACE`.
 - `--stoppable`: the job may be stopped for a reservation (SIGTERM, then SIGKILL after `GRACE`)
@@ -664,6 +668,10 @@ server and look at the page (it reads only), then Ctrl-C.
   which `card-view` uses and the other tools leave alone.
 - 9 December 2026: `card-view` reads the settings file at every look, so it follows the server to a new
   address after a stop and start, and explains on the page when the server cannot be reached.
+- 9 December 2026: `card run --name TEXT` gives a job a short name, shown with its number wherever card
+  speaks of it (`job 1 "edit-video test" (film)`), in `status --json` as `name`, and in `card-view`.
+  Optional for now, to become required: give your jobs names. The server's `card` must be brought up to
+  date for it.
 
 ## Contributing
 

@@ -22,6 +22,7 @@ UNITS = {"s": 1, "m": 60, "h": 3600}
 DURATION = re.compile(r"(\d+(?:\.\d+)?)([smh])")
 POLL = 1.0
 KEEP_ENDED = 50
+NAME_LONGEST = 40
 
 
 class Clock:
@@ -260,7 +261,8 @@ def record_end(state, job, now, how, code):
     """Take the job off the queue and keep a line about its end."""
     state["jobs"] = [other for other in state["jobs"] if other["id"] != job["id"]]
     state["ended"].append({"id": job["id"], "who": job["who"], "command": job["command"],
-                           "exit": code, "how": how, "started": job.get("started"), "ended": now})
+                           "exit": code, "how": how, "started": job.get("started"), "ended": now,
+                           "name": job.get("name")})
     if job.get("started") is not None:
         note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"],
                          "to": now})
@@ -288,7 +290,7 @@ def why_waiting(state, conf, job, now):
     running = [other for other in state["jobs"] if other["state"] == "running"]
     if running:
         other = running[0]
-        return (f"job {other['id']} ({other['who']}) is running, "
+        return (f"{label(other)} is running, "
                 f"since {clock_time(other['started'])}")
     reservation = active_reservation(state, now)
     if reservation and reservation["who"] != job["who"]:
@@ -369,12 +371,26 @@ def new_job(state, args, now):
     """A job for `card run`'s arguments, numbered next."""
     return {"id": state["next"], "who": args.who, "command": args.command, "limit": args.limit,
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
-            "started": None, "requeued": False}
+            "started": None, "requeued": False, "name": args.name}
 
 
 def describe(job):
     """The job's command, as it could be typed."""
     return " ".join(shlex.quote(part) for part in job["command"])
+
+
+def label(job):
+    """How card speaks of a job: its number, its short name if it has one, and whose it is."""
+    name = job.get("name")
+    return f'job {job["id"]} "{name}" ({job["who"]})' if name else f"job {job['id']} ({job['who']})"
+
+
+def check_name(name):
+    """A job's short name as given (Settled 47); a CardError if it is not 1 to 40 characters on one line."""
+    if not name.strip() or len(name) > NAME_LONGEST or any(ord(char) < 32 or ord(char) == 127 for char in name):
+        raise CardError(f"card: --name: give the job a short name, 1 to {NAME_LONGEST} characters on one line, "
+                        'such as "edit-video test"', 2)
+    return name
 
 
 def queue(folder, args, clock):
@@ -467,7 +483,7 @@ def command_run(folder, args, clock):
 def run_queued(folder, job, clock):
     """card run, once its job is queued: wait its turn, run it, record its end; run's exit code."""
     number = job["id"]
-    say(f"job {number} ({job['who']}) is queued.")
+    say(f"{label(job)} is queued.")
     if not job["stoppable"]:
         say(f"job {number} cannot be stopped: a reservation will wait for it to end, "
             f"at most {format_duration(job['limit'])}.")
@@ -726,7 +742,7 @@ def looking(folder, now):
 
 def ending_line(entry):
     """One line about a job's end; a job that ended before it started has no start time."""
-    head = f"job {entry['id']} ({entry['who']})"
+    head = label(entry)
     when = clock_time(entry["ended"])
     if entry["how"] == "gone":
         middle = f"gone at {when}, its card process ended"
@@ -780,13 +796,13 @@ def command_status(folder, args, clock):
         print(f"Reservations waiting, in turn order: {turns}.")
     if running:
         job = running[0]
-        print(f"Running: job {job['id']} ({job['who']}) since {clock_time(job['started'])}, "
+        print(f"Running: {label(job)} since {clock_time(job['started'])}, "
               f"{job_line(job)}")
     else:
         print("Running: nothing.")
     print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
     for job in waiting:
-        print(f"  job {job['id']} ({job['who']}), {job_line(job)}")
+        print(f"  {label(job)}, {job_line(job)}")
     print("Ended lately:" if state["ended"] else "Ended lately: nothing.")
     for entry in state["ended"][-10:]:
         print(f"  {ending_line(entry)}")
@@ -850,7 +866,7 @@ def command_stop(folder, args, clock):
         else:
             job["stop"] = True
     if job["state"] == "running":
-        say(f"job {args.job} ({job['who']}) is being stopped.")
+        say(f"{label(job)} is being stopped.")
     while True:
         entry = end_of(looking(folder, clock.now()), args.job)
         if entry:
@@ -933,6 +949,8 @@ def build_parser():
                      help="it may be stopped for a reservation and started again after")
     run.add_argument("--no-wait", action="store_true",
                      help="if it cannot start at once, refuse instead of waiting")
+    run.add_argument("--name", help="a very short name for the job, 1 to 40 characters, shown with its "
+                                    'number wherever card speaks of it: "edit-video test"')
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
     status = verbs.add_parser("status", help="what runs, what waits, what is reserved")
@@ -981,6 +999,8 @@ def parse(argv):
             raise CardError("card: give the command to run after --: "
                             "card run --who NAME --limit DURATION -- COMMAND", 2)
         args.limit = parse_duration(args.limit)
+        if args.name is not None:
+            check_name(args.name)
     if args.verb == "reserve":
         args.duration = parse_duration(args.duration)
     return args

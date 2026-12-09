@@ -225,3 +225,16 @@ def test_the_view_of_a_server_it_cannot_reach_explains_what_is_going_on_and_that
     assert "gex cannot be reached" in html
     assert "it may be stopped, or still starting" in html
     assert "card-view keeps looking, every 30 s, and shows the queue again as soon as the server answers" in html
+
+
+def test_the_view_shows_each_jobs_name_with_its_number():
+    running = job(7, who="voices", state="running", started=NOW - 300)
+    running["name"] = "voices <pass>"
+    waiting = job(9, who="ana")
+    waiting["name"] = "captions"
+    ended = [{"id": 5, "who": "film", "name": "edit-video test", "command": ["a"], "exit": 0, "how": "ended",
+              "started": NOW - 900, "ended": NOW - 800}]
+    html = view(cardview.read_answer(answer(status=empty_status(running=running, waiting=[waiting], ended=ended)), ""))
+    assert "job 7 &quot;voices &lt;pass&gt;&quot; (voices) since 07:55Z" in html
+    assert "job 9 &quot;captions&quot; (ana)" in html
+    assert "job 5 &quot;edit-video test&quot; (film) ended at 07:46Z" in html
