@@ -247,14 +247,25 @@ def build_parser():
     verbs = parser.add_subparsers(dest="verb", metavar="VERB", required=True)
     state = verbs.add_parser("state", help="say whether the server runs, where, since when and at what cost")
     state.add_argument("--json", action="store_true", help="say it as JSON")
-    for verb, words in (("start", "start the server, with an OK"), ("stop", "stop the server, with an OK")):
+    for verb, words in (("start", "start the server, with an OK"), ("stop", "stop the server, with an OK"),
+                        ("allow-stop", "give the OK ahead for one stop without asking (stop --unattended)")):
         sub = verbs.add_parser(verb, help=words)
         if verb == "start":
             sub.add_argument("--retry-minutes", type=minutes, default=0, metavar="N",
                              help="while AWS has no capacity, ask again every 3 minutes for up to N minutes")
-        sub.add_argument("--code", help="the OK: the 6 digits the phone's authenticator app shows now")
-        sub.add_argument("--dry-run", action="store_true",
-                         help="check everything, ask AWS whether it would, and change nothing")
+        if verb == "allow-stop":
+            sub.add_argument("--within", type=within, default=12 * 3600, metavar="DURATION",
+                             help="how long the OK lasts: a number and m or h, at most 24h (default 12h)")
+            sub.add_argument("--reason", default="", help="a few words on why, shown in the dialog and kept")
+            sub.set_defaults(dry_run=False, unattended=False)
+        ok = sub.add_mutually_exclusive_group()
+        ok.add_argument("--code", help="the OK: the 6 digits the phone's authenticator app shows now")
+        if verb == "stop":
+            ok.add_argument("--unattended", action="store_true",
+                            help="stop on an OK given ahead with allow-stop, using it up; never asks")
+        if verb != "allow-stop":
+            sub.add_argument("--dry-run", action="store_true",
+                             help="check everything, ask AWS whether it would, and change nothing")
     return parser
 
 
@@ -402,7 +413,7 @@ def approve(run, record, words):
         say(record, "dry run: no dialog opened", f"dry run: no dialog opened (a real {run.args.verb} asks for the OK)")
         return
     record.line("asked for the OK in a dialog")
-    button = run.args.verb.capitalize()
+    button = {"start": "Start", "stop": "Stop"}.get(run.args.verb, "Allow")
     script = [part for line in DIALOG for part in ("-e", line)]
     try:
         done = subprocess.run(["osascript", *script, "--", words, button], capture_output=True, text=True,
@@ -591,15 +602,102 @@ def start(run):
     return 0
 
 
+ALLOWED = "aws-server-stop-allowed.json"
+
+
+def ok_ahead_words(allowance, reason=True):
+    """How an OK given ahead was given, until when, and (unless reason=False) why, in a few words."""
+    return (f"{allowance['how']}, until {utc(allowance['until'], '%Y-%m-%dT%H:%MZ')}"
+            + (f": {allowance['reason']}" if reason and allowance["reason"] else ""))
+
+
+def allow_stop(run):
+    """Squirrel's OK, now, for one stop without asking later; kept signed with the seed, for stop --unattended."""
+    record = Record(run)
+    record.line(f"run from {os.getcwd()}")
+    key = read_seed(run.need("TOTP_SEED"), run.aws["secret"])
+    now = run.clock.now()
+    allowance = {"server": run.name, "given": now, "until": now + run.args.within, "reason": run.args.reason,
+                 "how": "code" if run.args.code is not None else "dialog"}
+    until = utc(allowance["until"], "%H:%MZ")
+    approve(run, record, f"Allow the AWS server {run.name} to be stopped once, without asking, until {until}?"
+                         + (f" ({run.args.reason})" if run.args.reason else ""))
+    path = run.settings["log"] / ALLOWED
+    if path.exists():
+        try:
+            old = check_allowance(path.read_text(encoding="utf-8"), key, run.name, now)
+            record.line(f"replaced the OK given ahead until {utc(old['until'], '%Y-%m-%dT%H:%MZ')}, not used")
+        except (Refused, OSError, UnicodeDecodeError):
+            record.line("replaced an OK given ahead that could not be used")
+    write_whole(path, json.dumps(signed(allowance, key)) + "\n", "the OK given ahead")
+    until = utc(allowance["until"], "%Y-%m-%dT%H:%MZ")
+    say(record, f"one stop allowed without asking, until {until}"
+        + (f" ({run.args.reason})" if run.args.reason else ""),
+        f"{run.name}: one stop allowed without asking, until {until}")
+    return 0
+
+
+def ok_given_ahead(run, record, key):
+    """The OK given ahead for this server, checked; a refusal if there is none that may be used."""
+    path = run.settings["log"] / ALLOWED
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        record.line("no OK given ahead")
+        raise Refused(f"aws-server: not approved: no OK has been given ahead for an unattended stop of {run.name} "
+                      "(aws-server allow-stop gives one); nothing was done", 173) from None
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"aws-server: {path} cannot be read ({error}); nothing was done", 179) from None
+    try:
+        return check_allowance(text, key, run.name, run.clock.now())
+    except Refused as refused:
+        record.line(f"the OK given ahead was refused: {refused.reason}")
+        raise Refused(f"aws-server: not approved: the OK given ahead cannot be used: {refused.reason}; nothing was "
+                      "done", 173) from None
+
+
+def unattended(run, record, info, key):
+    """The OK for an unattended stop: one given ahead, and nothing on the card it would cut off; used up unless a
+    dry run."""
+    allowance = ok_given_ahead(run, record, key)
+    card = run.ask_card(info)
+    if card is not None:
+        say(record, card_line(card, run.clock.now()))
+        if "problem" in card or card["idle_since"] is None:
+            what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
+                    else f"would cut off work on the card ({card_parts(card)})")
+            record.line(f"refused: the stop {what}; the OK given ahead is kept")
+            raise Refused(f"aws-server: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
+    if run.args.dry_run:
+        print(f"dry run: the OK given ahead would be used ({ok_ahead_words(allowance, reason=False)})")
+        return
+    path = run.settings["log"] / ALLOWED
+    try:
+        os.replace(path, path.with_name(ALLOWED + ".used"))
+    except FileNotFoundError:
+        raise Refused(f"aws-server: not approved: the OK given ahead for {run.name} was used meanwhile; nothing was "
+                      "done", 173) from None
+    except OSError as error:
+        raise Refused(f"aws-server: the OK given ahead {path} cannot be used up ({error.strerror}); nothing was "
+                      "done", 179) from None
+    say(record, f"used the OK given ahead ({ok_ahead_words(allowance)})",
+        f"using the OK given ahead ({ok_ahead_words(allowance)})")
+
+
 def stop(run):
     record = Record(run)
     record.line(f"run from {os.getcwd()}")
+    key = read_seed(run.need("TOTP_SEED"), run.aws["secret"]) if run.args.unattended else None
     info = run.describe()
     record.line(f"the server is {info['state']}")
     if info["state"] == "stopped":
         print(f"{run.name}: stopped (nothing to do)")
         return 0
-    if info["state"] == "running":
+    if info["state"] == "running" and run.args.unattended:
+        unattended(run, record, info, key)
+        if run.args.dry_run:
+            return dry_ask(run, record, "stop")
+    elif info["state"] == "running":
         now = run.clock.now()
         minutes, cost = running_time(info, now, run.aws["rate"])
         card = run.ask_card(info)
@@ -609,6 +707,7 @@ def stop(run):
                              f"{run.aws['currency']} so far." + ("" if card is None else " " + card_sentence(card, now)))
         if run.args.dry_run:
             return dry_ask(run, record, "stop")
+    if info["state"] == "running":
         done = run.aws_call("stop-instances")
         if done.returncode != 0:
             code, words = aws_error(done.stderr)
@@ -624,7 +723,7 @@ def stop(run):
     return 0
 
 
-VERBS = {"state": state, "start": start, "stop": stop}
+VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop}
 
 
 def main(argv, clock=None):
@@ -699,3 +798,46 @@ def card_json(card, now):
                 "who": card["reserved"]["who"], "until": utc(card["reserved"]["until"], "%Y-%m-%dT%H:%M:%SZ")},
             "idle_since": None if idle is None else utc(idle, "%Y-%m-%dT%H:%M:%SZ"),
             "idle_minutes": None if idle is None else max(0, int(now - idle) // 60)}
+
+
+WITHIN = re.compile(r"([1-9][0-9]*)([mh])")
+ALLOWANCE_FIELDS = ("server", "given", "until", "reason", "how")
+
+
+def within(text):
+    """--within: a time up to 24 hours, as a number and m or h; its seconds."""
+    found = WITHIN.fullmatch(text)
+    seconds = int(found.group(1)) * (60 if found.group(2) == "m" else 3600) if found else 0
+    if not 0 < seconds <= 86400:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a time up to 24 hours: give a number and m or h, "
+                                         "such as 90m or 12h")
+    return seconds
+
+
+def signature(allowance, key):
+    """The signature of an OK given ahead: HMAC-SHA256 with the seed over its fields, in a fixed order."""
+    body = json.dumps([allowance[field] for field in ALLOWANCE_FIELDS], separators=(",", ":"))
+    return hmac.new(key, body.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def signed(allowance, key):
+    """The OK given ahead as it is kept: its fields and their signature."""
+    return {**{field: allowance[field] for field in ALLOWANCE_FIELDS}, "signature": signature(allowance, key)}
+
+
+def check_allowance(text, key, name, now):
+    """The OK given ahead in `text`, if aws-server signed it, for this server, and it is not past its time."""
+    unsigned = Refused("", 173, "not signed by aws-server")
+    try:
+        record = json.loads(text)
+        allowance = {field: record[field] for field in ALLOWANCE_FIELDS}
+        good = hmac.compare_digest(str(record["signature"]), signature(allowance, key))
+    except (ValueError, TypeError, KeyError):
+        raise unsigned from None
+    if not good:
+        raise unsigned
+    if allowance["server"] != name:
+        raise Refused("", 173, f"given for server {allowance['server']}")
+    if now >= allowance["until"]:
+        raise Refused("", 173, f"past its time, {utc(allowance['until'], '%Y-%m-%dT%H:%MZ')}")
+    return allowance
