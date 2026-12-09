@@ -15,16 +15,16 @@ from pathlib import Path, PurePosixPath
 
 from servertools import servers
 
-DIRECTIONS = ("put", "get")
+DIRECTIONS = ("put", "get", "ls")
 EXIT_CODES = """exit codes:
-  0    copied, and every file checked at both ends
+  0    copied, and every file checked at both ends; or listed
   2    bad arguments
   150  the settings file is missing or wrong, or names several servers and --server names none
   151  the server is refused: not in the settings file, or not in known_hosts
   152  the server's key cannot be read
   153  the server cannot be reached (it may be stopped), or the connection was lost
   154  a name to be copied is already in the folder copied into, and --replace was not given
-  155  a path to copy is missing, or is not a file or a folder
+  155  a path to copy is missing, or is not a file or a folder; the folder to list is not a folder
   156  tar failed, here or on the server
   157  the copy is not complete: a file is missing or of another size at the far end"""
 
@@ -43,10 +43,12 @@ def build_parser():
         prog="server-copy",
         usage="server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... "
-              "LOCAL_FOLDER",
+              "LOCAL_FOLDER\n"
+              "       server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER",
         description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
                     "in the settings file and in its known_hosts. The folder copied into is made if missing. Nothing "
-                    "is replaced without --replace, and every file is checked at both ends afterwards.",
+                    "is replaced without --replace, and every file is checked at both ends afterwards. ls lists the "
+                    "files directly in a server folder: size, last change (UTC) and name, one line each.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -57,19 +59,30 @@ def build_parser():
                              "copied, and copy nothing")
     parser.add_argument("--replace", action="store_true",
                         help="write over files of the same name in the folder copied into")
-    parser.add_argument("direction", metavar="put|get")
+    parser.add_argument("--json", action="store_true",
+                        help="with ls: the listing as JSON")
+    parser.add_argument("direction", metavar="put|get|ls")
     parser.add_argument("paths", nargs="*", metavar="PATH",
-                        help="the files or folders to copy, then the folder to copy them into")
+                        help="the files or folders to copy, then the folder to copy them into; for ls, the "
+                             "server folder")
     return parser
 
 
 def check_arguments(args):
     """Refuse a direction or a list of paths that cannot be a copy."""
     if args.direction not in DIRECTIONS:
-        raise Refused(f"server-copy: '{args.direction}' is not put or get", 2)
-    if len(args.paths) < 2:
-        raise Refused(f"server-copy: {args.direction} needs at least one path to copy and then the "
-                      "folder to copy into", 2)
+        raise Refused(f"server-copy: '{args.direction}' is not put, get or ls", 2)
+    if args.direction == "ls":
+        if len(args.paths) != 1:
+            raise Refused("server-copy: ls needs one server folder", 2)
+        if args.replace or args.dry_run:
+            raise Refused("server-copy: --replace and --dry-run are for put and get", 2)
+    else:
+        if args.json:
+            raise Refused("server-copy: --json is for ls", 2)
+        if len(args.paths) < 2:
+            raise Refused(f"server-copy: {args.direction} needs at least one path to copy and then the "
+                          "folder to copy into", 2)
 
 
 def choose_server(settings, name, path):
@@ -105,6 +118,19 @@ if ask["op"] == "kinds":
     answer = [os.path.isfile(p) or os.path.isdir(p) for p in ask["paths"]]
 elif ask["op"] == "exists":
     answer = [n for n in ask["names"] if os.path.lexists(os.path.join(ask["folder"], n))]
+elif ask["op"] == "ls":
+    folder = ask["folder"]
+    if not os.path.isdir(folder):
+        answer = {"error": True}
+    else:
+        items = []
+        for entry in os.listdir(folder):
+            full = os.path.join(folder, entry)
+            if os.path.isfile(full):
+                stat = os.stat(full)
+                items.append([entry, stat.st_size, int(stat.st_mtime)])
+        items.sort(key=lambda x: x[0])
+        answer = items
 else:
     answer = []
     for name in ask["names"]:
@@ -114,6 +140,35 @@ else:
         answer += [[os.path.relpath(p, ask["root"]), os.path.getsize(p)] for p in tops if os.path.isfile(p)]
 print(json.dumps(answer))
 """
+
+
+def format_time(seconds):
+    """Format seconds since epoch as UTC ISO string with Z."""
+    t = time.gmtime(seconds)
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", t)
+
+
+def do_ls(args, settings, name, server):
+    """List files directly in the server folder."""
+    folder = args.paths[0]
+    result = ask_server(settings, server, {"op": "ls", "folder": folder})
+    if isinstance(result, dict) and result.get("error"):
+        raise Refused(f"server-copy: {folder} is not a folder on {name}", 155)
+
+    lines = []
+    objects = []
+    for entry_name, size, mtime in result:
+        time_str = format_time(mtime)
+        if args.json:
+            objects.append({"name": entry_name, "size": size, "modified": time_str})
+        else:
+            lines.append(f"{size} {time_str} {entry_name}")
+
+    if args.json:
+        print(json.dumps(objects))
+    else:
+        for line in lines:
+            print(line)
 
 
 def unreachable(name):
@@ -435,6 +490,10 @@ def main(argv, clock=time.monotonic):
     try:
         check_arguments(args)
         settings, name, server = server_for(args)
+        if args.direction == "ls":
+            do_ls(args, settings, name, server)
+            return 0
+
         check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
         check(args, settings, name, server)
         if args.dry_run:

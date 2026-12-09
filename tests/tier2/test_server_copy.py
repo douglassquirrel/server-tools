@@ -4,7 +4,9 @@ The stand-in ssh (tests/stubs/ssh) runs the command for the server here, with sh
 of the test's own and the real tar and python3 answer.
 """
 import subprocess
+import sys
 
+import pytest
 from conftest import STUBS
 
 from servertools import servercopy
@@ -27,9 +29,9 @@ def test_help_names_both_forms_every_flag_and_the_exit_codes(capfd):
         assert code in out
 
 
-def test_refuses_a_direction_that_is_neither_put_nor_get(site, capfd):
+def test_refuses_a_verb_that_is_not_put_get_or_ls(site, capfd):
     assert server_copy("send", "a", "b") == 2
-    assert "server-copy: 'send' is not put or get" in capfd.readouterr().err
+    assert "server-copy: 'send' is not put, get or ls" in capfd.readouterr().err
     assert site.ssh_calls() == []
 
 
@@ -260,6 +262,7 @@ def test_tar_failing_here_is_156_and_says_it_was_here(site, capfd, tmp_path):
     assert f"server-copy: the copy of {beat} failed (tar here: exit " in capfd.readouterr().err
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS's extended attributes, set with its xattr")
 def test_put_sends_no_macos_extended_attributes_or_apple_double_files(site, tmp_path, monkeypatch):
     beat, _voice = local_things(tmp_path)
     tagged = beat / "job.json"

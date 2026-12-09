@@ -551,6 +551,7 @@ lost`. Only the start of stderr is looked at (16 KB), where ssh says why it coul
 ```
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... LOCAL_FOLDER
+server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER
 ```
 
 `put` copies each local file or folder into SERVER_FOLDER on the server; `get` copies each file or
@@ -563,6 +564,8 @@ named there and in its known_hosts. The server needs `tar` and `python3`.
 server-copy put "beat 03" voice.wav /data/film-director/in
 server-copy get /data/clips/beat-03.mp4 ~/film/clips
 server-copy --dry-run get /data/clips ~/film/clips
+server-copy ls /data/clips
+server-copy --json ls /data/clips
 ```
 
 - **It replaces nothing unless asked.** Before copying, it looks whether any name it would make (the
@@ -577,8 +580,12 @@ server-copy --dry-run get /data/clips ~/film/clips
   bytes so far` (the files wholly copied, and the bytes of file data so far, the file being copied
   included; counted over all the paths of one copy). A copy shorter than a second says nothing of
   it. Standard output still has only the one line above, at the end.
-- It does not list a folder. To list one, use `server-run`:
-  `server-run gex 'find /data/clips -maxdepth 1 -type f -printf "%s %T@ %f\n"'` (size, time, name).
+- **`ls` lists the files directly in a server folder**, sorted by name, one line each: size in bytes, last
+  change in UTC, name (`2000 2026-12-09T11:31:20Z b clip.mov`), so a line splits on its first two spaces.
+  Files only: not folders, nor what is in them; a link is listed as what it points to. `--json` gives
+  a list of `{"name", "size", "modified"}`, the exact form for names with odd characters. An empty
+  folder lists nothing (`[]`). A folder that is missing or is a file: exit 155. It connects once and
+  only reads.
 - It never starts or stops a server, and does not retry. A lost connection leaves the copy
   incomplete: run it again with `--replace`.
 
@@ -623,7 +630,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 574 tests, about 54 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 581 tests, about 55 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -712,6 +719,9 @@ server and look at the page (it reads only), then Ctrl-C.
   your shell.
 - 9 December 2026: `server-copy` says how far a copy has got on stderr, at most once a second (`N files, B bytes so
   far`); stdout is unchanged. Written by Miao through `lmt-code` (write, two mending rounds), finished here.
+- 9 December 2026: `server-copy ls SERVER_FOLDER` lists the files in a server folder (size, UTC time, name; `--json`
+  for a list of objects). An unknown verb now says `is not put, get or ls`. Written by Miao through `lmt-code` (write,
+  one mending round).
 
 ## Contributing
 
