@@ -311,6 +311,10 @@ class ServerRunTest(unittest.TestCase):
     # input, two runs whose log entries are told apart by process number) sets in_process = False or uses start().
     in_process = True
 
+    def main_options(self):
+        """Keyword arguments an in-process run passes to main, beside its arguments; a subclass adds a clock."""
+        return {}
+
     def extra_env(self):
         """Variables a subclass adds to the program's environment."""
         return {}
@@ -354,7 +358,7 @@ class ServerRunTest(unittest.TestCase):
             sys.stderr.flush()
             os.dup2(out.fileno(), 1)
             os.dup2(err.fileno(), 2)
-            return serverrun.main(args)
+            return serverrun.main(args, **self.main_options())
         finally:
             os.dup2(saved_fds[0], 1)
             os.dup2(saved_fds[1], 2)

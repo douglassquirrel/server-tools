@@ -701,9 +701,19 @@ def new_entry_id():
     return base64.b16encode(os.urandom(ENTRY_ID_LENGTH)).decode("ascii").lower()
 
 
-def seconds_taken(started):
+def seconds_taken(started, clock):
     """The seconds since the run began, to one decimal place."""
-    return f"{time.monotonic() - started:.1f}"
+    return f"{clock.monotonic() - started:.1f}"
+
+
+class Clock:
+    """The real clock: utc() for the time now, monotonic() for measuring."""
+
+    def utc(self):
+        return datetime.now(timezone.utc)
+
+    def monotonic(self):
+        return time.monotonic()
 
 
 def process_is_running(pid):
@@ -873,13 +883,14 @@ class Log:
 class Run:
     """One run: its log entry, the ssh process, and a stopping signal not yet dealt with."""
 
-    def __init__(self, job, log, stop):
+    def __init__(self, job, log, stop, clock):
         self.job = job
         self.log = log
         self.stop = stop
+        self.clock = clock
         self.entry = new_entry_id()
-        self.started = time.monotonic()
-        self.start_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.started = clock.monotonic()
+        self.start_time = clock.utc().strftime("%Y-%m-%dT%H:%M:%SZ")
         self.process = None
         self.timeout_reached = False
         self.stderr_start = bytearray()   # the first SSH_REASON_ROOM bytes of stderr, where ssh says why it failed
@@ -914,7 +925,7 @@ class Run:
 
     def log_exit(self, exit_code):
         """The entry's last line: the exit code, or the reason the entry is unfinished."""
-        taken = seconds_taken(self.started)
+        taken = seconds_taken(self.started, self.clock)
         if exit_code == EXIT_SSH_BROKEN:
             cause = self.ssh_failure_cause() or "connection failed or lost"
             reason = f"unfinished: {cause}, exit {EXIT_SSH_BROKEN}, {taken} s"
@@ -935,7 +946,7 @@ class Run:
 
     def log_signal(self, signum):
         """End the entry with the signal that stopped the run."""
-        reason = f"unfinished: signal {signum}, {seconds_taken(self.started)} s"
+        reason = f"unfinished: signal {signum}, {seconds_taken(self.started, self.clock)} s"
         self.log_lines([f"[{self.entry} {reason}]"])
 
     def start_ssh(self):
@@ -994,7 +1005,7 @@ class Run:
                     self.take_one_chunk(watching, selector, descriptor)
                 if not ready and self.stop_and_ssh_has_gone():
                     break
-                if deadline is not None and time.monotonic() >= deadline:
+                if deadline is not None and self.clock.monotonic() >= deadline:
                     stop_ssh(self.process)
                     wait_for_process_end(self.process)
                     raise TimeoutReached(timeout_info["text"])
@@ -1096,10 +1107,10 @@ def report_log_failure(log):
         report_failure(Refusal(EXIT_LOG, log.failed))
 
 
-def run_job(job, log, stop):
+def run_job(job, log, stop, clock):
     """Do the run: mark unfinished entries, log this one, and return the code to exit with."""
-    run = Run(job, log, stop)
-    mark_unfinished_runs(job["project"], datetime.now(timezone.utc).date())
+    run = Run(job, log, stop, clock)
+    mark_unfinished_runs(job["project"], clock.utc().date())
     try:
         return run.run()
     except Refusal:
@@ -1147,7 +1158,7 @@ def prepare(argv):
             "use_stdin": given["stdin"]}
 
 
-def dry_run_lines(job):
+def dry_run_lines(job, clock):
     """The lines a dry run prints: the ssh command, the script it would send, and the log file."""
     arguments = list(job["ssh_arguments"])
     arguments[-1] = mask(arguments[-1])
@@ -1156,24 +1167,24 @@ def dry_run_lines(job):
         lines.append(f"would send: {job['script_path']} ({len(job['script'])} bytes)")
     if job["use_stdin"]:
         lines.append("would pass on: standard input")
-    lines.append("would log to: " + log_path(job["project"], datetime.now(timezone.utc).date()))
+    lines.append("would log to: " + log_path(job["project"], clock.utc().date()))
     if job["given"]["timeout"] is not None:
         lines.append(f"would stop it after: {job['given']['timeout']['text']}")
     return lines
 
 
-def report_dry_run(job):
+def report_dry_run(job, clock):
     """Print what a real run would do, and do nothing of it."""
-    write_our_own(1, utf8_bytes("\n".join(dry_run_lines(job)) + "\n"))
+    write_our_own(1, utf8_bytes("\n".join(dry_run_lines(job, clock)) + "\n"))
 
 
-def do_the_job(job, stop):
+def do_the_job(job, stop, clock):
     """The one thing a prepared job does: a dry run that prints, or a real run that is logged."""
     if job["given"]["dry_run"]:
-        report_dry_run(job)
+        report_dry_run(job, clock)
         return 0
-    path = log_path(job["project"], datetime.now(timezone.utc).date())
-    return run_job(job, Log(path, open_log(path)), stop)
+    path = log_path(job["project"], clock.utc().date())
+    return run_job(job, Log(path, open_log(path)), stop, clock)
 
 
 def report_failure(failure):
@@ -1182,8 +1193,10 @@ def report_failure(failure):
     return failure.code
 
 
-def main(argv):
+def main(argv, clock=None):
     """The whole program: check, then do, then report the one failure. The only place that exits."""
+    if clock is None:
+        clock = Clock()
     stop = StopFlag()
     install_signal_recorder(stop)
     try:
@@ -1191,7 +1204,7 @@ def main(argv):
         if job is None:
             write_our_own(1, utf8_bytes(usage()))
             return 0
-        return do_the_job(job, stop)
+        return do_the_job(job, stop, clock)
     except Stopped as stopped:
         return EXIT_BY_SIGNAL + stopped.signum
     except Refusal as failure:
