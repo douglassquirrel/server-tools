@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for curl, for aws-server's firewall check; it reaches nothing. Writes its arguments, each ended by a NUL,
+# to $AWS_SERVER_TEST_DIR/calls/curl, prints answers/curl.out and exits with answers/curl.exit (default 0).
+d="$AWS_SERVER_TEST_DIR"
+for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/curl"
+[ -e "$d/answers/curl.out" ] && cat "$d/answers/curl.out"
+exit "$(cat "$d/answers/curl.exit" 2>/dev/null || echo 0)"

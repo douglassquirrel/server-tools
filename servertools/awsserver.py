@@ -7,6 +7,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -274,6 +275,9 @@ def build_parser():
         if verb != "allow-stop":
             sub.add_argument("--dry-run", action="store_true",
                              help="check everything, ask AWS whether it would, and change nothing")
+    wall = verbs.add_parser("firewall", help="whether the server's firewall lets this Mac in on its ssh port; "
+                                              "reads only")
+    wall.add_argument("--json", action="store_true", help="say it as JSON")
     return parser
 
 
@@ -314,8 +318,12 @@ class Run:
 
     def aws_call(self, verb, *extra):
         """aws ec2 VERB for this one instance; its finished process."""
-        argv = ["aws", "ec2", verb, "--region", self.aws["region"], "--instance-ids", self.aws["instance"],
-                "--output", "json", "--no-cli-pager", *extra]
+        return self.aws_run(verb, "--instance-ids", self.aws["instance"], "--output", "json", "--no-cli-pager",
+                            *extra)
+
+    def aws_run(self, verb, *words):
+        """aws ec2 VERB in the server's region, with these words; its finished process."""
+        argv = ["aws", "ec2", verb, "--region", self.aws["region"], *words]
         try:
             return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
                                   timeout=300, env=dict(os.environ, AWS_PAGER=""))
@@ -774,7 +782,72 @@ def stop_after(run):
     return 0
 
 
-VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop, "stop-after": stop_after}
+CHECKIP = "https://checkip.amazonaws.com"
+GROUPS_QUERY = "Reservations[0].Instances[0].SecurityGroups[].GroupId"
+
+
+def mac_address():
+    """This Mac's public address, as AWS's checkip page sees it; a refusal if it cannot be found."""
+    try:
+        done = subprocess.run(["curl", "-sS", "-m", "20", CHECKIP], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, check=False, timeout=60)
+        if done.returncode != 0:
+            why = f"curl exit {done.returncode}"
+        else:
+            return str(ipaddress.ip_address(done.stdout.strip()))
+    except subprocess.TimeoutExpired:
+        why = "no answer in a minute"
+    except OSError as error:
+        why = f"curl could not be started: {error.strerror or error}"
+    except ValueError:
+        why = f"it answered {done.stdout.strip()[:40]!r}"
+    raise Refused(f"aws-server: the Mac's public address could not be found ({why}, from {CHECKIP}): check the "
+                  "network", 174)
+
+
+def firewall(run):
+    """Whether the server's security groups let this Mac in on its ssh port, and the rules for that port."""
+    port, mac = run.server["port"], mac_address()
+    done = run.aws_call("describe-instances", "--query", GROUPS_QUERY)
+    if done.returncode != 0:
+        raise aws_refusal("describe the server", done.stderr)
+    try:
+        groups = json.loads(done.stdout)
+        if not (isinstance(groups, list) and groups and all(isinstance(group, str) for group in groups)):
+            raise ValueError(groups)
+    except ValueError:
+        raise Refused("aws-server: AWS's answer about the server's security groups is not in the form aws-server "
+                      f"knows: {done.stdout.strip()[:200]!r}", 174) from None
+    done = run.aws_run("describe-security-groups", "--group-ids", *groups, "--output", "json", "--no-cli-pager",
+                       "--query", "SecurityGroups[].IpPermissions[]")
+    if done.returncode != 0:
+        code, words = aws_error(done.stderr)
+        raise Refused("aws-server: AWS refused to read the server's firewall" + (f" ({code})" if code else "")
+                      + f": {words}" + (" The key may not read security groups until its owner allows "
+                                        "ec2:DescribeSecurityGroups." if code == "UnauthorizedOperation" else ""), 174)
+    rules = firewall_rules(done.stdout, port)
+    by = letting_in(rules, mac)
+    if run.args.json:
+        print(json.dumps({"server": run.name, "mac_address": mac, "port": port, "let_in": by is not None, "by": by,
+                          "rules": [{"range": cidr, "description": words} for cidr, words in rules]}))
+        return 0 if by else 182
+    print(f"the Mac's address now: {mac}")
+    if by:
+        words = dict(rules)[by]
+        print(f"{run.name}: the firewall lets this Mac in on ssh (port {port}), by {by}"
+              + (f" ({words})" if words else ""))
+    else:
+        whole = f"{mac}/32" if ipaddress.ip_address(mac).version == 4 else f"{mac}/128"
+        print(f"{run.name}: the firewall keeps this Mac out on ssh (port {port}): add {whole} in AWS's console "
+              "(aws-server never changes a rule)")
+    print(f"rules for ssh (port {port}):" + ("" if rules else " none"))
+    for cidr, words in rules:
+        print(f"  {cidr}  {words or '(no description)'}")
+    return 0 if by else 182
+
+
+VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop, "stop-after": stop_after,
+         "firewall": firewall}
 
 
 def main(argv, clock=None):
@@ -892,3 +965,35 @@ def check_allowance(text, key, name, now):
     if now >= allowance["until"]:
         raise Refused("", 173, f"past its time, {utc(allowance['until'], '%Y-%m-%dT%H:%MZ')}")
     return allowance
+
+
+def firewall_rules(text, port):
+    """The (address range, description) of each rule in the security groups' permissions that lets TCP in on port."""
+    try:
+        permissions = json.loads(text)
+        if not isinstance(permissions, list):
+            raise TypeError(permissions)
+        rules = []
+        for permission in permissions:
+            protocol = permission["IpProtocol"]
+            if protocol != "-1" and not (protocol == "tcp" and permission["FromPort"] <= port <= permission["ToPort"]):
+                continue
+            rules += [(entry["CidrIp"], entry.get("Description", "")) for entry in permission.get("IpRanges", [])]
+            rules += [(entry["CidrIpv6"], entry.get("Description", ""))
+                      for entry in permission.get("Ipv6Ranges", [])]
+        for cidr, _description in rules:
+            ipaddress.ip_network(cidr, strict=False)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise Refused("aws-server: AWS's answer about the firewall is not in the form aws-server knows: "
+                      f"{text.strip()[:200]!r}", 174) from None
+    return rules
+
+
+def letting_in(rules, address):
+    """The first rule's address range that holds this address; None if no rule does."""
+    where = ipaddress.ip_address(address)
+    for cidr, _description in rules:
+        network = ipaddress.ip_network(cidr, strict=False)
+        if network.version == where.version and where in network:
+            return cidr
+    return None

@@ -127,3 +127,128 @@ def test_a_card_whose_ssh_cannot_be_started_is_said(aws_site, clock, capfd, monk
     assert aws_server(clock, "state") == 0
     assert capfd.readouterr().out.endswith("card: could not be asked (ssh could not be started: No such file or "
                                            "directory)\n")
+
+
+# The OK given ahead, stop-after and the firewall check: their rarer failures.
+
+def allow(site, clock):
+    site.dialog(out="button returned:Allow, gave up:false\n")
+    assert aws_server(clock, "allow-stop") == 0
+
+
+def test_allow_stop_replaces_an_ok_that_could_not_be_used_and_records_it(aws_site, clock):
+    aws_site.log.mkdir()
+    (aws_site.log / "aws-server-stop-allowed.json").write_text("not an OK\n")
+    allow(aws_site, clock)
+    assert "aws allow-stop: replaced an OK given ahead that could not be used\n" in aws_site.log_text()
+
+
+def test_an_ok_file_that_cannot_be_read_stops_nothing(aws_site, clock, capfd):
+    (aws_site.log / "aws-server-stop-allowed.json").mkdir(parents=True)
+    aws_site.describe(("running", OLD_ADDRESS))
+    assert aws_server(clock, "stop", "--unattended") == 179
+    assert "aws-server-stop-allowed.json cannot be read (" in capfd.readouterr().err
+    assert "stop-instances" not in aws_site.aws_verbs()
+
+
+def test_an_ok_used_meanwhile_by_another_stop_stops_nothing(aws_site, clock, capfd, monkeypatch):
+    allow(aws_site, clock)
+    aws_site.describe(("running", OLD_ADDRESS))
+
+    def gone(source, target):
+        raise FileNotFoundError(source)
+    monkeypatch.setattr(awsserver.os, "replace", gone)
+    assert aws_server(clock, "stop", "--unattended") == 173
+    assert capfd.readouterr().err.endswith(
+        "aws-server: not approved: the OK given ahead for aws was used meanwhile; nothing was done\n")
+    assert "stop-instances" not in aws_site.aws_verbs()
+
+
+def test_an_ok_that_cannot_be_used_up_stops_nothing(aws_site, clock, capfd, monkeypatch):
+    allow(aws_site, clock)
+    aws_site.describe(("running", OLD_ADDRESS))
+
+    def refused(source, target):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(awsserver.os, "replace", refused)
+    assert aws_server(clock, "stop", "--unattended") == 179
+    assert "cannot be used up (Permission denied); nothing was done" in capfd.readouterr().err
+    assert "stop-instances" not in aws_site.aws_verbs()
+
+
+def stop_after_ready(site, monkeypatch):
+    from conftest import with_card
+    with_card(site, "card: planned\n", monkeypatch=monkeypatch)
+    site.describe(("running", OLD_ADDRESS))
+    site.dialog(out="button returned:Allow, gave up:false\n")
+
+
+def test_stop_after_whose_card_does_not_answer_plans_nothing(aws_site, clock, capfd, monkeypatch):
+    stop_after_ready(aws_site, monkeypatch)
+    times_out("ssh", monkeypatch)
+    assert aws_server(clock, "stop-after", "257") == 180
+    assert capfd.readouterr().err.endswith(
+        "aws-server: card on the server could not be asked (no answer in 2 minutes): nothing is planned\n")
+
+
+def test_stop_after_without_ssh_plans_nothing(aws_site, clock, capfd, monkeypatch, tmp_path):
+    stop_after_ready(aws_site, monkeypatch)
+    bin_folder = tmp_path / "no ssh here"
+    bin_folder.mkdir()
+    for program in ("aws", "osascript"):
+        (bin_folder / program).symlink_to(STUBS / program)
+    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    assert aws_server(clock, "stop-after", "257") == 180
+    assert "could not be asked (ssh could not be started: No such file or directory)" in capfd.readouterr().err
+
+
+def test_firewall_when_curl_does_not_answer(aws_site, clock, capfd, monkeypatch):
+    times_out("curl", monkeypatch)
+    assert aws_server(clock, "firewall") == 174
+    assert "could not be found (no answer in a minute, from https://checkip.amazonaws.com)" in capfd.readouterr().err
+
+
+def test_firewall_without_curl(aws_site, clock, capfd, monkeypatch, tmp_path):
+    bin_folder = tmp_path / "no curl here"
+    bin_folder.mkdir()
+    (bin_folder / "aws").symlink_to(STUBS / "aws")
+    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    assert aws_server(clock, "firewall") == 174
+    assert "could not be found (curl could not be started: No such file or directory" in capfd.readouterr().err
+
+
+def firewall_ready(site):
+    (site.test_dir / "answers" / "curl.out").write_text("198.51.100.4\n")
+
+
+def test_firewall_when_aws_will_not_describe_the_server(aws_site, clock, capfd):
+    firewall_ready(aws_site)
+    aws_site.aws_fails("describe-instances", 1, "UnauthorizedOperation", "Not you.")
+    assert aws_server(clock, "firewall") == 174
+    assert capfd.readouterr().err == (
+        "aws-server: AWS refused to describe the server (UnauthorizedOperation): Not you.\n")
+
+
+def test_firewall_when_aws_names_no_security_group(aws_site, clock, capfd):
+    firewall_ready(aws_site)
+    aws_site.answer("describe-instances", 1, out="[]\n")
+    assert aws_server(clock, "firewall") == 174
+    assert capfd.readouterr().err == (
+        "aws-server: AWS's answer about the server's security groups is not in the form aws-server knows: '[]'\n")
+
+
+def test_firewall_when_aws_refuses_for_another_reason_adds_no_hint(aws_site, clock, capfd):
+    firewall_ready(aws_site)
+    aws_site.answer("describe-instances", 1, out='["sg-0123456789abcdef0"]\n')
+    aws_site.aws_fails("describe-security-groups", 1, "RequestLimitExceeded", "Slow down.")
+    assert aws_server(clock, "firewall") == 174
+    assert capfd.readouterr().err == (
+        "aws-server: AWS refused to read the server's firewall (RequestLimitExceeded): Slow down.\n")
+
+
+def test_firewall_says_an_ipv6_address_to_add_whole(aws_site, clock, capfd):
+    (aws_site.test_dir / "answers" / "curl.out").write_text("2001:db8::7\n")
+    aws_site.answer("describe-instances", 1, out='["sg-0123456789abcdef0"]\n')
+    aws_site.answer("describe-security-groups", 1, out="[]\n")
+    assert aws_server(clock, "firewall") == 182
+    assert "add 2001:db8::7/128 in AWS's console" in capfd.readouterr().out
