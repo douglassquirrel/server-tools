@@ -29,8 +29,10 @@ EXIT_SERVER = 122
 EXIT_KEY_OR_SCRIPT = 123
 EXIT_LOG = 124
 EXIT_NO_SSH = 125
+EXIT_TIMEOUT = 126
 EXIT_BY_SIGNAL = 128
 EXIT_SSH_BROKEN = 255
+TIMEOUT_PATTERN = re.compile(r"\A([0-9]+(?:\.[0-9]+)?)([smh])\Z")
 MAX_PORT = 65535
 
 USAGE_WIDTH = 79
@@ -110,6 +112,14 @@ class Stopped(Exception):
         self.signum = signum
 
 
+class TimeoutReached(Exception):
+    """The run reached its time limit."""
+
+    def __init__(self, duration_text):
+        super().__init__(f"time limit {duration_text}")
+        self.duration_text = duration_text
+
+
 CODE_LABEL_WIDTH = 20
 CODE_INDENT = " " * (2 + CODE_LABEL_WIDTH + 1)
 EXIT_CODE_TABLE = (
@@ -122,8 +132,22 @@ EXIT_CODE_TABLE = (
     (str(EXIT_KEY_OR_SCRIPT), "the key or the script file is missing or cannot be read"),
     (str(EXIT_LOG), "the log cannot be written"),
     (str(EXIT_NO_SSH), "ssh is not on PATH"),
+    (str(EXIT_TIMEOUT), "the run was stopped at its time limit"),
     (f"{EXIT_BY_SIGNAL} + N", "the run was stopped by signal N"),
 )
+
+
+def parse_duration(text):
+    """The seconds in a duration like 90s, or None if it is not one."""
+    match = TIMEOUT_PATTERN.match(text)
+    if not match:
+        return None
+    value, unit = float(match.group(1)), match.group(2)
+    multiplier = {"s": 1, "m": 60, "h": 3600}[unit]
+    seconds = value * multiplier
+    if seconds <= 0:
+        return None
+    return seconds
 
 
 def code_table():
@@ -138,9 +162,9 @@ def code_table():
 
 # The text of --help up to the exit-code table, which code_table() builds and usage() appends.
 HELP_TOP = f"""\
-usage: server-run [--settings FILE] [--dry-run] (--server NAME | NAME) COMMAND
-       server-run [--settings FILE] [--dry-run] (--server NAME | NAME) --script FILE
-       server-run [--settings FILE] [--dry-run] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
+usage: server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) COMMAND
+       server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) --script FILE
+       server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
        server-run --help
 
 Runs COMMAND on the server NAME over ssh, passes the command's output
@@ -178,6 +202,9 @@ flags:
   --stdin           pass server-run's own standard input to the command,
                     in place of /dev/null. Not logged. Cannot be given
                     with --script.
+  --timeout DURATION  stop the run if it takes longer than this duration.
+                    The duration is a number followed by 's', 'm' or 'h'
+                    (e.g., 90s, 45m, 2h). Must be greater than 0.
   --dry-run         make every check a real run makes, then print the ssh
                     command and the log file that would be used, and
                     start nothing, make nothing and write nothing.
@@ -243,6 +270,19 @@ def option_with_file(argv, position, given, word):
     return position + 2
 
 
+def option_with_value(argv, position, given, word):
+    """Read the value of --timeout into the job."""
+    if position + 1 == len(argv):
+        refuse(EXIT_COMMAND_LINE, "--timeout needs a duration after it")
+    value = argv[position + 1]
+    seconds = parse_duration(value)
+    if seconds is None:
+        refuse(EXIT_COMMAND_LINE,
+               "--timeout needs a duration: give a number and s, m or h, such as 90s, 45m or 2h")
+    given["timeout"] = {"seconds": seconds, "text": value}
+    return position + 2
+
+
 def read_option(argv, position, given):
     """Read one flag into the job's values; return the position of the word after it."""
     word = argv[position]
@@ -251,17 +291,19 @@ def read_option(argv, position, given):
         return position + 1
     if word in ("--settings", "--script", "--server"):
         return option_with_file(argv, position, given, word)
+    if word == "--timeout":
+        return option_with_value(argv, position, given, word)
     refuse(EXIT_COMMAND_LINE,
            f"unknown flag {word}; a command that begins with '-' goes after '--', and "
            "'server-run --help' gives the usage")
 
 
 def parse_arguments(argv):
-    """The command line as a job's values: settings path, dry run, name, command, script, the
-    words after --args (all of them: none is read as a flag) and --stdin."""
+    """The command line as a job's values: settings path, dry run, timeout, name, command, script,
+    the words after --args (all of them: none is read as a flag) and --stdin."""
     given = {"settings": None, "dry_run": False, "help": False,
              "name": None, "command": None, "script": None,
-             "args_words": None, "stdin": False, "server": None}
+             "args_words": None, "stdin": False, "server": None, "timeout": None}
     positional, explicit, position = [], False, 0
     while position < len(argv):
         word = argv[position]
@@ -728,6 +770,15 @@ def stop_ssh(process):
             process.terminate()
 
 
+def wait_for_process_end(process):
+    """Wait for ssh to end; kill it if it does not end within 5 seconds."""
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def feed_script(process, data):
     """Hand the script to ssh and close the pipe; a broken pipe only means ssh has gone."""
     with contextlib.suppress(OSError):
@@ -808,6 +859,7 @@ class Run:
         self.started = time.monotonic()
         self.start_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.process = None
+        self.timeout_reached = False
 
     def log_lines(self, lines):
         """Append these whole lines of the entry."""
@@ -841,6 +893,9 @@ class Run:
         taken = seconds_taken(self.started)
         if exit_code == EXIT_SSH_BROKEN:
             reason = f"unfinished: connection failed or lost, exit {EXIT_SSH_BROKEN}, {taken} s"
+        elif self.timeout_reached:
+            duration_text = self.job["given"]["timeout"]["text"]
+            reason = f"unfinished: time limit {duration_text}, {taken} s"
         else:
             reason = f"exit {exit_code}, {taken} s"
         self.log_lines([f"[{self.entry} {reason}]"])
@@ -896,13 +951,19 @@ class Run:
         """Read the two output streams until both have ended, copying and logging each chunk."""
         with selectors.DefaultSelector() as selector:
             watching = follow_streams(selector, streams)
+            timeout_info = self.job["given"]["timeout"]
+            deadline = self.started + timeout_info["seconds"] if timeout_info else None
             while watching:
                 self.stop_if_signalled()
                 ready = ready_streams(selector)
-                if not ready and self.stop_and_ssh_has_gone():
-                    break   # a stopped run keeps what it has seen; it does not wait for a child
                 for descriptor in ready:
                     self.take_one_chunk(watching, selector, descriptor)
+                if not ready and self.stop_and_ssh_has_gone():
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    stop_ssh(self.process)
+                    wait_for_process_end(self.process)
+                    raise TimeoutReached(timeout_info["text"])
 
     def take_one_chunk(self, watching, selector, descriptor):
         """Copy one chunk of one stream, and stop watching that stream when it has ended."""
@@ -925,11 +986,20 @@ class Run:
         check_signal(self)
         self.start_ssh()
         check_signal(self)
-        self.pass_through()
-        exit_code = wait_for_ssh(self)
-        check_signal(self)
-        self.log_exit(exit_code)
-        return exit_code
+        try:
+            self.pass_through()
+            exit_code = wait_for_ssh(self)
+            check_signal(self)
+            self.log_exit(exit_code)
+            return exit_code
+        except TimeoutReached as timeout:
+            stop_ssh(self.process)
+            self.timeout_reached = True
+            self.log_exit(EXIT_TIMEOUT)
+            report_failure(Refusal(EXIT_TIMEOUT,
+                                   f"the run was stopped at its time limit of {timeout.duration_text}; "
+                                   "the command may still be running on the server"))
+            return EXIT_TIMEOUT
 
 
 def follow_streams(selector, streams):
@@ -1048,6 +1118,8 @@ def dry_run_lines(job):
     if job["use_stdin"]:
         lines.append("would pass on: standard input")
     lines.append("would log to: " + log_path(job["project"], datetime.now(timezone.utc).date()))
+    if job["given"]["timeout"] is not None:
+        lines.append(f"would stop it after: {job['given']['timeout']['text']}")
     return lines
 
 

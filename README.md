@@ -446,9 +446,9 @@ the page, and read again at the next look.
 ## server-run
 
 ```
-server-run [--settings FILE] [--dry-run] (--server NAME | NAME) COMMAND
-server-run [--settings FILE] [--dry-run] (--server NAME | NAME) --script FILE
-server-run [--settings FILE] [--dry-run] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
+server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) COMMAND
+server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) --script FILE
+server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
 server-run --help
 ```
 
@@ -474,6 +474,12 @@ The command is given one of three ways:
 - **COMMAND**, one argument, sent to the server's shell unchanged, so quote it as a whole
   (`server-run gex 'ls -l /data'`); a command that begins with `-` goes after `--`.
 - **`--script FILE`** sends the file to `bash -s` on the server.
+
+**`--timeout DURATION`** (90s, 45m, 2h, 1.5h) stops a run still going at that limit, counted from when ssh
+starts: ssh is ended, exit 126, `server-run: the run was stopped at its time limit of 45m; the command may still
+be running on the server` on stderr, and the log entry ends `unfinished: time limit 45m`. Ending ssh does not stop
+the command on the server: to be sure it stops, run it under `card`, whose own `--limit` stops it there. A dry run
+adds `would stop it after: 45m`.
 
 The command's standard output and error come back as they arrive, byte for byte, and `server-run`
 exits with the command's own exit code. Its own standard input is passed on to the command only with
@@ -518,6 +524,7 @@ To run a job that uses the graphics card, take the card in turn with `server-car
 | 123 | the key or the script file is missing or cannot be read |
 | 124 | the log cannot be written (before ssh starts; a log that fails later is said once, and the run goes on) |
 | 125 | `ssh` is not on PATH |
+| 126 | the run was stopped at its time limit (`--timeout`); the command may still be running on the server |
 | 128 + N | stopped by signal N |
 
 A command can itself exit with 120 to 125; the message on stderr, which always starts
@@ -596,7 +603,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 507 tests, about 46 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 536 tests, about 52 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -674,7 +681,8 @@ server and look at the page (it reads only), then Ctrl-C.
   date for it.
 - 9 December 2026: `card run` refuses a job without `--name` (exit 2). The server's `card` must be
   brought up to date for it; jobs sent without a name are then refused there.
-
+- 9 December 2026: `server-run --timeout DURATION` stops a run still going at that limit, exit 126. Written by
+  Miao through local-model-tools' `lmt-code` (write, then two mending rounds), checked on the server, read here.
 ## Contributing
 
 Dev tools (pytest, pytest-cov, ruff, pylint, radon, vulture) go in a `.venv/` here:
