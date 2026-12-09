@@ -660,10 +660,10 @@ server and look at the page (it reads only), then Ctrl-C.
 - 8 December 2026: `server-run` takes `--server NAME` in place of the NAME argument, as `server-copy`
   and `server-card` do; with `--args`, the name may be left out when the settings file has only one
   server. NAME as the first argument works as before.
-- 9 December 2026: `card-view` reads the settings file at every look, so it follows the server to a new
-  address after a stop and start, and explains on the page when the server cannot be reached.
 - 8 December 2026: `card-view` is new. A server in the settings file may have a `processes` line,
   which `card-view` uses and the other tools leave alone.
+- 9 December 2026: `card-view` reads the settings file at every look, so it follows the server to a new
+  address after a stop and start, and explains on the page when the server cannot be reached.
 
 ## Contributing
 
