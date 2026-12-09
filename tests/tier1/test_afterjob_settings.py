@@ -96,6 +96,8 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
     (("port = 2222", "port = 70000"), "[server desk] port '70000': a port is a number, 1 to 65535"),
     (("key = keys/id_example", "key = keys/%h"),
      "[server gex] key 'keys/%h': a path may not have %, \" or a control character in it"),
+    (("log = server log", "log ="), "[project] log is empty: write a path after it"),
+    (("key = keys/id_example", "key = "), "[server gex] key is empty: write a path after it"),
     (("state = python3 tools/stop.py state", "state = python3 'unclosed"),
      "[server gex] state: \"python3 'unclosed\" cannot be split into words: No closing quotation"),
 ])

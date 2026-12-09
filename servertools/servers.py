@@ -100,6 +100,8 @@ def read_server(name, section, folder, wrong):
 
 def whole_path(value, folder, where, key, wrong):
     """A path from the settings: ~ is the home folder, a relative one is from the settings folder."""
+    if not value.strip():   # else it would be the settings folder itself
+        raise wrong(f"{where} {key} is empty: write a path after it")
     if BAD_PATH.search(value):
         raise wrong(f"{where} {key} '{value}': a path may not have %, \" or a control character "
                     "in it")

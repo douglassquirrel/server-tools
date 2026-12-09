@@ -725,6 +725,8 @@ server and look at the page (it reads only), then Ctrl-C.
 - 9 December 2026: `server-run`'s message when the log stops taking lines once a run has started now says that the run
   went on and its exit code is the command's own (it used to read like the exit-124 refusal); the message for a
   server missing a key names every key a server may have. Written by Miao through `lmt-code` (one mending round).
+- 9 December 2026: `server-card`, `server-copy`, `after-job` and `card-view` refuse an empty path in the settings file
+  (`log =`, `key =`): it used to be taken as the settings file's own folder.
 
 ## Contributing
 
