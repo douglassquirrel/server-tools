@@ -80,7 +80,9 @@ def read_server(name, section, folder, wrong):
             raise wrong(f"{where} has an unknown key '{key}': a server may have address, user, "
                         "key, port, card, stop, state and processes")
     if not {"address", "user", "key"} <= set(section):
-        raise wrong(f"{where} needs address, user and key")
+        optional = [key for key in SERVER_KEYS if key not in ("address", "user", "key")]
+        raise wrong(f"{where} needs address, user and key, and may have {', '.join(optional[:-1])} and "
+                    f"{optional[-1]}")
     address, user = section["address"], section["user"]
     if not ADDRESS.fullmatch(address):
         raise wrong(f"{where} address '{address}': an address is letters, digits, '.', ':' and "

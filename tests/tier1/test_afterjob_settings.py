@@ -81,7 +81,7 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
     (("known_hosts = known_hosts\n", ""), "[project] needs log and known_hosts"),
     (("log = server log\n", "log = server log\ncolour = red\n"),
      "[project] has an unknown key 'colour': it has log and known_hosts"),
-    (("user = root\n", ""), "[server gex] needs address, user and key"),
+    (("user = root\n", ""), "[server gex] needs address, user and key, and may have port, card, stop, state and processes"),
     (("user = root\n", "user = root\nhost = x\n"),
      ("[server gex] has an unknown key 'host': a server may have address, user, key, port, card, "
      "stop, state and processes")),
