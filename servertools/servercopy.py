@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path, PurePosixPath
 
 from servertools import servers
@@ -175,13 +176,30 @@ def files_under(root, names):
     return found
 
 
-def pipe(first, second, source, name, server_side):
-    """Run tar | tar, one end of it ssh; refuse a lost connection or a tar that failed."""
+def pipe(first, second, source, name, server_side, progress):
+    """Run tar | tar through server-copy, counting for the progress, one end of it ssh; refuse a lost connection or a tar
+    that failed."""
     # COPYFILE_DISABLE: macOS's tar adds no ._ file of Apple metadata for each file it packs.
     env = dict(os.environ, COPYFILE_DISABLE="1")
     sender = subprocess.Popen(first, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=env)
-    receiver = subprocess.Popen(second, stdin=sender.stdout, env=env)
-    sender.stdout.close()
+    receiver = subprocess.Popen(second, stdin=subprocess.PIPE, env=env)
+    try:
+        while True:
+            chunk = sender.stdout.read(65536)
+            if not chunk:
+                break
+            progress.feed(chunk)
+            try:
+                receiver.stdin.write(chunk)
+            except BrokenPipeError:   # the unpacking tar has ended: its exit code says why
+                break
+            progress.check()
+    finally:
+        sender.stdout.close()
+        try:
+            receiver.stdin.close()
+        except BrokenPipeError:
+            pass
     codes = {"first": sender.wait(), "second": receiver.wait()}
     ssh_code = codes[server_side]
     here_code = codes["second" if server_side == "first" else "first"]
@@ -194,6 +212,135 @@ def pipe(first, second, source, name, server_side):
         raise Refused(f"server-copy: the copy of {source} failed ({where})", 156)
 
 
+class TarCount:
+    """Counts regular files and their bytes in a tar stream fed in chunks."""
+
+    def __init__(self):
+        self.files = 0
+        self.bytes = 0
+        self._partial_header = b""
+        self._state = "header" # header, data, padding
+        self._entry_type = None
+        self._data_remaining = 0
+        self._padding_remaining = 0
+        self._pending_size = None
+        self._pax_data = []
+        self._is_pax = False
+
+    def feed(self, chunk):
+        """Feed a chunk of the tar stream."""
+        data = self._partial_header + chunk
+        self._partial_header = b""
+        pos = 0
+        n = len(data)
+
+        while pos < n:
+            if self._state == "header":
+                if n - pos < 512:
+                    self._partial_header = data[pos:]
+                    return
+                block = data[pos:pos+512]
+                pos += 512
+                self._process_header(block)
+
+            elif self._state == "data":
+                take = min(n - pos, self._data_remaining)
+                chunk_data = data[pos:pos+take]
+                pos += take
+                self._consume_data(chunk_data)
+
+            elif self._state == "padding":
+                take = min(n - pos, self._padding_remaining)
+                pos += take
+                self._padding_remaining -= take
+                if self._padding_remaining <= 0:
+                    self._finish_entry()
+
+    def _process_header(self, block):
+        if block == b"\0" * 512:
+            return
+
+        size_val = self._parse_size(block[124:136])
+        type_flag = block[156:157]
+
+        self._entry_type = type_flag
+        self._data_remaining = size_val
+        self._padding_remaining = (512 - (size_val % 512)) % 512
+
+        if type_flag == b'x':
+            self._is_pax = True
+            self._pax_data = []
+            self._state = "data"
+        elif type_flag == b'g':
+            self._is_pax = False   # a global header: its records are not read
+            self._state = "data"
+        elif type_flag in (b'L', b'K'):
+            self._is_pax = False
+            self._state = "data"
+        elif type_flag in (b'0', b'\0', b'7'):
+            self._is_pax = False
+            if self._pending_size is not None:
+                self._data_remaining = self._pending_size
+                self._padding_remaining = (512 - (self._data_remaining % 512)) % 512
+                self._pending_size = None
+
+            if self._data_remaining == 0:
+                self.files += 1
+                self._state = "header"
+            else:
+                self._state = "data"
+        else:
+            self._is_pax = False
+            self._pending_size = None
+            self._state = "data"
+
+    def _consume_data(self, chunk_data):
+        count = len(chunk_data)
+        self._data_remaining -= count
+
+        if self._entry_type in (b'0', b'\0', b'7'):
+            self.bytes += count
+            if self._data_remaining <= 0:
+                self.files += 1
+                self._state = "padding"
+                return
+        elif self._is_pax:
+            self._pax_data.append(chunk_data)
+            if self._data_remaining <= 0:
+                self._parse_pax_records(b"".join(self._pax_data))
+                self._state = "padding"
+                return
+        else:
+            if self._data_remaining <= 0:
+                self._state = "padding"
+                return
+
+    def _finish_entry(self):
+        self._state = "header"
+
+    def _parse_size(self, field):
+        if field[0] & 0x80:
+            return int.from_bytes(field[1:], byteorder='big')
+        val_str = field.strip(b'\0').strip().decode('ascii', errors='ignore')
+        if not val_str:
+            return 0
+        try:
+            return int(val_str, 8)
+        except ValueError:
+            return 0
+
+    def _parse_pax_records(self, data):
+        """Take the size= of a pax header's records, `LENGTH key=value\\n`, LENGTH counting bytes."""
+        while data:
+            length_text, space, _ = data.partition(b" ")
+            if not space or not length_text.isdigit() or not 0 < int(length_text) <= len(data):
+                return   # not a record: stop, rather than guess
+            record, data = data[:int(length_text)], data[int(length_text):]
+            key, _, value = record[len(length_text) + 1:].partition(b"=")
+            if key == b"size" and value.rstrip(b"\n").isdigit():
+                self._pending_size = int(value.rstrip(b"\n"))
+
+
 def check_complete(sent, arrived, where):
     """Refuse a copy in which a file sent is missing at the far end, or of another size."""
     arrived = {path: size for path, size in arrived}
@@ -204,7 +351,7 @@ def check_complete(sent, arrived, where):
                       f"size: {', '.join(short[:10])}", 157)
 
 
-def get(args, settings, name, server):
+def get(args, settings, name, server, progress):
     """Copy each path on the server into the local folder, by tar over ssh."""
     local = Path(args.paths[-1])
     sources = [PurePosixPath(path) for path in args.paths[:-1]]
@@ -213,7 +360,7 @@ def get(args, settings, name, server):
     for source in sources:
         command = servers.remote(["tar", "-C", str(source.parent), "-cf", "-", source.name])
         pipe(servers.ssh_argv(settings, server, command), ["tar", "-C", str(local), "-xf", "-"],
-             source, name, "first")
+             source, name, "first", progress)
         sent += ask_server(settings, server, {"op": "files", "root": str(source.parent),
                                               "names": [source.name]})
     where = f"from {name} to {local}"
@@ -221,7 +368,7 @@ def get(args, settings, name, server):
     return where, sent
 
 
-def put(args, settings, name, server):
+def put(args, settings, name, server, progress):
     """Copy each local path into the folder on the server, by tar over ssh."""
     folder = args.paths[-1]
     sources = [Path(path).absolute() for path in args.paths[:-1]]
@@ -229,13 +376,31 @@ def put(args, settings, name, server):
         command = (servers.remote(["mkdir", "-p", "--", folder]) + " && "
                    + servers.remote(["tar", "-C", folder, "-xf", "-"]))
         pipe(["tar", "--no-xattrs", "-C", str(source.parent), "-cf", "-", source.name],
-             servers.ssh_argv(settings, server, command), source, name, "second")
+             servers.ssh_argv(settings, server, command), source, name, "second", progress)
     sent = [item for source in sources for item in files_under(source.parent, [source.name])]
     arrived = ask_server(settings, server, {"op": "files", "root": folder,
                                             "names": [source.name for source in sources]})
     where = f"to {folder} on {name}"
     check_complete(sent, arrived, where)
     return where, sent
+
+
+class ProgressTracker:
+    """Tracks progress and prints lines based on clock."""
+    def __init__(self, clock):
+        self.clock = clock
+        self.count = TarCount()
+        self.last_time = clock()
+
+    def feed(self, chunk):
+        self.count.feed(chunk)
+
+    def check(self):
+        now = self.clock()
+        if now - self.last_time >= 1.0:
+            msg = f"server-copy: {self.count.files} {'file' if self.count.files == 1 else 'files'}, {self.count.bytes} bytes so far"
+            print(msg, file=sys.stderr, flush=True)
+            self.last_time = now
 
 def dry_run(args, settings, name, server):
     """Say what would be copied, and how much, and copy nothing."""
@@ -261,7 +426,7 @@ def report(where, copied):
     print(f"server-copy: copied {count}, {sum(size for _, size in copied)} bytes {where}")
 
 
-def main(argv):
+def main(argv, clock=time.monotonic):
     """Run server-copy with these arguments; returns the exit code."""
     try:
         args = build_parser().parse_args(argv)
@@ -275,7 +440,8 @@ def main(argv):
         if args.dry_run:
             dry_run(args, settings, name, server)
         else:
-            report(*copy(args, settings, name, server))
+            progress = ProgressTracker(clock)
+            report(*copy(args, settings, name, server, progress))
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

@@ -573,7 +573,11 @@ server-copy --dry-run get /data/clips ~/film/clips
   `server-copy: copied 3 files, 37 bytes to /data/in on gex`.
 - `--dry-run` makes the same checks (it connects once, and only reads), says what it would copy and
   how much, and copies nothing.
-- It shows no progress while it copies, and does not list a folder. To list one, use `server-run`:
+- **It says how far it has got**, on stderr, at most once a second: `server-copy: 12 files, 734003200
+  bytes so far` (the files wholly copied, and the bytes of file data so far, the file being copied
+  included; counted over all the paths of one copy). A copy shorter than a second says nothing of
+  it. Standard output still has only the one line above, at the end.
+- It does not list a folder. To list one, use `server-run`:
   `server-run gex 'find /data/clips -maxdepth 1 -type f -printf "%s %T@ %f\n"'` (size, time, name).
 - It never starts or stops a server, and does not retry. A lost connection leaves the copy
   incomplete: run it again with `--replace`.
@@ -619,7 +623,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 542 tests, about 54 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 574 tests, about 54 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -706,6 +710,8 @@ server and look at the page (it reads only), then Ctrl-C.
   `lmt-code` (write, one mending round), read and tightened here.
 - 9 December 2026: the test suite no longer reads the settings file named by a `SERVER_TOOLS_SETTINGS` set in
   your shell.
+- 9 December 2026: `server-copy` says how far a copy has got on stderr, at most once a second (`N files, B bytes so
+  far`); stdout is unchanged. Written by Miao through `lmt-code` (write, two mending rounds), finished here.
 
 ## Contributing
 
