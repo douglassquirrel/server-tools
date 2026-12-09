@@ -1,5 +1,7 @@
 # The tests
 
+- `conftest.py` here, for every tier: removes a `SERVER_TOOLS_SETTINGS` set in the user's shell, so no
+  test reads the real settings file or writes its log.
 - `tier1/`: pure functions (durations, `card.conf`, whose turn it is, the process helpers).
 - `tier2/`: `card` against stand-in commands. `conftest.py` gives each test its own state folder
   with a `card.conf` (`OWNER=ana`, `GRACE=5s`), a fake clock that moves only when `card` waits
