@@ -37,7 +37,10 @@ EXIT_CODES = """exit codes:
   176  the server is in a state this cannot act on, or did not reach the state in time
   177  THE SERVER'S HOST KEY IS NOT THE ONE KNOWN: nothing was written; do not connect
   178  the started server does not answer on its ssh port
-  179  the settings file, known_hosts, the record or the code file cannot be written"""
+  179  the settings file, known_hosts, the record or the code file cannot be written
+  180  stop-after: card on the server refused it, or could not be asked
+  181  stop --unattended: card has work on the server, or cannot be asked; the OK is kept
+  182  firewall: the server's firewall keeps this Mac out"""
 
 CODE = re.compile(r"[0-9]{6}")
 INSTANCE = re.compile(r"i-[0-9a-f]{8,32}")
@@ -248,16 +251,21 @@ def build_parser():
     state = verbs.add_parser("state", help="say whether the server runs, where, since when and at what cost")
     state.add_argument("--json", action="store_true", help="say it as JSON")
     for verb, words in (("start", "start the server, with an OK"), ("stop", "stop the server, with an OK"),
-                        ("allow-stop", "give the OK ahead for one stop without asking (stop --unattended)")):
+                        ("allow-stop", "give the OK ahead for one stop without asking (stop --unattended)"),
+                        ("stop-after", "with an OK, have the server stop itself after a job on its card")):
         sub = verbs.add_parser(verb, help=words)
+        sub.set_defaults(unattended=False)
         if verb == "start":
             sub.add_argument("--retry-minutes", type=minutes, default=0, metavar="N",
                              help="while AWS has no capacity, ask again every 3 minutes for up to N minutes")
-        if verb == "allow-stop":
+        if verb == "stop-after":
+            sub.add_argument("job", type=int, metavar="JOB", help="the job's number on the server's card")
+        if verb in ("allow-stop", "stop-after"):
             sub.add_argument("--within", type=within, default=12 * 3600, metavar="DURATION",
                              help="how long the OK lasts: a number and m or h, at most 24h (default 12h)")
+        if verb == "allow-stop":
             sub.add_argument("--reason", default="", help="a few words on why, shown in the dialog and kept")
-            sub.set_defaults(dry_run=False, unattended=False)
+            sub.set_defaults(dry_run=False)
         ok = sub.add_mutually_exclusive_group()
         ok.add_argument("--code", help="the OK: the 6 digits the phone's authenticator app shows now")
         if verb == "stop":
@@ -723,7 +731,50 @@ def stop(run):
     return 0
 
 
-VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop}
+def stop_after(run):
+    """Squirrel's OK, now, for the server to stop itself after a job on its card; then card on the server plans it."""
+    record = Record(run)
+    record.line(f"run from {os.getcwd()}")
+    if run.server["card"] is None:
+        raise Refused(f"aws-server: {run.path}: [server {run.name}] has no card line: stop-after asks the server's "
+                      "card", 170)
+    info = run.describe()
+    record.line(f"the server is {info['state']}")
+    if info["state"] != "running":
+        words = "pending (starting)" if info["state"] == "pending" else info["state"]
+        raise Refused(f"aws-server: {run.name} is {words}: a stop after a job needs it running", 176)
+    if info["address"] != run.server["address"]:
+        raise Refused("aws-server: the settings do not have the server's address yet: aws-server start brings them "
+                      "up to it", 176)
+    until = run.clock.now() + run.args.within
+    approve(run, record, f"Let the AWS server {run.name} stop itself after job {run.args.job} ends and the card is "
+                         f"empty, until {utc(until, '%H:%MZ')}?")
+    words = ["stop-after", str(run.args.job), "--within", f"{run.args.within // 60}m", "--who",
+             os.path.basename(os.getcwd())] + (["--dry-run"] if run.args.dry_run else [])
+    command = servers.remote(run.server["card"] + words)
+    try:
+        done = subprocess.run(servers.ssh_argv(run.settings, run.server, command), capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, check=False, timeout=120)
+        sys.stdout.write(done.stdout)
+        sys.stderr.write(done.stderr)
+        problem = "cannot reach the server: ssh exit 255" if done.returncode == 255 else None
+    except subprocess.TimeoutExpired:
+        problem = "no answer in 2 minutes"
+    except OSError as error:
+        problem = f"ssh could not be started: {error.strerror or error}"
+    if problem:
+        record.line(f"card could not be asked: {problem}")
+        raise Refused(f"aws-server: card on the server could not be asked ({problem}): nothing is planned", 180)
+    if done.returncode != 0:
+        record.line(f"card refused the stop-after (exit {done.returncode})")
+        raise Refused(f"aws-server: card on the server refused the stop-after (exit {done.returncode}): nothing is "
+                      "planned", 180)
+    if not run.args.dry_run:
+        record.line(f"card planned the stop after job {run.args.job}, until {utc(until, '%Y-%m-%dT%H:%MZ')}")
+    return 0
+
+
+VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop, "stop-after": stop_after}
 
 
 def main(argv, clock=None):
