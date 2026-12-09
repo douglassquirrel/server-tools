@@ -125,15 +125,18 @@ def span(seconds):
     return f"{hours} h {minutes} min" if hours else f"{minutes} min"
 
 
-def server_html(look, name, address, now, last_seen, down_since):
-    """The server's line: reachable and up how long, or not reachable since when."""
+def server_html(look, name, address, now, last_seen, down_since, every):
+    """The server's line: reachable and up how long, or not reachable since when, with what that may mean."""
     head = f'<p class="server"><span class="name">{e(name)}</span> <span class="muted">{e(address)}</span> '
     if look["reachable"]:
         up = f", up {span(look['uptime'])}" if look["uptime"] is not None else ""
         return head + f'<span class="badge ok">reachable</span>{e(up)}</p>'
     seen = f"last seen at {clock_time(last_seen)}" if last_seen else "not seen since card-view started"
     return (head + f'<span class="badge alert">not reachable since {clock_time(down_since)}</span> {e(seen)}</p>'
-            f'<p class="problem">{e(look["problem"])}</p>')
+            f'<p class="problem">{e(name)} cannot be reached: it may be stopped, or still starting (it is started '
+            "and stopped by hand, and may come back at a new address, which card-view reads from the settings file). "
+            f"card-view keeps looking, every {every} s, and shows the queue again as soon as the server answers.</p>"
+            f'<p class="muted">What ssh said: {e(look["problem"])}</p>')
 
 
 def queue_html(status):
@@ -183,10 +186,13 @@ def ended_html(status):
         f'<ul class="ended">{lines}</ul>' if lines else '<p class="empty">nothing</p>') + "</section>"
 
 
-def view_html(look, name, address, now, last_seen, down_since):
+def view_html(look, name, address, now, last_seen, down_since, every):
     """The page's view of one look: the server, then (when card answered) the queue, the card, the ended."""
+    if look.get("settings"):
+        return (f'<p class="asof">as of {clock_time(now)}</p><p class="problem">{e(look["settings"])} card-view '
+                "reads it again at the next look.</p>")
     parts = [f'<p class="asof">as of {clock_time(now)}</p>',
-             server_html(look, name, address, now, last_seen, down_since)]
+             server_html(look, name, address, now, last_seen, down_since, every)]
     if look["reachable"] and look["status"] is None:
         parts.append(f'<p class="problem">{e(look["problem"])}</p>')
     if look["status"] is not None:
@@ -327,13 +333,30 @@ def unreachable(why):
 class Panel:
     """What the page shows: one look at the server each time it is asked, one look at a time."""
 
-    def __init__(self, settings, name, server, clock, run=subprocess.run):
+    def __init__(self, settings, name, server, clock, run=subprocess.run, path=None, every=30):
         self.settings, self.name, self.server, self.clock, self.run = settings, name, server, clock, run
+        self.path, self.every = path, every
         self.lock = threading.Lock()
         self.last_seen = self.down_since = None
 
+    def reread(self):
+        """The settings file read afresh (the server's address changes at each start); None, or what is wrong."""
+        try:
+            settings = servers.read_settings(self.path, "card-view")
+            server = servers.check_server(settings, self.name, "card-view")
+        except servers.ServerError as error:
+            return error.message
+        if server["card"] is None:
+            return f"card-view: server {self.name} has no card in {self.path} now."
+        self.settings, self.server = settings, server
+        return None
+
     def look(self):
-        """One look: a single ssh call that reads only."""
+        """One look: the settings read again, then a single ssh call that reads only."""
+        if self.path is not None:
+            wrong = self.reread()
+            if wrong:
+                return {"settings": wrong}
         argv = servers.ssh_argv(self.settings, self.server, remote_command(self.server))
         try:
             done = self.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
@@ -349,11 +372,12 @@ class Panel:
         with self.lock:
             look = self.look()
             now = self.clock()
-            if look["reachable"]:
+            if look.get("reachable"):
                 self.last_seen, self.down_since = now, None
-            elif self.down_since is None:
+            elif "reachable" in look and self.down_since is None:
                 self.down_since = now
-            return view_html(look, self.name, self.server["address"], now, self.last_seen, self.down_since)
+            return view_html(look, self.name, self.server["address"], now, self.last_seen, self.down_since,
+                             self.every)
 
 
 def respond(method, target, token, panel, every):
@@ -488,7 +512,8 @@ def main(argv, out, err, token=None, serve=None, clock=None, make_server=Server)
         args = arguments(argv)
         settings, name, server = server_for(args)
         token = token or secrets.token_urlsafe(32)
-        panel = Panel(settings, name, server, clock or time.time)
+        panel = Panel(settings, name, server, clock or time.time, path=servers.settings_path(args.settings),
+                      every=args.every)
         serving, busy = listen(args.port, handler_for(token, panel, args.every), make_server)
     except Refused as refused:
         err.write(refused.message + "\n")

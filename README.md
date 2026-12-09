@@ -432,7 +432,12 @@ a phone's width.
 | 162 | the server's key cannot be read |
 | 164 | it could not serve on 127.0.0.1 at the port |
 
-A server that cannot be reached is not an error: the page says so, and looks again.
+A server that cannot be reached is not an error, and card-view keeps running: the page says the
+server cannot be reached, since when, when it was last seen, what that may mean (stopped, or still
+starting) and what ssh said, and keeps looking; it shows the queue again as soon as the server
+answers. The settings file is read afresh at every look, so a new address written there when the
+server starts again is used at once; a settings file that cannot be read at that moment is said on
+the page, and read again at the next look.
 
 ## server-run
 
@@ -655,6 +660,8 @@ server and look at the page (it reads only), then Ctrl-C.
 - 8 December 2026: `server-run` takes `--server NAME` in place of the NAME argument, as `server-copy`
   and `server-card` do; with `--args`, the name may be left out when the settings file has only one
   server. NAME as the first argument works as before.
+- 9 December 2026: `card-view` reads the settings file at every look, so it follows the server to a new
+  address after a stop and start, and explains on the page when the server cannot be reached.
 - 8 December 2026: `card-view` is new. A server in the settings file may have a `processes` line,
   which `card-view` uses and the other tools leave alone.
 

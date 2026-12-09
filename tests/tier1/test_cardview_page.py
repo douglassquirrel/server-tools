@@ -114,7 +114,7 @@ def test_a_long_command_line_is_shortened_to_its_start():
 
 
 def view(look, **given):
-    facts = {"name": "gex", "address": "203.0.113.7", "now": NOW, "last_seen": NOW, "down_since": None}
+    facts = {"name": "gex", "address": "203.0.113.7", "now": NOW, "last_seen": NOW, "down_since": None, "every": 30}
     facts.update(given)
     return cardview.view_html(look, **facts)
 
@@ -216,3 +216,12 @@ def test_a_server_down_at_two_looks_is_down_since_the_first():
     panel = cardview.Panel(settings, "gex", server, lambda: next(times), run=down)
     panel.view()
     assert "not reachable since 08:00Z" in panel.view()
+
+
+def test_the_view_of_a_server_it_cannot_reach_explains_what_is_going_on_and_that_it_keeps_looking():
+    look = {"reachable": False, "problem": "ssh: connect to host 203.0.113.7 port 22: Operation timed out",
+            "status": None, "uptime": None, "processes": []}
+    html = view(look, last_seen=NOW - 3600, down_since=NOW - 600)
+    assert "gex cannot be reached" in html
+    assert "it may be stopped, or still starting" in html
+    assert "card-view keeps looking, every 30 s, and shows the queue again as soon as the server answers" in html

@@ -275,3 +275,56 @@ def test_a_mac_without_open_says_so_and_still_serves(site, tmp_path, monkeypatch
     assert cardview.main(["--settings", str(site.settings), "--port", "0"], out, err,
                          serve=lambda server: None, clock=clock) == 0
     assert err.getvalue().startswith("card-view: the page could not be opened in the browser (No such file")
+
+
+def serving_with_changes(*steps):
+    """A serve function that asks the view once for each step, first doing what the step says (a function or None)."""
+    answers = []
+
+    def serve(server):
+        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving.start()
+        try:
+            for step in steps:
+                if step:
+                    step()
+                answers.append(ask(server, "/view?t=the-token")[1])
+        finally:
+            server.shutdown()
+            serving.join()
+    return serve, answers
+
+
+def test_a_new_address_written_to_the_settings_file_is_used_at_the_next_look(site):
+    site.card_state()
+
+    def server_started_again_elsewhere():
+        text = site.settings.read_text(encoding="utf-8").replace("203.0.113.7", "198.51.100.9")
+        site.settings.write_text(text, encoding="utf-8")
+        (site.project / "known_hosts").write_text("198.51.100.9 ssh-ed25519 AAAAexample\n", encoding="utf-8")
+
+    serve, answers = serving_with_changes(None, server_started_again_elsewhere)
+    card_view(site, serve=serve)
+    assert [call[-2] for call in site.ssh_calls()] == ["root@203.0.113.7", "root@198.51.100.9"]
+    assert "198.51.100.9" in answers[1] and "reachable</span>" in answers[1]
+
+
+def test_a_settings_file_that_cannot_be_read_for_now_is_said_and_read_again_at_the_next_look(site):
+    site.card_state()
+    good = site.settings.read_text(encoding="utf-8")
+    serve, answers = serving_with_changes(
+        lambda: site.settings.write_text("half written\n", encoding="utf-8"),
+        lambda: site.settings.write_text(good, encoding="utf-8"))
+    code, _, _ = card_view(site, serve=serve)
+    assert code == 0
+    assert "cannot be read as settings" in answers[0] and "card-view reads it again at the next look" in answers[0]
+    assert site.ssh_calls()[0][-2] == "root@203.0.113.7" and len(site.ssh_calls()) == 1
+    assert "reachable</span>" in answers[1]
+
+
+def test_a_settings_file_that_loses_the_card_line_is_said_at_the_next_look(site):
+    site.card_state()
+    serve, answers = serving_with_changes(lambda: site.write_settings(card=False))
+    card_view(site, serve=serve)
+    assert "card-view: server gex has no card in " in answers[0] and "reads it again at the next look" in answers[0]
+    assert site.ssh_calls() == []
