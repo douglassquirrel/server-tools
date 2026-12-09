@@ -8,7 +8,6 @@ caller is left exactly as it came.
 
 import base64
 import codecs
-import configparser
 import contextlib
 import os
 import re
@@ -22,6 +21,8 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import NoReturn
+
+from servertools import servers
 
 EXIT_COMMAND_LINE = 120
 EXIT_SETTINGS = 121
@@ -41,20 +42,13 @@ SSH_REASON_ROOM = 16384   # bytes of stderr kept to find ssh's reason: ssh says 
 HOST_KEY_REASON = "host key does not match"
 CANNOT_REACH_REASON = "cannot reach the server"
 TIMEOUT_PATTERN = re.compile(r"\A([0-9]+(?:\.[0-9]+)?)([smh])\Z")
-MAX_PORT = 65535
+SHARED_SETTINGS_VARIABLE = "SERVER_TOOLS_SETTINGS"   # named in --help; the shared reader reads it
+DEFAULT_SETTINGS = "servers.conf"                    # named in --help
 
 USAGE_WIDTH = 79
-DEFAULT_SETTINGS = "servers.conf"
-SHARED_SETTINGS_VARIABLE = "SERVER_TOOLS_SETTINGS"
-DEFAULT_PORT = 22
 SCRIPT_COMMAND = "bash -s"
 SSH_NAME = "ssh"
-PROJECT_KEYS = ("log", "known_hosts")
-SERVER_KEYS = ("address", "user", "key", "port")
-REQUIRED_SERVER_KEYS = ("address", "user", "key")
 # Commands for another tool that shares this settings file: read, and nothing is done with them.
-SHARED_SERVER_KEYS = ("card", "stop", "state", "processes")
-ALLOWED_SERVER_KEYS = SERVER_KEYS + SHARED_SERVER_KEYS
 STOPPING_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 LOG_FOLDER_MODE = 0o700
 LOG_FILE_MODE = 0o600
@@ -64,11 +58,6 @@ SELECT_TIMEOUT = 0.05
 POLL_INTERVAL = 0.02
 DAYS_TO_MARK = (0, 1)
 ENTRY_ID_LENGTH = 3
-NAME_PATTERN = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]*\Z")
-ADDRESS_PATTERN = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.:-]*\Z")
-USER_PATTERN = re.compile(r"\A[A-Za-z_][A-Za-z0-9._-]*\Z")
-PORT_PATTERN = re.compile(r"\A[0-9]{1,5}\Z")
-BAD_PATH_PATTERN = re.compile('[%"\\x00-\\x1f\\x7f]')
 HEADER_PATTERN = re.compile(r"\A\[\S+ ([0-9a-fA-F]{6}) pid (\d+)\] ")
 END_PATTERN = re.compile(r"\A\[([0-9a-fA-F]{6}) (?:exit |unfinished: )")
 CONTROL_PATTERN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -392,178 +381,6 @@ def check_command(left, explicit, name):
     return left[0]
 
 
-def expand_path(text, base_folder, what):
-    """A path from the settings file: '~' is home, a relative path is from the file's folder."""
-    if not text:
-        refuse(EXIT_SETTINGS, f"the settings file names no {what}; write a path after it")
-    if BAD_PATH_PATTERN.search(text):
-        refuse(EXIT_SETTINGS,
-               f"the path {text!r} holds a character ssh would change the meaning of; write it "
-               "without '%', a double quote or a control character")
-    return os.path.normpath(os.path.join(base_folder, os.path.expanduser(text)))
-
-
-def check_name(name):
-    """Refuse a server name that could not be carried through the settings file and the log."""
-    if not NAME_PATTERN.match(name):
-        refuse(EXIT_SETTINGS,
-               f"the server name {name!r} must be letters, digits, '.', '_' and '-', beginning "
-               "with a letter or a digit")
-
-
-def check_address(name, address):
-    """Refuse an address that could not be sent to ssh."""
-    if not ADDRESS_PATTERN.match(address):
-        refuse(EXIT_SETTINGS,
-               f"server {name}: address {address!r} must be letters, digits, '.', ':' and '-', "
-               "beginning with a letter or a digit")
-
-
-def check_user(name, user):
-    """Refuse a user name that could not be sent to ssh."""
-    if not USER_PATTERN.match(user):
-        refuse(EXIT_SETTINGS,
-               f"server {name}: user {user!r} must be letters, digits, '.', '_' and '-', beginning "
-               "with a letter or '_'")
-
-
-def check_port(name, port):
-    """The port as a number, refused when it is not one ssh can be sent."""
-    if not PORT_PATTERN.match(port) or not 1 <= int(port) <= MAX_PORT:
-        refuse(EXIT_SETTINGS, f"server {name}: port {port!r} must be a whole number from 1 to "
-                              f"{MAX_PORT}")
-    return int(port)
-
-
-def check_server(name, values, base_folder):
-    """One server's settings, with the port a number and the key an absolute path."""
-    missing = sorted(set(REQUIRED_SERVER_KEYS) - set(values))
-    if missing:
-        optional_keys = [k for k in SERVER_KEYS if k not in REQUIRED_SERVER_KEYS] + list(SHARED_SERVER_KEYS)
-        allowed_list = ", ".join(optional_keys[:-1]) + " and " + optional_keys[-1]
-        refuse(EXIT_SETTINGS,
-               f"server {name} has no {', '.join(missing)}: a server needs address, user and key, "
-               f"and may have {allowed_list}")
-    check_address(name, values["address"])
-    check_user(name, values["user"])
-    return {"name": name, "address": values["address"], "user": values["user"],
-            "port": check_port(name, values.get("port", str(DEFAULT_PORT))),
-            "key": expand_path(values["key"], base_folder, "key")}
-
-
-def read_server_section(parser, section, servers, base_folder):
-    """One [server NAME] section, checked, added to the servers by name."""
-    name = section[len("server "):]
-    check_name(name)
-    values = dict(parser.items(section))
-    unknown = sorted(set(values) - set(ALLOWED_SERVER_KEYS))
-    if unknown:
-        refuse(EXIT_SETTINGS, f"server {name} has the key or keys {', '.join(unknown)}; a server "
-                              f"may have only {', '.join(ALLOWED_SERVER_KEYS)}")
-    servers[name] = check_server(name, values, base_folder)
-
-
-def read_servers(parser, base_folder):
-    """Every [server NAME] section of the settings file, checked, as servers by name."""
-    servers = {}
-    for section in parser.sections():
-        if section == "project":
-            continue
-        if not section.startswith("server ") or not section[len("server "):]:
-            refuse(EXIT_SETTINGS, f"the settings file has the section [{section}]; only "
-                                  "[project] and [server NAME] are read")
-        read_server_section(parser, section, servers, base_folder)
-    return servers
-
-
-def check_project_keys(values):
-    """Refuse a [project] section that lacks one of its two keys or holds a third."""
-    extra = sorted(set(values) - set(PROJECT_KEYS))
-    missing = sorted(set(PROJECT_KEYS) - set(values))
-    if not extra and not missing:
-        return
-    complaint = ""
-    if missing:
-        complaint += " it lacks " + ", ".join(missing)
-    if extra:
-        complaint += " it holds " + ", ".join(extra)
-    refuse(EXIT_SETTINGS, "the [project] section must have exactly the keys "
-           + " and ".join(PROJECT_KEYS) + ";" + complaint)
-
-
-def read_project(parser, base_folder):
-    """The [project] section: the log folder and the known_hosts file, both absolute."""
-    if not parser.has_section("project"):
-        refuse(EXIT_SETTINGS, "the settings file has no [project] section, which holds the log "
-                              "folder and the known_hosts file")
-    values = dict(parser.items("project"))
-    check_project_keys(values)
-    return {"log": expand_path(values["log"], base_folder, "log"),
-            "known_hosts": expand_path(values["known_hosts"], base_folder, "known_hosts")}
-
-
-class CaseKeepingParser(configparser.ConfigParser):
-    """A parser that keeps the case the keys were written in, so that any other key is refused."""
-
-    def optionxform(self, optionstr):  # noqa: V105 - vulture cannot see configparser calling it
-        """The key exactly as it stands in the file."""
-        return optionstr
-
-
-def refuse_unreadable_settings(path, error):
-    """The one message for a settings file that is not there, and the one for a file that is."""
-    if isinstance(error, FileNotFoundError):
-        refuse(EXIT_SETTINGS, f"there is no settings file at {path}; name the file to read with "
-                              f"--settings, or set {SHARED_SETTINGS_VARIABLE} to it, or write one")
-    refuse(EXIT_SETTINGS, f"the settings file {path} cannot be read ({explain(error)}); make it "
-                          "readable, or name another file with --settings")
-
-
-def read_ini(path):
-    """The settings file parsed, or the one refusal that says why it cannot be read or parsed."""
-    try:
-        with open(path, "rb") as handle:
-            data = handle.read()
-    except OSError as error:
-        refuse_unreadable_settings(path, error)
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as error:
-        refuse(EXIT_SETTINGS, f"the settings file {path} is not plain text ({explain(error)}); "
-                              "write it as UTF-8 text")
-    parser = CaseKeepingParser(interpolation=None, strict=True)
-    try:
-        parser.read_string(text, source=path)
-    except configparser.Error as error:
-        refuse(EXIT_SETTINGS, f"the settings file {path} is not in the form server-run reads "
-                              f"({error}); write it as a [project] section and [server NAME] "
-                              "sections of key = value lines")
-    return parser
-
-
-def read_settings(path):
-    """The settings file as the project's settings and the servers, all paths absolute."""
-    parser = read_ini(path)
-    base_folder = os.path.dirname(os.path.abspath(path))
-    return {"project": read_project(parser, base_folder),
-            "servers": read_servers(parser, base_folder)}
-
-
-def settings_path(given):
-    """The settings file: the one named by --settings, else by the shared variable, else
-    the default."""
-    return given or os.environ.get(SHARED_SETTINGS_VARIABLE) or DEFAULT_SETTINGS
-
-
-def choose_server(settings, name):
-    """The server named, naming the servers there are when this one is not among them."""
-    if name not in settings["servers"]:
-        refuse(EXIT_SERVER,
-               f"{name} is not a server in the settings file; the servers there are: "
-               + ", ".join(sorted(settings["servers"]) or ["none"]))
-    return settings["servers"][name]
-
-
 def resolve_name(settings, given):
     """The server name: from --server, the NAME argument, or the only server if --args allows it."""
     name = given["name"]
@@ -577,35 +394,6 @@ def resolve_name(settings, given):
                f"the settings file has several servers ({', '.join(servers)}); "
                "give one with --server")
     return servers[0]
-
-
-def known_hosts_field(address, port):
-    """The field a known_hosts line must hold for this server."""
-    return f"[{address}]:{port}" if port != DEFAULT_PORT else address
-
-
-def host_is_known(line, wanted):
-    """Whether this known_hosts line names the wanted host in its first field."""
-    fields = line.split()
-    if not fields or line.lstrip().startswith("#") or fields[0][0] in "|@":
-        return False
-    return wanted in fields[0].split(",")
-
-
-def check_known_hosts(known_hosts_path, address, port):
-    """Refuse a server whose host key is not in the file, or a file that cannot be read."""
-    wanted = known_hosts_field(address, port)
-    try:
-        with open(known_hosts_path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError as error:
-        refuse(EXIT_SERVER,
-               f"the known_hosts file {known_hosts_path} cannot be read ({explain(error)}); make "
-               "it readable, or name another one with known_hosts in the settings file")
-    if not any(host_is_known(line, wanted) for line in lines):
-        refuse(EXIT_SERVER,
-               f"{address} is not in {known_hosts_path}; add its host key there, or name another "
-               "known_hosts file with known_hosts in the settings file")
 
 
 def check_readable(path, what):
@@ -625,17 +413,6 @@ def check_ssh_on_path():
     if shutil.which(SSH_NAME) is None:
         refuse(EXIT_NO_SSH, f"{SSH_NAME} is not on PATH; put it there, or run server-run where "
                            "it is")
-
-
-def build_ssh_arguments(server, command, known_hosts_path):
-    """The whole ssh command, as it will be started, with no shell in between."""
-    target = f"{server['user']}@{server['address']}"
-    return ["ssh", "-F", "/dev/null", "-i", server["key"], "-o", "IdentitiesOnly=yes",
-            "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-            "-o", f'UserKnownHostsFile="{known_hosts_path}"',
-            "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ServerAliveInterval=30",
-            "-o", "ServerAliveCountMax=6", "-p", str(server["port"]), "-T", "--",
-            target, command]
 
 
 def describe(server):
@@ -1141,11 +918,14 @@ def prepare(argv):
     given = parse_arguments(argv)
     if given["help"]:
         return None
-    settings = read_settings(settings_path(given["settings"]))
-    name = resolve_name(settings, given)
-    server = choose_server(settings, name)
-    check_known_hosts(settings["project"]["known_hosts"], server["address"], server["port"])
-    check_readable(server["key"], "key")
+    try:
+        settings = servers.read_settings(servers.settings_path(given["settings"]), "server-run")
+        name = resolve_name(settings, given)
+        server = dict(servers.check_server(settings, name, "server-run"), name=name)
+    except servers.ServerError as error:
+        message = error.message[len("server-run: "):]
+        raise Refusal(error.code + 1, message) from None
+    project = {"log": str(settings["log"]), "known_hosts": str(settings["known_hosts"])}
     script_path, command = given["script"], given["command"]
     script = None
     if script_path is not None:
@@ -1156,10 +936,9 @@ def prepare(argv):
         script = read_script_bytes(script_file)
         command = SCRIPT_COMMAND
     check_ssh_on_path()
-    return {"given": given, "project": settings["project"], "server": server, "command": command,
+    return {"given": given, "project": project, "server": server, "command": command,
             "script_path": script_path, "script": script,
-            "ssh_arguments": build_ssh_arguments(server, command,
-                                                 settings["project"]["known_hosts"]),
+            "ssh_arguments": servers.ssh_argv(settings, server, command),
             "use_stdin": given["stdin"]}
 
 

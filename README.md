@@ -459,7 +459,7 @@ with a COMMAND or `--script`, it must be given, since `server-run 'ls'` would re
 
 ```
 $ server-run --dry-run --args ls -l "/data/my clips"
-would run: ssh -F /dev/null -i …/keys/id_example -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile="…/known_hosts"' -o GlobalKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -p 22 -T -- root@203.0.113.7 'ls -l '"'"'/data/my clips'"'"''
+would run: ssh -F /dev/null -i …/keys/id_example -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile="…/known_hosts"' -o GlobalKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ConnectTimeout=30 -p 22 -T -- root@203.0.113.7 'ls -l '"'"'/data/my clips'"'"''
 would log to: …/server log/2026-12-08.log
 $ server-run --server gex gex 'ls'
 server-run: give the server either with --server or as NAME, not both
@@ -506,10 +506,10 @@ run.
 
 ```
 $ SERVER_TOOLS_SETTINGS=$PWD/site/servers.conf ./server-run --dry-run gex 'nvidia-smi --list-gpus'
-would run: ssh -F /dev/null -i /…/site/keys/id_example -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile="/…/site/known_hosts"' -o GlobalKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -p 22 -T -- root@203.0.113.7 'nvidia-smi --list-gpus'
+would run: ssh -F /dev/null -i /…/site/keys/id_example -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile="/…/site/known_hosts"' -o GlobalKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ConnectTimeout=30 -p 22 -T -- root@203.0.113.7 'nvidia-smi --list-gpus'
 would log to: /…/site/server-log/2026-12-08.log
 $ ./server-run nope uptime
-server-run: nope is not a server in the settings file; the servers there are: gex
+server-run: there is no server 'nope' in the settings file: it has gex
 ```
 
 To run a job that uses the graphics card, take the card in turn with `server-card run`; a plain
@@ -630,7 +630,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 589 tests, about 54 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 596 tests, about 54 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -727,6 +727,12 @@ server and look at the page (it reads only), then Ctrl-C.
   server missing a key names every key a server may have. Written by Miao through `lmt-code` (one mending round).
 - 9 December 2026: `server-card`, `server-copy`, `after-job` and `card-view` refuse an empty path in the settings file
   (`log =`, `key =`): it used to be taken as the settings file's own folder.
+- 9 December 2026: `server-run` reads its settings with the same reader as `server-card`, `server-copy` and `after-job`.
+  Its exit codes are unchanged (121 settings, 122 server refused, 123 key), but the words of those refusals are now
+  the shared ones, naming the settings file (`there is no server 'nope' in the settings file: it has gex`); ssh also gets
+  `-o ConnectTimeout=30`, so a server that does not answer is given up after 30 seconds; keys are read in any case
+  (`Address` is `address`); and a `card`, `stop` or `state` command that cannot be split into words is refused, as
+  the other tools refuse it. Written by Miao through `lmt-code` (one mending round).
 
 ## Contributing
 

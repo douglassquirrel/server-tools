@@ -33,5 +33,6 @@ class SettingsMessageTests(ServerRunTest):
         self.use_settings(servers={"gex": gex(user=None)})
         result = self.run_program(self.args("gex", COMMAND))
         self.assert_refused(result, 121)
-        self.assertIn(b"server-run: server gex has no user: a server needs address, user and key, and may have "
-                      b"port, card, stop, state and processes\n", result.err)
+        # The shared settings reader's words (servers.py), naming the file, since server-run reads its settings there.
+        self.assertIn(f"server-run: {self.settings}: [server gex] needs address, user and key, and may have port, card, "
+                      f"stop, state and processes\n".encode(), result.err)

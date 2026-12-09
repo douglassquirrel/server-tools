@@ -482,7 +482,7 @@ class ServerRunTest(unittest.TestCase):
         return ["-F", "/dev/null", "-i", key or self.key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
                 "-o", "StrictHostKeyChecking=yes", "-o", f'UserKnownHostsFile="{known_hosts or self.known_hosts}"',
                 "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ServerAliveInterval=30",
-                "-o", "ServerAliveCountMax=6", "-p", str(port), "-T", "--", target, command]
+                "-o", "ServerAliveCountMax=6", "-o", "ConnectTimeout=30", "-p", str(port), "-T", "--", target, command]
 
     def assert_ssh_args(self, got, expected, cwd=None):
         """Compare argument lists; the key and known_hosts paths may be given relative to the program's folder."""
@@ -1789,7 +1789,8 @@ class SourceTests(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(sys, "stdlib_module_names"), "needs Python 3.10 or later to know the standard library")
     def test_imports_only_the_standard_library(self):
-        self.assertEqual(self.imported() - set(sys.stdlib_module_names), set())
+        # and this project's own package: server-run reads its settings through servertools.servers (PLAN.md)
+        self.assertEqual(self.imported() - set(sys.stdlib_module_names) - {"servertools"}, set())
 
     def test_has_no_network_code_of_its_own(self):
         network = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib",
