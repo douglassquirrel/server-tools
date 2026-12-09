@@ -64,6 +64,9 @@ outputs, a file size limit, two runs told apart by process number) keep the real
 skipped if the UTC day changes during it. Still as given: waiting on the program and the stand-in by polling every
 hundredth of a second, as it is a real process they wait on.
 
+`test_card_leftovers.py` (in `tier2/`) runs real jobs that leave a real `sleep` behind, and looks that it is gone.
+`card.py` stands at 99%: not reached is one branch, a group that empties between card's last look and its SIGKILL.
+
 `test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
 the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call
 `server-copy`'s `main` in the test's own process; one starts the `server-copy` file as a program.

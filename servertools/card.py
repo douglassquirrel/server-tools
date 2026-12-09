@@ -440,7 +440,7 @@ def signal_group(child, signal_number):
     """Send the signal to the child's process group, which card made; gone already is fine."""
     try:
         os.killpg(child.pid, signal_number)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
 
 
@@ -492,6 +492,7 @@ def run_queued(folder, job, clock):
         say(f"job {number} starts: {describe(job)}")
         child = start(folder, job, clock)
         outcome, code = watch(folder, job, child, clock)
+        end_leftovers(child, number, folder.conf["GRACE"], clock)
         finish_copying(child)
         if outcome != "reserved":
             break
@@ -547,6 +548,38 @@ def finish_copying(child, seconds=10):
     output open is not waited for longer than seconds."""
     for copier in child.copiers:
         copier.join(seconds)
+
+
+def group_alive(pid):
+    """Whether any process is in the group led by pid, ignoring zombies."""
+    try:
+        done = subprocess.run(["ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat="],
+                              capture_output=True, text=True, check=False)
+    except OSError:
+        return False
+    if done.returncode != 0:
+        return False
+    for line in done.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and int(parts[1]) == pid and not parts[2].startswith("Z"):
+            return True
+    return False
+
+
+def end_leftovers(child, number, grace, clock):
+    """End any processes left in the job's group; say so if there were any."""
+    if not group_alive(child.pid):
+        return
+    signal_group(child, signal.SIGTERM)
+    asked = clock.now()
+    while clock.now() - asked < grace:
+        if not group_alive(child.pid):
+            break
+        clock.sleep(POLL)
+    else:
+        if group_alive(child.pid):
+            signal_group(child, signal.SIGKILL)
+    say(f"job {number} left processes running in its process group; card ended them.")
 
 
 def watch(folder, job, child, clock):

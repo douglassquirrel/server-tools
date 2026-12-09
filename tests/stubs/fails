@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for a program that fails: says so on stderr and exits 3. Linked under the name of the program a test
+# wants to fail (ps, for card's look at what a job left running).
+echo "failing on purpose" >&2
+exit 3

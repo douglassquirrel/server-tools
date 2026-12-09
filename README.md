@@ -119,6 +119,12 @@ Everything the job writes, and `card`'s own lines about it, is also kept in `out
 folder (readable by `card`'s user only), for `card wait N --output`; it goes when `card` forgets the
 job's end (it remembers the last 50). Ctrl-C and SIGTERM still stop the job (exit 124).
 
+**A job leaves nothing behind.** card runs each job in a process group of its own. When the job's command ends,
+whichever way, anything it started that is still running in that group (a model server left loaded, say) is asked to
+stop (SIGTERM), and killed after GRACE if it has not: `card: job N left processes running in its process group; card
+ended them.` The job's exit code is its own, as before. A process that left the group on purpose (`setsid`, a daemon
+that detaches) is not seen; nor is anything when `ps` cannot be run.
+
 ```
 $ ./card run --who film --name "hello" --limit 1m -- echo hello
 card: job 1 "hello" (film) is queued.
@@ -630,7 +636,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 596 tests, about 54 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 603 tests, about 58 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -733,6 +739,9 @@ server and look at the page (it reads only), then Ctrl-C.
   `-o ConnectTimeout=30`, so a server that does not answer is given up after 30 seconds; keys are read in any case
   (`Address` is `address`); and a `card`, `stop` or `state` command that cannot be split into words is refused, as
   the other tools refuse it. Written by Miao through `lmt-code` (one mending round).
+- 9 December 2026: `card` ends what a job leaves running in its process group when the job ends, and says so (see
+  "A job leaves nothing behind"). The server's `card` must be brought up to date for it. Written by Miao through
+  `lmt-code` (two mending rounds).
 
 ## Contributing
 

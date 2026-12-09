@@ -9,9 +9,6 @@ import time
 import pytest
 from conftest import STUBS, card_main
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":   # local-model-tools' "Giving Miao a task": taken out when adopted
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 RECORD = str(STUBS / "record-args")
 LEFT = "card: job 1 left processes running in its process group; card ended them.\n"
 
@@ -88,3 +85,28 @@ def test_a_job_stopped_at_its_limit_has_its_leftover_ended_too(clock, folder, le
     assert code == 122   # stopped at its limit (RUN_CODES)
     assert gone(int(leftover.read_text())), "the leftover of a job stopped at its limit was left running"
     assert LEFT in capsys.readouterr().err
+
+
+def path_with(tmp_path, monkeypatch, **links):
+    """PATH holding only these programs: name -> the file it links to."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    for name, target in links.items():
+        (folder / name).symlink_to(target)
+    monkeypatch.setenv("PATH", str(folder))
+
+
+def test_with_ps_failing_card_ends_nothing_and_says_nothing(clock, folder, leftover, tmp_path, monkeypatch, capsys):
+    path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep", ps=STUBS / "fails")
+    assert run(clock, folder, 'sleep 300 >/dev/null 2>&1 & echo $! > "$1"', str(leftover)) == 0
+    err = capsys.readouterr().err
+    assert "left processes" not in err
+    assert "Traceback" not in err
+
+
+def test_with_no_ps_card_ends_nothing_and_says_nothing(clock, folder, leftover, tmp_path, monkeypatch, capsys):
+    path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep")
+    assert run(clock, folder, 'sleep 300 >/dev/null 2>&1 & echo $! > "$1"', str(leftover)) == 0
+    err = capsys.readouterr().err
+    assert "left processes" not in err
+    assert "Traceback" not in err
