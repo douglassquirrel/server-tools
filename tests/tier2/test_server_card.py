@@ -32,19 +32,19 @@ def test_a_project_reserves_another_is_held_back_and_runs_after_the_release(site
     site.card_state()
     assert server_card("reserve", "2h", "--who", "film-director") == 0
     assert capfd.readouterr().out.startswith("card: reserved for film-director until ")
-    assert server_card("run", "--who", "local-llm-trial", "--limit", "1m", "--no-wait", "--",
+    assert server_card("run", "--name", "test job", "--who", "local-llm-trial", "--limit", "1m", "--no-wait", "--",
                        "true") == 121
     assert "cannot start now: the card is reserved for film-director" in capfd.readouterr().err
     assert server_card("release", "--who", "film-director") == 0
     assert read_state(site.queue)["reservation"] is None
-    assert server_card("run", "--who", "local-llm-trial", "--limit", "1m", "--no-wait", "--",
+    assert server_card("run", "--name", "test job", "--who", "local-llm-trial", "--limit", "1m", "--no-wait", "--",
                        "true") == 0
 
 
 def test_hands_every_argument_to_the_server_as_given(site, record):
     site.card_state()
     awkward = ["it's", "a b", "$HOME `id`", "back\\slash", "new\nline", "Zoë", ""]
-    assert server_card("run", "--who", "film", "--limit", "1m", "--",
+    assert server_card("run", "--name", "test job", "--who", "film", "--limit", "1m", "--",
                        str(STUBS / "record-args"), *awkward) == 0
     assert record.read_bytes().decode("utf-8").split("\0")[:-1] == awkward
 

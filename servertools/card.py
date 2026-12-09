@@ -949,7 +949,7 @@ def build_parser():
                      help="it may be stopped for a reservation and started again after")
     run.add_argument("--no-wait", action="store_true",
                      help="if it cannot start at once, refuse instead of waiting")
-    run.add_argument("--name", help="a very short name for the job, 1 to 40 characters, shown with its "
+    run.add_argument("--name", help="(needed) a very short name for the job, 1 to 40 characters, shown with its "
                                     'number wherever card speaks of it: "edit-video test"')
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
@@ -997,10 +997,13 @@ def parse(argv):
             args.command = args.command[1:]
         if not args.command:
             raise CardError("card: give the command to run after --: "
-                            "card run --who NAME --limit DURATION -- COMMAND", 2)
+                            "card run --who NAME --name TEXT --limit DURATION -- COMMAND", 2)
         args.limit = parse_duration(args.limit)
-        if args.name is not None:
-            check_name(args.name)
+        if args.name is None:
+            raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
+                            'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '
+                            "COMMAND", 2)
+        check_name(args.name)
     if args.verb == "reserve":
         args.duration = parse_duration(args.duration)
     return args

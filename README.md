@@ -68,14 +68,14 @@ Every user of the card must use the same folder (give it with `--dir DIR` or `CA
 ## Quick start
 
 ```
-$ ./card run --who film --limit 45m --dry-run -- make-video --scene 3
+$ ./card run --who film --name "scene 3" --limit 45m --dry-run -- make-video --scene 3
 card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be stopped); nothing ahead of it.
 ```
 
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME [--name TEXT] --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -120,8 +120,8 @@ folder (readable by `card`'s user only), for `card wait N --output`; it goes whe
 job's end (it remembers the last 50). Ctrl-C and SIGTERM still stop the job (exit 124).
 
 ```
-$ ./card run --who film --limit 1m -- echo hello
-card: job 1 (film) is queued.
+$ ./card run --who film --name "hello" --limit 1m -- echo hello
+card: job 1 "hello" (film) is queued.
 card: job 1 cannot be stopped: a reservation will wait for it to end, at most 1m.
 card: job 1 starts: echo hello
 hello
@@ -129,10 +129,10 @@ card: job 1 ended with exit 0 after 0s.
 ```
 
 - `--who NAME`: whose job it is. The owner's jobs go first.
-- `--name TEXT`: a very short name for the job, 1 to 40 characters on one line, such as
+- `--name TEXT` (needed): a very short name for the job, 1 to 40 characters on one line, such as
   `"edit-video test"`. card then speaks of it by number and name, `job 1 "edit-video test" (film)`,
-  in its own lines, in `status` (and `status --json`'s `name`), in `wait` and in `card-view`. Optional for
-  now; it is to become required once the projects that put in jobs give one.
+  in its own lines, in `status` (and `status --json`'s `name`), in `wait` and in `card-view`. A job
+  without one is refused (exit 2), and nothing is queued.
 - `--limit DURATION`: the longest it may run. At its limit it is sent SIGTERM, and SIGKILL after
   `GRACE`.
 - `--stoppable`: the job may be stopped for a reservation (SIGTERM, then SIGKILL after `GRACE`)
@@ -348,7 +348,7 @@ passed to `card` on the server exactly as given, and `card`'s output and exit co
 
 ```
 server-card reserve 2h --who film-director --wait
-server-card run --who film-director --limit 45m -- make-video --scene 3
+server-card run --who film-director --name "scene 3" --limit 45m -- make-video --scene 3
 server-card release --who film-director --free
 server-card status
 server-card usage --since 2026-12-01
@@ -612,7 +612,7 @@ No test touches the network or a real server. `tests/tier1/` tests pure function
 program. `tests/README.md` says more.
 
 Manual check (Tier 3): on a server, in a scratch folder with a `card.conf`, run `./card run --who
-me --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`. For `after-job`,
+me --name check --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`. For `after-job`,
 from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-run` against the real
 server, which connects once and changes nothing. For `card-view`: run `card-view` against the real
 server and look at the page (it reads only), then Ctrl-C.
@@ -672,6 +672,8 @@ server and look at the page (it reads only), then Ctrl-C.
   speaks of it (`job 1 "edit-video test" (film)`), in `status --json` as `name`, and in `card-view`.
   Optional for now, to become required: give your jobs names. The server's `card` must be brought up to
   date for it.
+- 9 December 2026: `card run` refuses a job without `--name` (exit 2). The server's `card` must be
+  brought up to date for it; jobs sent without a name are then refused there.
 
 ## Contributing
 

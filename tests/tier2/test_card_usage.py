@@ -17,7 +17,7 @@ def write_usage(folder, *entries):
 
 
 def test_a_job_that_ran_is_logged_with_its_start_and_end(clock, folder):
-    card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "10s", "--",
+    card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "10s", "--",
               "sleep", "300")
     [entry] = usage_lines(folder)
     assert (entry["kind"], entry["who"], entry["id"], entry["from"]) == ("job", "film", 1, START)
@@ -37,7 +37,7 @@ def test_a_reservation_that_ran_out_is_logged_to_its_end_when_card_next_writes(c
     card_main(clock, "--dir", str(folder), "reserve", "30m", "--who", "film")
     clock.time += 3600
     clock.real_wait = 5
-    card_main(clock, "--dir", str(folder), "run", "--who", "voices", "--limit", "1m", "--", RECORD)
+    card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "voices", "--limit", "1m", "--", RECORD)
     entries = usage_lines(folder)
     assert entries[0] == {"kind": "reservation", "who": "film", "from": START, "to": START + 1800}
     assert (entries[1]["kind"], entries[1]["who"]) == ("job", "voices")

@@ -14,7 +14,7 @@ def wait_for_file(path):
 
 
 def test_a_job_still_running_at_its_limit_is_stopped_with_exit_122(clock, folder, capsys):
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "10s", "--",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "10s", "--",
                      "sleep", "300")
     assert code == 122
     assert START + 10 <= clock.now() < START + 12
@@ -29,7 +29,7 @@ def test_a_job_that_ignores_the_stop_is_killed_after_the_grace_time(clock, folde
     ready = tmp_path / "ready"
     monkeypatch.setenv("CARD_TEST_READY", str(ready))
     clock.at(5, lambda: wait_for_file(ready))
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "10s", "--",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "10s", "--",
                      str(STUBS / "ignore-term"))
     assert code == 122
     assert clock.now() >= START + 10 + 5

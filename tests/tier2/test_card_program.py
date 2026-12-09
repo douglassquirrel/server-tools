@@ -29,7 +29,7 @@ def test_help_names_every_verb_and_every_exit_code(folder, tmp_path):
 
 def test_runs_a_command_from_any_working_folder_with_card_dir(folder, tmp_path):
     record = tmp_path / "args"
-    card = start_card(["run", "--who", "film", "--limit", "1m", "--", str(STUBS / "record-args"),
+    card = start_card(["run", "--name", "test job", "--who", "film", "--limit", "1m", "--", str(STUBS / "record-args"),
                        "x y"], folder, tmp_path, CARD_TEST_RECORD=str(record), CARD_TEST_EXIT="4")
     out, err = card.communicate(timeout=30)
     assert card.returncode == 4
@@ -39,7 +39,7 @@ def test_runs_a_command_from_any_working_folder_with_card_dir(folder, tmp_path):
 
 
 def test_sigterm_to_card_stops_its_job_and_exits_124(folder, tmp_path):
-    card = start_card(["run", "--who", "film", "--limit", "1h", "--", "sleep", "300"], folder,
+    card = start_card(["run", "--name", "test job", "--who", "film", "--limit", "1h", "--", "sleep", "300"], folder,
                       tmp_path)
     child = None
     for _ in range(500):

@@ -37,7 +37,7 @@ def test_status_shows_the_names_of_the_job_running_and_those_waiting(clock, fold
 def test_a_job_waiting_behind_a_named_one_says_its_name(clock, folder, stand_in_process, capsys):
     write_state(folder, [named(other_job(1, stand_in_process, who="voices"), "voices pass")], next_number=2)
     clock.at(3, lambda: end(stand_in_process))
-    run(clock, folder)
+    run(clock, folder, "--name", "captions")
     assert 'card: job 2 waits: job 1 "voices pass" (voices) is running, since 07:59Z.' in capsys.readouterr().err
 
 
@@ -68,3 +68,17 @@ def test_stop_says_the_name_of_the_job_it_stops(clock, folder, stand_in_process,
     assert capsys.readouterr().out.startswith('job 1 "captions" (film) taken off at 08:00Z by card stop')
 
 
+
+
+def test_a_job_without_a_name_is_refused_and_nothing_is_queued(clock, folder, capsys):
+    assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1m", "--", "true") == 2
+    assert capsys.readouterr().err == ('card: give the job a short name with --name, 1 to 40 characters on one line, '
+                                       'such as "edit-video test": card run --who NAME --name TEXT --limit DURATION '
+                                       "-- COMMAND\n")
+    assert not (folder / "state.json").exists()
+
+
+def test_a_dry_run_without_a_name_is_refused_too(clock, folder, capsys):
+    assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1m", "--dry-run", "--",
+                     "true") == 2
+    assert capsys.readouterr().out == ""

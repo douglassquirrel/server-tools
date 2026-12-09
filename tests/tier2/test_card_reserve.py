@@ -101,7 +101,7 @@ def test_a_stoppable_job_is_stopped_for_a_reservation_and_runs_again_after(clock
         clock.real_wait = 5
 
     clock.at(3, reserve_once_it_has_begun_then_wait_longer_for_the_quick_second_run)
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1h",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1h",
                      "--stoppable", "--", str(STUBS / "long-first-time"))
     assert code == 0
     assert clock.now() >= START + 60
@@ -120,7 +120,7 @@ def test_a_job_not_marked_stoppable_runs_on_through_a_reservation(clock, folder,
                                                                   monkeypatch, capsys):
     monkeypatch.setenv("CARD_TEST_MARK", str(tmp_path / "mark"))
     clock.at(3, lambda: reserve(clock, folder, "1m"))
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "10s", "--",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "10s", "--",
                      str(STUBS / "long-first-time"))
     assert code == 122
     assert "is stopped for" not in capsys.readouterr().err
@@ -129,7 +129,7 @@ def test_a_job_not_marked_stoppable_runs_on_through_a_reservation(clock, folder,
 def test_the_holders_own_stoppable_job_is_not_stopped(clock, folder, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CARD_TEST_MARK", str(tmp_path / "mark"))
     clock.at(3, lambda: reserve(clock, folder, "1m", "--who", "film"))
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "10s",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "10s",
                      "--stoppable", "--", str(STUBS / "long-first-time"))
     assert code == 122
     assert "is stopped for" not in capsys.readouterr().err

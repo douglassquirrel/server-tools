@@ -11,7 +11,7 @@ from conftest import card_main, other_job, read_state, write_state
 def test_card_stopped_while_its_job_runs_stops_the_job_and_exits_124(clock, folder, capsys,
                                                                      number, name):
     clock.at(3, lambda: os.kill(os.getpid(), number))
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1h", "--",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1h", "--",
                      "sleep", "300")
     assert code == 124
     assert capsys.readouterr().err.splitlines()[-1] == (
@@ -24,7 +24,7 @@ def test_card_stopped_while_its_job_runs_stops_the_job_and_exits_124(clock, fold
 def test_card_stopped_while_its_job_waits_takes_it_off(clock, folder, stand_in_process, capsys):
     write_state(folder, [other_job(1, stand_in_process)])
     clock.at(3, lambda: os.kill(os.getpid(), signal.SIGTERM))
-    code = card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1h", "--",
+    code = card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1h", "--",
                      "sleep", "300")
     assert code == 124
     assert capsys.readouterr().err.splitlines()[-1] == (

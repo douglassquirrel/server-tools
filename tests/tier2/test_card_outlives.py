@@ -21,7 +21,7 @@ CARD = str(STUBS.parent.parent / "card")
 def start_run(folder, *command):
     """card run as a program, in a session of its own as an ssh connection's would be, its output on pipes.
     Under this Python (3.9, as on the server), so that coverage counts what it runs."""
-    return subprocess.Popen([sys.executable, CARD, "--dir", str(folder), "run", "--who", "film", "--limit", "1m",
+    return subprocess.Popen([sys.executable, CARD, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1m",
                              "--", *command],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
 
@@ -54,7 +54,7 @@ def test_a_job_goes_on_to_its_end_when_card_run_is_hung_up(folder, tmp_path, cap
     os.kill(caller.pid, signal.SIGHUP)
     flag.write_text("", encoding="utf-8")
     assert wait_real(folder, 1) == 5
-    assert "job 1 (film) ended at " in capfd.readouterr().out
+    assert "job 1 \"test job\" (film) ended at " in capfd.readouterr().out
     assert "done\n" in (folder / "output" / "1.log").read_text(encoding="utf-8")
     caller.wait(timeout=30)
 
@@ -72,7 +72,7 @@ def test_a_job_goes_on_to_its_end_when_card_runs_own_output_is_gone(folder, tmp_
 
 
 def test_every_jobs_output_and_cards_lines_are_kept_and_wait_output_prints_them(folder, clock, capfd):
-    assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1m", "--",
+    assert card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1m", "--",
                      "sh", "-c", "echo to-out; echo to-err >&2; exit 3") == 3
     captured = capfd.readouterr()
     assert "to-out\n" in captured.out and "to-err\n" in captured.err
@@ -80,7 +80,7 @@ def test_every_jobs_output_and_cards_lines_are_kept_and_wait_output_prints_them(
     captured = capfd.readouterr()
     for line in ("to-out\n", "to-err\n", "card: job 1 starts: "):
         assert line in captured.out
-    assert "job 1 (film) ended at " in captured.err
+    assert "job 1 \"test job\" (film) ended at " in captured.err
     assert oct(os.stat(folder / "output" / "1.log").st_mode & 0o777) == "0o600"
     assert oct(os.stat(folder / "output").st_mode & 0o777) == "0o700"
 
@@ -107,7 +107,7 @@ def test_a_jobs_kept_output_goes_when_card_forgets_its_end(folder, clock):
     (folder / "output").mkdir(mode=0o700)
     (folder / "output" / "1.log").write_text("old\n", encoding="utf-8")
     (folder / "output" / "2.log").write_text("kept\n", encoding="utf-8")
-    assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1m", "--", "true") == 0
+    assert card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1m", "--", "true") == 0
     assert not (folder / "output" / "1.log").exists()
     assert (folder / "output" / "2.log").exists()
 
@@ -134,7 +134,7 @@ def test_a_card_run_whose_waiting_job_is_stopped_says_so_and_exits_128(folder, c
                                                                          capsys):
     write_state(folder, [other_job(1, stand_in_process, who="voices")], next_number=2)
     clock.at(3, lambda: card_main(clock, "--dir", str(folder), "stop", "2"))
-    assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1m", "--",
+    assert card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1m", "--",
                      "true") == 128
     line = "card: job 2 was taken off the queue by card stop before it started.\n"
     assert line in capsys.readouterr().err
@@ -149,7 +149,7 @@ def test_a_running_job_marked_by_card_stop_is_stopped_by_its_card_run(folder, cl
         (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
 
     clock.at(3, mark)
-    assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1m", "--",
+    assert card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1m", "--",
                      "sleep", "300") == 128
     assert "card: job 1 was stopped by card stop.\n" in capsys.readouterr().err
     [entry] = card.Folder(folder).load()["ended"]

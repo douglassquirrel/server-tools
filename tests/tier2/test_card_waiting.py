@@ -5,7 +5,7 @@ RECORD = str(STUBS / "record-args")
 
 
 def run_film(clock, folder, *extra):
-    return card_main(clock, "--dir", str(folder), "run", "--who", "film", "--limit", "1h", *extra,
+    return card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1h", *extra,
                      "--", RECORD)
 
 
