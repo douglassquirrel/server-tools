@@ -110,6 +110,9 @@ GRACE=60s
 FREE=curl -s -X POST http://127.0.0.1:8188/free -H "Content-Type: application/json" -d '{"unload_models": true, "free_memory": true}'
 # Optional: a command whose first line says the card's memory in use, for status.
 MEMORY=nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
+# Optional: the command that stops the server, with its own delay, for stop-after; and the one that calls it off.
+SHUTDOWN=shutdown -h +10
+SHUTDOWN_CANCEL=shutdown -c
 ```
 
 ### card run
@@ -244,6 +247,44 @@ that name's (121 if not); 125 if there is no such job, or it has already ended.
 $ ./card stop 2
 card: job 2 (film) is being stopped.
 job 2 (film) stopped by card stop at 23:04Z after 1s: sleep 600
+```
+
+### card stop-after and cancel-stop
+
+```
+card [--dir DIR] stop-after JOB --who NAME [--within DURATION] [--dry-run]
+card [--dir DIR] cancel-stop [--who NAME]
+```
+
+`stop-after JOB` plans that the server stops itself once that job has ended **and the card is
+empty**: nothing running or waiting, no reservation, none waiting to reserve. A job anyone queues
+meanwhile keeps the card busy, so nobody's work is cut off. `card` looks at every change of its
+state, and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
++10` gives ten minutes). The plan lapses after `--within` (default 12h, at most 24h). One plan at a
+time; JOB must be waiting or running. `cancel-stop` ends the plan, and if `SHUTDOWN` has already
+run, calls it off with `SHUTDOWN_CANCEL`. `status` shows the plan.
+
+`card` does not check anyone's OK for the stop: on the Mac, `aws-server stop-after` asks for it
+and then runs this. It is bookkeeping, not a lock. Without `SHUTDOWN` in `card.conf`, it is
+refused.
+
+```
+$ ./card stop-after 1 --who local-llm-trial
+card: the server will stop after job 1 "scene" (film) ends and the card is empty, until 06:43Z.
+$ ./card status
+Reserved: no.
+Server stop: after job 1 ends and the card is empty, until 06:43Z (local-llm-trial).
+Running: job 1 "scene" (film) since 18:43Z, limit 1m, cannot be stopped: sleep 3
+Waiting: nothing.
+Ended lately: nothing.
+```
+
+Once job 1 has ended, `status` says `Server stop: asked of the server at 18:43Z, after job 1
+(local-llm-trial).`, and:
+
+```
+$ ./card cancel-stop
+card: the planned server stop after job 1 is cancelled; the server's shutdown was called off (SHUTDOWN_CANCEL ran).
 ```
 
 ## after-job
@@ -627,7 +668,10 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 ```
 aws-server [--settings FILE] [--server NAME] state [--json]
 aws-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] [--dry-run]
-aws-server [--settings FILE] [--server NAME] stop [--code CODE] [--dry-run]
+aws-server [--settings FILE] [--server NAME] stop [--code CODE | --unattended] [--dry-run]
+aws-server [--settings FILE] [--server NAME] allow-stop [--within DURATION] [--reason TEXT] [--code CODE]
+aws-server [--settings FILE] [--server NAME] stop-after JOB [--within DURATION] [--code CODE] [--dry-run]
+aws-server [--settings FILE] [--server NAME] firewall [--json]
 ```
 
 Run on the Mac, through the secret set that holds the AWS key, so the key is in the environment
@@ -742,6 +786,61 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 177 | **the server's host key is not the one known**: nothing was written | do not connect; tell the server's owner |
 | 178 | the started server does not answer on its ssh port | `aws-server start` again in a few minutes |
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
+| 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked | |
+| 181 | `stop --unattended`: card has work on the server, or cannot be asked; the OK given ahead is kept | try later |
+| 182 | `firewall`: the server's firewall keeps this Mac out | add the address it names, in AWS's console |
+
+### An OK given ahead: allow-stop and stop --unattended
+
+For a stop nobody will be there to answer (after-job stopping the server when a night's work is
+done), the OK is given beforehand, for one stop:
+
+```
+secrets run aws-example -- aws-server allow-stop --within 12h --reason "night queue"
+```
+
+asks in the dialog ("Allow the AWS server aws to be stopped once, without asking, until
+20:00Z? (night queue)"), or takes `--code`, and keeps the OK in `aws-server-stop-allowed.json` in
+the log folder, signed with `TOTP_SEED`, so no OK written by hand is taken. `--within` is a
+number and `m` or `h`, at most `24h`. A new one replaces one not used.
+
+`aws-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
+for this server, not past its time, and uses it up first, so one OK never covers two stops. It
+refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, or
+cannot be asked. It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
+checks the OK without using it.
+
+### stop-after: the server stops itself after a job
+
+```
+secrets run aws-example -- aws-server stop-after 257 --within 12h
+```
+
+asks for the OK ("Let the AWS server aws stop itself after job 257 ends and the card is empty,
+until 20:00Z?", or `--code`), then has `card` on the server plan it (`card stop-after`, above), so
+the Mac need not stay awake. It needs the server running, at the address in the settings, with a
+`card` line, and `SHUTDOWN` in the server's `card.conf`. `card`'s own words are passed on; a
+refusal by `card` is 180, and nothing is planned. `--dry-run` asks no OK and has `card` say what
+it would do. To call it off: `card cancel-stop` on the server (`server-card` does not pass it yet).
+
+### firewall
+
+Reads only. It finds the Mac's public address (from `https://checkip.amazonaws.com`), reads the
+server's security groups from AWS, and says whether a rule lets the Mac in on the server's ssh
+port, then lists each rule for that port with its description, so old ones can be named for
+removal:
+
+```
+the Mac's address now: 198.51.100.4
+aws: the firewall lets this Mac in on ssh (port 22), by 198.51.100.0/24 (home)
+rules for ssh (port 22):
+  198.51.100.0/24  home
+  203.0.113.5/32  hotel wifi
+```
+
+(from the tests' stand-ins: it has not yet been run against AWS.) Exit 0 if let in, 182 if kept
+out, with the address to add. It never adds or removes a rule. The AWS key needs leave to read
+security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174 and says so.
 
 ## Errors and exit codes: card
 
@@ -750,12 +849,12 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 0 | done; for `run`, the command's own exit code | |
 | 2 | bad arguments (a duration that is not one, no command after `--`) | see `--help` |
 | 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
-| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's | wait, or ask for the reservation to be released |
+| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan | wait, or ask for the reservation to be released; the message says which |
 | 122 | the job was still running at its limit and was stopped | give a longer `--limit` |
 | 123 | the command could not be started | check its name and path |
 | 124 | `card` itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up does not stop it | |
 | 125 | `wait`, `stop`: no such job, or it ended too long ago to be remembered; `stop`: it has already ended | `card status` |
-| 126 | `release --free`: the `FREE` command failed or could not start | check `FREE` in `card.conf` |
+| 126 | `release --free`: the `FREE` command failed or could not start; `cancel-stop`: `SHUTDOWN_CANCEL` failed, or is missing once `SHUTDOWN` has run | check `card.conf`; call the shutdown off by hand (`shutdown -c`) |
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 
@@ -764,7 +863,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 795 tests, about 64 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 914 tests, about 67 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -881,6 +980,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   `lmt-code` (two mending rounds).
 - 9 December 2026: `aws-server` is new. Every tool's settings reader now takes a server's `aws_instance`,
   `aws_region`, `aws_secret` and `hourly_cost` lines, and names them among the keys a server may have.
+- 9 December 2026: `aws-server` adds `allow-stop` and `stop --unattended` (an OK given ahead for one stop),
+  `stop-after JOB` (the server stops itself after a job on its card, with the OK) and `firewall` (reads only). `card`
+  adds `stop-after` and `cancel-stop`, and two optional settings, `SHUTDOWN` and `SHUTDOWN_CANCEL`; `card status
+  --json` gains `stop_after`, and an unknown setting's message names the two new ones. Nothing changes for a
+  `card.conf` without them. Not yet tried against the real server or AWS.
 
 ## Contributing
 

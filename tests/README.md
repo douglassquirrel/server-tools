@@ -105,3 +105,11 @@ retries take no real time; one test starts the `aws-server` file as a program (w
 seen to fail on a copy with that path broken (`kept-scripts/break-awsserver-edges.sh`, outside the checkout).
 `awsserver.py` stands at 99%: not reached are known_hosts or the settings file becoming unreadable between the start-up
 check, which reads both, and the writing of the new address.
+
+`curl`, a stand-in for aws-server's `firewall`: writes its arguments, prints `answers/curl.out`, exits with
+`curl.exit`; it reaches nothing. `test_card_stop_after.py` (in `tier2/`) gives `card.conf` a `SHUTDOWN` and
+`SHUTDOWN_CANCEL` that are the stand-in `stop-server`, which records each call in `$AFTER_TEST_STOPPED`; one test runs
+a real `card run` whose job plans the stop on itself, on the real clock. `test_aws_server_allow.py`,
+`test_aws_server_stop_after.py` and `test_aws_server_firewall.py` use `aws_site`. `kept-scripts/break-card-stop-edges.sh`
+shows the four tests of card's rarer stop-after failures, written after the code, each fail on a copy with that path
+broken.

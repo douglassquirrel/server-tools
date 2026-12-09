@@ -243,7 +243,12 @@ def build_parser():
                     "  aws-server [--settings FILE] [--server NAME] state [--json]\n"
                     "  aws-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] "
                     "[--dry-run]\n"
-                    "  aws-server [--settings FILE] [--server NAME] stop [--code CODE] [--dry-run]",
+                    "  aws-server [--settings FILE] [--server NAME] stop [--code CODE | --unattended] [--dry-run]\n"
+                    "  aws-server [--settings FILE] [--server NAME] allow-stop [--within DURATION] [--reason TEXT] "
+                    "[--code CODE]\n"
+                    "  aws-server [--settings FILE] [--server NAME] stop-after JOB [--within DURATION] [--code CODE] "
+                    "[--dry-run]\n"
+                    "  aws-server [--settings FILE] [--server NAME] firewall [--json]",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, else "
                                            "servers.conf here)")
