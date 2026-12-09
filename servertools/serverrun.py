@@ -439,9 +439,11 @@ def check_server(name, values, base_folder):
     """One server's settings, with the port a number and the key an absolute path."""
     missing = sorted(set(REQUIRED_SERVER_KEYS) - set(values))
     if missing:
+        optional_keys = [k for k in SERVER_KEYS if k not in REQUIRED_SERVER_KEYS] + list(SHARED_SERVER_KEYS)
+        allowed_list = ", ".join(optional_keys[:-1]) + " and " + optional_keys[-1]
         refuse(EXIT_SETTINGS,
                f"server {name} has no {', '.join(missing)}: a server needs address, user and key, "
-               "and may have port")
+               f"and may have {allowed_list}")
     check_address(name, values["address"])
     check_user(name, values["user"])
     return {"name": name, "address": values["address"], "user": values["user"],
@@ -663,9 +665,9 @@ def make_log_folder(folder):
                          "writable, or name another log folder with log in the settings file")
 
 
-def log_write_failure(path, error):
+def log_write_failure(path, reason):
     """The message for a log that cannot be written: the reason, and what to do about it."""
-    return (f"the log {path} cannot be written ({explain(error)}); make the log folder writable, "
+    return (f"the log {path} cannot be written ({reason}); make the log folder writable, "
             "or name another log folder with log in the settings file")
 
 
@@ -676,7 +678,7 @@ def open_log(path):
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, LOG_FILE_MODE)
     except OSError as error:
-        refuse(EXIT_LOG, log_write_failure(path, error))
+        refuse(EXIT_LOG, log_write_failure(path, explain(error)))
     if not existed:
         os.chmod(path, LOG_FILE_MODE)
     return descriptor
@@ -866,13 +868,13 @@ class Log:
         try:
             write_lines(self.descriptor, lines)
         except OSError as error:
-            self.failed = log_write_failure(self.path, error)
+            self.failed = explain(error)
 
     def refuse_if_failed(self):
         """Refuse with the reason the log failed, while 124 still means ssh was never started."""
         if self.failed is not None:
             reason, self.failed = self.failed, None
-            refuse(EXIT_LOG, reason)
+            refuse(EXIT_LOG, log_write_failure(self.path, reason))
 
     def close(self):
         """Let go of the log file."""
@@ -1104,7 +1106,10 @@ def wait_for_ssh(run):
 def report_log_failure(log):
     """Say once, on standard error, that the log stopped taking lines; the run itself is kept."""
     if log.failed is not None:
-        report_failure(Refusal(EXIT_LOG, log.failed))
+        message = (f"the log {log.path} stopped taking lines once the run had started ({log.failed}); "
+                   "the run went on, and its exit code is the command's own, but its log entry is incomplete. "
+                   "Make the log folder writable, or name another log folder with log in the settings file")
+        report_failure(Refusal(EXIT_LOG, message))
 
 
 def run_job(job, log, stop, clock):

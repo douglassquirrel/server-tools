@@ -630,7 +630,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 587 tests, about 54 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 589 tests, about 54 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -722,6 +722,9 @@ server and look at the page (it reads only), then Ctrl-C.
 - 9 December 2026: `server-copy ls SERVER_FOLDER` lists the files in a server folder (size, UTC time, name; `--json`
   for a list of objects). An unknown verb now says `is not put, get or ls`. Written by Miao through `lmt-code` (write,
   one mending round).
+- 9 December 2026: `server-run`'s message when the log stops taking lines once a run has started now says that the run
+  went on and its exit code is the command's own (it used to read like the exit-124 refusal); the message for a
+  server missing a key names every key a server may have. Written by Miao through `lmt-code` (one mending round).
 
 ## Contributing
 
