@@ -56,9 +56,13 @@ at 96%: the lines not reached are the answers to failures of the operating syste
 that stops taking lines part-way, an output that cannot be read, ssh that cannot be started though it is on PATH, a
 settings file that is not UTF-8, a key path left empty) and two narrow timings of a stop.
 
-Still against the rules here, left as they were given: these tests read the real clock (a test the UTC day changes in is
-skipped) and wait on the program and the stand-in by polling every hundredth of a second, as it is a real process they
-wait on.
+The clock (Settled 31): `serverrun.main` takes one (`utc()`, `monotonic()`), and every run in the test's own process
+is given the harness's `HarnessClock`: UTC time from a fixed start, 2031-02-03T04:05:06Z, moving on with real time, so
+no such test depends on the real date or is skipped when the UTC day changes; seconds are real, as these tests time
+real processes. `test_clock.py` gives `main` fake clocks of its own. Runs started as programs (signals, closed
+outputs, a file size limit, two runs told apart by process number) keep the real clock, and a test of one is still
+skipped if the UTC day changes during it. Still as given: waiting on the program and the stand-in by polling every
+hundredth of a second, as it is a real process they wait on.
 
 `test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
 the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call

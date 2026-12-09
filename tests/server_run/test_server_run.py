@@ -110,8 +110,23 @@ def utc_now():
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-def utc_today():
-    return utc_now().date()
+
+
+HARNESS_START = datetime.datetime(2031, 2, 3, 4, 5, 6, tzinfo=datetime.timezone.utc)
+
+
+class HarnessClock:
+    """The clock an in-process run is given: UTC time from a fixed start, moving on with real time, so no test depends
+    on the real date or crosses midnight; seconds are measured on the real clock, as these tests time real processes."""
+
+    def __init__(self):
+        self.began = time.monotonic()
+
+    def utc(self):
+        return HARNESS_START + datetime.timedelta(seconds=time.monotonic() - self.began)
+
+    def monotonic(self):
+        return time.monotonic()
 
 
 def resolve(cwd, path):
@@ -226,6 +241,7 @@ class ServerRunTest(unittest.TestCase):
     maxDiff = None
 
     def setUp(self):
+        self.clock = HarnessClock()
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="server-run-test-"))
         self.addCleanup(remove_tree, self.root)
         self.runs = []
@@ -312,8 +328,15 @@ class ServerRunTest(unittest.TestCase):
     in_process = True
 
     def main_options(self):
-        """Keyword arguments an in-process run passes to main, beside its arguments; a subclass adds a clock."""
-        return {}
+        """Keyword arguments an in-process run passes to main, beside its arguments: the harness's clock."""
+        return {"clock": self.clock}
+
+    def now(self):
+        """The UTC time now as the next run will see it: the harness's clock in this process, else the real one."""
+        return self.clock.utc() if self.in_process else utc_now()
+
+    def today(self):
+        return self.now().date()
 
     def extra_env(self):
         """Variables a subclass adds to the program's environment."""
@@ -337,12 +360,12 @@ class ServerRunTest(unittest.TestCase):
         umask, its output caught at the file descriptors; everything put back afterwards."""
         args = [os.fsdecode(arg) if isinstance(arg, bytes) else arg for arg in args]
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            started, clock = utc_now().replace(microsecond=0), time.monotonic()
+            started, clock = self.clock.utc().replace(microsecond=0), time.monotonic()
             code = self.main_here(args, cwd, bin_dir, out, err)
             seconds = time.monotonic() - clock
             out.seek(0)
             err.seek(0)
-            return Result(code, out.read(), err.read(), os.getpid(), started, utc_now(), seconds)
+            return Result(code, out.read(), err.read(), os.getpid(), started, self.clock.utc(), seconds)
 
     def main_here(self, args, cwd, bin_dir, out, err):
         """serverrun.main(args) with its world set up as start() sets it, then put back."""
@@ -480,7 +503,7 @@ class ServerRunTest(unittest.TestCase):
         return self.run_program(self.args("gex", command), **kwargs)
 
     def same_day_or_skip(self, day):
-        if utc_today() != day:
+        if self.today() != day:
             self.skipTest("the UTC day changed during the test")
 
 
@@ -1127,7 +1150,7 @@ class LogTests(ServerRunTest):
         self.assertEqual(stat.S_IMODE(os.stat(files[0]).st_mode), 0o600)
 
     def test_an_existing_log_file_is_only_appended_to(self):
-        day = utc_today()
+        day = self.today()
         os.mkdir(self.log_dir, 0o700)
         earlier = (f"[{day}T00:00:01Z 0a0b0c pid {dead_pid()}] gex (root@{ADDRESS}:22)\n0a0b0c$ uptime\n"
                    "0a0b0c| up 3 days\n[0a0b0c exit 0, 0.4 s]\n")
@@ -1477,7 +1500,7 @@ class NoEndRecordedTests(ServerRunTest):
         return self.write(os.path.join(self.log_dir, f"{day}.log"), "".join(line + "\n" for line in lines), 0o600)
 
     def test_an_entry_with_no_end_whose_process_is_gone_is_marked_before_the_new_entry(self):
-        day = utc_today()
+        day = self.today()
         old = [self.header(day, "0d0e0f", dead_pid()), "0d0e0f$ train", "0d0e0f| epoch 1"]
         path = self.write_log(day, old)
         result = self.run_ok()
@@ -1489,7 +1512,7 @@ class NoEndRecordedTests(ServerRunTest):
 
     def test_entries_whose_process_is_still_running_are_left_alone(self):
         self.in_process = False   # its runs' entries are told apart by process number
-        day = utc_today()
+        day = self.today()
         old = [self.header(day, "1a1a1a", os.getpid()), "1a1a1a$ serve",
                self.header(day, "1b1b1b", 1), "1b1b1b$ init"]
         path = self.write_log(day, old)
@@ -1501,7 +1524,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assert_entry(result, ["$ " + COMMAND], ("exit", 0), only=False)
 
     def test_entries_with_an_exit_or_unfinished_line_are_left_alone(self):
-        day, gone = utc_today(), dead_pid()
+        day, gone = self.today(), dead_pid()
         old = [self.header(day, "2a2a2a", gone), "2a2a2a$ ls", "[2a2a2a exit 0, 0.1 s]",
                self.header(day, "2b2b2b", gone), "2b2b2b$ ls", "[2b2b2b unfinished: signal 2, 1.0 s]",
                self.header(day, "2c2c2c", gone), "[2c2c2c unfinished: connection failed or lost, exit 255, 9.9 s]",
@@ -1515,7 +1538,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assert_entry(result, ["$ " + COMMAND], ("exit", 0), only=False)
 
     def test_each_stale_entry_among_interleaved_lines_is_marked_once(self):
-        day, gone = utc_today(), dead_pid()
+        day, gone = self.today(), dead_pid()
         old = [self.header(day, "3a3a3a", gone), self.header(day, "3b3b3b", gone), "3a3a3a$ one",
                "3b3b3b$ two", self.header(day, "3c3c3c", gone), "3a3a3a| out", "[3b3b3b exit 1, 2.0 s]",
                "3c3c3c$ three"]
@@ -1529,7 +1552,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assertTrue(HEADER_RE.match(lines[len(old) + 2]))
 
     def test_a_stale_entry_in_yesterdays_file_is_marked_in_that_file(self):
-        today = utc_today()
+        today = self.today()
         yesterday = today - datetime.timedelta(days=1)
         old = [self.header(yesterday, "4a4a4a", dead_pid()), "4a4a4a$ backup"]
         path = self.write_log(yesterday, old)
@@ -1541,7 +1564,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assertNotIn("4a4a4a", "\n".join(self.read_lines(new_path)))
 
     def test_files_older_than_yesterday_are_left_alone(self):
-        today = utc_today()
+        today = self.today()
         older = today - datetime.timedelta(days=2)
         old = [self.header(older, "5a5a5a", dead_pid()), "5a5a5a$ backup"]
         path = self.write_log(older, old)
@@ -1550,6 +1573,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assertEqual(self.read_lines(path), old)
 
     def test_the_entry_of_a_run_killed_outright_is_marked_by_the_next_run(self):
+        self.in_process = False   # the killed run has a process of its own, so the next run must see its (real) day
         started = self.flag("started")
         self.plan(steps=[out("working\n"), touch(started), hang()])
         running = self.start(self.args("gex", "long-job"))
@@ -1574,7 +1598,7 @@ class NoEndRecordedTests(ServerRunTest):
         self.assert_entry(result, ["$ " + COMMAND], ("exit", 0), only=False)
 
     def test_a_refused_run_marks_nothing(self):
-        day = utc_today()
+        day = self.today()
         self.write_log(day, [self.header(day, "6a6a6a", dead_pid()), "6a6a6a$ train"])
         before = self.log_snapshot()
         os.remove(self.key)
@@ -1605,7 +1629,7 @@ class DryRunTests(ServerRunTest):
         self.assert_ssh_args(words[1:], expected_args, cwd=cwd)
 
     def test_dry_run_prints_the_command_and_the_log_path_and_starts_nothing(self):
-        day = utc_today()
+        day = self.today()
         result = self.run_program(self.args("--dry-run", "gex", COMMAND))
         self.same_day_or_skip(day)
         lines = self.dry_lines(result)
@@ -1628,7 +1652,7 @@ class DryRunTests(ServerRunTest):
         self.assertEqual(lines[0], "would run: " + shlex.join(["ssh"] + args))
 
     def test_dry_run_with_a_script_says_what_it_would_send(self):
-        day = utc_today()
+        day = self.today()
         content = "echo caf\u00e9\n".encode("utf-8")
         script = self.write(os.path.join(self.root, "job.sh"), content)
         result = self.run_program(self.args("--dry-run", "gex", "--script", script))
@@ -1647,7 +1671,7 @@ class DryRunTests(ServerRunTest):
         self.check_would_run(lines[0], self.expected_ssh_args(masked))
 
     def test_dry_run_writes_nothing_and_marks_nothing(self):
-        day = utc_today()
+        day = self.today()
         os.mkdir(self.log_dir, 0o700)
         self.write(os.path.join(self.log_dir, f"{day}.log"),
                    f"[{day}T00:00:01Z 7a7a7a pid {dead_pid()}] gex (root@{ADDRESS}:22)\n7a7a7a$ train\n", 0o600)
@@ -1712,7 +1736,7 @@ class LogRefusedTests(ServerRunTest):
 
     @unittest.skipIf(IS_ROOT, "root can write anywhere")
     def test_refuses_with_124_when_todays_log_file_cannot_be_written(self):
-        day = utc_today()
+        day = self.today()
         os.mkdir(self.log_dir, 0o700)
         self.write(os.path.join(self.log_dir, f"{day}.log"), "", 0o400)
         before = self.log_snapshot()

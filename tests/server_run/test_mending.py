@@ -33,7 +33,6 @@ from test_server_run import (
     program_env,
     settings_text,
     utc_now,
-    utc_today,
     wait_until,
 )
 
@@ -88,8 +87,9 @@ class MendingTest(ServerRunTest):
         return env
 
     def fill_todays_log(self):
-        """Give today's log one finished entry of about 60 KB; return (day, its path, its size)."""
-        day = utc_today()
+        """Give today's log one finished entry of about 60 KB; return (day, its path, its size). Today is the real
+        clock's: the run it is for, under a file size limit, has a process of its own."""
+        day = utc_now().date()
         os.mkdir(self.log_dir, 0o700)
         lines = [f"[{day}T00:00:01Z 9a9a9a pid {dead_pid()}] gex (root@{ADDRESS}:22)", "9a9a9a$ cat big",
                  "9a9a9a| " + "x" * 60000, "[9a9a9a exit 0, 0.2 s]"]
@@ -362,7 +362,7 @@ class MendingTests(MendingTest):
 
         Before ssh has started, a log that cannot be written is still 124. Where today's log file should be
         there is a folder, so not even the entry's first line can be written, whoever runs the test."""
-        day = utc_today()
+        day = self.today()
         os.mkdir(self.log_dir, 0o700)
         todays_log = os.path.join(self.log_dir, f"{day}.log")
         os.mkdir(todays_log, 0o700)

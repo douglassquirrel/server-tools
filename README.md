@@ -630,7 +630,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 581 tests, about 55 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 587 tests, about 54 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 

@@ -85,3 +85,12 @@ class ClockTests(ServerRunTest):
             lines = self.read_lines(self.the_log(day))
             self.assertEqual(lines[:3], olds[day] + [f"[{entry} unfinished: no end was recorded]"], day)
         self.assertTrue(re.match(r"\[2031-02-03T04:05:06Z ", self.read_lines(self.the_log())[3]))
+
+
+class HarnessClockTests(ServerRunTest):
+    """The harness gives every in-process run its own clock: a fixed day, so no test depends on the real date."""
+
+    def test_an_in_process_run_logs_in_the_harness_clock_s_day_whatever_the_real_date(self):
+        result = self.run_ok()
+        self.assertEqual(result.code, 0, f"stderr was {result.err!r}")
+        self.assertEqual([os.path.basename(path) for path in self.log_files()], ["2031-02-03.log"])
