@@ -530,6 +530,22 @@ To run a job that uses the graphics card, take the card in turn with `server-car
 A command can itself exit with 120 to 125; the message on stderr, which always starts
 `server-run:`, says when the code is `server-run`'s own.
 
+When ssh cannot connect it exits 255, and `server-run` adds one plain line after ssh's own, naming the
+likely cause; the log entry ends with the same cause:
+
+```
+Host key verification failed.
+server-run: the host key of server gex does not match the one in known_hosts: the server may have been replaced, or its address given to another machine. Check before trusting it; server-run never changes known_hosts.
+
+ssh: connect to host 203.0.113.7 port 22: Operation timed out
+server-run: cannot reach server gex (203.0.113.7): it may be stopped, or its address in the settings file out of date. server-run never starts a server.
+```
+
+The second is said for ssh's "Operation timed out", "Connection timed out", "Connection refused" and
+"No route to host" on connecting, and for "Could not resolve hostname". A connection lost after it was
+made, and a command's own 255, get no line of their own and are logged `unfinished: connection failed or
+lost`. Only the start of stderr is looked at (16 KB), where ssh says why it could not connect.
+
 ## server-copy (temporary)
 
 ```
@@ -603,7 +619,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 536 tests, about 52 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 542 tests, about 54 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -612,7 +628,8 @@ for every tool but `server-run`, which is at 96% (`tests/README.md` says which l
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
 what was changed here. No test is marked slow.
 
-No test touches the network or a real server. `tests/tier1/` tests pure functions;
+No test touches the network or a real server, and none sees a `SERVER_TOOLS_SETTINGS` set in your
+shell (`tests/conftest.py` removes it for every test). `tests/tier1/` tests pure functions;
 `tests/tier2/` runs `card` and `after-job` against stand-in commands kept in `tests/stubs/` (for
 `after-job`, a stand-in ssh that records every call and runs the server's command here), mostly by calling their
 `main` in the test's own process with a fake clock, and in a few tests by starting them as a
@@ -683,6 +700,13 @@ server and look at the page (it reads only), then Ctrl-C.
   brought up to date for it; jobs sent without a name are then refused there.
 - 9 December 2026: `server-run --timeout DURATION` stops a run still going at that limit, exit 126. Written by
   Miao through local-model-tools' `lmt-code` (write, then two mending rounds), checked on the server, read here.
+- 9 December 2026: when ssh cannot connect, `server-run` says why in a line of its own after ssh's: the host key
+  does not match known_hosts, or the server cannot be reached. The exit code is still 255; the log entry ends
+  `unfinished: host key does not match` or `unfinished: cannot reach the server`. Written by Miao through
+  `lmt-code` (write, one mending round), read and tightened here.
+- 9 December 2026: the test suite no longer reads the settings file named by a `SERVER_TOOLS_SETTINGS` set in
+  your shell.
+
 ## Contributing
 
 Dev tools (pytest, pytest-cov, ruff, pylint, radon, vulture) go in a `.venv/` here:

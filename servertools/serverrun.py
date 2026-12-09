@@ -32,6 +32,14 @@ EXIT_NO_SSH = 125
 EXIT_TIMEOUT = 126
 EXIT_BY_SIGNAL = 128
 EXIT_SSH_BROKEN = 255
+SSH_HOST_KEY_LINE = re.compile(r"^Host key verification failed\.\r?$", re.MULTILINE)
+SSH_CANNOT_REACH_LINE = re.compile(
+    r"^ssh: (connect to host \S+ port \d+: "
+    r"(Operation timed out|Connection timed out|Connection refused|No route to host)"
+    r"|Could not resolve hostname )", re.MULTILINE)
+SSH_REASON_ROOM = 16384   # bytes of stderr kept to find ssh's reason: ssh says it before any output of the command
+HOST_KEY_REASON = "host key does not match"
+CANNOT_REACH_REASON = "cannot reach the server"
 TIMEOUT_PATTERN = re.compile(r"\A([0-9]+(?:\.[0-9]+)?)([smh])\Z")
 MAX_PORT = 65535
 
@@ -770,6 +778,20 @@ def stop_ssh(process):
             process.terminate()
 
 
+def report_ssh_failure(job, reason_key):
+    """Write the plain message for a specific ssh failure on standard error."""
+    name = job["server"]["name"]
+    address = job["server"]["address"]
+    if reason_key == HOST_KEY_REASON:
+        message = (f"the host key of server {name} does not match the one in known_hosts: the server "
+                   "may have been replaced, or its address given to another machine. Check before trusting it; "
+                   "server-run never changes known_hosts.")
+    else:
+        message = (f"cannot reach server {name} ({address}): it may be stopped, or its address "
+                   "in the settings file out of date. server-run never starts a server.")
+    report_failure(Refusal(EXIT_SSH_BROKEN, message))
+
+
 def wait_for_process_end(process):
     """Wait for ssh to end; kill it if it does not end within 5 seconds."""
     try:
@@ -860,6 +882,8 @@ class Run:
         self.start_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.process = None
         self.timeout_reached = False
+        self.stderr_start = bytearray()   # the first SSH_REASON_ROOM bytes of stderr, where ssh says why it failed
+        self.stderr_text = ""
 
     def log_lines(self, lines):
         """Append these whole lines of the entry."""
@@ -892,13 +916,22 @@ class Run:
         """The entry's last line: the exit code, or the reason the entry is unfinished."""
         taken = seconds_taken(self.started)
         if exit_code == EXIT_SSH_BROKEN:
-            reason = f"unfinished: connection failed or lost, exit {EXIT_SSH_BROKEN}, {taken} s"
+            cause = self.ssh_failure_cause() or "connection failed or lost"
+            reason = f"unfinished: {cause}, exit {EXIT_SSH_BROKEN}, {taken} s"
         elif self.timeout_reached:
             duration_text = self.job["given"]["timeout"]["text"]
             reason = f"unfinished: time limit {duration_text}, {taken} s"
         else:
             reason = f"exit {exit_code}, {taken} s"
         self.log_lines([f"[{self.entry} {reason}]"])
+
+    def ssh_failure_cause(self):
+        """Why ssh could not connect, from the line it wrote at the start of stderr; None if it did not say."""
+        if SSH_HOST_KEY_LINE.search(self.stderr_text):
+            return HOST_KEY_REASON
+        if SSH_CANNOT_REACH_LINE.search(self.stderr_text):
+            return CANNOT_REACH_REASON
+        return None
 
     def log_signal(self, signum):
         """End the entry with the signal that stopped the run."""
@@ -946,6 +979,7 @@ class Run:
                 stream.close()
         for reader in readers:
             self.log_output(reader.last())
+        self.stderr_text = bytes(self.stderr_start).decode("utf-8", "replace")
 
     def follow_both_streams(self, streams):
         """Read the two output streams until both have ended, copying and logging each chunk."""
@@ -972,6 +1006,8 @@ class Run:
         if chunk is not None:
             write_our_own(our_own, chunk)
             self.log_output(reader.feed(chunk))
+            if our_own == 2:
+                self.stderr_start += chunk[:SSH_REASON_ROOM - len(self.stderr_start)]
             return
         watching.pop(descriptor)
         selector.unregister(descriptor)
@@ -991,6 +1027,9 @@ class Run:
             exit_code = wait_for_ssh(self)
             check_signal(self)
             self.log_exit(exit_code)
+            cause = self.ssh_failure_cause() if exit_code == EXIT_SSH_BROKEN else None
+            if cause:
+                report_ssh_failure(self.job, cause)
             return exit_code
         except TimeoutReached as timeout:
             stop_ssh(self.process)
