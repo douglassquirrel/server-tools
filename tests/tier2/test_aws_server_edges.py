@@ -1,11 +1,19 @@
 """Tier 2: aws-server's rarer failures: AWS or ssh-keyscan not answering, no osascript, files it cannot read or
 write, and the real clock."""
 import os
+import shutil
 import subprocess
 
 from conftest import KNOWN_KEY, NEW_ADDRESS, OLD_ADDRESS, STUBS
 
 from servertools import awsserver
+
+
+def only_these(bin_folder):
+    """A PATH of this folder alone, with cat beside the stand-ins put there (they need it): never /bin, which on
+    Linux holds the real ssh and curl."""
+    (bin_folder / "cat").symlink_to(shutil.which("cat"))
+    return str(bin_folder)
 
 KEYSCAN = f"{NEW_ADDRESS} {' '.join(KNOWN_KEY)}\n"
 
@@ -43,7 +51,7 @@ def test_with_no_osascript_the_dialog_cannot_be_shown(aws_site, clock, capfd, mo
     bin_folder = tmp_path / "bin"
     bin_folder.mkdir()
     (bin_folder / "aws").symlink_to(STUBS / "aws")
-    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    monkeypatch.setenv("PATH", only_these(bin_folder))
     aws_site.describe("stopped")
     assert aws_server(clock, "start") == 173
     err = capfd.readouterr().err
@@ -123,7 +131,7 @@ def test_a_card_whose_ssh_cannot_be_started_is_said(aws_site, clock, capfd, monk
     bin_folder = tmp_path / "no ssh"
     bin_folder.mkdir()
     (bin_folder / "aws").symlink_to(STUBS / "aws")
-    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    monkeypatch.setenv("PATH", only_these(bin_folder))
     assert aws_server(clock, "state") == 0
     assert capfd.readouterr().out.endswith("card: could not be asked (ssh could not be started: No such file or "
                                            "directory)\n")
@@ -197,7 +205,7 @@ def test_stop_after_without_ssh_plans_nothing(aws_site, clock, capfd, monkeypatc
     bin_folder.mkdir()
     for program in ("aws", "osascript"):
         (bin_folder / program).symlink_to(STUBS / program)
-    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    monkeypatch.setenv("PATH", only_these(bin_folder))
     assert aws_server(clock, "stop-after", "257") == 180
     assert "could not be asked (ssh could not be started: No such file or directory)" in capfd.readouterr().err
 
@@ -212,7 +220,7 @@ def test_firewall_without_curl(aws_site, clock, capfd, monkeypatch, tmp_path):
     bin_folder = tmp_path / "no curl here"
     bin_folder.mkdir()
     (bin_folder / "aws").symlink_to(STUBS / "aws")
-    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    monkeypatch.setenv("PATH", only_these(bin_folder))
     assert aws_server(clock, "firewall") == 174
     assert "could not be found (curl could not be started: No such file or directory" in capfd.readouterr().err
 
