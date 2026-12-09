@@ -172,3 +172,91 @@ def ended_job(number, who="local-llm-trial", how="ended", code=0):
 @pytest.fixture
 def site(tmp_path, monkeypatch):
     return Site(tmp_path, monkeypatch)
+
+
+# aws-server: a site of its own, with stand-ins for aws, osascript and ssh-keyscan (tests/stubs) and nothing else on PATH
+# but /bin, so that neither the real aws (in Homebrew's folder) nor the real osascript (in /usr/bin) can be reached.
+
+KNOWN_KEY = ("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIKnownServerKey")
+OLD_ADDRESS = "203.0.113.7"
+NEW_ADDRESS = "198.51.100.4"
+RFC_SEED = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"   # RFC 6238's test key in base32
+LAUNCHED = "2027-01-15T06:00:00+00:00"           # two hours before START
+
+
+class AwsSite:
+    """A project folder with a settings file naming server aws, and the stand-ins' answers and calls."""
+
+    def __init__(self, root, monkeypatch):
+        self.root = root
+        self.project = root / "project folder"
+        (self.project / "keys").mkdir(parents=True)
+        (self.project / "keys" / "id_example").write_text("not a real key\n", encoding="utf-8")
+        self.known_hosts = self.project / "known_hosts"
+        self.known_hosts.write_text(f"{OLD_ADDRESS} {' '.join(KNOWN_KEY)}\n", encoding="utf-8")
+        self.settings = self.project / "servers.conf"
+        self.settings.write_text(
+            "# the shared settings\n[project]\nlog = server log\nknown_hosts = known_hosts\n\n[server aws]\n"
+            f"address = {OLD_ADDRESS}\nuser = root\nkey = keys/id_example\naws_instance = i-0123456789abcdef0\n"
+            "aws_region = eu-north-1\naws_secret = aws-example\nhourly_cost = 6.94 EUR\n", encoding="utf-8")
+        self.log = self.project / "server log"
+        self.test_dir = root / "stand-ins"
+        (self.test_dir / "calls").mkdir(parents=True)
+        (self.test_dir / "answers").mkdir()
+        monkeypatch.setenv("AWS_SERVER_TEST_DIR", str(self.test_dir))
+        monkeypatch.setenv("PATH", f"{STUBS}:/bin")
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "not-a-real-secret")
+        monkeypatch.setenv("TOTP_SEED", RFC_SEED)
+        monkeypatch.chdir(self.project)
+
+    def answer(self, verb, number, exit=0, out="", err=""):
+        base = self.test_dir / "answers" / f"{verb}.{number}"
+        Path(f"{base}.exit").write_text(str(exit), encoding="utf-8")
+        if out:
+            Path(f"{base}.out").write_text(out, encoding="utf-8")
+        if err:
+            Path(f"{base}.err").write_text(err, encoding="utf-8")
+
+    def describe(self, *states):
+        """AWS's answers to describe-instances, one per call from now: a state, or (state, address)."""
+        for old in (self.test_dir / "answers").glob("describe-instances.*"):
+            old.unlink()
+        (self.test_dir / "calls" / "describe-instances.count").unlink(missing_ok=True)
+        for number, given in enumerate(states, 1):
+            state, address = given if isinstance(given, tuple) else (given, None)
+            self.answer("describe-instances", number, out=json.dumps(
+                {"State": state, "PublicIpAddress": address, "LaunchTime": LAUNCHED}) + "\n")
+
+    def aws_fails(self, verb, number, code, words, exit=254):
+        self.answer(verb, number, exit=exit, err=f"\naws: [ERROR]: An error occurred ({code}) when calling the "
+                                                 f"{verb} operation: {words}\n")
+
+    def dialog(self, out="button returned:Start, gave up:false\n", exit=0, err=""):
+        for name, text in (("out", out), ("err", err), ("exit", str(exit))):
+            (self.test_dir / "answers" / f"osascript.{name}").write_text(text, encoding="utf-8")
+
+    def keyscan(self, *answers):
+        """ssh-keyscan's output, one per call ('' for a server not answering yet)."""
+        for number, out in enumerate(answers, 1):
+            (self.test_dir / "answers" / f"ssh-keyscan.{number}.out").write_text(out, encoding="utf-8")
+
+    def calls(self, program):
+        folder = self.test_dir / "calls"
+        count = folder / f"{program}.count"
+        total = int(count.read_text()) if count.exists() else 0
+        return [(folder / f"{program}.{n}").read_bytes().decode("utf-8").split("\0")[:-1] for n in range(1, total + 1)]
+
+    def aws_verbs(self):
+        return [call[1] for call in self.calls("aws")]
+
+    def log_text(self):
+        logs = sorted(self.log.glob("aws-server-*.log")) if self.log.exists() else []
+        return "".join(path.read_text(encoding="utf-8") for path in logs)
+
+
+@pytest.fixture
+def aws_site(tmp_path, monkeypatch):
+    site = AwsSite(tmp_path, monkeypatch)
+    yield site
+    assert "terminate-instances" not in site.aws_verbs()   # never, in any test

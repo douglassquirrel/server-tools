@@ -1,0 +1,604 @@
+"""aws-server: start, stop and look at a server on AWS, with Squirrel's OK for each start or stop.
+
+PLAN.md, "aws-server", says what it does.
+"""
+import argparse
+import base64
+import binascii
+import hashlib
+import hmac
+import json
+import os
+import re
+import stat
+import struct
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+from servertools import servers
+
+QUERY = ("Reservations[0].Instances[0].{State:State.Name,PublicIpAddress:PublicIpAddress,"
+         "LaunchTime:LaunchTime}")
+OWN_CODES = {120: 170, 121: 171, 122: 171}
+EXIT_CODES = """exit codes:
+  0    done, or nothing to do
+  2    bad arguments
+  170  the settings file is missing or wrong, or the server has no aws_instance, aws_region,
+       aws_secret and hourly_cost, or names several servers and --server names none
+  171  the server is refused: not in the settings file, or not in known_hosts
+  172  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY or TOTP_SEED missing or wrong in the environment
+  173  not approved: cancelled, the dialog gave up or could not be shown, a wrong or used code
+  174  AWS refused or did not answer, or aws is not installed
+  175  AWS has no capacity for the server now
+  176  the server is in a state this cannot act on, or did not reach the state in time
+  177  THE SERVER'S HOST KEY IS NOT THE ONE KNOWN: nothing was written; do not connect
+  178  the started server does not answer on its ssh port
+  179  the settings file, known_hosts, the record or the code file cannot be written"""
+
+CODE = re.compile(r"[0-9]{6}")
+INSTANCE = re.compile(r"i-[0-9a-f]{8,32}")
+REGION = re.compile(r"[a-z]{2}(-[a-z0-9]+)+")
+SECRET_SET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+COST = re.compile(r"([0-9]+(?:\.[0-9]+)?) ([A-Z]{3})")
+ADDRESS = re.compile(r"[0-9a-fA-F][0-9a-fA-F.:]*")
+ADDRESS_LINE = re.compile(r"(\s*address\s*[=:]\s*)(\S*)(\s*)$")
+AWS_ERROR = re.compile(r"An error occurred \(([^)]+)\)(?: when calling the \S+ operation)?: (.*)")
+STATES = ("pending", "running", "stopping", "stopped", "shutting-down", "terminated")
+AWS_FORMS = {
+    "aws_instance": (INSTANCE, "an instance id: it is i- and hex digits, such as i-0123456789abcdef0"),
+    "aws_region": (REGION, "a region: it is letters, digits and '-', such as eu-north-1"),
+    "aws_secret": (SECRET_SET, "a secret set's name: it is letters, digits, '.', '_' and '-'"),
+    "hourly_cost": (COST, "a cost: write a number and a currency, such as 6.94 EUR"),
+}
+STEP = 30           # seconds a phone code lasts
+CODE_BACK = 60      # a code this old is still taken: one sent in chat takes time to arrive
+CODE_AHEAD = 30     # and one this far ahead, for a phone whose clock is a little fast
+
+
+class Refused(Exception):
+    """A failure of aws-server's own: its message for stderr and its exit code."""
+
+    def __init__(self, message, code, reason=None):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.reason = reason   # a few words for the record, where the message is too long
+
+
+def aws_settings(server, name, path):
+    """The server's instance, region, secret set and hourly rate, from its section of the settings."""
+    where = f"aws-server: {path}: [server {name}]"
+    if all(server[key] is None for key in AWS_FORMS):
+        raise Refused(f"{where} has no aws_instance, aws_region, aws_secret and hourly_cost: aws-server "
+                      "needs all four (see the README)", 170)
+    for key, (form, what) in AWS_FORMS.items():
+        value = server[key] if server[key] is not None else ""
+        if not form.fullmatch(value):
+            raise Refused(f"{where} {key} '{value}' is not {what}", 170)
+    rate, currency = COST.fullmatch(server["hourly_cost"]).groups()
+    return {"instance": server["aws_instance"], "region": server["aws_region"],
+            "secret": server["aws_secret"], "rate": Decimal(rate), "currency": currency}
+
+
+def read_instance(text):
+    """The state, public address and last start time from aws's answer to QUERY."""
+    try:
+        answer = json.loads(text)
+        state, address = answer["State"], answer["PublicIpAddress"]
+        since = datetime.fromisoformat(answer["LaunchTime"].replace("Z", "+00:00")).astimezone(timezone.utc)
+        if state not in STATES or not (address is None or ADDRESS.fullmatch(address)):
+            raise ValueError(state)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise Refused("aws-server: AWS's answer about the server is not in the form aws-server knows: "
+                      f"{text.strip()[:200]!r}", 174) from None
+    return {"state": state, "address": address, "since": since}
+
+
+def running_time(info, now, rate):
+    """Minutes since the last start and their cost, for a running server; else (None, None)."""
+    if info["state"] != "running":
+        return None, None
+    minutes = max(0, int(now - info["since"].timestamp()) // 60)
+    return minutes, (rate * minutes / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def span(minutes):
+    """7 h 36 min, or 25 min under an hour."""
+    return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
+
+
+def state_line(name, info, now, rate, currency):
+    """The one line `state` prints."""
+    minutes, cost = running_time(info, now, rate)
+    if minutes is not None:
+        return (f"{name}: running at {info['address']} since {info['since']:%Y-%m-%dT%H:%MZ} ({span(minutes)}, "
+                f"about {cost} {currency} at {rate} {currency} an hour)")
+    words = "pending (starting)" if info["state"] == "pending" else info["state"]
+    return f"{name}: {words}" + (f" at {info['address']}" if info["address"] and info["state"] == "pending"
+                                 else "")
+
+
+def state_json(name, info, now, rate, currency):
+    """What `state --json` prints."""
+    minutes, cost = running_time(info, now, rate)
+    return json.dumps({
+        "server": name, "state": info["state"], "address": info["address"],
+        "since": None if minutes is None else f"{info['since']:%Y-%m-%dT%H:%M:%SZ}",
+        "minutes": minutes, "cost": None if cost is None else float(cost), "currency": currency})
+
+
+def aws_error(err):
+    """AWS's error code and words from what aws wrote on stderr; (None, its last line) if not in that form."""
+    found = AWS_ERROR.search(err)
+    if found:
+        return found.group(1), found.group(2).strip()
+    lines = [line.strip() for line in err.splitlines() if line.strip()]
+    return None, lines[-1] if lines else "(it said nothing)"
+
+
+def with_address(text, name, address):
+    """The settings text with the server's address line, and nothing else, given the new address."""
+    lines = text.splitlines(keepends=True)
+    inside, found = False, []
+    for number, line in enumerate(lines):
+        if line.lstrip().startswith("["):
+            inside = line.strip() == f"[server {name}]"
+        elif inside and ADDRESS_LINE.match(line):
+            found.append(number)
+    if len(found) != 1:
+        raise Refused(f"aws-server: the settings file has no one address line in [server {name}] to write the new "
+                      f"address in: write it there by hand, address = {address}", 179)
+    match = ADDRESS_LINE.match(lines[found[0]])
+    lines[found[0]] = match.group(1) + address + match.group(3)
+    return "".join(lines)
+
+
+def known_keys(text, address, port):
+    """The (type, key) pairs known_hosts holds for this address and port."""
+    host = address if port == 22 else f"[{address}]:{port}"
+    keys = set()
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[0][0] not in "#|@" and host in fields[0].split(","):
+            keys.add((fields[1], fields[2]))
+    return keys
+
+
+def scanned_keys(text):
+    """The (type, key) pairs in what ssh-keyscan printed, past its comment lines."""
+    return [(fields[1], fields[2]) for fields in (line.split() for line in text.splitlines())
+            if len(fields) >= 3 and not fields[0].startswith("#")]
+
+
+def totp(key, step):
+    """The 6-digit code for this 30-second step (RFC 6238 with SHA-1, as phone apps make it)."""
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    number = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return f"{number % 1_000_000:06d}"
+
+
+def read_seed(text, secret_set="SET"):
+    """The key in a base32 seed, as the phone took it: spaces and case do not matter."""
+    letters = "".join(text.split()).upper()
+    try:
+        key = base64.b32decode(letters + "=" * (-len(letters) % 8))
+    except (binascii.Error, ValueError):
+        key = b""
+    if len(key) < 10:   # 80 bits at least (RFC 4226); a seed made as the README says has 160
+        raise Refused("aws-server: TOTP_SEED in the environment is not a base32 seed: put the seed shown "
+                      f"when it was made into the secret set again with  secrets set {secret_set} TOTP_SEED",
+                      172)
+    return key
+
+
+def accept_code(code, key, now, last_step):
+    """The step of a code from the phone, if it is current and later than the last one taken."""
+    if not CODE.fullmatch(code):
+        raise Refused("aws-server: a code is the 6 digits the phone's authenticator app shows for "
+                      "aws-server; nothing was done", 173, "not six digits")
+    for step in range(int(now - CODE_BACK) // STEP, int(now + CODE_AHEAD) // STEP + 1):
+        if hmac.compare_digest(totp(key, step), code):
+            if step <= last_step:
+                raise Refused("aws-server: that code has been taken already: send the next one the "
+                              "phone shows; nothing was done", 173, "taken already")
+            return step
+    raise Refused("aws-server: that code is not the phone's current one: send the code the phone shows "
+                  "now (if it keeps happening, check the phone's clock); nothing was done", 173,
+                  "not the current one")
+
+
+class Clock:
+    """The real clock; the tests give main one of their own."""
+
+    def now(self):
+        return time.time()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+
+def minutes(text):
+    """--retry-minutes: a whole number of minutes, 0 or more."""
+    if not text.isdigit():
+        raise argparse.ArgumentTypeError(f"'{text}' is not a whole number of minutes")
+    return int(text)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="aws-server",
+        description="Start, stop and look at a server on AWS named in the settings file. A start or a stop "
+                    "needs an OK for that one action: a dialog on this Mac, or --code with the code the "
+                    "phone's authenticator app shows. Run it through the secret set that holds the AWS key, "
+                    "as  secrets run SET -- aws-server VERB.\n\n"
+                    "  aws-server [--settings FILE] [--server NAME] state [--json]\n"
+                    "  aws-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] "
+                    "[--dry-run]\n"
+                    "  aws-server [--settings FILE] [--server NAME] stop [--code CODE] [--dry-run]",
+        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, else "
+                                           "servers.conf here)")
+    parser.add_argument("--server", metavar="NAME", help="the server (default: the only one in the settings)")
+    verbs = parser.add_subparsers(dest="verb", metavar="VERB", required=True)
+    state = verbs.add_parser("state", help="say whether the server runs, where, since when and at what cost")
+    state.add_argument("--json", action="store_true", help="say it as JSON")
+    for verb, words in (("start", "start the server, with an OK"), ("stop", "stop the server, with an OK")):
+        sub = verbs.add_parser(verb, help=words)
+        if verb == "start":
+            sub.add_argument("--retry-minutes", type=minutes, default=0, metavar="N",
+                             help="while AWS has no capacity, ask again every 3 minutes for up to N minutes")
+        sub.add_argument("--code", help="the OK: the 6 digits the phone's authenticator app shows now")
+        sub.add_argument("--dry-run", action="store_true",
+                         help="check everything, ask AWS whether it would, and change nothing")
+    return parser
+
+
+def choose_server(settings, name, path):
+    """The server's name: the one given, or the only one in the settings file."""
+    if name:
+        return name
+    names = sorted(settings["servers"])
+    if len(names) == 1:
+        return names[0]
+    raise Refused("aws-server: the settings file has more than one server: name one with --server "
+                  f"({', '.join(names)})" if names else f"aws-server: {path} names no server", 170)
+
+
+class Run:
+    """One run: its arguments, clock, settings and server, checked before AWS is asked anything."""
+
+    def __init__(self, args, clock):
+        self.args, self.clock = args, clock
+        self.path = servers.settings_path(args.settings)
+        try:
+            self.settings = servers.read_settings(self.path, "aws-server")
+            self.name = choose_server(self.settings, args.server, self.path)
+            self.server = servers.check_server(self.settings, self.name, "aws-server")
+        except servers.ServerError as error:
+            raise Refused(error.message, OWN_CODES[error.code]) from None
+        self.aws = aws_settings(self.server, self.name, self.path)
+        for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+            self.need(variable)
+
+    def need(self, variable):
+        """A secret's value from the environment, or a refusal naming it (never its value)."""
+        value = os.environ.get(variable, "")
+        if not value:
+            raise Refused(f"aws-server: {variable} is not set: run aws-server through its secret set, as  "
+                          f"secrets run {self.aws['secret']} -- aws-server {self.args.verb}", 172)
+        return value
+
+    def aws_call(self, verb, *extra):
+        """aws ec2 VERB for this one instance; its finished process."""
+        argv = ["aws", "ec2", verb, "--region", self.aws["region"], "--instance-ids", self.aws["instance"],
+                "--output", "json", "--no-cli-pager", *extra]
+        try:
+            return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
+                                  timeout=300, env=dict(os.environ, AWS_PAGER=""))
+        except FileNotFoundError:
+            raise Refused("aws-server: the AWS command-line tool, aws, is not installed: install it with  "
+                          "brew install awscli", 174) from None
+        except subprocess.TimeoutExpired:
+            raise Refused(f"aws-server: AWS did not answer {verb} in 5 minutes: try again later", 174) from None
+
+    def describe(self):
+        done = self.aws_call("describe-instances", "--query", QUERY)
+        if done.returncode != 0:
+            raise aws_refusal("describe the server", done.stderr)
+        return read_instance(done.stdout)
+
+
+def aws_refusal(what, err):
+    code, words = aws_error(err)
+    return Refused(f"aws-server: AWS refused to {what}" + (f" ({code})" if code else "") + f": {words}", 174)
+
+
+def state(run):
+    info = run.describe()
+    show = state_json if run.args.json else state_line
+    print(show(run.name, info, run.clock.now(), run.aws["rate"], run.aws["currency"]))
+    return 0
+
+
+class Record:
+    """The day's record of what aws-server asked and did: appended only, a UTC time on each line."""
+
+    def __init__(self, run):
+        self.run = run
+        self.path = run.settings["log"] / f"aws-server-{utc(run.clock.now(), '%Y-%m-%d')}.log"
+
+    def line(self, words):
+        stamp = utc(self.run.clock.now(), "%Y-%m-%dT%H:%M:%SZ")
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.path, "a", encoding="utf-8") as record:
+                record.write(f"{stamp} {self.run.name} {self.run.args.verb}: {words}\n")
+        except OSError as error:
+            raise Refused(f"aws-server: the record {self.path} cannot be written ({error.strerror or error}): "
+                          "check the log folder in the settings; nothing further was done", 179) from None
+
+
+def utc(seconds, form):
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime(form)
+
+
+def say(record, words, shown=None):
+    """A step: printed (as `shown`, if given) and recorded."""
+    print(shown if shown is not None else words, flush=True)
+    record.line(words)
+
+
+DIALOG = ['on run argv',
+          ('display dialog (item 1 of argv) buttons {"Cancel", (item 2 of argv)} default button "Cancel" '
+          'cancel button "Cancel" with icon caution giving up after 300'),
+          'end run']
+
+
+def approve(run, record, words):
+    """Squirrel's OK for this one start or stop, by a code from the phone or a dialog; else a refusal."""
+    if run.args.code is not None:
+        take_code(run, record)
+        if run.args.dry_run:
+            print("dry run: the code is the phone's current one")
+        return
+    if run.args.dry_run:
+        say(record, "dry run: no dialog opened", f"dry run: no dialog opened (a real {run.args.verb} asks for the OK)")
+        return
+    record.line("asked for the OK in a dialog")
+    button = run.args.verb.capitalize()
+    script = [part for line in DIALOG for part in ("-e", line)]
+    try:
+        done = subprocess.run(["osascript", *script, "--", words, button], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, check=False)
+        out, err, code = done.stdout.strip(), done.stderr.strip(), done.returncode
+    except OSError as error:
+        out, err, code = "", str(error), 1
+    if code == 0 and out == f"button returned:{button}, gave up:false":
+        record.line(f"the dialog's answer: {button}")
+        return
+    if code == 0 and "gave up:true" in out:
+        record.line("the dialog's answer: none (it gave up)")
+        raise Refused("aws-server: not approved: nobody answered the dialog in 5 minutes; nothing was done", 173)
+    if code != 0 and "(-128)" in err:
+        record.line("the dialog's answer: Cancel")
+        raise Refused("aws-server: not approved: the dialog was cancelled; nothing was done", 173)
+    if code != 0:
+        record.line(f"the dialog could not be shown: {err}")
+        raise Refused(f"aws-server: not approved: the dialog could not be shown ({err}): give --code with the code "
+                      "the phone shows; nothing was done", 173)
+    record.line(f"the dialog's answer: {out!r}")
+    raise Refused(f"aws-server: not approved: the dialog's answer was not {button}; nothing was done", 173)
+
+
+def take_code(run, record):
+    """Take the phone's code once: checked against the seed, and its step kept so it is never taken again."""
+    record.line("asked for the OK by a code from the phone")
+    key = read_seed(run.need("TOTP_SEED"), run.aws["secret"])
+    path = run.settings["log"] / "aws-server-last-code"
+    try:
+        text = path.read_text(encoding="utf-8") if path.exists() else "0\n"
+    except OSError as error:
+        raise Refused(f"aws-server: {path} cannot be read ({error.strerror}); nothing was done", 179) from None
+    if not text.strip().isdigit():
+        raise Refused(f"aws-server: {path} does not hold a step number: look at it, and remove it only if no code "
+                      "has been taken in the last two minutes; nothing was done", 179)
+    try:
+        step = accept_code(run.args.code, key, run.clock.now(), int(text))
+    except Refused as refused:
+        record.line(f"the code was refused: {refused.reason}")
+        raise
+    write_whole(path, f"{step}\n", "the code file")
+    record.line("the code was taken")
+
+
+def write_whole(path, text, what):
+    """Write a file whole: to a new file beside it, given its mode, then moved into its place."""
+    real = Path(os.path.realpath(path))
+    new = real.with_name(f".{real.name}.aws-server-new")
+    try:
+        new.write_text(text, encoding="utf-8")
+        if real.exists():
+            os.chmod(new, stat.S_IMODE(os.stat(real).st_mode))
+        os.replace(new, real)
+    except OSError as error:
+        new.unlink(missing_ok=True)
+        raise Refused(f"aws-server: {what} {path} cannot be written ({error.strerror or error})", 179) from None
+
+
+def wait_for(run, record, want, passing):
+    """Ask AWS every 6 s, for up to 10 minutes, until the server is `want` (with an address, if running)."""
+    end = run.clock.now() + 600
+    while True:
+        run.clock.sleep(6)
+        info = run.describe()
+        if info["state"] == want and (want != "running" or info["address"]):
+            return info
+        if info["state"] not in (want, passing):
+            record.line(f"the server went {info['state']}")
+            raise Refused(f"aws-server: {run.name} is {info['state']}, which was not expected: nothing further was "
+                          "done; tell Squirrel", 176)
+        if run.clock.now() >= end:
+            words = "pending (starting)" if info["state"] == "pending" else info["state"]
+            cost = "it may cost money once it runs" if want == "running" else "it costs money until it has stopped"
+            record.line(f"still {words} after 10 minutes")
+            raise Refused(f"aws-server: {run.name} is still {words} after 10 minutes: look with  aws-server state; "
+                          f"{cost}", 176)
+
+
+def dry_ask(run, record, verb):
+    """AWS's own dry run of starting or stopping: it checks the permission and changes nothing."""
+    done = run.aws_call(f"{verb}-instances", "--dry-run")
+    code, words = aws_error(done.stderr)
+    if done.returncode != 0 and code == "DryRunOperation":
+        say(record, f"dry run: AWS says it would {verb} it",
+            f"dry run: AWS says it would {verb} {run.name}; nothing was {verb}{'ped' if verb == 'stop' else 'ed'}")
+        return 0
+    record.line(f"dry run: AWS refused ({code}): {words}")
+    raise aws_refusal(f"{verb} the server", done.stderr if done.returncode != 0 else "(no DryRunOperation)")
+
+
+def ask_start(run, record):
+    """Ask AWS to start the server; while it has no capacity, again every 3 minutes until --retry-minutes."""
+    end = run.clock.now() + 60 * run.args.retry_minutes
+    while True:
+        done = run.aws_call("start-instances")
+        if done.returncode == 0:
+            say(record, "asked AWS to start it: done", f"asked AWS to start {run.name}")
+            return
+        code, words = aws_error(done.stderr)
+        if code != "InsufficientInstanceCapacity":
+            record.line("asked AWS to start it: refused" + (f" ({code})" if code else "") + f": {words}")
+            raise aws_refusal("start the server", done.stderr)
+        record.line(f"asked AWS to start it: no capacity ({words})")
+        if run.clock.now() + 180 > end:
+            raise Refused(f"aws-server: AWS has no capacity for {run.name} now ({words}): try again later, or give "
+                          "--retry-minutes N to keep asking every 3 minutes", 175)
+        print(f"{utc(run.clock.now(), '%H:%MZ')} AWS has no capacity for {run.name} yet: asking again in 3 minutes",
+              flush=True)
+        run.clock.sleep(180)
+
+
+def catch_up(run, record, address):
+    """Bring the settings and known_hosts up to the running server's address, once its host key is checked."""
+    old, port = run.server["address"], run.server["port"]
+    if address == old:
+        print("the settings already have that address")
+        return
+    if run.args.dry_run:
+        print(f"dry run: the settings would be brought up to the address {address}, after checking its host key")
+        return
+    known_hosts = run.settings["known_hosts"]
+    try:
+        held = known_hosts.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"aws-server: {known_hosts} cannot be read ({error})", 179) from None
+    known = known_keys(held, old, port)
+    for attempt in range(20):
+        if attempt:
+            run.clock.sleep(6)
+        try:
+            scan = subprocess.run(["ssh-keyscan", "-T", "8", "-p", str(port), address], capture_output=True,
+                                  text=True, stdin=subprocess.DEVNULL, check=False, timeout=60).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            scan = ""
+        keys = scanned_keys(scan)
+        if keys:
+            break
+    else:
+        record.line(f"no answer on the ssh port at {address} after 20 tries")
+        raise Refused(f"aws-server: {run.name} is running at {address} but does not answer on its ssh port after 20 "
+                      "tries: try aws-server start again in a few minutes (it asks no OK for a running server). It "
+                      "costs money while it runs; nothing was written.", 178)
+    good = [key for key in keys if key in known]
+    if not good:
+        record.line(f"THE HOST KEY AT {address} IS NOT THE ONE KNOWN")
+        raise Refused(f"aws-server: THE HOST KEY AT {address} IS NOT THE ONE KNOWN FOR {run.name}: do not connect to "
+                      "it, and tell Squirrel. The server is running (it costs money); nothing was written.", 177)
+    say(record, f"the host key at {address} is the one known", f"the host key at {address} is the one known for "
+                                                                f"{run.name}")
+    host = address if port == 22 else f"[{address}]:{port}"
+    new_lines = [f"{host} {kind} {blob}\n" for kind, blob in good if (kind, blob) not in known_keys(held, address, port)]
+    if new_lines:
+        write_whole(known_hosts, held + ("" if held.endswith("\n") or not held else "\n") + "".join(new_lines),
+                    "known_hosts")
+        say(record, f"added the host key line for {address} to {known_hosts}")
+    try:
+        text = run.path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"aws-server: {run.path} cannot be read ({error})", 179) from None
+    write_whole(run.path, with_address(text, run.name, address), "the settings file")
+    say(record, f"wrote the address {address} into {run.path}")
+
+
+def start(run):
+    record = Record(run)
+    record.line(f"run from {os.getcwd()}")
+    info = run.describe()
+    record.line(f"the server is {info['state']}")
+    if info["state"] == "stopped":
+        approve(run, record, f"Start the AWS server {run.name}? It costs about {run.aws['rate']} "
+                             f"{run.aws['currency']} an hour while it runs.")
+        if run.args.dry_run:
+            return dry_ask(run, record, "start")
+        ask_start(run, record)
+        info = wait_for(run, record, "running", "pending")
+    elif info["state"] == "pending":
+        info = wait_for(run, record, "running", "pending")
+    elif info["state"] != "running":
+        raise Refused(f"aws-server: {run.name} is {info['state']}: it cannot be started now"
+                      + (": start it once it has stopped" if info["state"] == "stopping" else "; tell Squirrel"), 176)
+    say(record, f"running at {info['address']}", f"{run.name} is running at {info['address']}")
+    catch_up(run, record, info["address"])
+    if not run.args.dry_run:
+        print(state_line(run.name, info, run.clock.now(), run.aws["rate"], run.aws["currency"]))
+    return 0
+
+
+def stop(run):
+    record = Record(run)
+    record.line(f"run from {os.getcwd()}")
+    info = run.describe()
+    record.line(f"the server is {info['state']}")
+    if info["state"] == "stopped":
+        print(f"{run.name}: stopped (nothing to do)")
+        return 0
+    if info["state"] == "running":
+        minutes, cost = running_time(info, run.clock.now(), run.aws["rate"])
+        approve(run, record, f"Stop the AWS server {run.name}? It has been running {span(minutes)}, about {cost} "
+                             f"{run.aws['currency']} so far.")
+        if run.args.dry_run:
+            return dry_ask(run, record, "stop")
+        done = run.aws_call("stop-instances")
+        if done.returncode != 0:
+            code, words = aws_error(done.stderr)
+            record.line("asked AWS to stop it: refused" + (f" ({code})" if code else "") + f": {words}")
+            raise aws_refusal("stop the server", done.stderr)
+        say(record, "asked AWS to stop it: done", f"asked AWS to stop {run.name}")
+    elif info["state"] != "stopping":
+        words = "pending (starting)" if info["state"] == "pending" else info["state"]
+        raise Refused(f"aws-server: {run.name} is {words}: it cannot be stopped now"
+                      + (": stop it once it runs" if info["state"] == "pending" else "; tell Squirrel"), 176)
+    info = wait_for(run, record, "stopped", "stopping")
+    say(record, "stopped", f"{run.name}: stopped")
+    return 0
+
+
+VERBS = {"state": state, "start": start, "stop": stop}
+
+
+def main(argv, clock=None):
+    """Run aws-server with these arguments; returns the exit code."""
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as stop_here:
+        return 0 if stop_here.code == 0 else 2
+    try:
+        return VERBS[args.verb](Run(args, clock or Clock()))
+    except Refused as refused:
+        print(refused.message, file=sys.stderr)
+        return refused.code

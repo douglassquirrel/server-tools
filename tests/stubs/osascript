@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stand-in for osascript, for aws-server's tests; it opens no dialog.
+# Each call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/osascript.N.
+# It prints $AWS_SERVER_TEST_DIR/answers/osascript.out and .err, and exits with osascript.exit (default 0).
+d="$AWS_SERVER_TEST_DIR"
+total=$(cat "$d/calls/osascript.count" 2>/dev/null || echo 0); total=$((total + 1))
+echo "$total" > "$d/calls/osascript.count"
+for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/osascript.$total"
+[ -e "$d/answers/osascript.out" ] && cat "$d/answers/osascript.out"
+[ -e "$d/answers/osascript.err" ] && cat "$d/answers/osascript.err" >&2
+exit "$(cat "$d/answers/osascript.exit" 2>/dev/null || echo 0)"

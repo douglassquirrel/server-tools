@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in for ssh-keyscan, for aws-server's tests; it connects to nothing.
+# Each call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/ssh-keyscan.N. The Kth call
+# prints $AWS_SERVER_TEST_DIR/answers/ssh-keyscan.K.out (past the last one written, the last repeats; none, nothing).
+d="$AWS_SERVER_TEST_DIR"
+n=$(cat "$d/calls/ssh-keyscan.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$d/calls/ssh-keyscan.count"
+for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/ssh-keyscan.$n"
+while [ "$n" -gt 1 ] && [ ! -e "$d/answers/ssh-keyscan.$n.out" ]; do n=$((n - 1)); done
+[ -e "$d/answers/ssh-keyscan.$n.out" ] && cat "$d/answers/ssh-keyscan.$n.out"
+exit 0

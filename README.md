@@ -36,6 +36,11 @@ server, in your browser, served on this Mac only while the command runs. It show
 waits, who holds the card, the card's memory and the processes using it, and what ended lately, and
 looks again by itself. It reads only.
 
+The seventh is **`aws-server`**, run on the Mac: it says whether a server on AWS is running, where,
+since when and at what cost, and starts or stops it, each start or stop only with an OK for that
+one action (a dialog on the Mac, or the code a phone's authenticator app shows). After a start it
+checks the server's host key and writes the new address into the settings file.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -43,6 +48,8 @@ looks again by itself. It reads only.
   `--tmux`, `tmux`, which any Linux server has. For `server-copy`, `tar` and `python3`.
 - On the Mac, for `after-job`, `server-card`, `server-run` and `server-copy`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
   `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
+- On the Mac, for `aws-server`: the AWS command-line tool (`brew install awscli`), an AWS key that
+  may describe, start and stop the one instance, and a secret set holding it (see "aws-server").
 - For development: macOS or Linux with Python 3.9 or later.
 
 ## Installation
@@ -615,6 +622,114 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 156 | tar failed, here or on the server (the message says which), or the check on the server failed |
 | 157 | the copy is not complete: a file is missing or of another size at the far end |
 
+## aws-server
+
+```
+aws-server [--settings FILE] [--server NAME] state [--json]
+aws-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] [--dry-run]
+aws-server [--settings FILE] [--server NAME] stop [--code CODE] [--dry-run]
+```
+
+Run on the Mac, through the secret set that holds the AWS key, so the key is in the environment
+and nowhere else:
+
+```
+secrets run aws-example -- aws-server state
+aws: running at 203.0.113.7 since 2026-12-09T06:35Z (7 h 53 min, about 54.71 EUR at 6.94 EUR an hour)
+```
+
+(`secrets` is lobster-tools' command; any way of putting the variables in the environment will do.)
+It needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (read by `aws` itself), and, for `--code`,
+`TOTP_SEED`. It never reads a key from a file and never prints one.
+
+### The settings
+
+The server's section of the settings file (the same file the other tools read) gains four lines,
+none of them secret:
+
+```
+[server aws]
+address = 203.0.113.7
+user = root
+key = ~/.ssh/server-key
+aws_instance = i-0123456789abcdef0
+aws_region = eu-north-1
+# the secret set holding the key, named in messages
+aws_secret = aws-example
+# the rate shown with the running time
+hourly_cost = 6.94 EUR
+```
+
+The server must be in known_hosts, as for every tool here: its key there is the one a started server
+is checked against.
+
+### state
+
+Reads only, and needs no OK: the state AWS gives (`running`, `stopped`, `pending`, `stopping`, …),
+and for a running server its address, when it was last started and what it has cost since at
+`hourly_cost`. `--json` gives the same as `{"server", "state", "address", "since", "minutes",
+"cost", "currency"}`, with nulls where there is none.
+
+### start and stop, and the OK
+
+A stopped server is started, and a running one stopped, only with an OK for that one action:
+
+- **On the Mac, a dialog**: "Start the AWS server aws? It costs about 6.94 EUR an hour while it
+  runs." (or, to stop, how long it has run and what it has cost), with Cancel as the default.
+  Anything but Start (or Stop) changes nothing; a dialog nobody answers gives up after 5 minutes.
+- **Away from the Mac, `--code`**: the 6 digits the phone's authenticator app shows for
+  aws-server. A code is taken for about a minute after it is shown, and only once. No dialog
+  is opened.
+
+To set up the phone: in Terminal (not where anyone can read it), make a seed with
+`/usr/bin/python3 -c 'import base64,os; print(base64.b32encode(os.urandom(20)).decode())'`;
+add it to the authenticator app as a setup key (time-based); put it in the secret set with
+`secrets set --add --min-length 32 aws-example TOTP_SEED`; then clear the window.
+
+What `start` does: asks AWS to start the server (with `--retry-minutes N`, again every 3 minutes
+while AWS has no capacity, for up to N minutes; one OK covers them all); waits for it to run, up to
+10 minutes; reads the new address's host key with `ssh-keyscan` and compares it with the one
+known_hosts holds for the server's old address. Only if it is the same does it add the new
+address's line to known_hosts and write the new address into the settings file, changing nothing
+else there. A server already running, or starting, needs no OK: `start` then only brings the
+settings up to its address.
+
+What `stop` does: asks AWS to stop the server (never to terminate it) and waits for it to stop, up
+to 10 minutes. A server already stopped is left as it is.
+
+`--dry-run` opens no dialog, but checks a `--code` if one is given (and takes it), then asks AWS's
+own dry run, which checks the key may start or stop the server and changes nothing:
+
+```
+$ secrets run aws-example -- aws-server start --dry-run
+aws is running at 203.0.113.7
+the settings already have that address
+```
+
+(A running server needs no start; for a stopped one the dry run says `dry run: AWS says it would
+start aws; nothing was started`.)
+
+Every start and stop is recorded in the settings' log folder, in `aws-server-YYYY-MM-DD.log`: the
+folder it was run from, each asking and its answer, each request to AWS and what came back, the
+host key check, and what was written, each line with its UTC time. No code, seed or key is ever
+written there. If the record cannot be written, nothing is asked or done. The last code taken is
+kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | done, or nothing to do | |
+| 2 | bad arguments | see `--help` |
+| 170 | the settings file is missing or wrong, the server lacks one of the four aws lines, or several servers and no `--server` | the message names the line |
+| 171 | the server is not in the settings file or not in known_hosts | |
+| 172 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `TOTP_SEED` missing, or the seed not base32 | run it through `secrets run SET --` |
+| 173 | not approved: cancelled, the dialog gave up or could not be shown, a wrong or used code | ask again; away from the Mac, `--code` |
+| 174 | AWS refused (its words are shown), did not answer, or `aws` is not installed | |
+| 175 | AWS has no capacity for the server now | try later, or `--retry-minutes N` |
+| 176 | the server is in a state this cannot act on (stopping, starting, gone), or did not get there in 10 minutes | `aws-server state` |
+| 177 | **the server's host key is not the one known**: nothing was written | do not connect; tell the server's owner |
+| 178 | the started server does not answer on its ssh port | `aws-server start` again in a few minutes |
+| 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
+
 ## Errors and exit codes: card
 
 | Code | Meaning | What to do |
@@ -636,12 +751,14 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 603 tests, about 58 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 763 tests, about 65 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
-for every tool but `server-run`, which is at 96% (`tests/README.md` says which lines and why).
+for every tool but `server-run`, which is at 96%, and `aws-server`, at 99% (`tests/README.md` says
+which lines and why). `aws-server`'s tests run with only the stand-ins and `/bin` on PATH, so the
+real `aws` and `osascript` cannot be reached: no test asks AWS anything or opens a dialog.
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
 what was changed here. No test is marked slow.
 
@@ -656,7 +773,10 @@ Manual check (Tier 3): on a server, in a scratch folder with a `card.conf`, run 
 me --name check --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`. For `after-job`,
 from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-run` against the real
 server, which connects once and changes nothing. For `card-view`: run `card-view` against the real
-server and look at the page (it reads only), then Ctrl-C.
+server and look at the page (it reads only), then Ctrl-C. For `aws-server`, on a copy of the
+settings: `state`, `state --json` and `start --dry-run` while the server runs, which ask AWS only to
+describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry run) and a
+`--dry-run` with `--code`, which start or stop nothing.
 
 ## Known limitations and non-goals
 
@@ -671,6 +791,10 @@ server and look at the page (it reads only), then Ctrl-C.
 - `server-run` does not copy files (use `server-copy`), and takes no time limit yet.
 - `server-copy` is temporary: it shows no progress, does not list a folder, and copies a whole
   folder each time, with no skipping of files already there.
+- `aws-server` knows one instance per server section, reads only what AWS says (not what `card`
+  says is running), and is no guard against someone starting or stopping the server elsewhere
+  (AWS's console, another key). Unattended stops (after-job's `--stop`, a server's own shutdown)
+  do not go through it.
 
 ## Notes for users
 
@@ -742,6 +866,8 @@ server and look at the page (it reads only), then Ctrl-C.
 - 9 December 2026: `card` ends what a job leaves running in its process group when the job ends, and says so (see
   "A job leaves nothing behind"). The server's `card` must be brought up to date for it. Written by Miao through
   `lmt-code` (two mending rounds).
+- 9 December 2026: `aws-server` is new. Every tool's settings reader now takes a server's `aws_instance`,
+  `aws_region`, `aws_secret` and `hourly_cost` lines, and names them among the keys a server may have.
 
 ## Contributing
 

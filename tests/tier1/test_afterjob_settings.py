@@ -55,6 +55,7 @@ def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(t
         "card": ["/srv/card/card", "--dir", "/srv/card queue"],
         "stop": ["secrets", "run", "aws", "--", "python3", "tools/stop.py", "stop"],
         "state": ["python3", "tools/stop.py", "state"], "processes": None,
+        "aws_instance": None, "aws_region": None, "aws_secret": None, "hourly_cost": None,
     }
     desk = settings["servers"]["desk"]
     assert (desk["port"], desk["card"], desk["stop"]) == (2222, None, None)
@@ -81,10 +82,11 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
     (("known_hosts = known_hosts\n", ""), "[project] needs log and known_hosts"),
     (("log = server log\n", "log = server log\ncolour = red\n"),
      "[project] has an unknown key 'colour': it has log and known_hosts"),
-    (("user = root\n", ""), "[server gex] needs address, user and key, and may have port, card, stop, state and processes"),
+    (("user = root\n", ""), ("[server gex] needs address, user and key, and may have port, card, stop, state, processes, "
+                             "aws_instance, aws_region, aws_secret and hourly_cost")),
     (("user = root\n", "user = root\nhost = x\n"),
      ("[server gex] has an unknown key 'host': a server may have address, user, key, port, card, "
-     "stop, state and processes")),
+     "stop, state, processes, aws_instance, aws_region, aws_secret and hourly_cost")),
     (("[server gex]", "[server -gex]"),
      "[server -gex]: a name is letters, digits, '.', '_' and '-', beginning with a letter or digit"),
     (("203.0.113.7", "-oProxyCommand=x"),

@@ -82,3 +82,24 @@ tested in `tier1/test_cardview_page.py`). Two more stand-ins: `card-processes`, 
 one process, the one numbered `$CARD_VIEW_TEST_PID`, with 34000 MiB; `open`, for macOS's, writes its arguments to
 `$CARD_VIEW_TEST_OPENED` and fails when `$CARD_VIEW_TEST_OPEN_FAILS` is set. The page is asked over the loopback
 (127.0.0.1) while `main` serves it in a thread; one test starts `card-view` as a program and stops it with SIGINT.
+
+For `aws-server` (`test_aws_server_*.py`), `conftest.py`'s `aws_site` fixture makes an invented project (a
+`servers.conf` whose server has the four aws lines, a known_hosts line for its old address, a key that is not one), puts
+invented AWS keys and RFC 6238's test seed in the environment, and sets PATH to `tests/stubs/` and `/bin` only, so the
+real `aws` (Homebrew's) and `osascript` (`/usr/bin`) cannot be reached. Three more stand-ins, each finding its canned
+answers and writing its calls in `$AWS_SERVER_TEST_DIR`:
+
+- `aws`: writes each call's arguments (and whether `AWS_PAGER` was set); answers the Kth call of a verb
+  (`describe-instances`, `start-instances`, `stop-instances`) from `answers/VERB.K.exit`, `.out` and `.err`, the last
+  one written repeating.
+- `osascript`: opens no dialog; writes its arguments, prints `answers/osascript.out` and `.err`, exits with
+  `osascript.exit`.
+- `ssh-keyscan`: connects to nothing; the Kth call prints `answers/ssh-keyscan.K.out`, the last repeating.
+
+`main` is called in the test's own process with the fake clock, so the ten-minute waits and the three-minute capacity
+retries take no real time; one test starts the `aws-server` file as a program (with `/usr/bin` on PATH for `python3`;
+`state` opens no dialog). The fixture checks after every test that `terminate-instances` was never asked for.
+`test_aws_server_edges.py` was written after the code, for the paths coverage showed unreached, and each of its tests was
+seen to fail on a copy with that path broken (`kept-scripts/break-awsserver-edges.sh`, outside the checkout).
+`awsserver.py` stands at 99%: not reached are known_hosts or the settings file becoming unreadable between the start-up
+check, which reads both, and the writing of the new address.

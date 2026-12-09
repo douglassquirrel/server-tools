@@ -15,8 +15,10 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
-SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes")
+SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes",
+               "aws_instance", "aws_region", "aws_secret", "hourly_cost")
 COMMAND_KEYS = ("card", "stop", "state", "processes")
+AWS_KEYS = ("aws_instance", "aws_region", "aws_secret", "hourly_cost")   # aws-server's; it checks them
 
 
 class ServerError(Exception):
@@ -77,8 +79,8 @@ def read_server(name, section, folder, wrong):
                     "letter or digit")
     for key in section:
         if key not in SERVER_KEYS:
-            raise wrong(f"{where} has an unknown key '{key}': a server may have address, user, "
-                        "key, port, card, stop, state and processes")
+            raise wrong(f"{where} has an unknown key '{key}': a server may have "
+                        f"{', '.join(SERVER_KEYS[:-1])} and {SERVER_KEYS[-1]}")
     if not {"address", "user", "key"} <= set(section):
         optional = [key for key in SERVER_KEYS if key not in ("address", "user", "key")]
         raise wrong(f"{where} needs address, user and key, and may have {', '.join(optional[:-1])} and "
@@ -97,6 +99,8 @@ def read_server(name, section, folder, wrong):
               "key": whole_path(section["key"], folder, where, "key", wrong)}
     for key in COMMAND_KEYS:
         server[key] = split_command(section[key], where, key, wrong) if key in section else None
+    for key in AWS_KEYS:
+        server[key] = section.get(key)
     return server
 
 
