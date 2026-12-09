@@ -34,7 +34,7 @@ def test_says_the_state_as_json(aws_site, clock, capfd):
     assert aws_server(clock, "state", "--json") == 0
     assert json.loads(capfd.readouterr().out) == {
         "server": "aws", "state": "running", "address": OLD_ADDRESS, "since": "2027-01-15T06:00:00Z", "minutes": 120,
-        "cost": 13.88, "currency": "EUR"}
+        "cost": 13.88, "currency": "EUR", "card": None}
 
 
 def test_says_a_stopped_server_is_stopped_and_writes_nothing(aws_site, clock, capfd):

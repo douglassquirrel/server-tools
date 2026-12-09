@@ -667,15 +667,28 @@ is checked against.
 
 Reads only, and needs no OK: the state AWS gives (`running`, `stopped`, `pending`, `stopping`, …),
 and for a running server its address, when it was last started and what it has cost since at
-`hourly_cost`. `--json` gives the same as `{"server", "state", "address", "since", "minutes",
-"cost", "currency"}`, with nulls where there is none.
+`hourly_cost`. If the server's section names a `card`, a running server's `card` is asked, over the
+same checked ssh as the other tools, what is on the card, and a second line says it:
+
+```
+card: job 7 running for film-director; 2 waiting; reserved for ana until 16:00Z
+card: idle since 2026-12-09T12:10Z (2 h 25 min)
+card: could not be asked (cannot reach the server: ssh exit 255)
+```
+
+"Idle since" is the later of the last job's end and the server's start. A card that cannot be asked
+never makes `state` fail. `--json` gives the same as `{"server", "state", "address", "since",
+"minutes", "cost", "currency", "card"}`, with nulls where there is none; `card` is `{"running",
+"waiting", "reserved", "idle_since", "idle_minutes"}`, or `{"problem"}`.
 
 ### start and stop, and the OK
 
 A stopped server is started, and a running one stopped, only with an OK for that one action:
 
 - **On the Mac, a dialog**: "Start the AWS server aws? It costs about 6.94 EUR an hour while it
-  runs." (or, to stop, how long it has run and what it has cost), with Cancel as the default.
+  runs." (or, to stop, how long it has run, what it has cost and what is on the card, as `state`
+  says it: "On the card: job 7 running for film-director. A stop cuts that off."), with Cancel as
+  the default. A stop prints the card line before it asks, with `--code` too.
   Anything but Start (or Stop) changes nothing; a dialog nobody answers gives up after 5 minutes.
 - **Away from the Mac, `--code`**: the 6 digits the phone's authenticator app shows for
   aws-server. A code is taken for about a minute after it is shown, and only once. No dialog
@@ -751,7 +764,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 763 tests, about 65 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 795 tests, about 64 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -791,8 +804,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - `server-run` does not copy files (use `server-copy`), and takes no time limit yet.
 - `server-copy` is temporary: it shows no progress, does not list a folder, and copies a whole
   folder each time, with no skipping of files already there.
-- `aws-server` knows one instance per server section, reads only what AWS says (not what `card`
-  says is running), and is no guard against someone starting or stopping the server elsewhere
+- `aws-server` knows one instance per server section, reads only what AWS and `card` say, and
+  is no guard against someone starting or stopping the server elsewhere
   (AWS's console, another key). Unattended stops (after-job's `--stop`, a server's own shutdown)
   do not go through it.
 

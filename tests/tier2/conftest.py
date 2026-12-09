@@ -260,3 +260,14 @@ def aws_site(tmp_path, monkeypatch):
     site = AwsSite(tmp_path, monkeypatch)
     yield site
     assert "terminate-instances" not in site.aws_verbs()   # never, in any test
+
+
+def with_card(site, out=None, exit=0, monkeypatch=None):
+    """Give the site's server a card line (the stand-in aws-card, through the stand-in ssh) and card's answer."""
+    with site.settings.open("a", encoding="utf-8") as settings:
+        settings.write(f"card = {shlex.quote(str(STUBS / 'aws-card'))} --dir '/srv/card queue'\n")
+    site.ssh_log = site.root / "ssh calls"
+    monkeypatch.setenv("AFTER_TEST_SSH_LOG", str(site.ssh_log))
+    if out is not None:
+        (site.test_dir / "answers" / "card.out").write_text(out, encoding="utf-8")
+    (site.test_dir / "answers" / "card.exit").write_text(str(exit), encoding="utf-8")

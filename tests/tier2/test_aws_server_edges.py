@@ -105,3 +105,25 @@ def test_the_real_clock_reads_the_time_and_waits():
     before = clock.now()
     clock.sleep(0)
     assert before <= clock.now() < before + 5
+
+
+def test_a_card_that_does_not_answer_in_a_minute_is_said(aws_site, clock, capfd, monkeypatch):
+    from conftest import with_card
+    with_card(aws_site, "{}", monkeypatch=monkeypatch)
+    aws_site.describe(("running", OLD_ADDRESS))
+    times_out("ssh", monkeypatch)
+    assert aws_server(clock, "state") == 0
+    assert capfd.readouterr().out.endswith("card: could not be asked (no answer in 60 s)\n")
+
+
+def test_a_card_whose_ssh_cannot_be_started_is_said(aws_site, clock, capfd, monkeypatch, tmp_path):
+    from conftest import with_card
+    with_card(aws_site, "{}", monkeypatch=monkeypatch)
+    aws_site.describe(("running", OLD_ADDRESS))
+    bin_folder = tmp_path / "no ssh"
+    bin_folder.mkdir()
+    (bin_folder / "aws").symlink_to(STUBS / "aws")
+    monkeypatch.setenv("PATH", f"{bin_folder}:/bin")
+    assert aws_server(clock, "state") == 0
+    assert capfd.readouterr().out.endswith("card: could not be asked (ssh could not be started: No such file or "
+                                           "directory)\n")

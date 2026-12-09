@@ -312,6 +312,31 @@ class Run:
             raise aws_refusal("describe the server", done.stderr)
         return read_instance(done.stdout)
 
+    def ask_card(self, info):
+        """What card says is on the running server's card, over the checked ssh; None if there is no card to ask.
+        A failure is said in the answer ("problem"), never raised: it must not fail a state or stop a stop."""
+        if self.server["card"] is None or info["state"] != "running":
+            return None
+        if info["address"] != self.server["address"]:
+            return {"problem": "the settings do not have the server's address yet: aws-server start brings them up "
+                               "to it"}
+        command = servers.remote(self.server["card"] + ["status", "--json"])
+        try:
+            done = subprocess.run(servers.ssh_argv(self.settings, self.server, command), capture_output=True,
+                                  text=True, stdin=subprocess.DEVNULL, check=False, timeout=60)
+        except subprocess.TimeoutExpired:
+            return {"problem": "no answer in 60 s"}
+        except OSError as error:
+            return {"problem": f"ssh could not be started: {error.strerror or error}"}
+        if done.returncode == 255:
+            return {"problem": "cannot reach the server: ssh exit 255"}
+        if done.returncode != 0:
+            return {"problem": f"card status exit {done.returncode}"}
+        try:
+            return read_card(done.stdout, info["since"].timestamp())
+        except ValueError as error:
+            return {"problem": str(error)}
+
 
 def aws_refusal(what, err):
     code, words = aws_error(err)
@@ -320,8 +345,15 @@ def aws_refusal(what, err):
 
 def state(run):
     info = run.describe()
-    show = state_json if run.args.json else state_line
-    print(show(run.name, info, run.clock.now(), run.aws["rate"], run.aws["currency"]))
+    card, now = run.ask_card(info), run.clock.now()
+    if run.args.json:
+        answer = json.loads(state_json(run.name, info, now, run.aws["rate"], run.aws["currency"]))
+        answer["card"] = None if card is None else card_json(card, now)
+        print(json.dumps(answer))
+        return 0
+    print(state_line(run.name, info, now, run.aws["rate"], run.aws["currency"]))
+    if card is not None:
+        print(card_line(card, now))
     return 0
 
 
@@ -568,9 +600,13 @@ def stop(run):
         print(f"{run.name}: stopped (nothing to do)")
         return 0
     if info["state"] == "running":
-        minutes, cost = running_time(info, run.clock.now(), run.aws["rate"])
+        now = run.clock.now()
+        minutes, cost = running_time(info, now, run.aws["rate"])
+        card = run.ask_card(info)
+        if card is not None:
+            say(record, card_line(card, now))
         approve(run, record, f"Stop the AWS server {run.name}? It has been running {span(minutes)}, about {cost} "
-                             f"{run.aws['currency']} so far.")
+                             f"{run.aws['currency']} so far." + ("" if card is None else " " + card_sentence(card, now)))
         if run.args.dry_run:
             return dry_ask(run, record, "stop")
         done = run.aws_call("stop-instances")
@@ -602,3 +638,64 @@ def main(argv, clock=None):
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
+
+
+def read_card(text, started):
+    """What runs, waits and holds the card, from `card status --json`; if nothing, since when it has been idle (the
+    later of the last job's end and the server's start). A ValueError if the answer is not in card's form."""
+    try:
+        answer = json.loads(text)
+        running, held, waiting = answer["running"], answer["reservation"], answer["waiting"]
+        ended = [float(entry["ended"]) for entry in answer["ended"]]
+        card = {"running": None if running is None else {"id": int(running["id"]), "who": str(running["who"])},
+                "waiting": len(waiting),
+                "reserved": None if held is None else {"who": str(held["who"]), "until": float(held["until"])}}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise ValueError("card's answer is not in the form aws-server knows") from None
+    idle = card["running"] is None and not card["waiting"] and card["reserved"] is None
+    card["idle_since"] = max([started, *ended]) if idle else None
+    return card
+
+
+def card_parts(card):
+    """What is on a card that is not idle, in a few words."""
+    parts = []
+    if card["running"]:
+        parts.append(f"job {card['running']['id']} running for {card['running']['who']}")
+    if card["waiting"]:
+        parts.append(f"{card['waiting']} waiting")
+    if card["reserved"]:
+        parts.append(f"reserved for {card['reserved']['who']} until {utc(card['reserved']['until'], '%H:%MZ')}")
+    return "; ".join(parts)
+
+
+def card_line(card, now):
+    """The line `state` and `stop` print about the card."""
+    if "problem" in card:
+        return f"card: could not be asked ({card['problem']})"
+    if card["idle_since"] is not None:
+        idle = span(max(0, int(now - card["idle_since"]) // 60))
+        return f"card: idle since {utc(card['idle_since'], '%Y-%m-%dT%H:%MZ')} ({idle})"
+    return f"card: {card_parts(card)}"
+
+
+def card_sentence(card, now):
+    """The stop dialog's sentence about the card."""
+    if "problem" in card:
+        return "What is on the card could not be asked."
+    if card["idle_since"] is not None:
+        idle = f" ({span(max(0, int(now - card['idle_since']) // 60))})"
+        return f"The card has been idle since {utc(card['idle_since'], '%H:%MZ')}{idle}."
+    return f"On the card: {card_parts(card)}. A stop cuts that off."
+
+
+def card_json(card, now):
+    """The card as `state --json` gives it."""
+    if "problem" in card:
+        return {"problem": card["problem"]}
+    idle = card["idle_since"]
+    return {"running": card["running"], "waiting": card["waiting"],
+            "reserved": None if card["reserved"] is None else {
+                "who": card["reserved"]["who"], "until": utc(card["reserved"]["until"], "%Y-%m-%dT%H:%M:%SZ")},
+            "idle_since": None if idle is None else utc(idle, "%Y-%m-%dT%H:%M:%SZ"),
+            "idle_minutes": None if idle is None else max(0, int(now - idle) // 60)}

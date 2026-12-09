@@ -86,7 +86,7 @@ one process, the one numbered `$CARD_VIEW_TEST_PID`, with 34000 MiB; `open`, for
 For `aws-server` (`test_aws_server_*.py`), `conftest.py`'s `aws_site` fixture makes an invented project (a
 `servers.conf` whose server has the four aws lines, a known_hosts line for its old address, a key that is not one), puts
 invented AWS keys and RFC 6238's test seed in the environment, and sets PATH to `tests/stubs/` and `/bin` only, so the
-real `aws` (Homebrew's) and `osascript` (`/usr/bin`) cannot be reached. Three more stand-ins, each finding its canned
+real `aws` (Homebrew's) and `osascript` (`/usr/bin`) cannot be reached. Four more stand-ins, each finding its canned
 answers and writing its calls in `$AWS_SERVER_TEST_DIR`:
 
 - `aws`: writes each call's arguments (and whether `AWS_PAGER` was set); answers the Kth call of a verb
@@ -95,6 +95,8 @@ answers and writing its calls in `$AWS_SERVER_TEST_DIR`:
 - `osascript`: opens no dialog; writes its arguments, prints `answers/osascript.out` and `.err`, exits with
   `osascript.exit`.
 - `ssh-keyscan`: connects to nothing; the Kth call prints `answers/ssh-keyscan.K.out`, the last repeating.
+- `aws-card`: the server's card, for a section with a `card` line (`with_card` in `conftest.py`), reached through the
+  stand-in `ssh`, which runs it here: writes its arguments, prints `answers/card.out`, exits with `card.exit`.
 
 `main` is called in the test's own process with the fake clock, so the ten-minute waits and the three-minute capacity
 retries take no real time; one test starts the `aws-server` file as a program (with `/usr/bin` on PATH for `python3`;
