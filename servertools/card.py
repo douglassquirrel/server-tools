@@ -75,14 +75,14 @@ def parse_conf(text):
         key, value = key.strip(), unquote(raw.strip())
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
-        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY"):
+        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
             raise CardError(
                 f"card: card.conf line {number}: unknown setting '{key}': "
-                "the settings are OWNER, SHORT, GRACE, FREE and MEMORY"
+                "the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN and SHUTDOWN_CANCEL"
             )
         if key == "OWNER":
             conf[key] = value
-        elif key in ("FREE", "MEMORY"):
+        elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
             conf[key] = split_setting(raw.strip(), number, key)
         else:
             try:
@@ -208,6 +208,7 @@ class Folder:
             clear_gone(state, now)
             expire_reservation(state, now)
             yield state
+            check_stop(self, state, now)
             uses = state.pop("_uses", [])
             forgotten = state.pop("_forgotten", [])
             temporary = self.state_path.with_name("state.json.new")
@@ -233,6 +234,41 @@ class Folder:
                          0o600)
         os.fchmod(handle, 0o600)
         return os.fdopen(handle, "ab", buffering=0)
+
+
+def end_plan(state, now, how):
+    """The planned server stop is over (lapsed, cancelled, failed): kept among the last ten, and cleared."""
+    stops = state.setdefault("stops", [])
+    stops.append({**state["stop_after"], "ended": now, "how": how})
+    del stops[:-KEEP_ENDED]
+    state["stop_after"] = None
+
+
+def check_stop(folder, state, now):
+    """At every change to card's state: run SHUTDOWN once, if a stop is planned, its job has ended and the card is
+    empty (nothing running or waiting, no reservation, none waiting to reserve); let a plan past its time lapse."""
+    plan = state.get("stop_after")
+    if not plan or plan["shutdown_at"] is not None:
+        return
+    if now >= plan["until"]:
+        end_plan(state, now, "lapsed")
+        return
+    if state["jobs"] or active_reservation(state, now) or state["reserve_queue"]:
+        return
+    if not folder.conf.get("SHUTDOWN"):
+        why = "card.conf has no SHUTDOWN"
+    else:
+        try:
+            code, lines = run_setting(folder.conf["SHUTDOWN"], "SHUTDOWN")
+            why = None if code == 0 else f"SHUTDOWN exit {code}"
+        except CardError:
+            why = "SHUTDOWN could not start"
+    if why:
+        say(f"the planned server stop after job {plan['job']} failed: {why}")
+        end_plan(state, now, f"failed: {why}")
+        return
+    plan["shutdown_at"] = now
+    say(f"the server is being stopped, as planned after job {plan['job']}: {' '.join(lines) or 'SHUTDOWN ran'}")
 
 
 def note_use(state, use):
@@ -816,7 +852,7 @@ def command_status(folder, args, clock):
                           "waiting": waiting, "ended": state["ended"][-10:],
                           "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
                                                    for entry in state["reserve_queue"]],
-                          "memory": memory_now(folder.conf)}))
+                          "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}))
         return 0
     memory = memory_now(folder.conf)
     if memory is not None:
@@ -827,6 +863,8 @@ def command_status(folder, args, clock):
         turns = ", ".join(f"{entry['who']} ({format_duration(entry['duration'])})"
                           for entry in state["reserve_queue"])
         print(f"Reservations waiting, in turn order: {turns}.")
+    if state.get("stop_after"):
+        print(plan_line(state["stop_after"]))
     if running:
         job = running[0]
         print(f"Running: {label(job)} since {clock_time(job['started'])}, "
@@ -908,18 +946,87 @@ def command_stop(folder, args, clock):
         clock.sleep(POLL)
 
 
+def planned_job(state, number):
+    """The job a server stop may be planned after: waiting or running; else a refusal."""
+    plan = state.get("stop_after")
+    if plan:
+        raise CardError(f"card: a server stop is already planned, after job {plan['job']} ({plan['who']}): cancel it "
+                        "first with card cancel-stop", 121)
+    job = next((other for other in state["jobs"] if other["id"] == number), None)
+    if job is None and end_of(state, number):
+        raise CardError(f"card: job {number} has already ended: name a job that waits or runs", 121)
+    if job is None:
+        raise no_such_job(number)
+    return job
+
+
+def command_stop_after(folder, args, clock):
+    """card stop-after: plan that the server stops itself once this job has ended and the card is empty."""
+    if not folder.conf.get("SHUTDOWN"):
+        raise CardError("card: card.conf has no SHUTDOWN: add a line SHUTDOWN=THE COMMAND THAT STOPS THE SERVER "
+                        "(such as shutdown -h +10)", 121)
+    now = clock.now()
+    until = now + args.within
+    if args.dry_run:
+        job = planned_job(looking(folder, now), args.job)
+        print(f"card: would stop the server after {label(job)} ends and the card is empty, until "
+              f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}")
+        return 0
+    with folder.changing(now) as state:
+        job = planned_job(state, args.job)
+        state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None}
+    print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.")
+    return 0
+
+
+def command_cancel_stop(folder, args, clock):
+    """card cancel-stop: end the planned server stop; if SHUTDOWN has already run, call it off."""
+    with folder.changing(clock.now()) as state:
+        plan = state.get("stop_after")
+        if plan and args.who and plan["who"] != args.who:
+            raise CardError(f"card: the planned server stop is {plan['who']}'s, not {args.who}'s: it was not "
+                            "cancelled.", 121)
+        if plan:
+            end_plan(state, clock.now(), "cancelled")
+    if not plan:
+        print("card: no server stop is planned.")
+        return 0
+    if plan["shutdown_at"] is None:
+        print(f"card: the planned server stop after job {plan['job']} is cancelled.")
+        return 0
+    if not folder.conf.get("SHUTDOWN_CANCEL"):
+        raise CardError("card: the server's shutdown has already been asked for, and card.conf has no "
+                        "SHUTDOWN_CANCEL: call it off on the server by hand (shutdown -c)", 126)
+    code, _lines = run_setting(folder.conf["SHUTDOWN_CANCEL"], "SHUTDOWN_CANCEL")
+    if code:
+        raise CardError(f"card: SHUTDOWN_CANCEL failed (exit {code}): the server may still stop", 126)
+    print(f"card: the planned server stop after job {plan['job']} is cancelled; the server's shutdown was called "
+          "off (SHUTDOWN_CANCEL ran).")
+    return 0
+
+
+def plan_line(plan):
+    """status's line about a planned server stop."""
+    if plan["shutdown_at"] is None:
+        return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
+                f"{clock_time(plan['until'])} ({plan['who']}).")
+    return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."
+
+
 EXIT_CODES = """exit codes:
   0    done (for run: the command's own exit code; for wait: the code run gave the job)
   2    bad arguments
   120  the folder or its card.conf is missing or wrong
   121  refused: --no-wait and the job cannot start now, or reserved for another name; stop: the
-       job is another name's
+       job is another name's; stop-after, cancel-stop: no SHUTDOWN, a stop already planned, a job not
+       waiting or running, or another name's plan
   122  the job was stopped at its limit
   123  the command could not be started
   124  card itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up
        does not stop it: the job goes on, and its output is kept for card wait --output
   125  no such job (wait, stop)
-  126  the FREE command in card.conf failed or could not start (release --free)
+  126  the FREE command in card.conf failed or could not start (release --free), or
+       SHUTDOWN_CANCEL (cancel-stop)
   127  the job's card process had gone (wait)
   128  the job was stopped with card stop"""
 
@@ -1007,6 +1114,14 @@ def build_parser():
     stop_verb = verbs.add_parser("stop", help="take a job off the queue, or stop it if it runs")
     stop_verb.add_argument("job", type=int, help="the job's number")
     stop_verb.add_argument("--who", help="stop it only if it is this name's")
+    stop_after = verbs.add_parser("stop-after", help="plan that the server stops itself after this job, once "
+                                                     "the card is empty (SHUTDOWN in card.conf)")
+    stop_after.add_argument("job", type=int, help="the job's number")
+    stop_after.add_argument("--who", required=True, help="who asks for the stop")
+    stop_after.add_argument("--within", default="12h", help="the plan lapses after this long: 90m, 12h; at most 24h")
+    stop_after.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    cancel_stop = verbs.add_parser("cancel-stop", help="end the planned server stop, calling it off if asked")
+    cancel_stop.add_argument("--who", help="cancel it only if it is this name's")
     usage = verbs.add_parser("usage", help="who has used the card, and for how long")
     usage.add_argument("--since", metavar="YYYY-MM-DD", help="count only use after this day began")
     usage.add_argument("--json", action="store_true", help="the same as JSON, for programs")
@@ -1015,7 +1130,7 @@ def build_parser():
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
          "release": command_release, "wait": command_wait, "usage": command_usage,
-         "stop": command_stop}
+         "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop}
 
 
 def parse(argv):
@@ -1037,6 +1152,10 @@ def parse(argv):
                             'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '
                             "COMMAND", 2)
         check_name(args.name)
+    if args.verb == "stop-after":
+        args.within = parse_duration(args.within)
+        if args.within > 86400:
+            raise CardError("card: --within: at most 24h", 2)
     if args.verb == "reserve":
         args.duration = parse_duration(args.duration)
     return args

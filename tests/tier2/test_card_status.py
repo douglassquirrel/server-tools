@@ -133,6 +133,7 @@ def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_i
         "ended": [ended(number) for number in range(3, 13)],
         "reservations_waiting": [],
         "memory": None,
+        "stop_after": None,
     }
 
 
@@ -141,7 +142,7 @@ def test_status_as_json_of_an_idle_card(clock, folder, capsys):
     card_main(clock, "--dir", str(folder), "status", "--json")
     assert json.loads(capsys.readouterr().out) == {
         "reservation": None, "running": None, "waiting": [], "ended": [],
-        "reservations_waiting": [], "memory": None}
+        "reservations_waiting": [], "memory": None, "stop_after": None}
 
 
 def test_status_lists_a_job_that_never_started_and_every_ending_after_it(clock, folder, capsys):
