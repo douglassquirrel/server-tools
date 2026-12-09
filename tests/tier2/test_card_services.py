@@ -1,0 +1,171 @@
+"""Tier 2: card services and services --check (Miao task 12; PLAN.md, "card services: service files").
+
+The services are invented; their commands are sh and echo. Nothing here starts a service."""
+import json
+import os
+
+import pytest
+
+if os.environ.get("LMT_MIAO_TESTS") != "1":
+    pytest.skip("waiting for Miao", allow_module_level=True)
+
+from conftest import card_main
+
+
+def service(start="sh -c 'echo up'", stop="/bin/echo down", health="/bin/echo ok", maintainer="film-director-tools",
+            needs="56G"):
+    lines = [f"START={start}", f"STOP={stop}", f"HEALTH={health}", f"MAINTAINER={maintainer}"]
+    return "\n".join(lines + ([f"NEEDS={needs}"] if needs else [])) + "\n"
+
+
+@pytest.fixture
+def services(folder):
+    """A SERVICES folder in card's folder, with alpha and beta, named in card.conf."""
+    path = folder / "services"
+    path.mkdir(mode=0o755)
+    os.chmod(path, 0o755)
+    for name, text in (("alpha", service()), ("beta", service(maintainer="local-model-tools", needs=None))):
+        (path / f"{name}.conf").write_text(text, encoding="utf-8")
+        os.chmod(path / f"{name}.conf", 0o644)
+    with (folder / "card.conf").open("a", encoding="utf-8") as conf:
+        conf.write("SERVICES=services\n")
+    return path
+
+
+def card(clock, folder, *args):
+    return card_main(clock, "--dir", str(folder), *args)
+
+
+LISTED = (
+    "alpha (film-director-tools), needs 56G\n"
+    "  start: sh -c 'echo up'\n"
+    "  stop: /bin/echo down\n"
+    "  health: /bin/echo ok\n"
+    "beta (local-model-tools)\n"
+    "  start: sh -c 'echo up'\n"
+    "  stop: /bin/echo down\n"
+    "  health: /bin/echo ok\n")
+
+
+def test_lists_each_service_in_name_order(clock, folder, services, capsys):
+    (services / "README.txt").write_text("not a service\n")
+    assert card(clock, folder, "services") == 0
+    assert capsys.readouterr().out == LISTED
+
+
+def test_lists_them_as_json(clock, folder, services, capsys):
+    assert card(clock, folder, "services", "--json") == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "services": [
+            {"name": "alpha", "maintainer": "film-director-tools", "needs": "56G", "start": ["sh", "-c", "echo up"],
+             "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"]},
+            {"name": "beta", "maintainer": "local-model-tools", "needs": None, "start": ["sh", "-c", "echo up"],
+             "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"]}],
+        "unusable": []}
+
+
+def test_takes_a_whole_path_for_the_folder(clock, folder, services, capsys):
+    conf = (folder / "card.conf").read_text().replace("SERVICES=services", f"SERVICES={services}")
+    (folder / "card.conf").write_text(conf)
+    assert card(clock, folder, "services") == 0
+    assert capsys.readouterr().out == LISTED
+
+
+def test_says_so_when_card_conf_names_no_folder(clock, folder, capsys):
+    assert card(clock, folder, "services") == 0
+    assert capsys.readouterr().out == "No services: card.conf names no SERVICES folder.\n"
+
+
+def test_refuses_a_folder_that_is_not_there(clock, folder, capsys):
+    with (folder / "card.conf").open("a") as conf:
+        conf.write("SERVICES=nowhere\n")
+    assert card(clock, folder, "services") == 120
+    assert capsys.readouterr().err == f"card: the SERVICES folder {folder / 'nowhere'} does not exist\n"
+
+
+def test_a_file_others_can_write_is_listed_as_unusable_and_the_rest_are_listed(clock, folder, services, capsys):
+    (services / "gamma.conf").write_text(service())
+    os.chmod(services / "gamma.conf", 0o664)
+    assert card(clock, folder, "services") == 129
+    assert capsys.readouterr().out == LISTED + (
+        "gamma: cannot be used: gamma.conf can be written by others than card's user\n")
+
+
+def test_a_link_is_unusable(clock, folder, services, capsys):
+    (services / "gamma.conf").symlink_to(services / "alpha.conf")
+    assert card(clock, folder, "services", "--json") == 129
+    assert json.loads(capsys.readouterr().out)["unusable"] == [
+        {"name": "gamma", "why": "gamma.conf is a link, not a plain file"}]
+
+
+def test_a_wrong_file_is_unusable_with_its_reason(clock, folder, services, capsys):
+    (services / "gamma.conf").write_text(service().replace("HEALTH=/bin/echo ok\n", ""))
+    os.chmod(services / "gamma.conf", 0o644)
+    assert card(clock, folder, "services") == 129
+    assert capsys.readouterr().out.endswith(
+        "gamma: cannot be used: gamma.conf has no HEALTH: a service file needs START, STOP, HEALTH and MAINTAINER\n")
+
+
+def test_a_file_whose_name_is_not_a_service_name_is_unusable(clock, folder, services, capsys):
+    (services / "-x.conf").write_text(service())
+    os.chmod(services / "-x.conf", 0o644)
+    assert card(clock, folder, "services") == 129
+    assert capsys.readouterr().out.startswith(
+        "-x: cannot be used: '-x' is not a service name: letters, digits, '.', '_' and '-', starting with a letter or "
+        "digit\n")
+
+
+def test_a_folder_others_can_write_makes_every_service_unusable(clock, folder, services, capsys):
+    os.chmod(services, 0o775)
+    try:
+        assert card(clock, folder, "services") == 129
+    finally:
+        os.chmod(services, 0o755)
+    assert capsys.readouterr().err == (
+        f"card: the SERVICES folder {services} can be written by others than card's user: no service in it is used\n")
+
+
+def test_check_says_a_right_service_is_right_and_starts_nothing(clock, folder, services, capsys, tmp_path):
+    marker = tmp_path / "started"
+    (services / "alpha.conf").write_text(service(start=f"sh -c 'touch {marker}'"))
+    assert card(clock, folder, "services", "--check", "alpha") == 0
+    assert capsys.readouterr().out == (
+        "card: service alpha: the file is right, and its programs are there (sh, /bin/echo, /bin/echo).\n")
+    assert not marker.exists()
+
+
+def test_check_finds_a_program_that_is_not_there(clock, folder, services, capsys):
+    (services / "alpha.conf").write_text(service(health="/no/such/program --ready"))
+    assert card(clock, folder, "services", "--check", "alpha") == 129
+    assert capsys.readouterr().err == "card: service alpha: HEALTH's program /no/such/program is not there\n"
+
+
+def test_check_finds_a_program_not_on_path(clock, folder, services, capsys):
+    (services / "alpha.conf").write_text(service(start="no-such-program-here up"))
+    assert card(clock, folder, "services", "--check", "alpha") == 129
+    assert capsys.readouterr().err == "card: service alpha: START's program no-such-program-here is not there\n"
+
+
+def test_check_passes_on_why_a_file_is_unusable(clock, folder, services, capsys):
+    os.chmod(services / "alpha.conf", 0o666)
+    assert card(clock, folder, "services", "--check", "alpha") == 129
+    assert capsys.readouterr().err == (
+        "card: service alpha: alpha.conf can be written by others than card's user\n")
+
+
+def test_check_of_a_service_not_there_names_those_that_are(clock, folder, services, capsys):
+    assert card(clock, folder, "services", "--check", "zeta") == 121
+    assert capsys.readouterr().err == "card: there is no service 'zeta': the services are alpha and beta\n"
+
+
+def test_check_with_no_services_folder_says_so(clock, folder, capsys):
+    assert card(clock, folder, "services", "--check", "alpha") == 121
+    assert capsys.readouterr().err == "card: there is no service 'alpha': card.conf names no SERVICES folder\n"
+
+
+def test_a_wrong_card_conf_is_passed_on_naming_services_among_the_settings(clock, folder, capsys):
+    (folder / "card.conf").write_text("OWNER=ana\nCOLOUR=red\n", encoding="utf-8")
+    assert card(clock, folder, "status") == 120
+    assert capsys.readouterr().err == (
+        "card: card.conf line 2: unknown setting 'COLOUR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
+        "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES\n")
