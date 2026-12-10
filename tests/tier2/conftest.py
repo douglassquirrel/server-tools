@@ -271,3 +271,36 @@ def with_card(site, out=None, exit=0, monkeypatch=None):
     if out is not None:
         (site.test_dir / "answers" / "card.out").write_text(out, encoding="utf-8")
     (site.test_dir / "answers" / "card.exit").write_text(str(exit), encoding="utf-8")
+
+
+# server-card install's tests (Miao tasks 30 and 32): two invented commits, the stand-in git's calls.
+FIRST = "1eb23c3a1b2c" + "d" * 28
+SECOND = "90934e6a7b8c" + "e" * 28
+
+
+@pytest.fixture
+def install(site, tmp_path, monkeypatch):
+    """The site's server gex with an install folder; an invented tree for the stand-in git to archive."""
+    from servertools import servercard
+    base = site.server / "server-tools it's"
+    with site.settings.open("a", encoding="utf-8") as settings:
+        settings.write(f"install = {base}\n")
+    tree = tmp_path / "tree"
+    (tree / "servertools").mkdir(parents=True)
+    (tree / "card").write_text("#!/bin/sh\necho the card\n", encoding="utf-8")
+    (tree / "servertools" / "__init__.py").write_text("", encoding="utf-8")
+    (tree / "servertools" / "card.py").write_text("VERSION = 1\n", encoding="utf-8")
+    monkeypatch.setenv("AFTER_TEST_GIT_LOG", str(tmp_path / "git calls"))
+    monkeypatch.setenv("AFTER_TEST_GIT_TREE", str(tree))
+    monkeypatch.setenv("AFTER_TEST_GIT_COMMIT", FIRST)
+    monkeypatch.setattr(servercard, "CHECKOUT", tmp_path / "the checkout", raising=False)
+    site.card_state()
+    return base
+
+
+def git_calls(tmp_path):
+    """The stand-in git's calls, each as its list of arguments."""
+    log = tmp_path / "git calls"
+    if not log.exists():
+        return []
+    return [call.split("\0")[:-1] for call in log.read_bytes().decode("utf-8").split("\036")[:-1]]

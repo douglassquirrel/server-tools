@@ -8,42 +8,13 @@ import os
 import re
 
 import pytest
-from conftest import STUBS
+from conftest import FIRST, SECOND, STUBS, git_calls
 
 from servertools import servercard
-
-FIRST = "1eb23c3a1b2c" + "d" * 28
-SECOND = "90934e6a7b8c" + "e" * 28
-
-
-@pytest.fixture
-def install(site, tmp_path, monkeypatch):
-    """The site's server gex with an install folder; an invented tree for the stand-in git to archive."""
-    base = site.server / "server-tools it's"
-    with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"install = {base}\n")
-    tree = tmp_path / "tree"
-    (tree / "servertools").mkdir(parents=True)
-    (tree / "card").write_text("#!/bin/sh\necho the card\n", encoding="utf-8")
-    (tree / "servertools" / "__init__.py").write_text("", encoding="utf-8")
-    (tree / "servertools" / "card.py").write_text("VERSION = 1\n", encoding="utf-8")
-    monkeypatch.setenv("AFTER_TEST_GIT_LOG", str(tmp_path / "git calls"))
-    monkeypatch.setenv("AFTER_TEST_GIT_TREE", str(tree))
-    monkeypatch.setenv("AFTER_TEST_GIT_COMMIT", FIRST)
-    monkeypatch.setattr(servercard, "CHECKOUT", tmp_path / "the checkout", raising=False)
-    site.card_state()
-    return base
 
 
 def server_card(*args):
     return servercard.main(list(args))
-
-
-def git_calls(tmp_path):
-    log = tmp_path / "git calls"
-    if not log.exists():
-        return []
-    return [call.split("\0")[:-1] for call in log.read_bytes().decode("utf-8").split("\036")[:-1]]
 
 
 def test_the_first_install_makes_a_release_and_points_current_at_it(site, install, tmp_path, capfd):
@@ -167,10 +138,12 @@ def test_a_server_it_cannot_reach_is_143(site, install, capfd):
     assert "server-card: cannot reach server gex (ssh exit 255)" in capfd.readouterr().err
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao (task 32: --commit REF)")
 def test_install_takes_no_other_argument(site, install, capfd):
-    assert server_card("install", "--commit", "HEAD~1") == 2
+    assert server_card("install", "--keep") == 2
     assert capfd.readouterr().err == (
-        "server-card: install takes only --dry-run: server-card install [--dry-run]\n")
+        "server-card: install takes only --dry-run and --commit REF: server-card install [--commit REF] "
+        "[--dry-run]\n")
     assert site.ssh_calls() == []
 
 
