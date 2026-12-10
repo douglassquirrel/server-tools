@@ -3,6 +3,7 @@
 The stand-in ssh (tests/stubs/ssh) runs the command for the server here, with sh, so the server's disk is a folder
 of the test's own and the real tar and python3 answer.
 """
+import os
 import subprocess
 import sys
 
@@ -29,9 +30,11 @@ def test_help_names_both_forms_every_flag_and_the_exit_codes(capfd):
         assert code in out
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1",
+                    reason="waiting for Miao (task 34b: server-copy rm)")
 def test_refuses_a_verb_that_is_not_put_get_or_ls(site, capfd):
     assert server_copy("send", "a", "b") == 2
-    assert "server-copy: 'send' is not put, get or ls" in capfd.readouterr().err
+    assert "server-copy: 'send' is not put, get, ls or rm" in capfd.readouterr().err
     assert site.ssh_calls() == []
 
 

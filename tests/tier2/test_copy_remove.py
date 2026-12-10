@@ -4,31 +4,12 @@
 raises copybase.Refused. The stand-in ssh runs the server's side here, with the real python3, on a folder of the
 test's own standing in for the server's disk (its name has an apostrophe in it)."""
 import os
-import shlex
 import sys
 
 import pytest
 
 from servertools import copyremove, servers
 from servertools.copybase import Refused
-
-
-@pytest.fixture
-def disk(site):
-    """film's two folders on the server, jobs and clips, with things in them; and a folder that is nobody's."""
-    jobs, clips, other = site.server / "jobs", site.server / "clips it's", site.server / "other"
-    (jobs / "J1" / "out").mkdir(parents=True)
-    (jobs / "J1" / "job.json").write_text("{}\n", encoding="utf-8")
-    (jobs / "J1" / "out" / "a.png").write_text("pixels\n", encoding="utf-8")
-    (jobs / "J2").mkdir()
-    (jobs / "J2" / "in.txt").write_text("in\n", encoding="utf-8")
-    clips.mkdir()
-    (clips / "c1.mp4").write_text("clip\n", encoding="utf-8")
-    other.mkdir()
-    (other / "keep.txt").write_text("keep\n", encoding="utf-8")
-    with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"\n[owners gex]\nfilm = {shlex.quote(str(jobs))} {shlex.quote(str(clips))}/\n")
-    return jobs, clips, other
 
 
 def rm(site, who, *paths, dry_run=False):
