@@ -180,6 +180,11 @@ When it waits, it says why, once each time the reason changes: `job 1 (voices) i
 Reads only. With `--json`, the same facts as one JSON object for programs: `reservation` (or null),
 `running` (or null), `waiting` (in turn order) and `ended` (the last ten).
 
+With a SERVICES folder in card.conf, a line after the memory line says what card has loaded on the card, from its
+own record (it asks no service anything): `Loaded: alpha since 07:52Z (job 5); beta since 07:58Z (not started by
+card).`, or `Loaded: nothing.`; `--json` gains `loaded`, the record as kept (`{"alpha": {"since": SECONDS, "job":
+5}}`).
+
 ```
 $ ./card status
 Reserved: for ana until 19:22Z.
@@ -1144,6 +1149,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: before a job starts, `card run` stops the loaded services it neither uses nor keeps (with a
   SERVICES folder in card.conf); a STOP that fails refuses the job with exit 130. Written by Miao through `lmt-code`.
   The server's `card` must be brought up to date for it.
+- 10 December 2026: with a SERVICES folder in card.conf, `card status` gains a line saying what is loaded on the card
+  (`Loaded: alpha since 07:52Z (job 5).`, or `Loaded: nothing.`), and `--json` gains `loaded`. Nothing changes
+  without SERVICES. Written by Miao through `lmt-code` (first round, as written).
 
 ## Contributing
 

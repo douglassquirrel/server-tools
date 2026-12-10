@@ -42,6 +42,22 @@ def job_line(job):
     return f"limit {format_duration(job['limit'])}, {stopping}{tail}: {describe(job)}"
 
 
+def loaded_line(record):
+    """The 'Loaded: ...' line from the record of services on the card."""
+    if not record:
+        return "Loaded: nothing."
+    parts = []
+    for name in sorted(record):
+        entry = record[name]
+        since = clock_time(entry["since"])
+        job = entry.get("job")
+        if job is None:
+            parts.append(f"{name} since {since} (not started by card)")
+        else:
+            parts.append(f"{name} since {since} (job {job})")
+    return "Loaded: " + "; ".join(parts) + "."
+
+
 def command_status(folder, args, clock):
     """card status: what is reserved, what runs, what waits, what has ended. Reads only."""
     now = clock.now()
@@ -50,16 +66,22 @@ def command_status(folder, args, clock):
     running = [job for job in state["jobs"] if job["state"] == "running"]
     waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
                      key=lambda job: turn_key(job, folder.conf))
+    has_services = bool(folder.conf.get("SERVICES"))
     if args.json:
-        print(json.dumps({"reservation": held, "running": running[0] if running else None,
-                          "waiting": waiting, "ended": state["ended"][-10:],
-                          "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
-                                                   for entry in state["reserve_queue"]],
-                          "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}))
+        out = {"reservation": held, "running": running[0] if running else None,
+               "waiting": waiting, "ended": state["ended"][-10:],
+               "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
+                                        for entry in state["reserve_queue"]],
+               "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}
+        if has_services:
+            out["loaded"] = state.get("loaded", {})
+        print(json.dumps(out))
         return 0
     memory = memory_now(folder.conf)
     if memory is not None:
         print(f"Memory in use: {memory}")
+    if has_services:
+        print(loaded_line(state.get("loaded", {})))
     if held:
         if held.get("until") is None:
             print(f"Reserved: {pending_words(held)}.")

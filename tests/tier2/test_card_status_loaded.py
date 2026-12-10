@@ -8,11 +8,7 @@ import json
 import os
 import shlex
 
-import pytest
 from conftest import START, card_main, write_state
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 
 def conf(folder, *lines):
