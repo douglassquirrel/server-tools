@@ -9,9 +9,6 @@ import sys
 
 import pytest
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao (task 34a: removing a project's own files)", allow_module_level=True)
-
 from servertools import copyremove, servers
 from servertools.copybase import Refused
 
