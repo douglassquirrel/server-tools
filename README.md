@@ -193,6 +193,18 @@ runs to its end first. Reserving again as the holder replaces the reservation. A
 refused while it holds; with `--wait` it queues instead (the owner's ahead of the others'), and
 takes the card when its turn comes. `status` lists the reservations waiting.
 
+`--after-current` makes a reservation that stops nobody. If another name's job is running
+(stoppable or not), it is left to run, and the reservation begins when it ends, for the whole
+duration from then; meanwhile it holds the card as any reservation does, and never runs out.
+With nothing running, or the holder's own job running, it is an ordinary reservation. `status`
+shows a waiting one as `Reserved: for local-llm-trial for 15m once job 397 ends.`, and `release`
+ends it as any other.
+
+```
+$ ./card reserve 15m --after-current
+card: reserved for ana for 15m once job 1 (film) ends; it is left to run, and ends by 08:59Z at the latest.
+```
+
 `release` ends the reservation now; with `--who NAME`, only if that name holds it. With `--free`
 it then runs `FREE` from `card.conf` and prints what it says, so the next holder finds the card
 empty (exit 126 if it fails). Services that keep a model loaded with no call to unload it (vLLM)
@@ -1078,6 +1090,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `card run` takes `--uses NAME` and `--keeps NAME` (services; checked, kept on the job and shown,
   nothing started yet); `status` shows them on a job's line. Nothing changes for a job naming neither. Written by
   Miao through `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
+- 10 December 2026: `card reserve` takes `--after-current`: a reservation that waits for the job running to end,
+  stopping nobody, and begins then (see "card reserve and card release"). Plain `reserve` is unchanged. Written by
+  Miao through `lmt-code` (one mending round); the server's `card` must be brought up to date for it.
 
 ## Contributing
 

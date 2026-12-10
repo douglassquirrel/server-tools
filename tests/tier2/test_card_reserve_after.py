@@ -1,12 +1,7 @@
 """Tier 2: reserve --after-current, a reservation that stops nobody (Miao task 26; PLAN.md, "card reserve
 --after-current"; local-llm-trial's Request 08)."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import START, STUBS, card_main, end, other_job, read_state, write_state
 
 PENDING = {"who": "ana", "until": None, "after_job": 1, "duration": 900}
@@ -104,3 +99,11 @@ def test_plain_reserve_still_stops_a_stoppable_job(clock, folder, stand_in_proce
 def test_help_names_after_current(capsys):
     assert card_main(None, "reserve", "--help") == 0
     assert "--after-current" in capsys.readouterr().out
+
+
+def test_a_job_of_another_name_waiting_says_the_reservation_is_pending(clock, folder, capsys):
+    write_state(folder, [], reservation=dict(PENDING))
+    assert card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "1m",
+                     "--no-wait", "--", "true") == 121
+    assert capsys.readouterr().err == (
+        "card: job 1 cannot start now: the card is reserved for ana for 15m once job 1 ends. It was not queued.\n")

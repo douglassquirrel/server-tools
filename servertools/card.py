@@ -362,10 +362,20 @@ def check_program_exists(name, key, program):
             raise CardError(f"card: service {name}: {key}'s program {program} is not there", 129)
 
 
+def pending_words(reservation):
+    """The words for a pending reservation's end: 'for ana for 15m once job 1 ends'."""
+    return (f"for {reservation['who']} for {format_duration(reservation['duration'])} "
+            f"once job {reservation['after_job']} ends")
+
+
 def active_reservation(state, now):
     """The reservation still holding the card, or None."""
     reservation = state["reservation"]
-    if reservation and reservation["until"] > now:
+    if not reservation:
+        return None
+    if reservation.get("until") is None:
+        return reservation
+    if reservation["until"] > now:
         return reservation
     return None
 
@@ -552,9 +562,17 @@ def end_reservation(state, now):
 def expire_reservation(state, now):
     """A reservation that has run out is logged to its end and cleared."""
     held = state["reservation"]
-    if held and held["until"] <= now:
+    if held and held.get("until") is not None and held["until"] <= now:
         end_reservation(state, held["until"])
         state["reservation"] = None
+
+
+def begin_pending_reservation(state, job_id, now):
+    """If a reservation is pending after this job, it begins now."""
+    res = state.get("reservation")
+    if res and res.get("until") is None and res.get("after_job") == job_id:
+        state["reservation"] = {"who": res["who"], "until": now + res["duration"]}
+        state["reservation_since"] = now
 
 
 def record_end(state, job, now, how, code):
@@ -566,6 +584,7 @@ def record_end(state, job, now, how, code):
     if job.get("started") is not None:
         note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"],
                          "to": now})
+    begin_pending_reservation(state, job["id"], now)
     state.setdefault("_forgotten", []).extend(entry["id"] for entry in state["ended"][:-KEEP_ENDED])
     del state["ended"][:-KEEP_ENDED]
 
@@ -594,6 +613,8 @@ def why_waiting(state, conf, job, now):
                 f"since {clock_time(other['started'])}")
     reservation = active_reservation(state, now)
     if reservation and reservation["who"] != job["who"]:
+        if reservation.get("until") is None:
+            return f"the card is reserved {pending_words(reservation)}"
         return (f"the card is reserved for {reservation['who']} "
                 f"until {clock_time(reservation['until'])}")
     ahead = sum(1 for other in state["jobs"]
@@ -942,7 +963,7 @@ def watch(folder, job, child, clock):
         if any(other["id"] == job["id"] and other.get("stop") for other in state["jobs"]):
             return "stopped by card stop", stop(child, job["id"], grace, clock)
         reservation = active_reservation(state, clock.now())
-        if job["stoppable"] and reservation and reservation["who"] != job["who"]:
+        if job["stoppable"] and reservation and reservation["who"] != job["who"] and reservation.get("until") is not None:
             return "reserved", stop(child, job["id"], grace, clock)
 
 
@@ -961,6 +982,8 @@ def what_blocks(state, conf, who, entry, now):
     """
     held = active_reservation(state, now)
     if held and held["who"] != who:
+        if held.get("until") is None:
+            return f"it is reserved {pending_words(held)}"
         return f"it is reserved for {held['who']} until {clock_time(held['until'])}"
     queue = state["reserve_queue"]
     ahead = queue[:queue.index(entry)] if entry in queue else (
@@ -983,6 +1006,25 @@ def join_queue(state, conf, args, now):
     return entry
 
 
+def pending_effect(job):
+    """What a pending reservation does to the job running, in words."""
+    return (f"it is left to run, and ends by "
+            f"{clock_time(job['started'] + job['limit'])} at the latest.")
+
+
+def take_reservation(state, args, now):
+    """Set the reservation in state; returns (running_jobs, pending)."""
+    running = [job for job in state["jobs"] if job["state"] == "running"]
+    pending = False
+    if args.after_current and running and running[0]["who"] != args.who:
+        state["reservation"] = {"who": args.who, "until": None, "after_job": running[0]["id"],
+                                "duration": args.duration}
+        pending = True
+    else:
+        state["reservation"] = {"who": args.who, "until": now + args.duration}
+    return running, pending
+
+
 def command_reserve(folder, args, clock):
     """card reserve: hold the card for a name (with --wait, once its turn comes), and say what
     happens to the job running."""
@@ -998,8 +1040,7 @@ def command_reserve(folder, args, clock):
                     state["reserve_queue"].remove(entry)
                 if not (state["reservation"] and state["reservation"]["who"] == args.who):
                     state["reservation_since"] = now
-                state["reservation"] = {"who": args.who, "until": now + args.duration}
-                running = [job for job in state["jobs"] if job["state"] == "running"]
+                running, pending = take_reservation(state, args, now)
                 break
             if not args.wait:
                 raise refusal(blocked, args.who)
@@ -1014,8 +1055,13 @@ def command_reserve(folder, args, clock):
             say(f"{args.who} waits for the card: {blocked}.")
             said = blocked
         clock.sleep(POLL)
-    print(f"card: reserved for {args.who} until {clock_time(now + args.duration)}. "
-          f"{effect_on(running, args.who)}")
+    if pending:
+        job = running[0]
+        print(f"card: reserved for {args.who} for {format_duration(args.duration)} once job {job['id']} "
+              f"({job['who']}) ends; {pending_effect(job)}")
+    else:
+        print(f"card: reserved for {args.who} until {clock_time(now + args.duration)}. "
+              f"{effect_on(running, args.who)}")
     return 0
 
 
@@ -1037,8 +1083,13 @@ def dry_reserve(folder, args, clock):
     if blocked:
         raise refusal(blocked, args.who)
     running = [job for job in state["jobs"] if job["state"] == "running"]
-    print(f"card: would reserve for {args.who} until {clock_time(now + args.duration)}. "
-          f"{effect_on(running, args.who)}")
+    if args.after_current and running and running[0]["who"] != args.who:
+        job = running[0]
+        print(f"card: would reserve for {args.who} for {format_duration(args.duration)} once job {job['id']} "
+              f"({job['who']}) ends; it is left to run.")
+    else:
+        print(f"card: would reserve for {args.who} until {clock_time(now + args.duration)}. "
+              f"{effect_on(running, args.who)}")
     return 0
 
 
@@ -1179,8 +1230,13 @@ def command_status(folder, args, clock):
     memory = memory_now(folder.conf)
     if memory is not None:
         print(f"Memory in use: {memory}")
-    print(f"Reserved: for {held['who']} until {clock_time(held['until'])}." if held
-          else "Reserved: no.")
+    if held:
+        if held.get("until") is None:
+            print(f"Reserved: {pending_words(held)}.")
+        else:
+            print(f"Reserved: for {held['who']} until {clock_time(held['until'])}.")
+    else:
+        print("Reserved: no.")
     if state["reserve_queue"]:
         turns = ", ".join(f"{entry['who']} ({format_duration(entry['duration'])})"
                           for entry in state["reserve_queue"])
@@ -1428,6 +1484,8 @@ def build_parser():
     reserve.add_argument("--wait", action="store_true",
                          help="if another holds the card, queue for the next turn instead of refusing")
     reserve.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    reserve.add_argument("--after-current", action="store_true",
+                         help="do not stop the job running now: the reservation begins when it ends")
     release = verbs.add_parser("release", help="end the reservation now")
     release.add_argument("--who", help="end it only if this name holds it")
     release.add_argument("--free", action="store_true",
