@@ -221,3 +221,10 @@ def test_the_jobs_in_the_state_are_left_as_they_were(site, stand_in_process):
     before = json.loads((site.queue / "state.json").read_text(encoding="utf-8"))["jobs"]
     card_pause()
     assert read_state(site.queue)["jobs"] == before
+
+
+def test_when_cards_status_fails_its_own_message_and_code_are_passed_on(site, capfd):
+    site.card_state()
+    (site.queue / "state.json").write_text("not json at all\n", encoding="utf-8")
+    assert card_pause() == 120
+    assert "state.json" in capfd.readouterr().err
