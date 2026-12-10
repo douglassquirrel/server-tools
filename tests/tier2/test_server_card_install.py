@@ -129,8 +129,9 @@ def test_an_archive_git_cannot_make_installs_nothing(site, install, capfd, monke
 def test_a_copy_that_fails_on_the_server_leaves_no_release_and_current_as_it_was(site, install, capfd, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_GIT_GARBAGE", "1")
     assert server_card("install") == 144
-    assert capfd.readouterr().err.endswith(
-        "server-card: the install on gex failed (exit 1, the server's words above); current was not changed\n")
+    # tar's own exit code: 1 from the Mac's tar, 2 from GNU tar on a Linux server.
+    assert re.search(r"server-card: the install on gex failed \(exit [12], the server's words above\); current was "
+                     r"not changed\n\Z", capfd.readouterr().err)
     assert not (install / "releases" / FIRST[:12]).exists()
     assert not os.path.lexists(install / "current")
 
