@@ -78,6 +78,18 @@ export CARD_DIR=~/card-queue
 
 Every user of the card must use the same folder (give it with `--dir DIR` or `CARD_DIR`).
 
+On the Mac, the tools that reach a server (`server-card`, `card-pause`, `after-job`, `server-run`, `server-copy`,
+`server-up`, `card-view`, `aws-server`) read one settings file (see "The settings file" under after-job). They look for
+it in `--settings FILE`, then in `SERVER_TOOLS_SETTINGS`, then as `servers.conf` in the folder you run them from. To
+run them from any folder, name it once in your shell's startup file (`~/.zshrc` for Terminal's zsh), then open a new
+Terminal window:
+
+```bash
+echo 'export SERVER_TOOLS_SETTINGS="$HOME/servers/servers.conf"' >> ~/.zshrc
+```
+
+(with your own file's path in place of `$HOME/servers/servers.conf`).
+
 ## Quick start
 
 ```
