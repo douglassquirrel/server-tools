@@ -41,7 +41,8 @@ EXIT_CODES = """exit codes:
   179  the settings file, known_hosts, the record or the code file cannot be written
   180  stop-after: card on the server refused it, or could not be asked
   181  stop --unattended: card has work on the server, or cannot be asked; the OK is kept
-  182  firewall: the server's firewall keeps this Mac out"""
+  182  firewall: the server's firewall keeps this Mac out
+  183  let-me-in: the Mac's address is not one public IPv4 address"""
 
 CODE = re.compile(r"[0-9]{6}")
 INSTANCE = re.compile(r"i-[0-9a-f]{8,32}")
@@ -248,7 +249,9 @@ def build_parser():
                     "[--code CODE]\n"
                     "  aws-server [--settings FILE] [--server NAME] stop-after JOB [--within DURATION] [--code CODE] "
                     "[--dry-run]\n"
-                    "  aws-server [--settings FILE] [--server NAME] firewall [--json]",
+                    "  aws-server [--settings FILE] [--server NAME] firewall [--json]\n"
+                    "  aws-server [--settings FILE] [--server NAME] let-me-in [--keep RANGE]... [--code CODE] "
+                    "[--dry-run]",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, else "
                                            "servers.conf here)")
@@ -283,7 +286,22 @@ def build_parser():
     wall = verbs.add_parser("firewall", help="whether the server's firewall lets this Mac in on its ssh port; "
                                               "reads only")
     wall.add_argument("--json", action="store_true", help="say it as JSON")
+    door = verbs.add_parser("let-me-in", help="with an OK, let this Mac in on the server's ssh port and take off "
+                                              "the rules let-me-in added before")
+    door.add_argument("--keep", type=address_range, action="append", default=[], metavar="RANGE",
+                      help="an address range whose rule let-me-in added is kept, not taken off (again for more)")
+    door.add_argument("--code", help="the OK: the 6 digits the phone's authenticator app shows now")
+    door.add_argument("--dry-run", action="store_true",
+                      help="say what it would change, ask AWS whether it would, and change nothing")
     return parser
+
+
+def address_range(text):
+    """An address range as AWS writes it (198.51.100.0/24, 203.0.113.5/32), for --keep."""
+    try:
+        return str(ipaddress.ip_network(text, strict=False))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an address range, such as 203.0.113.5/32") from None
 
 
 def choose_server(settings, name, path):
@@ -830,9 +848,8 @@ def mac_address():
                   "network", 174)
 
 
-def firewall(run):
-    """Whether the server's security groups let this Mac in on its ssh port, and the rules for that port."""
-    port, mac = run.server["port"], mac_address()
+def server_groups(run):
+    """The ids of the server's security groups, in the order AWS gives them."""
     done = run.aws_call("describe-instances", "--query", GROUPS_QUERY)
     if done.returncode != 0:
         raise aws_refusal("describe the server", done.stderr)
@@ -843,14 +860,31 @@ def firewall(run):
     except ValueError:
         raise Refused("aws-server: AWS's answer about the server's security groups is not in the form aws-server "
                       f"knows: {done.stdout.strip()[:200]!r}", 174) from None
+    return groups
+
+
+def read_groups(run, groups, query):
+    """describe-security-groups for these groups, with this query; AWS's answer as text."""
     done = run.aws_run("describe-security-groups", "--group-ids", *groups, "--output", "json", "--no-cli-pager",
-                       "--query", "SecurityGroups[].IpPermissions[]")
+                       "--query", query)
     if done.returncode != 0:
-        code, words = aws_error(done.stderr)
-        raise Refused("aws-server: AWS refused to read the server's firewall" + (f" ({code})" if code else "")
-                      + f": {words}" + (" The key may not read security groups until its owner allows "
-                                        "ec2:DescribeSecurityGroups." if code == "UnauthorizedOperation" else ""), 174)
-    rules = firewall_rules(done.stdout, port)
+        raise change_refusal("read the server's firewall", done.stderr, "read", "ec2:DescribeSecurityGroups")
+    return done.stdout
+
+
+def change_refusal(what, err, how, permission, tail=""):
+    """AWS's refusal of a firewall action, naming the permission the key lacks when AWS says it lacks one."""
+    code, words = aws_error(err)
+    lacks = (f" The key may not {how} security groups until its owner allows {permission}."
+             if code == "UnauthorizedOperation" else "")
+    return Refused(f"aws-server: AWS refused to {what}" + (f" ({code})" if code else "") + f": {words}{lacks}{tail}",
+                   174)
+
+
+def firewall(run):
+    """Whether the server's security groups let this Mac in on its ssh port, and the rules for that port."""
+    port, mac = run.server["port"], mac_address()
+    rules = firewall_rules(read_groups(run, server_groups(run), "SecurityGroups[].IpPermissions[]"), port)
     by = letting_in(rules, mac)
     if run.args.json:
         print(json.dumps({"server": run.name, "mac_address": mac, "port": port, "let_in": by is not None, "by": by,
@@ -863,16 +897,135 @@ def firewall(run):
               + (f" ({words})" if words else ""))
     else:
         whole = f"{mac}/32" if ipaddress.ip_address(mac).version == 4 else f"{mac}/128"
-        print(f"{run.name}: the firewall keeps this Mac out on ssh (port {port}): add {whole} in AWS's console "
-              "(aws-server never changes a rule)")
+        print(f"{run.name}: the firewall keeps this Mac out on ssh (port {port}): run  aws-server let-me-in  (with "
+              f"an OK), or add {whole} in AWS's console")
     print(f"rules for ssh (port {port}):" + ("" if rules else " none"))
     for cidr, words in rules:
         print(f"  {cidr}  {words or '(no description)'}")
     return 0 if by else 182
 
 
+OWN_MARK = "aws-server let-me-in "
+RULES_QUERY = "SecurityGroups[].{GroupId:GroupId,IpPermissions:IpPermissions}"
+# IPv4 blocks no public address is in: this, private, shared (carriers'), loopback, link-local, multicast, reserved.
+# The documentation blocks are left out on purpose: no network gives them, and the tests' invented addresses are there.
+NOT_PUBLIC = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+              "192.168.0.0/16", "224.0.0.0/4", "240.0.0.0/4")
+
+
+def public_ipv4(mac):
+    """A refusal unless the Mac's address is one public IPv4 address."""
+    where = ipaddress.ip_address(mac)
+    if where.version != 4 or any(where in ipaddress.ip_network(block) for block in NOT_PUBLIC):
+        raise Refused(f"aws-server: the Mac's address now, {mac}, is not one public IPv4 address, so no rule is "
+                      "added for it: nothing was done", 183)
+
+
+def group_rules(text, port):
+    """(group, address range, description) of each rule letting TCP in on port, from AWS's answer by group."""
+    try:
+        groups = json.loads(text)
+        pairs = [(group["GroupId"], json.dumps(group["IpPermissions"])) for group in groups]
+        if not all(isinstance(group, str) for group, _permissions in pairs):
+            raise TypeError(groups)
+    except (ValueError, TypeError, KeyError):
+        raise Refused("aws-server: AWS's answer about the firewall is not in the form aws-server knows: "
+                      f"{text.strip()[:200]!r}", 174) from None
+    return [(group, cidr, words) for group, permissions in pairs for cidr, words in firewall_rules(permissions, port)]
+
+
+def rule_call(run, verb, group, cidr, description=None, dry=False):
+    """aws ec2 VERB-security-group-ingress for one TCP rule on the server's ssh port; its finished process."""
+    entry = {"CidrIp": cidr, **({"Description": description} if description else {})}
+    port = run.server["port"]
+    permissions = [{"IpProtocol": "tcp", "FromPort": port, "ToPort": port, "IpRanges": [entry]}]
+    return run.aws_run(f"{verb}-security-group-ingress", "--group-id", group, "--ip-permissions",
+                       json.dumps(permissions), *(["--dry-run"] if dry else []), "--output", "json", "--no-cli-pager")
+
+
+def let_me_in_plan(run, mac):
+    """What let-me-in would change: (group, range) to add or None, and its own old rules to take off."""
+    groups = server_groups(run)
+    rules = group_rules(read_groups(run, groups, RULES_QUERY), run.server["port"])
+    by = letting_in([(cidr, words) for _group, cidr, words in rules], mac)
+    keep = {f"{mac}/32", *run.args.keep}
+    old = [(group, cidr, words) for group, cidr, words in rules
+           if words.startswith(OWN_MARK) and str(ipaddress.ip_network(cidr, strict=False)) not in keep]
+    return (None if by else (groups[0], f"{mac}/32")), old, by, rules
+
+
+def let_me_in_words(run, mac, add, old):
+    """The dialog's question for this change."""
+    count = len(old)
+    rules = f"{count} old rule{'s' if count != 1 else ''} aws-server let-me-in added"
+    ranges = f"({', '.join(cidr for _group, cidr, _words in old)})"
+    if not add:
+        return f"Take off {rules} to the AWS server {run.name}'s firewall {ranges}?"
+    return (f"Let this Mac ({mac}) in to the AWS server {run.name} on ssh (port {run.server['port']})"
+            + (f", and take off {rules} {ranges}" if old else "") + "?")
+
+
+def let_me_in_dry(run, record, add, old):
+    """AWS's own dry run of each change: it checks the permissions and changes nothing."""
+    for verb, group, cidr, what, how, permission in (
+            [("authorize", *add, "add the rule", "change", "ec2:AuthorizeSecurityGroupIngress")] if add else []) + [
+            ("revoke", group, cidr, f"take off {cidr}", "change", "ec2:RevokeSecurityGroupIngress")
+            for group, cidr, _words in old]:
+        done = rule_call(run, verb, group, cidr, dry=True)
+        if not (done.returncode != 0 and aws_error(done.stderr)[0] == "DryRunOperation"):
+            record.line(f"dry run: AWS refused to {what}: {aws_error(done.stderr)[1]}")
+            raise change_refusal(what, done.stderr if done.returncode != 0 else "(no DryRunOperation)", how,
+                                 permission)
+    parts = ([f"add {add[1]}"] if add else []) + (
+        [f"take off {', '.join(cidr for _group, cidr, _words in old)}"] if old else [])
+    say(record, f"dry run: AWS says it would {' and '.join(parts)}; nothing was changed")
+    return 0
+
+
+def let_me_in_change(run, record, add, old):
+    """Add the rule, then take off each old one, saying and recording each step."""
+    if add:
+        group, cidr = add
+        done = rule_call(run, "authorize", group, cidr, f"{OWN_MARK}{utc(run.clock.now(), '%Y-%m-%dT%H:%MZ')}")
+        if done.returncode != 0:
+            record.line(f"AWS refused to add {cidr} ({aws_error(done.stderr)[0]}): {aws_error(done.stderr)[1]}")
+            raise change_refusal("add the rule", done.stderr, "change", "ec2:AuthorizeSecurityGroupIngress")
+        say(record, f"added {cidr} to {group}")
+    for group, cidr, _words in old:
+        done = rule_call(run, "revoke", group, cidr)
+        if done.returncode != 0:
+            record.line(f"AWS refused to take off {cidr} ({aws_error(done.stderr)[0]}): {aws_error(done.stderr)[1]}")
+            raise change_refusal(f"take off {cidr}", done.stderr, "change", "ec2:RevokeSecurityGroupIngress",
+                                 " This Mac is let in; the old rule is left.")
+        say(record, f"took off {cidr} from {group}")
+
+
+def let_me_in(run):
+    """Let this Mac in on the server's ssh port and take off this command's old rules, with Squirrel's OK."""
+    port, mac = run.server["port"], mac_address()
+    public_ipv4(mac)
+    add, old, by, rules = let_me_in_plan(run, mac)
+    print(f"the Mac's address now: {mac}")
+    if not add and not old:
+        words = next(words for _group, cidr, words in rules if cidr == by)
+        print(f"{run.name}: the firewall lets this Mac in on ssh (port {port}), by {by}"
+              + (f" ({words})" if words else "") + ": nothing to do")
+        return 0
+    record = Record(run)
+    if add:
+        say(record, f"to add {add[1]} to {add[0]}", f"to add: {add[1]} to {add[0]}, for ssh (port {port})")
+    for group, cidr, words in old:
+        say(record, f"to take off {cidr} from {group}", f"to take off: {cidr} from {group} ({words})")
+    if run.args.dry_run:
+        return let_me_in_dry(run, record, add, old)
+    approve(run, record, let_me_in_words(run, mac, add, old))
+    let_me_in_change(run, record, add, old)
+    print(f"{run.name}: this Mac ({mac}) is let in on ssh (port {port})")
+    return 0
+
+
 VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop, "stop-after": stop_after,
-         "firewall": firewall}
+         "firewall": firewall, "let-me-in": let_me_in}
 
 
 def main(argv, clock=None):

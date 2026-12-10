@@ -44,8 +44,8 @@ def test_says_the_firewall_keeps_this_mac_out_and_what_to_add(aws_site, clock, c
     assert aws_server(clock, "firewall") == 182
     assert capfd.readouterr().out.startswith(
         "the Mac's address now: 192.0.2.9\n"
-        "aws: the firewall keeps this Mac out on ssh (port 22): add 192.0.2.9/32 in AWS's console (aws-server never "
-        "changes a rule)\n")
+        "aws: the firewall keeps this Mac out on ssh (port 22): run  aws-server let-me-in  (with an OK), or add "
+        "192.0.2.9/32 in AWS's console\n")
 
 
 def test_says_when_there_is_no_rule_for_ssh(aws_site, clock, capfd):

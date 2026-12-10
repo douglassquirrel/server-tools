@@ -792,6 +792,7 @@ aws-server [--settings FILE] [--server NAME] stop [--code CODE | --unattended] [
 aws-server [--settings FILE] [--server NAME] allow-stop [--within DURATION] [--reason TEXT] [--code CODE]
 aws-server [--settings FILE] [--server NAME] stop-after JOB [--within DURATION] [--code CODE] [--dry-run]
 aws-server [--settings FILE] [--server NAME] firewall [--json]
+aws-server [--settings FILE] [--server NAME] let-me-in [--keep RANGE]... [--code CODE] [--dry-run]
 ```
 
 Run on the Mac, through the secret set that holds the AWS key, so the key is in the environment
@@ -924,7 +925,8 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
 | 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked | |
 | 181 | `stop --unattended`: card has work on the server, or cannot be asked; the OK given ahead is kept | try later |
-| 182 | `firewall`: the server's firewall keeps this Mac out | add the address it names, in AWS's console |
+| 182 | `firewall`: the server's firewall keeps this Mac out | `aws-server let-me-in`, or add the address it names in AWS's console |
+| 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
 
 ### An OK given ahead: allow-stop and stop --unattended
 
@@ -975,8 +977,35 @@ rules for ssh (port 22):
 ```
 
 (from the tests' stand-ins: it has not yet been run against AWS.) Exit 0 if let in, 182 if kept
-out, with the address to add. It never adds or removes a rule. The AWS key needs leave to read
+out, naming `let-me-in` and the address to add. It never adds or removes a rule. The AWS key needs leave to read
 security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174 and says so.
+
+### let-me-in
+
+For a Mac on a new network (a café, the phone in a taxi), which the server's firewall keeps out. It looks as
+`firewall` does, then, with an OK (the dialog, or `--code`), adds one rule: TCP on the server's ssh port only, from
+the Mac's address now as a `/32`, to the first security group the server lists, described `aws-server let-me-in`
+and the time. In the same OK it takes off the rules it added before (their description starts `aws-server
+let-me-in `), except the one for the address now and any range given with `--keep`. Rules it did not add (a home
+address added by hand in AWS's console, say) are never touched. The rule is added first and the old ones taken off
+after, so a failure never shuts the Mac out:
+
+```
+$ secrets run aws-llm-trial -- aws-server let-me-in
+the Mac's address now: 192.0.2.9
+to add: 192.0.2.9/32 to sg-0123456789abcdef0, for ssh (port 22)
+to take off: 203.0.113.5/32 from sg-0fedcba9876543210 (aws-server let-me-in 2027-01-14T19:30Z)
+added 192.0.2.9/32 to sg-0123456789abcdef0
+took off 203.0.113.5/32 from sg-0fedcba9876543210
+aws: this Mac (192.0.2.9) is let in on ssh (port 22)
+```
+
+(from the tests' stand-ins: it has not yet been run against AWS.) With nothing to do (let in, no old rule of its
+own) it says so and asks nothing. `--dry-run` asks no OK and has AWS check each change without making it. Each step
+goes in the day's record. It refuses an address that is not one public IPv4 address (183). The AWS key needs three
+permissions: `ec2:DescribeSecurityGroups`, `ec2:AuthorizeSecurityGroupIngress` and
+`ec2:RevokeSecurityGroupIngress`; AWS's refusal of any of them is 174 and names the one missing. A rule added and an
+old one then refused: said plainly, the old rule left. It never starts or stops the server.
 
 ## Errors and exit codes: card
 
@@ -1152,6 +1181,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: with a SERVICES folder in card.conf, `card status` gains a line saying what is loaded on the card
   (`Loaded: alpha since 07:52Z (job 5).`, or `Loaded: nothing.`), and `--json` gains `loaded`. Nothing changes
   without SERVICES. Written by Miao through `lmt-code` (first round, as written).
+- 10 December 2026: `aws-server let-me-in` is new: with an OK, it lets the Mac in on the server's ssh port from the
+  network it is on, and takes off the rules it added before (see "let-me-in"); exit code 183 is new. `firewall`'s
+  line for a Mac kept out now names it. The AWS key needs leave to change security groups for it. Not yet run
+  against AWS.
 
 ## Contributing
 
