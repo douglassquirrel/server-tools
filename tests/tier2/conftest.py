@@ -322,5 +322,5 @@ def disk(site):
     other.mkdir()
     (other / "keep.txt").write_text("keep\n", encoding="utf-8")
     with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"projects = {film.parent}/\n\n[owners gex]\nfilm = {shlex.quote(str(film))}\n")
+        settings.write(f"projects = {film.parent}/\n")
     return jobs, clips, other
