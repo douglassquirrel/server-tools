@@ -65,7 +65,8 @@ skipped if the UTC day changes during it. Still as given: waiting on the program
 hundredth of a second, as it is a real process they wait on.
 
 `test_card_leftovers.py` (in `tier2/`) runs real jobs that leave a real `sleep` behind, and looks that it is gone.
-`card.py` stands at 99%: not reached are a group that empties between card's last look and its SIGKILL; a service
+card's modules (`card.py` and the `card*.py` beside it, split by concern on 10 December 2026) stand at 99 to 100%: not reached
+are a group that empties between card's last look and its SIGKILL (cardjobs.py); in cardservices.py, a service
 folder or file owned by another user (a test cannot make one without root); a service file gone between the folder's
 listing and its `lstat`; and parse_service's last `elif`, which every key reaches true.
 

@@ -1,0 +1,294 @@
+"""card's folder and state.json: the lock, the queue's order, reservations as kept, a job's end, and how card
+speaks of a job."""
+import contextlib
+import fcntl
+import json
+import os
+import shlex
+from pathlib import Path
+
+from servertools.cardbase import (
+    KEEP_ENDED,
+    RUN_CODES,
+    CardError,
+    clock_time,
+    format_duration,
+    is_alive,
+    parse_conf,
+    run_setting,
+    say,
+)
+
+
+def pending_words(reservation):
+    """The words for a pending reservation's end: 'for ana for 15m once job 1 ends'."""
+    return (f"for {reservation['who']} for {format_duration(reservation['duration'])} "
+            f"once job {reservation['after_job']} ends")
+
+
+def active_reservation(state, now):
+    """The reservation still holding the card, or None."""
+    reservation = state["reservation"]
+    if not reservation:
+        return None
+    if reservation.get("until") is None:
+        return reservation
+    if reservation["until"] > now:
+        return reservation
+    return None
+
+
+def whose_turn(state, conf, now):
+    """The number of the job that may start now, or None."""
+    if any(job["state"] == "running" for job in state["jobs"]):
+        return None
+    waiting = [job for job in state["jobs"] if job["state"] == "waiting"]
+    reservation = active_reservation(state, now)
+    if reservation:
+        waiting = [job for job in waiting if job["who"] == reservation["who"]]
+    if not waiting:
+        return None
+    return min(waiting, key=lambda job: turn_key(job, conf))["id"]
+
+
+def turn_key(job, conf):
+    """Sort key: put-back jobs, then the owner's, then short ones, then long; first come first."""
+    if job["who"] == conf["OWNER"]:
+        rank = 0
+    elif job["limit"] <= conf["SHORT"]:
+        rank = 1
+    else:
+        rank = 2
+    return (not job["requeued"], rank, job["id"])
+
+
+class Folder:
+    """The state folder: card.conf, which the user writes, and state.json, which card keeps."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        if not self.path.is_dir():
+            raise CardError(
+                f"card: the folder {self.path} does not exist: make it and put a card.conf in it"
+            )
+        conf_path = self.path / "card.conf"
+        if not conf_path.is_file():
+            raise CardError(
+                f"card: there is no card.conf in {self.path}: write one with a line OWNER=NAME"
+            )
+        self.conf = parse_conf(conf_path.read_text(encoding="utf-8"))
+        self.state_path = self.path / "state.json"
+
+    def load(self):
+        """The state as it is now; a fresh one if card has kept none yet."""
+        if not self.state_path.exists():
+            return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
+        try:
+            state = json.loads(self.state_path.read_text(encoding="utf-8"))
+            state.setdefault("reserve_queue", [])
+            return state
+        except (ValueError, OSError):
+            raise CardError(
+                f"card: {self.state_path} cannot be read: move it aside, and card will start a "
+                "fresh one (the queue and its record are lost)"
+            ) from None
+
+    @contextlib.contextmanager
+    def changing(self, now):
+        """The state, locked against every other card process, written back when the block ends."""
+        with open(self.path / "lock", "a", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            state = self.load()
+            clear_gone(state, now)
+            expire_reservation(state, now)
+            yield state
+            check_stop(self, state, now)
+            uses = state.pop("_uses", [])
+            forgotten = state.pop("_forgotten", [])
+            temporary = self.state_path.with_name("state.json.new")
+            temporary.write_text(json.dumps(state, indent=1), encoding="utf-8")
+            os.replace(temporary, self.state_path)
+            if uses:
+                with open(self.path / "usage.log", "a", encoding="utf-8") as log:
+                    log.write("".join(json.dumps(use) + "\n" for use in uses))
+            for number in forgotten:
+                with contextlib.suppress(FileNotFoundError):
+                    self.output_path(number).unlink()
+
+    def output_path(self, number):
+        """The file that keeps job number's output."""
+        return self.path / "output" / f"{number}.log"
+
+    def open_output(self, number):
+        """job number's output file, made empty, readable by card's user only, for appending."""
+        folder = self.path / "output"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(folder, 0o700)
+        handle = os.open(self.output_path(number), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND,
+                         0o600)
+        os.fchmod(handle, 0o600)
+        return os.fdopen(handle, "ab", buffering=0)
+
+
+def end_plan(state, now, how):
+    """The planned server stop is over (lapsed, cancelled, failed): kept among the last ten, and cleared."""
+    stops = state.setdefault("stops", [])
+    stops.append({**state["stop_after"], "ended": now, "how": how})
+    del stops[:-KEEP_ENDED]
+    state["stop_after"] = None
+
+
+def check_stop(folder, state, now):
+    """At every change to card's state: run SHUTDOWN once, if a stop is planned, its job has ended and the card is
+    empty (nothing running or waiting, no reservation, none waiting to reserve); let a plan past its time lapse."""
+    plan = state.get("stop_after")
+    if not plan or plan["shutdown_at"] is not None:
+        return
+    if now >= plan["until"]:
+        end_plan(state, now, "lapsed")
+        return
+    if state["jobs"] or active_reservation(state, now) or state["reserve_queue"]:
+        return
+    if not folder.conf.get("SHUTDOWN"):
+        why = "card.conf has no SHUTDOWN"
+    else:
+        try:
+            code, lines = run_setting(folder.conf["SHUTDOWN"], "SHUTDOWN")
+            why = None if code == 0 else f"SHUTDOWN exit {code}"
+        except CardError:
+            why = "SHUTDOWN could not start"
+    if why:
+        say(f"the planned server stop after job {plan['job']} failed: {why}")
+        end_plan(state, now, f"failed: {why}")
+        return
+    plan["shutdown_at"] = now
+    say(f"the server is being stopped, as planned after job {plan['job']}: {' '.join(lines) or 'SHUTDOWN ran'}")
+
+
+def note_use(state, use):
+    """Keep a line for the log of use; Folder.changing writes it, with the state, under the lock."""
+    state.setdefault("_uses", []).append(use)
+
+
+def end_reservation(state, now):
+    """Log the reservation's use of the card, up to now."""
+    held = state["reservation"]
+    if state.get("reservation_since") is not None:
+        note_use(state, {"kind": "reservation", "who": held["who"],
+                         "from": state["reservation_since"], "to": now})
+    state["reservation_since"] = None
+
+
+def expire_reservation(state, now):
+    """A reservation that has run out is logged to its end and cleared."""
+    held = state["reservation"]
+    if held and held.get("until") is not None and held["until"] <= now:
+        end_reservation(state, held["until"])
+        state["reservation"] = None
+
+
+def begin_pending_reservation(state, job_id, now):
+    """If a reservation is pending after this job, it begins now."""
+    res = state.get("reservation")
+    if res and res.get("until") is None and res.get("after_job") == job_id:
+        state["reservation"] = {"who": res["who"], "until": now + res["duration"]}
+        state["reservation_since"] = now
+
+
+def record_end(state, job, now, how, code):
+    """Take the job off the queue and keep a line about its end."""
+    state["jobs"] = [other for other in state["jobs"] if other["id"] != job["id"]]
+    state["ended"].append({"id": job["id"], "who": job["who"], "command": job["command"],
+                           "exit": code, "how": how, "started": job.get("started"), "ended": now,
+                           "name": job.get("name")})
+    if job.get("started") is not None:
+        note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"],
+                         "to": now})
+    begin_pending_reservation(state, job["id"], now)
+    state.setdefault("_forgotten", []).extend(entry["id"] for entry in state["ended"][:-KEEP_ENDED])
+    del state["ended"][:-KEEP_ENDED]
+
+
+def clear_gone(state, now):
+    """Take off the queue every job whose card process has gone, and record it as gone."""
+    for job in list(state["jobs"]):
+        if not is_alive(job["pid"]):
+            record_end(state, job, now, "gone", None)
+    state["reserve_queue"] = [entry for entry in state["reserve_queue"] if is_alive(entry["pid"])]
+
+
+def why_waiting(state, conf, job, now):
+    """Why the job may not start now, in words; None when it is its turn."""
+    if whose_turn(state, conf, now) == job["id"]:
+        return None
+    running = [other for other in state["jobs"] if other["state"] == "running"]
+    if running:
+        other = running[0]
+        return (f"{label(other)} is running, "
+                f"since {clock_time(other['started'])}")
+    reservation = active_reservation(state, now)
+    if reservation and reservation["who"] != job["who"]:
+        if reservation.get("until") is None:
+            return f"the card is reserved {pending_words(reservation)}"
+        return (f"the card is reserved for {reservation['who']} "
+                f"until {clock_time(reservation['until'])}")
+    ahead = sum(1 for other in state["jobs"]
+                if other["state"] == "waiting" and turn_key(other, conf) < turn_key(job, conf))
+    return f"{ahead} job goes first" if ahead == 1 else f"{ahead} jobs go first"
+
+
+def describe(job):
+    """The job's command, as it could be typed."""
+    return " ".join(shlex.quote(part) for part in job["command"])
+
+
+def label(job):
+    """How card speaks of a job: its number, its short name if it has one, and whose it is."""
+    name = job.get("name")
+    return f'job {job["id"]} "{name}" ({job["who"]})' if name else f"job {job['id']} ({job['who']})"
+
+
+def looking(folder, now):
+    """The state as it is now, gone jobs counted as gone, for reading only: nothing is written."""
+    state = folder.load()
+    clear_gone(state, now)
+    return state
+
+
+def ending_line(entry):
+    """One line about a job's end; a job that ended before it started has no start time."""
+    head = label(entry)
+    when = clock_time(entry["ended"])
+    if entry["how"] == "gone":
+        middle = f"gone at {when}, its card process ended"
+    elif entry["how"] == "could not start":
+        middle = f"could not start at {when}"
+    elif entry.get("started") is None and entry["how"] == "card stopped":
+        middle = f"taken off at {when} before it started, as card itself was stopped"
+    elif entry.get("started") is None and entry["how"] == "stopped by card stop":
+        middle = f"taken off at {when} by card stop, before it started"
+    elif entry.get("started") is None:
+        how = {"stopped at limit": "stopped at its limit"}.get(entry["how"], entry["how"])
+        middle = f"{how} at {when}, with no start time recorded"
+    else:
+        took = format_duration(entry["ended"] - entry["started"])
+        middle = {"stopped at limit": f"stopped at its limit at {when} after {took}",
+                  "card stopped": f"stopped with card at {when} after {took}",
+                  "stopped by card stop": f"stopped by card stop at {when} after {took}"}.get(
+                      entry["how"], f"ended at {when} with exit {entry['exit']} after {took}")
+    return f"{head} {middle}: {describe(entry)}"
+
+
+def no_such_job(number):
+    return CardError(f"card: there is no job {number}: card status lists the jobs waiting, "
+                     "running and ended lately.", 125)
+
+
+def run_code(entry):
+    """The exit code card run gave, or would have given, for a job that ended so."""
+    return entry["exit"] if entry["how"] == "ended" else RUN_CODES[entry["how"]]
+
+
+def end_of(state, number):
+    """The record of job number's end, or None if it has not ended (or is forgotten)."""
+    return next((entry for entry in state["ended"] if entry["id"] == number), None)

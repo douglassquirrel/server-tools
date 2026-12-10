@@ -36,7 +36,9 @@ def test_job_line_of_a_job_from_before_services_is_as_it_was():
 
 def test_no_function_in_card_is_over_30_lines_but_six_older_ones():
     """The task's rule: every function but the six older ones that were already longer."""
-    tree = ast.parse(Path(card.__file__).read_text(encoding="utf-8"))
+    modules = [path for path in Path(card.__file__).parent.glob("card*.py") if path.name != "cardview.py"]
+    tree = ast.Module(body=[node for path in modules for node in ast.parse(path.read_text(encoding="utf-8")).body],
+                      type_ignores=[])
     long = [f"{node.name} ({node.end_lineno - node.lineno + 1} lines)" for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef) and node.name not in OLDER_LONG
             and node.end_lineno - node.lineno >= 30]

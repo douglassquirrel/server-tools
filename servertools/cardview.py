@@ -18,7 +18,9 @@ import time
 import urllib.parse
 
 from servertools import servers
-from servertools.card import clock_time, ending_line, format_duration, job_line, label
+from servertools.cardbase import clock_time, format_duration
+from servertools.cardstate import ending_line, label
+from servertools.cardstatus import job_line
 
 MARK = "@@card-view@@"
 MASKS = (

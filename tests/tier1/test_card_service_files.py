@@ -81,7 +81,9 @@ def test_card_conf_names_services_among_its_settings():
 
 def test_no_service_function_is_over_30_lines_with_its_docstring():
     """The task's rule, for the functions it brings in (six older functions in card.py are longer)."""
-    tree = ast.parse(Path(card.__file__).read_text(encoding="utf-8"))
+    modules = [path for path in Path(card.__file__).parent.glob("card*.py") if path.name != "cardview.py"]
+    tree = ast.Module(body=[node for path in modules for node in ast.parse(path.read_text(encoding="utf-8")).body],
+                      type_ignores=[])
     long = [f"{node.name} ({node.end_lineno - node.lineno + 1} lines)" for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef) and "service" in node.name and node.end_lineno - node.lineno >= 30]
     assert long == []

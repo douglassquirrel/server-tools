@@ -1,0 +1,151 @@
+"""card's reports: `card status`, `card wait` and `card usage`."""
+import calendar
+import json
+import sys
+import time
+
+from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
+from servertools.cardjobs import plan_line
+from servertools.cardservices import services_part
+from servertools.cardstate import (
+    active_reservation,
+    describe,
+    end_of,
+    ending_line,
+    label,
+    looking,
+    no_such_job,
+    pending_words,
+    run_code,
+    turn_key,
+)
+
+
+def memory_now(conf):
+    """The card's memory in use, as the MEMORY command says it; None without one."""
+    if not conf.get("MEMORY"):
+        return None
+    try:
+        code, lines = run_setting(conf["MEMORY"], "MEMORY")
+    except CardError:
+        return "cannot be read (it could not start)."
+    if code:
+        return f"cannot be read (exit {code})."
+    return lines[0].strip() if lines else "cannot be read (it said nothing)."
+
+
+def job_line(job):
+    """The facts about a job waiting or running, after its number and who."""
+    stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
+    part = services_part(job)
+    tail = f"; {part}" if part else ""
+    return f"limit {format_duration(job['limit'])}, {stopping}{tail}: {describe(job)}"
+
+
+def command_status(folder, args, clock):
+    """card status: what is reserved, what runs, what waits, what has ended. Reads only."""
+    now = clock.now()
+    state = looking(folder, now)
+    held = active_reservation(state, now)
+    running = [job for job in state["jobs"] if job["state"] == "running"]
+    waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
+                     key=lambda job: turn_key(job, folder.conf))
+    if args.json:
+        print(json.dumps({"reservation": held, "running": running[0] if running else None,
+                          "waiting": waiting, "ended": state["ended"][-10:],
+                          "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
+                                                   for entry in state["reserve_queue"]],
+                          "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}))
+        return 0
+    memory = memory_now(folder.conf)
+    if memory is not None:
+        print(f"Memory in use: {memory}")
+    if held:
+        if held.get("until") is None:
+            print(f"Reserved: {pending_words(held)}.")
+        else:
+            print(f"Reserved: for {held['who']} until {clock_time(held['until'])}.")
+    else:
+        print("Reserved: no.")
+    if state["reserve_queue"]:
+        turns = ", ".join(f"{entry['who']} ({format_duration(entry['duration'])})"
+                          for entry in state["reserve_queue"])
+        print(f"Reservations waiting, in turn order: {turns}.")
+    if state.get("stop_after"):
+        print(plan_line(state["stop_after"]))
+    if running:
+        job = running[0]
+        print(f"Running: {label(job)} since {clock_time(job['started'])}, "
+              f"{job_line(job)}")
+    else:
+        print("Running: nothing.")
+    print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
+    for job in waiting:
+        print(f"  {label(job)}, {job_line(job)}")
+    print("Ended lately:" if state["ended"] else "Ended lately: nothing.")
+    for entry in state["ended"][-10:]:
+        print(f"  {ending_line(entry)}")
+    return 0
+
+
+def command_wait(folder, args, clock):
+    """card wait: return when the job has ended, saying how, with the code card run gave it;
+    with --output, its kept output first."""
+    while True:
+        state = looking(folder, clock.now())
+        entry = end_of(state, args.job)
+        if entry:
+            break
+        if not any(job["id"] == args.job for job in state["jobs"]):
+            raise no_such_job(args.job)
+        clock.sleep(POLL)
+    if not args.output:
+        print(ending_line(entry))
+        return run_code(entry)
+    path = folder.output_path(args.job)
+    if path.exists():
+        sys.stdout.flush()
+        sys.stdout.buffer.write(path.read_bytes())
+        sys.stdout.buffer.flush()
+    else:
+        say(f"job {args.job} kept no output.")
+    print(ending_line(entry), file=sys.stderr)
+    return run_code(entry)
+
+
+def command_usage(folder, args, clock):
+    """card usage: the card's finished use, summed by name, from the log of use. Reads only."""
+    since = None
+    if args.since is not None:
+        try:
+            since = calendar.timegm(time.strptime(args.since, "%Y-%m-%d"))
+        except ValueError:
+            raise CardError(f"card: --since '{args.since}' is not a date: give it as YYYY-MM-DD, "
+                            "such as 2026-12-07", 2) from None
+    path = folder.path / "usage.log"
+    uses = ([json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            if path.exists() else [])
+    by = {}
+    for use in uses:
+        start = use["from"] if since is None else max(use["from"], since)
+        if use["to"] <= start:
+            continue
+        sums = by.setdefault(use["who"], {"jobs": 0, "job_count": 0, "reserved": 0,
+                                          "reservation_count": 0})
+        time_key, count_key = (("jobs", "job_count") if use["kind"] == "job"
+                               else ("reserved", "reservation_count"))
+        sums[time_key] += use["to"] - start
+        sums[count_key] += 1
+    if args.json:
+        print(json.dumps({"since": args.since, "by": by}))
+        return 0
+    if not by:
+        print("No use of the card recorded yet.")
+        return 0
+    print(f"Use of the card{f' since {args.since}' if args.since else ''}, finished jobs and "
+          "reservations:")
+    for who in sorted(by):
+        sums = by[who]
+        print(f"  {who}: jobs {format_duration(sums['jobs'])} ({sums['job_count']}), reserved "
+              f"{format_duration(sums['reserved'])} ({sums['reservation_count']})")
+    return 0

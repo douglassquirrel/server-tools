@@ -1,0 +1,218 @@
+"""card's groundwork: its error, clock, durations, card.conf, its output and signals, and a command from card.conf."""
+import contextlib
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+UNITS = {"s": 1, "m": 60, "h": 3600}
+DURATION = re.compile(r"(\d+(?:\.\d+)?)([smh])")
+POLL = 1.0
+KEEP_ENDED = 50
+NAME_LONGEST = 40
+
+
+class Clock:
+    """The real clock; tests hand main a fake one."""
+
+    def now(self):
+        return time.time()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+    def wait_for(self, child, seconds):
+        """The child's exit code if it ends within seconds, else None."""
+        try:
+            return child.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            return None
+
+
+class CardError(Exception):
+    """A failure with a plain message for stderr and an exit code."""
+
+    def __init__(self, message, code=120):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+def not_a_duration(text):
+    """The words for a duration that cannot be read."""
+    return f"'{text}' is not a duration: give a number and s, m or h, such as 90s, 45m or 2h"
+
+
+def parse_duration(text):
+    """Seconds in a duration such as 90s, 45m or 2h; a CardError if it is not one."""
+    match = DURATION.fullmatch(text)
+    if not match or float(match.group(1)) == 0:
+        raise CardError(f"card: {not_a_duration(text)}", 2)
+    return float(match.group(1)) * UNITS[match.group(2)]
+
+
+def parse_conf(text):
+    """The settings in card.conf's text: OWNER, and SHORT and GRACE in seconds."""
+    conf = {"SHORT": 1800, "GRACE": 60}
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, equals, raw = line.partition("=")
+        key, value = key.strip(), unquote(raw.strip())
+        if not equals:
+            raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
+        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES"):
+            raise CardError(
+                f"card: card.conf line {number}: unknown setting '{key}': "
+                "the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL and SERVICES"
+            )
+        if key in ("OWNER", "SERVICES"):
+            conf[key] = value
+        elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
+            conf[key] = split_setting(raw.strip(), number, key)
+        else:
+            try:
+                conf[key] = parse_duration(value)
+            except CardError:
+                raise CardError(
+                    f"card: card.conf line {number}: {key}: {not_a_duration(value)}"
+                ) from None
+    if not conf.get("OWNER"):
+        raise CardError(
+            "card: card.conf names no OWNER: add a line OWNER=NAME, the name whose commands come first"
+        )
+    return conf
+
+
+def format_name_list(names):
+    """Format a list of names as 'A', 'A and B' or 'A, B and C'."""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return ", ".join(names[:-1]) + f" and {names[-1]}"
+
+
+def split_setting(value, number, key):
+    """A command from card.conf, split into words as a shell would; it is never run by one."""
+    try:
+        return shlex.split(value)
+    except ValueError as error:
+        raise CardError(f'card: card.conf line {number}: {key}: "{value}" cannot be split into '
+                        f"words: {error}") from None
+
+
+def unquote(value):
+    """A value without the one pair of matching quotes around it, if it has them."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def format_duration(seconds):
+    """A duration for people: 12s, 41m, 2h, 2h05m."""
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    hours, minutes = divmod(seconds // 60, 60)
+    if not hours:
+        return f"{minutes}m"
+    return f"{hours}h{minutes:02d}m" if minutes else f"{hours}h"
+
+
+def is_alive(pid):
+    """Whether a process with this number is running."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def clock_time(moment):
+    """A moment as people read it here: 07:59Z."""
+    return time.strftime("%H:%MZ", time.gmtime(moment))
+
+
+STOPPED = {"signal": None}
+SIGNALS = (signal.SIGINT, signal.SIGTERM)
+# Where the job's output is kept while card run runs it, and card's own outputs found gone (Settled 37).
+KEPT = {"file": None, "lock": threading.Lock()}
+GONE = set()
+RUN_CODES = {"stopped at limit": 122, "could not start": 123, "card stopped": 124, "gone": 127,
+             "stopped by card stop": 128}
+
+
+def on_signal(number, _frame):
+    """Only record that card was asked to stop; the loops act on it."""
+    STOPPED["signal"] = number
+
+
+def on_hangup(_number, _frame):
+    """A hang-up (the connection that started card gone) changes nothing: the job goes on.
+
+    A handler, not SIG_IGN, so that the job's own command starts with the default again.
+    """
+
+
+def stop_signal():
+    """The name of the signal that stopped card, or None."""
+    number = STOPPED["signal"]
+    return signal.Signals(number).name if number else None
+
+
+def keep(data):
+    """Add bytes to the kept output of the job card run is running, if there is one."""
+    with KEPT["lock"]:
+        if KEPT["file"] is not None:
+            KEPT["file"].write(data)
+
+
+def gone(fd):
+    """card's own output fd failed (its caller has gone): send it to /dev/null from now on."""
+    GONE.add(fd)
+    with contextlib.suppress(OSError):
+        null = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(null, fd)
+        os.close(null)
+
+
+def to_caller(fd, data):
+    """Write bytes to card's own output while that works; never an error when it does not."""
+    if fd in GONE:
+        return
+    try:
+        while data:
+            data = data[os.write(fd, data):]
+    except OSError:
+        gone(fd)
+
+
+def say(message):
+    line = f"card: {message}\n"
+    keep(line.encode("utf-8"))
+    if 2 in GONE:
+        return
+    try:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+    except OSError:
+        gone(2)
+
+
+def run_setting(command, key):
+    """Run a command from card.conf, without a shell; (exit code, its lines of output)."""
+    try:
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              check=False)
+    except OSError as error:
+        raise CardError(f"card: the {key} command could not start ({error.strerror}): check it "
+                        "in card.conf.", 126) from None
+    return done.returncode, [line for line in done.stdout.splitlines() if line.strip()]

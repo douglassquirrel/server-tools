@@ -14,7 +14,7 @@ import time
 from pathlib import Path, PurePosixPath
 
 from servertools import servers
-from servertools.card import CardError, format_duration, parse_duration
+from servertools.cardbase import CardError, format_duration, parse_duration
 from servertools.servers import ServerError as AfterJobError
 from servertools.servers import remote, ssh_argv
 
