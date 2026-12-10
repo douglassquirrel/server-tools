@@ -298,6 +298,29 @@ def install(site, tmp_path, monkeypatch):
     return base
 
 
+@pytest.fixture
+def claw(site, install, tmp_path, monkeypatch):
+    """Another claw's checkout to install on gex (Miao task 41; model-bench-tools' Request 01): the server has a
+    projects folder holding server-tools' own install (as /data/work does on aws), and the stand-in git archives an
+    invented tree of the claw's. The checkout sits in an outer folder with notes and a key of its own, which must never
+    go; its name has a space, an apostrophe, a $ and a non-ASCII letter. Returns (checkout, projects folder)."""
+    projects = install.parent / "work it's"
+    text = site.settings.read_text(encoding="utf-8").replace(f"install = {install}\n",
+                                                               f"install = {projects}/server-tools\n")
+    site.settings.write_text(text + f"projects = {projects}\n", encoding="utf-8")
+    tree = tmp_path / "claw tree"
+    (tree / "benchtools").mkdir(parents=True)
+    (tree / "bench").write_text("#!/bin/sh\necho the bench\n", encoding="utf-8")
+    (tree / "benchtools" / "harness.py").write_text("ROUND = 1\n", encoding="utf-8")
+    outer = tmp_path / "bench-code"
+    checkout = outer / "bench's $checkout é"
+    checkout.mkdir(parents=True)
+    (outer / "CLAUDE.md").write_text("notes\n", encoding="utf-8")
+    (outer / "id_example").write_text("not a real key\n", encoding="utf-8")
+    monkeypatch.setenv("AFTER_TEST_GIT_TREE", str(tree))
+    return checkout, projects
+
+
 def git_calls(tmp_path):
     """The stand-in git's calls, each as its list of arguments."""
     log = tmp_path / "git calls"

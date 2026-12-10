@@ -1,10 +1,11 @@
 #!/bin/sh
 # Stand-in for git, for server-card install's tests; it reads no repository. Called as git -C DIR VERB ...; records
 # each call's arguments, each ended by a NUL and the call by a record separator (octal 036), in $AFTER_TEST_GIT_LOG.
+#   rev-parse --show-prefix: prints $AFTER_TEST_GIT_PREFIX (empty unless set: the top of a checkout).
 #   rev-parse: prints $AFTER_TEST_GIT_COMMIT (40 hex characters); exit 128 if it is empty.
 #   status:    prints the file $AFTER_TEST_GIT_STATUS, if it is set (the changes not committed).
-#   archive:   writes to stdout a tar of card and servertools/ from the folder $AFTER_TEST_GIT_TREE, or, if
-#              $AFTER_TEST_GIT_GARBAGE is set, a few bytes that are no tar.
+#   archive:   writes to stdout a tar of the paths given after the commit (all of it if none) from the folder
+#              $AFTER_TEST_GIT_TREE, or, if $AFTER_TEST_GIT_GARBAGE is set, a few bytes that are no tar.
 # With $AFTER_TEST_GIT_FAIL naming a verb, that verb says "fatal: ..." on stderr and exits 128.
 for a in "$@"; do printf '%s\0' "$a"; done >> "$AFTER_TEST_GIT_LOG"
 printf '\036' >> "$AFTER_TEST_GIT_LOG"
@@ -15,13 +16,16 @@ if [ -n "$AFTER_TEST_GIT_FAIL" ] && [ "$verb" = "$AFTER_TEST_GIT_FAIL" ]; then
 fi
 case "$verb" in
   rev-parse)
+    if [ "$4" = "--show-prefix" ]; then printf '%s\n' "$AFTER_TEST_GIT_PREFIX"; exit 0; fi
     if [ -z "$AFTER_TEST_GIT_COMMIT" ]; then echo "fatal: Needed a single revision" >&2; exit 128; fi
     echo "$AFTER_TEST_GIT_COMMIT" ;;
   status)
     if [ -n "$AFTER_TEST_GIT_STATUS" ]; then cat "$AFTER_TEST_GIT_STATUS"; fi ;;
   archive)
     if [ -n "$AFTER_TEST_GIT_GARBAGE" ]; then printf 'not a tar at all\n'; exit 0; fi
-    tar -cf - -C "$AFTER_TEST_GIT_TREE" card servertools ;;
+    shift 5
+    if [ "$#" -eq 0 ]; then set -- .; fi
+    tar -cf - -C "$AFTER_TEST_GIT_TREE" "$@" ;;
   *)
     echo "stand-in git: no answer for $verb" >&2; exit 99 ;;
 esac

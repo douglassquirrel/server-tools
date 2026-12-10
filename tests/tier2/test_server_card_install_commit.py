@@ -10,8 +10,8 @@ from conftest import FIRST, SECOND, git_calls
 
 from servertools import servercard
 
-USAGE = ("server-card: install takes only --dry-run and --commit REF: server-card install [--commit REF] "
-         "[--dry-run]\n")
+USAGE = ("server-card: install takes only --dry-run, --commit REF and --who PROJECT --checkout FOLDER: server-card "
+         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]\n")
 
 
 def server_card(*args):
@@ -88,6 +88,7 @@ def test_the_ref_goes_to_git_as_one_argument_as_given(site, install, tmp_path):
     ["--commit", "a", "extra"],            # anything else
     ["--commit=a"],                        # not this form
 ])
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_arguments_install_does_not_take_are_refused_before_git_or_ssh(site, install, tmp_path, capfd, args):
     assert server_card("install", *args) == 2
     assert capfd.readouterr().err == USAGE
