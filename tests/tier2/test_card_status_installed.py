@@ -69,3 +69,10 @@ def test_without_the_file_status_is_as_it_was(clock, folder, installed, capsys):
     assert capsys.readouterr().out == IDLE
     assert status(clock, folder, "--json") == 0
     assert "installed" not in json.loads(capsys.readouterr().out)
+
+
+def test_status_as_json_says_when_the_file_is_not_known(clock, folder, installed, capsys):
+    installed.write_text("  \n", encoding="utf-8")
+    assert status(clock, folder, "--json") == 0
+    assert json.loads(capsys.readouterr().out)["installed"] == {"what": None, "when": None,
+                                                                "problem": "INSTALLED is empty"}
