@@ -166,7 +166,9 @@ card: job 1 ended with exit 0 after 0s.
   card can use: one that is not there, or cannot be used, or a name given to both, is refused before
   anything is queued (121, or 2 for both), saying why. They are kept on the job and shown by
   `status`, as `limit 1m, cannot be stopped; uses alpha and beta; keeps gamma: COMMAND`, and in
-  `status --json` (`uses`, `keeps`). **card starts and stops nothing for them yet.** A job naming
+  `status --json` (`uses`, `keeps`). **Before the job starts, card stops every loaded service it neither uses nor keeps**
+  (loaded: card started it, or its HEALTH answers), saying `card: job N: stopping NAME (not used by this job).`; a
+  STOP that fails refuses the job (exit 130, its command never run). card does not start services yet. A job naming
   neither needs no services folder.
 - `--dry-run`: say what would be queued and what it would wait for; change nothing.
 
@@ -987,13 +989,14 @@ security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
+| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m); the job was not run | the message names the service; stop it by hand, or mend its STOP, and run the job again |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 1021 tests, about 65 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 1039 tests, about 70 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -1138,6 +1141,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   Miao through `lmt-code` (one mending round); the server's `card` must be brought up to date for it.
 - 10 December 2026: `server-up` is new: it says whether a server answers over ssh, with no AWS key (see
   "server-up"). Written by Miao through `lmt-code` (two mending rounds), the first in local-model-tools' blocks format.
+- 10 December 2026: before a job starts, `card run` stops the loaded services it neither uses nor keeps (with a
+  SERVICES folder in card.conf); a STOP that fails refuses the job with exit 130. Written by Miao through `lmt-code`.
+  The server's `card` must be brought up to date for it.
 
 ## Contributing
 

@@ -8,10 +8,6 @@ import os
 import shlex
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import START, card_main, read_state, write_state
 
 

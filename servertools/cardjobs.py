@@ -19,7 +19,7 @@ from servertools.cardbase import (
     stop_signal,
     to_caller,
 )
-from servertools.cardservices import check_services, services_part
+from servertools.cardservices import check_services, services_part, stop_unused
 from servertools.cardstate import (
     active_reservation,
     describe,
@@ -149,6 +149,16 @@ def command_run(folder, args, clock):
                 KEPT["file"] = None
 
 
+def empty_card(folder, job, clock):
+    """Stop unused services before the job runs. Raise CardError(130) on failure, recording end."""
+    try:
+        stop_unused(folder, job, clock)
+    except CardError:
+        with folder.changing(clock.now()) as state:
+            record_end(state, job, clock.now(), "ended", 130)
+        raise
+
+
 def run_queued(folder, job, clock):
     """card run, once its job is queued: wait its turn, run it, record its end; run's exit code."""
     number = job["id"]
@@ -158,6 +168,7 @@ def run_queued(folder, job, clock):
             f"at most {format_duration(job['limit'])}.")
     while True:
         job = wait_turn(folder, number, clock)
+        empty_card(folder, job, clock)
         say(f"job {number} starts: {describe(job)}")
         child = start(folder, job, clock)
         outcome, code = watch(folder, job, child, clock)
