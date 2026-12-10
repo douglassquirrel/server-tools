@@ -1,12 +1,8 @@
 """Tier 1: the map of whose folder is whose on a server, a settings section `[owners SERVER]` with a line for each
 project, `PROJECT = FOLDER FOLDER ...`: the folders within which server-copy lets that project remove files (Miao task
 33; Settled 68; PLAN.md, "Request 04")."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao (task 33: the map of whose folder is whose)", allow_module_level=True)
 
 from servertools import servers
 

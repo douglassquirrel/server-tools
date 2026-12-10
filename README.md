@@ -425,6 +425,16 @@ state = ./say-server-state
 processes = nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
 ```
 
+A section `[owners SERVER]` may say which folders on that server are whose: one line for each
+project, `PROJECT = FOLDER FOLDER ...` (split as a shell would, so a folder with a space is quoted),
+each an absolute folder below `/` with no `.` or `..` part. They are the folders within which that
+project may remove its own files on the server (film-director-tools' Request 04; being built):
+
+```
+[owners gex]
+film-director-tools = /data/work/film-director-tools/jobs /data/clips
+```
+
 A server must be in this file, and its address must have a line in the `known_hosts` named here
 (`after-job` never adds one), or it is refused before anything connects. ssh is run with that
 known_hosts only, the key given, `BatchMode` and `StrictHostKeyChecking=yes`. The stop and state
@@ -1312,6 +1322,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `aws-server let-me-in`'s dialog says "Remove" and names each old rule by its address and when it
   was added ("... that lets in 203.0.113.5, added yesterday at 19:30 UTC?"); its lines say "to remove" and "removed"
   where they said "to take off" and "took off".
+- 10 December 2026: the settings file may have `[owners SERVER]` sections, naming each project's own folders on that
+  server (for removing files, being built); a section of another name is refused with words that now end `[project],
+  [server NAME] and [owners NAME]`. Nothing changes for a settings file without one. A card-view or other command
+  started before this change refuses such a section until it is started again. Written by Miao through `lmt-code`
+  (one mending round).
 
 ## Contributing
 
