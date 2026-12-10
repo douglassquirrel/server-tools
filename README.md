@@ -448,7 +448,7 @@ server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VER
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage` and `stop`; its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services` and `cancel-stop`; its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 ```
@@ -459,6 +459,8 @@ server-card status
 server-card usage --since 2026-12-01
 server-card wait 7 --output
 server-card stop 7 --who film-director
+server-card services --check comfyui
+server-card cancel-stop --who local-llm-trial
 ```
 
 It reads the same settings file as `after-job` (the server's `card` line names the `card`
@@ -888,7 +890,7 @@ until 20:00Z?", or `--code`), then has `card` on the server plan it (`card stop-
 the Mac need not stay awake. It needs the server running, at the address in the settings, with a
 `card` line, and `SHUTDOWN` in the server's `card.conf`. `card`'s own words are passed on; a
 refusal by `card` is 180, and nothing is planned. `--dry-run` asks no OK and has `card` say what
-it would do. To call it off: `card cancel-stop` on the server (`server-card` does not pass it yet).
+it would do. To call it off: `server-card cancel-stop` from the Mac, or `card cancel-stop` on the server.
 
 ### firewall
 
@@ -1064,6 +1066,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `aws-server` keeps its last known state in `aws-server-state-NAME.json` beside the settings file,
   for anyone to read with no AWS key (see "The last known state"). Nothing else changes; a file that cannot be
   written is said and passed over.
+- 10 December 2026: `server-card` passes on two more of card's verbs, `services` (and `services --check NAME`) and
+  `cancel-stop`, which the server's card has had since db5eb2d. Written by Miao through `lmt-code` (one mending round).
 
 ## Contributing
 

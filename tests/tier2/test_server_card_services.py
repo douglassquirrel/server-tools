@@ -1,10 +1,4 @@
 """Tier 2: server-card passes card's services and cancel-stop verbs on (Miao task 16; PLAN.md, "server-card")."""
-import os
-
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import servercard
 
