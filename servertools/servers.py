@@ -16,7 +16,7 @@ ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
 SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes",
-               "aws_instance", "aws_region", "aws_secret", "hourly_cost")
+               "aws_instance", "aws_region", "aws_secret", "hourly_cost", "install")
 COMMAND_KEYS = ("card", "stop", "state", "processes")
 AWS_KEYS = ("aws_instance", "aws_region", "aws_secret", "hourly_cost")   # aws-server's; it checks them
 
@@ -101,7 +101,29 @@ def read_server(name, section, folder, wrong):
         server[key] = split_command(section[key], where, key, wrong) if key in section else None
     for key in AWS_KEYS:
         server[key] = section.get(key)
+    server["install"] = check_install(section.get("install"), where, wrong) if "install" in section else None
     return server
+
+
+def check_install(value, where, wrong):
+    """Check the install path on the server: absolute, no dots, no control chars."""
+    if not value.strip():
+        raise wrong(f"{where} install is empty: write a path after it")
+    if BAD_PATH.search(value):
+        raise wrong(f"{where} install '{value}': give an absolute folder on the server that is server-tools' own, "
+                    "such as /data/work/server-tools")
+    if not value.startswith("/"):
+        raise wrong(f"{where} install '{value}': give an absolute folder on the server that is server-tools' own, "
+                    "such as /data/work/server-tools")
+    parts = value.split("/")
+    if any(part in (".", "..") for part in parts):
+        raise wrong(f"{where} install '{value}': give an absolute folder on the server that is server-tools' own, "
+                    "such as /data/work/server-tools")
+    stripped = value.rstrip("/")
+    if not stripped or stripped == "/":
+        raise wrong(f"{where} install '{value}': give an absolute folder on the server that is server-tools' own, "
+                    "such as /data/work/server-tools")
+    return stripped
 
 
 def whole_path(value, folder, where, key, wrong):

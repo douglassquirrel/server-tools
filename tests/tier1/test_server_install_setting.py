@@ -1,11 +1,7 @@
 """Tier 1: a server's `install` line in the settings file: the folder on the server that is server-tools' own, where
 `server-card install` puts card (Miao task 29; Settled 65; PLAN.md, "server-card install")."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import afterjob
 

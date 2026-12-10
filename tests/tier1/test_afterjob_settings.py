@@ -1,5 +1,4 @@
 """Tier 1: after-job's settings file, the server check (L1), the ssh line and the quoting."""
-import os
 import shlex
 import unicodedata
 
@@ -45,10 +44,8 @@ def refusal(call):
     return caught.value.code, caught.value.message
 
 
-WAITING_FOR_MIAO = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 
 
-@WAITING_FOR_MIAO
 def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(tmp_path):
     path = write_files(tmp_path)
     settings = afterjob.read_settings(path)
@@ -89,10 +86,10 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
      "[project] has an unknown key 'colour': it has log and known_hosts"),
     pytest.param(("user = root\n", ""), (
         "[server gex] needs address, user and key, and may have port, card, stop, state, processes, aws_instance, "
-        "aws_region, aws_secret, hourly_cost and install"), marks=WAITING_FOR_MIAO),
+        "aws_region, aws_secret, hourly_cost and install")),
     pytest.param(("user = root\n", "user = root\nhost = x\n"), (
         "[server gex] has an unknown key 'host': a server may have address, user, key, port, card, stop, state, "
-        "processes, aws_instance, aws_region, aws_secret, hourly_cost and install"), marks=WAITING_FOR_MIAO),
+        "processes, aws_instance, aws_region, aws_secret, hourly_cost and install")),
     (("[server gex]", "[server -gex]"),
      "[server -gex]: a name is letters, digits, '.', '_' and '-', beginning with a letter or digit"),
     (("203.0.113.7", "-oProxyCommand=x"),

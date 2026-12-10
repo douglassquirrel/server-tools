@@ -1250,6 +1250,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   longer (`--more`) or ends it (`--end`), and sees the picture in plain words (see "card-pause"). It needs the
   server's card to have `reserve --after-current` (since 49ea924). Written by Miao through `lmt-code` (one mending
   round). Not yet run against the real server.
+- 10 December 2026: a server's section in the settings file may have `install = FOLDER`, an absolute folder on the
+  server that is server-tools' own, for `server-card install` (being built); the messages that list a server's keys
+  now end `hourly_cost and install`. Nothing changes for a settings file without it. Written by Miao through
+  `lmt-code` (first round, as written).
 
 ## Contributing
 
