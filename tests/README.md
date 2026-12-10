@@ -82,9 +82,10 @@ the real `tar` and `python3` answer it, and the server's disk is a folder of the
 `server-copy`'s `main` in the test's own process; one starts the `server-copy` file as a program.
 `test_server_copy_progress.py` gives `main` a clock that moves on a set step each time it is read, so a line is due
 after every chunk (a step of 10 s) or never (0.001 s). `tier1/test_tar_count.py` counts tar streams made by Python's
-`tarfile` in each format, and hand-made headers for the odd cases. `servercopy.py` stands at 99%: not reached are an
+`tarfile` in each format, and hand-made headers for the odd cases (`TarCount`, in `copyprogress.py` since 10 December
+2026). `servercopy.py` and `copyprogress.py` stand at 99%: not reached are an
 unpacking tar that ends while its last bytes wait in the pipe's buffer (its `close` then fails, and is let pass) and
-one branch of a chunk that ends exactly where a header does.
+one branch of a chunk that ends exactly where a header does (in `copyprogress.py`).
 
 `test_card_view.py` (in `tier2/`) uses the same `site` for `card-view`: each look's command goes through the stand-in
 `ssh`, so the real `card` answers it (`/proc/uptime` is not on the Mac, so the up time is left unknown here; reading it is

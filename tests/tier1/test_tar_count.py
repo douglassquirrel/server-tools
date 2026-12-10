@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from servertools.servercopy import TarCount
+from servertools.copyprogress import TarCount
 
 FORMATS = {"ustar": tarfile.USTAR_FORMAT, "gnu": tarfile.GNU_FORMAT, "pax": tarfile.PAX_FORMAT}
 
