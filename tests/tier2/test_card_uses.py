@@ -124,3 +124,12 @@ def test_help_names_uses_and_keeps(capsys):
     out = capsys.readouterr().out
     assert "--uses NAME" in out
     assert "--keeps NAME" in out
+
+
+def test_refuses_a_service_when_the_folder_holds_none(clock, folder, services, capsys):
+    for name in ("alpha", "beta"):
+        (services / f"{name}.conf").unlink()
+    assert run(clock, folder, "--uses", "alpha") == 121
+    assert capsys.readouterr().err == (
+        f"card: --uses alpha: there is no service 'alpha': the SERVICES folder {services} holds none\n")
+    assert not (folder / "state.json").exists()
