@@ -1017,7 +1017,8 @@ from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-
 server, which connects once and changes nothing. For `server-up`: run it, and `--json`, against the real server
 (it asks only the uptime). For `card-view`: run `card-view` against the real
 server and look at the page (it reads only), then Ctrl-C. For `aws-server`, on a copy of the
-settings: `state`, `state --json` and `start --dry-run` while the server runs, which ask AWS only to
+settings: `state` (then read `aws-server-state-NAME.json` beside the settings), `state --json` and `start --dry-run`
+while the server runs, which ask AWS only to
 describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry run) and a
 `--dry-run` with `--code`, which start or stop nothing.
 
