@@ -828,6 +828,7 @@ lost`. Only the start of stderr is looked at (16 KB), where ssh says why it coul
 ```
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... LOCAL_FOLDER
+server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT get SERVER_PATH... LOCAL_FOLDER
 server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...
 ```
@@ -876,6 +877,12 @@ server-copy --json ls /data/clips
   then `nothing was removed (a dry run)`. A removal failing part way is 159, naming what was removed
   and what was not. Any name is data: quotes, `%`, newlines. Until the shared settings have an
   `[owners ...]` line for a project, its `rm` is refused (158).
+- **`get --remove --who PROJECT` copies home, then removes what it copied on the server**, as `rm`
+  removes it, and only once the copy is checked at both ends. The server paths are checked as `rm`
+  checks them on the Mac before anything is copied (158, nothing copied); a copy that fails or comes
+  out short (153, 154, 156, 157) removes nothing. The server's own check (a link leading outside the
+  project's folder) comes at the removal: then the copy home stays and nothing is removed (158). With
+  `--dry-run` it says what it would copy and then what it would remove.
 - It never starts or stops a server, and does not retry. A lost connection leaves the copy
   incomplete: run it again with `--replace`.
 
@@ -1347,6 +1354,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   158 and 159 are new, and 155 covers a path to remove. The refusal of an unknown verb now ends `put, get, ls or rm`;
   `ls` with `--replace` or `--dry-run` is refused with words of its own for each. Written by Miao through `lmt-code`
   (copyremove.py: two mending rounds; the verb: first round, form tidied here).
+- 10 December 2026: `server-copy --remove --who PROJECT get ...` is new: it removes what it copied on the server once
+  the copy is checked at both ends. `--who` with `put`, `ls`, or `get` without `--remove` is now refused with the words
+  `--who is for rm and get --remove`. Written by Miao through `lmt-code` (first round, as written).
 
 ## Contributing
 

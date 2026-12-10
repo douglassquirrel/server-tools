@@ -1,7 +1,6 @@
 """Tier 2: `server-copy --who PROJECT rm SERVER_PATH...`, the verb that removes a project's own files and folders on a
 server through copyremove.py (Miao task 34b; Settled 68; PLAN.md, "Request 04"). The stand-in ssh runs the server's
 side here; `disk` (conftest) is film's two folders on the invented server, and a folder that is nobody's."""
-import os
 import subprocess
 
 import pytest
@@ -10,8 +9,6 @@ from conftest import STUBS
 from servertools import servercopy
 
 SERVER_COPY = str(STUBS.parent.parent / "server-copy")
-WAITING_35 = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1",
-                                reason="waiting for Miao (task 35: get --remove)")
 
 
 def server_copy(*args):
@@ -48,9 +45,9 @@ def test_rm_passes_on_the_refusals_of_removing(site, disk, capfd):
     (["--who", "film", "rm"], "rm needs at least one server path to remove"),
     (["--replace", "--who", "film", "rm", "/x/jobs/J1"], "--replace is for put and get"),
     (["--json", "--who", "film", "rm", "/x/jobs/J1"], "--json is for ls"),
-    pytest.param(["--who", "film", "ls", "/x"], "--who is for rm and get --remove", marks=WAITING_35),
-    pytest.param(["--who", "film", "get", "/x/a", "/home"], "--who is for rm and get --remove", marks=WAITING_35),
-    pytest.param(["--who", "film", "put", "/home/a", "/x"], "--who is for rm and get --remove", marks=WAITING_35),
+    pytest.param(["--who", "film", "ls", "/x"], "--who is for rm and get --remove"),
+    pytest.param(["--who", "film", "get", "/x/a", "/home"], "--who is for rm and get --remove"),
+    pytest.param(["--who", "film", "put", "/home/a", "/x"], "--who is for rm and get --remove"),
 ])
 def test_rm_refuses_what_it_does_not_take_before_connecting(site, disk, capfd, args, said):
     assert server_copy(*args) == 2

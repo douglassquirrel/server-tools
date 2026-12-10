@@ -38,8 +38,8 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-copy",
         usage="server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER\n"
-              "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... "
-              "LOCAL_FOLDER\n"
+              "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT "
+              "get SERVER_PATH... LOCAL_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...",
         description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
@@ -60,7 +60,9 @@ def build_parser():
     parser.add_argument("--json", action="store_true",
                         help="with ls: the listing as JSON")
     parser.add_argument("--who", metavar="PROJECT",
-                        help="the project whose files these are (for rm)")
+                        help="the project whose files these are (for rm and get --remove)")
+    parser.add_argument("--remove", action="store_true",
+                        help="with get: remove the copied paths from the server after a successful copy")
     parser.add_argument("direction", metavar="put|get|ls|rm")
     parser.add_argument("paths", nargs="*", metavar="PATH",
                         help="the files or folders to copy, then the folder to copy them into; for ls, the "
@@ -73,6 +75,9 @@ def check_arguments(args):
     if args.direction not in DIRECTIONS:
         raise Refused(f"server-copy: '{args.direction}' is not put, get, ls or rm", 2)
 
+    if args.remove and args.direction != "get":
+        raise Refused("server-copy: --remove is for get", 2)
+
     if args.direction == "rm":
         if not args.who:
             raise Refused("server-copy: rm needs --who PROJECT, the project whose files these are", 2)
@@ -84,7 +89,7 @@ def check_arguments(args):
             raise Refused("server-copy: --json is for ls", 2)
     elif args.direction == "ls":
         if args.who:
-            raise Refused("server-copy: --who is for rm", 2)
+            raise Refused("server-copy: --who is for rm and get --remove", 2)
         if len(args.paths) != 1:
             raise Refused("server-copy: ls needs one server folder", 2)
         if args.replace:
@@ -92,8 +97,12 @@ def check_arguments(args):
         if args.dry_run:
             raise Refused("server-copy: --dry-run is for put, get and rm", 2)
     else:
-        if args.who:
-            raise Refused("server-copy: --who is for rm", 2)
+        if args.direction == "get" and args.remove:
+            if not args.who:
+                raise Refused("server-copy: get --remove needs --who PROJECT, the project whose files these are", 2)
+        elif args.who:
+            raise Refused("server-copy: --who is for rm and get --remove", 2)
+
         if args.json:
             raise Refused("server-copy: --json is for ls", 2)
         if len(args.paths) < 2:
@@ -362,6 +371,11 @@ def main(argv, clock=time.monotonic):
             copyremove.remove(settings, server, args.who, args.paths, args.dry_run)
             return 0
 
+        if args.direction == "get" and args.remove:
+            sources = args.paths[:-1]
+            folders = server["owners"].get(args.who, [])
+            copyremove._check_paths(args.who, sources, folders, name)
+
         check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
         check(args, settings, name, server)
         if args.dry_run:
@@ -369,6 +383,9 @@ def main(argv, clock=time.monotonic):
         else:
             progress = ProgressTracker(clock)
             report(*copy(args, settings, name, server, progress))
+
+        if args.direction == "get" and args.remove:
+            copyremove.remove(settings, server, args.who, args.paths[:-1], args.dry_run)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
