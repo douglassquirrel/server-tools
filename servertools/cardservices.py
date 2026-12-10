@@ -8,9 +8,15 @@ import stat
 import sys
 from pathlib import Path
 
-from servertools.cardbase import CardError, format_name_list, unquote
+from servertools.cardbase import (
+    CardError,
+    format_name_list,
+    not_a_duration,
+    parse_duration,
+    unquote,
+)
 
-SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS")
+SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT")
 
 
 def service_error(name, message):
@@ -20,7 +26,7 @@ def service_error(name, message):
 
 def parse_service(text, name):
     """Parse the text of a service file NAME.conf into its parts. Raises CardError (code 129) on problems."""
-    data = {"name": name, "start": None, "stop": None, "health": None, "maintainer": None, "needs": None}
+    data = {"name": name, "start": None, "stop": None, "health": None, "maintainer": None, "needs": None, "wait": 600}
     keys_seen = set()
 
     for number, line in enumerate(text.splitlines(), 1):
@@ -38,12 +44,22 @@ def parse_service(text, name):
             data["maintainer"] = value
         elif key == "NEEDS":
             data["needs"] = value
+        elif key == "WAIT":
+            data["wait"] = parse_wait(value, number, name)
 
     for required in ("START", "STOP", "HEALTH", "MAINTAINER"):
         if required not in keys_seen:
             raise service_error(name, f"{name}.conf has no {required}: a service file needs START, STOP, HEALTH and MAINTAINER")
 
     return data
+
+
+def parse_wait(value, number, name):
+    """Parse the WAIT value into seconds; raises CardError (code 129) if it is not a duration."""
+    try:
+        return parse_duration(value)
+    except CardError:
+        raise service_error(name, f"{name}.conf line {number}: WAIT: {not_a_duration(value)}") from None
 
 
 def split_service_command(value, number, key, name):
@@ -67,7 +83,7 @@ def parse_service_line(line, number, name):
     if key not in SERVICE_KEYS:
         raise service_error(
             name,
-            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER and NEEDS"
+            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS and WAIT"
         )
     return key, raw_value
 

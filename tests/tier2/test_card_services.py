@@ -49,7 +49,6 @@ def test_lists_each_service_in_name_order(clock, folder, services, capsys):
     assert capsys.readouterr().out == LISTED
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_lists_them_as_json(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--json") == 0
     assert json.loads(capsys.readouterr().out) == {

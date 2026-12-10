@@ -328,7 +328,9 @@ card [--dir DIR] services --check NAME
 A service is a program that jobs share on the card, started and stopped by commands its own
 project writes. Each one is a file `NAME.conf` in the folder `SERVICES` names in `card.conf`, in
 `card.conf`'s own form, with `START`, `STOP` and `HEALTH` (commands), `MAINTAINER` (who keeps the
-file; shown, never enforced) and, optionally, `NEEDS` (the card memory it needs; shown only):
+file; shown, never enforced) and, optionally, `NEEDS` (the card memory it needs; shown only) and
+`WAIT` (how long `card` waits for `HEALTH` to answer after `START`, in card's durations: 90s, 20m;
+10m if not given; `services --json` gives it as `wait`, in seconds):
 
 ```
 # kept by film-director-tools
@@ -337,9 +339,11 @@ STOP=/bin/echo stopping
 HEALTH=/bin/echo ok
 MAINTAINER=film-director-tools
 NEEDS=40G
+WAIT=20m
 ```
 
-`card` only reads and checks them for now: it starts and stops nothing. Because `START` and `STOP`
+Before a job runs, `card run` stops the loaded services the job neither uses nor keeps; it does not
+start any yet. Because `START` and `STOP`
 will run as `card`'s own user, a file anyone else could change is never used: the folder and each
 file must be owned by that user and not writable by group or others, and each file must be a plain
 file, not a link. NAME is letters, digits, `.`, `_` and `-`, starting with a letter or digit; other
@@ -1185,6 +1189,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   network it is on, and takes off the rules it added before (see "let-me-in"); exit code 183 is new. `firewall`'s
   line for a Mac kept out now names it. The AWS key needs leave to change security groups for it. Not yet run
   against AWS.
+- 10 December 2026: a service file may say `WAIT=` (how long card waits for it to answer once started; 10m if not
+  given); `services --json` gains `wait`, and an unknown key's message names WAIT. Nothing is started yet. Written
+  by Miao through `lmt-code` (one mending round). The server's `card` must be brought up to date for it.
 
 ## Contributing
 

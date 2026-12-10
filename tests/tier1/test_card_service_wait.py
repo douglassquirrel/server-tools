@@ -1,11 +1,7 @@
 """Tier 1: a service file's WAIT, how long card waits for HEALTH to answer after START (Miao task 14b, part 1;
 Settled 61 (b); PLAN.md, "card services: loading around a job"). Optional, in card's durations; 10m if not given."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import card
 
