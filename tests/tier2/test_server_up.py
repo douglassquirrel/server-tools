@@ -157,8 +157,8 @@ def test_help_names_the_three_answers_and_every_exit_code(capfd):
     out = capfd.readouterr().out
     for words in ("up", "not answering", "not set up", "--server", "--json", "--settings"):
         assert words in out
-    for code in ("0 ", "140 ", "141 ", "142 ", "143 "):
-        assert code in out
+    for code in ("  0 ", "  2 ", "  140 ", "  141 ", "  142 ", "  143 "):
+        assert f"\n{code}" in out, f"--help does not name exit code {code.strip()}"
 
 
 def test_bad_arguments_are_exit_2(capfd):
