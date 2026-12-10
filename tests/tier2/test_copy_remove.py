@@ -87,13 +87,13 @@ def test_a_folder_holding_a_link_out_loses_the_link_and_never_what_it_leads_to(s
 @pytest.mark.parametrize("where", [
     "the folder itself", "outside", "beside, by its name", "relative", "a .. part", "a . part"])
 def test_a_path_not_inside_the_projects_folders_is_refused_before_connecting(site, disk, capfd, where):
-    jobs, clips, other = disk
-    path = {"the folder itself": str(jobs), "outside": str(other / "keep.txt"),
-            "beside, by its name": str(jobs) + "-old/J1", "relative": "jobs/J1",
+    jobs, _clips, other = disk
+    path = {"the folder itself": str(jobs.parent), "outside": str(other / "keep.txt"),
+            "beside, by its name": str(jobs.parent) + "-old/J1", "relative": "film/jobs/J1",
             "a .. part": f"{jobs}/J1/../../other/keep.txt", "a . part": f"{jobs}/./J1"}[where]
     assert rm(site, "film", jobs / "J2", path) == 158
     assert capfd.readouterr().err == (
-        f"server-copy: {path} is not inside film's folders on gex ({jobs}, {clips}); nothing was removed\n")
+        f"server-copy: {path} is not inside film's folders on gex ({jobs.parent}); nothing was removed\n")
     assert site.ssh_calls() == []
     assert (jobs / "J2").exists() and (other / "keep.txt").exists()
 
@@ -127,7 +127,7 @@ def test_a_link_leading_outside_is_158_and_nothing_is_removed(site, disk, capfd,
         path = jobs / "out-dir" / "keep.txt"
     assert rm(site, "film", jobs / "J1", path) == 158
     assert capfd.readouterr().err == (
-        f"server-copy: {path} on gex leads outside film's folder {jobs} by a link; nothing was removed\n")
+        f"server-copy: {path} on gex leads outside film's folder {jobs.parent} by a link; nothing was removed\n")
     assert (other / "keep.txt").read_text(encoding="utf-8") == "keep\n"
     assert (jobs / "J1" / "job.json").exists()
 

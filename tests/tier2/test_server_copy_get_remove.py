@@ -78,7 +78,7 @@ def test_a_link_leading_outside_is_copied_but_not_removed(site, disk, capfd, tmp
     captured = capfd.readouterr()
     assert captured.out.startswith("server-copy: copied 1 file")
     assert captured.err == (
-        f"server-copy: {link} on gex leads outside film's folder {jobs} by a link; nothing was removed\n")
+        f"server-copy: {link} on gex leads outside film's folder {jobs.parent} by a link; nothing was removed\n")
     assert os.path.lexists(link)
     assert (other / "keep.txt").read_text(encoding="utf-8") == "keep\n"
 

@@ -308,9 +308,10 @@ def git_calls(tmp_path):
 
 @pytest.fixture
 def disk(site):
-    """film's two folders on the server, jobs and clips, with things in them; and a folder that is nobody's
-    (server-copy rm's tests, Miao tasks 34a and 34b)."""
-    jobs, clips, other = site.server / "jobs", site.server / "clips it's", site.server / "other"
+    """film's own folder on the server, PROJECTS/film, holding jobs and clips with things in them; and a folder that
+    is nobody's (server-copy rm's tests, Miao tasks 34a to 39). The settings name PROJECTS for gex."""
+    film = site.server / "work it's" / "film"
+    jobs, clips, other = film / "jobs", film / "clips", site.server / "other"
     (jobs / "J1" / "out").mkdir(parents=True)
     (jobs / "J1" / "job.json").write_text("{}\n", encoding="utf-8")
     (jobs / "J1" / "out" / "a.png").write_text("pixels\n", encoding="utf-8")
@@ -321,5 +322,5 @@ def disk(site):
     other.mkdir()
     (other / "keep.txt").write_text("keep\n", encoding="utf-8")
     with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"\n[owners gex]\nfilm = {shlex.quote(str(jobs))} {shlex.quote(str(clips))}/\n")
+        settings.write(f"projects = {film.parent}/\n\n[owners gex]\nfilm = {shlex.quote(str(film))}\n")
     return jobs, clips, other
