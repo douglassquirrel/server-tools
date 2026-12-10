@@ -11,9 +11,6 @@ import shlex
 import pytest
 from conftest import START, read_state, write_state
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import card, cardload
 
 
@@ -225,3 +222,18 @@ def test_names_with_quotes_and_spaces_in_paths_are_passed_as_data(clock, folder,
     clock.at(2, lambda: (odd / "alpha.up").touch())
     assert start_used(clock, folder, job(uses=["alpha"])) == ["alpha"]
     assert logged(odd, "started") == ["alpha"]
+
+
+def test_a_services_folder_others_can_write_refuses_the_job(clock, folder, services, marks):
+    os.chmod(services, 0o777)
+    assert refused(clock, folder, job(uses=["alpha"])) == (
+        130, (f"card: job 5: the SERVICES folder {services} can be written by others than card's user: no service in it "
+             "is used: the job is not run."))
+    assert logged(marks, "started") == []
+
+
+def test_when_the_stop_after_a_failed_start_cannot_be_run_the_service_stays_on_the_record(clock, folder, services,
+                                                                                          marks):
+    write_service(services, "alpha", service(marks, "alpha", start="sh -c 'exit 3'", stop=str(marks / "no such")))
+    assert refused(clock, folder, job(uses=["alpha"]))[0] == 130
+    assert read_state(folder)["loaded"] == {"alpha": {"since": START, "job": 5}}
