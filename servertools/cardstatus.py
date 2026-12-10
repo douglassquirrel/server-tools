@@ -3,6 +3,7 @@ import calendar
 import json
 import sys
 import time
+from pathlib import Path
 
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardjobs import plan_line
@@ -19,6 +20,34 @@ from servertools.cardstate import (
     run_code,
     turn_key,
 )
+
+INSTALLED = Path(__file__).resolve().parent.parent / "INSTALLED"
+
+
+def installed_now():
+    """Read INSTALLED. Returns None if missing, or a dict with keys 'what', 'when', and optionally 'problem'."""
+    if not INSTALLED.exists():
+        return None
+    try:
+        text = INSTALLED.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {"what": None, "when": None, "problem": "INSTALLED cannot be read"}
+    if not text.strip():
+        return {"what": None, "when": None, "problem": "INSTALLED is empty"}
+    lines = text.splitlines()
+    what = lines[0].strip() if lines else ""
+    when = lines[1].strip() if len(lines) > 1 else None
+    return {"what": what, "when": when}
+
+
+def installed_line(inst):
+    """The 'Installed: ...' line for the text report."""
+    if "problem" in inst:
+        return f"Installed: not known ({inst['problem']})."
+    elif inst["when"]:
+        return f"Installed: {inst['what']} ({inst['when']})."
+    else:
+        return f"Installed: {inst['what']}."
 
 
 def memory_now(conf):
@@ -67,16 +96,21 @@ def command_status(folder, args, clock):
     waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
                      key=lambda job: turn_key(job, folder.conf))
     has_services = bool(folder.conf.get("SERVICES"))
+    inst = installed_now()
     if args.json:
         out = {"reservation": held, "running": running[0] if running else None,
                "waiting": waiting, "ended": state["ended"][-10:],
                "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
                                         for entry in state["reserve_queue"]],
                "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}
+        if inst is not None:
+            out["installed"] = inst
         if has_services:
             out["loaded"] = state.get("loaded", {})
         print(json.dumps(out))
         return 0
+    if inst is not None:
+        print(installed_line(inst))
     memory = memory_now(folder.conf)
     if memory is not None:
         print(f"Memory in use: {memory}")

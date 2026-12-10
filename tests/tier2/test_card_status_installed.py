@@ -5,13 +5,9 @@ INSTALLED is two lines, "server-tools ID" and the time. card finds it as cardsta
 `servertools/`; the tests point that at a file of their own. Without the file (card run from a checkout, or a copy
 made by hand), status is as it was."""
 import json
-import os
 
 import pytest
 from conftest import card_main
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import cardstatus
 

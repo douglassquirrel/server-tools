@@ -198,6 +198,10 @@ When it waits, it says why, once each time the reason changes: `job 1 (voices) i
 Reads only. With `--json`, the same facts as one JSON object for programs: `reservation` (or null),
 `running` (or null), `waiting` (in turn order) and `ended` (the last ten).
 
+When card was put on the server by `server-card install`, status starts with the version installed, from the
+INSTALLED file beside its code: `Installed: server-tools 1eb23c3a1b2c (2026-12-10T16:05:00Z).`; `--json` gains
+`installed` (`what`, `when`). A card without that file says nothing of it.
+
 With a SERVICES folder in card.conf, a line after the memory line says what card has loaded on the card, from its
 own record (it asks no service anything): `Loaded: alpha since 07:52Z (job 5); beta since 07:58Z (not started by
 card).`, or `Loaded: nothing.`; `--json` gains `loaded`, the record as kept (`{"alpha": {"since": SECONDS, "job":
@@ -1284,6 +1288,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   under the server's `install` folder, and switches `current` to it (see "server-card install"); exit code 144 is
   new, and the list of verbs in a refusal now ends `and install`. Written by Miao through `lmt-code` (two mending
   rounds). Not yet run against the real server.
+- 10 December 2026: `card status` starts with `Installed: server-tools ID (WHEN).` when card was put on the server by
+  `server-card install` (it reads the INSTALLED file beside its code), and `--json` gains `installed`. Nothing changes
+  for a card without that file. Written by Miao through `lmt-code` (one mending round).
 
 ## Contributing
 
