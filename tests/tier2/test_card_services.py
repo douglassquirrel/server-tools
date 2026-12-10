@@ -110,7 +110,7 @@ def test_a_file_whose_name_is_not_a_service_name_is_unusable(clock, folder, serv
     (services / "-x.conf").write_text(service())
     os.chmod(services / "-x.conf", 0o644)
     assert card(clock, folder, "services") == 129
-    assert capsys.readouterr().out.startswith(
+    assert capsys.readouterr().out == LISTED + (
         "-x: cannot be used: '-x' is not a service name: letters, digits, '.', '_' and '-', starting with a letter or "
         "digit\n")
 
@@ -161,6 +161,29 @@ def test_check_of_a_service_not_there_names_those_that_are(clock, folder, servic
 def test_check_with_no_services_folder_says_so(clock, folder, capsys):
     assert card(clock, folder, "services", "--check", "alpha") == 121
     assert capsys.readouterr().err == "card: there is no service 'alpha': card.conf names no SERVICES folder\n"
+
+
+def test_check_refuses_a_folder_that_is_not_there(clock, folder, capsys):
+    with (folder / "card.conf").open("a") as conf:
+        conf.write("SERVICES=nowhere\n")
+    assert card(clock, folder, "services", "--check", "alpha") == 120
+    assert capsys.readouterr().err == f"card: the SERVICES folder {folder / 'nowhere'} does not exist\n"
+
+
+def test_check_of_a_service_in_an_empty_folder_says_it_holds_none(clock, folder, services, capsys):
+    for name in ("alpha", "beta"):
+        (services / f"{name}.conf").unlink()
+    assert card(clock, folder, "services", "--check", "alpha") == 121
+    assert capsys.readouterr().err == f"card: there is no service 'alpha': the SERVICES folder {services} holds none\n"
+
+
+def test_check_refuses_a_name_that_is_not_a_service_name_and_reads_nothing_outside(clock, folder, services, capsys):
+    (folder / "outside.conf").write_text(service(), encoding="utf-8")
+    os.chmod(folder / "outside.conf", 0o644)
+    assert card(clock, folder, "services", "--check", "../outside") == 129
+    assert capsys.readouterr().err == (
+        "card: service ../outside: '../outside' is not a service name: letters, digits, '.', '_' and '-', starting "
+        "with a letter or digit\n")
 
 
 def test_a_wrong_card_conf_is_passed_on_naming_services_among_the_settings(clock, folder, capsys):

@@ -1,5 +1,7 @@
 """Tier 1: a service file, read as a pure function (Miao task 12; PLAN.md, "card services: service files")."""
+import ast
 import os
+from pathlib import Path
 
 import pytest
 
@@ -64,8 +66,9 @@ def test_refuses_an_empty_value(line):
 def test_refuses_a_command_that_cannot_be_split_into_words():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD.replace("STOP=/bin/echo down", "STOP=/bin/echo 'down"), "alpha")
-    assert caught.value.code == 129
-    assert caught.value.message.startswith("card: service alpha: alpha.conf line 3: STOP: ")
+    assert (caught.value.code, caught.value.message) == (
+        129, ("card: service alpha: alpha.conf line 3: STOP: \"/bin/echo 'down\" cannot be split into words: "
+              "No closing quotation"))
 
 
 def test_card_conf_takes_a_services_folder():
@@ -78,3 +81,11 @@ def test_card_conf_names_services_among_its_settings():
     assert (caught.value.code, caught.value.message) == (
         120, ("card: card.conf line 2: unknown setting 'OWENR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
              "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES"))
+
+
+def test_no_service_function_is_over_30_lines_with_its_docstring():
+    """The task's rule, for the functions it brings in (six older functions in card.py are longer)."""
+    tree = ast.parse(Path(card.__file__).read_text(encoding="utf-8"))
+    long = [f"{node.name} ({node.end_lineno - node.lineno + 1} lines)" for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and "service" in node.name and node.end_lineno - node.lineno >= 30]
+    assert long == []
