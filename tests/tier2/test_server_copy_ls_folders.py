@@ -94,3 +94,14 @@ def test_files_and_folders_are_sorted_together_by_name(site, capfd):
     assert server_copy("ls", top) == 0
     names = [line.split(" ", 2)[2] for line in capfd.readouterr().out.splitlines()]
     assert names == ["B notes.txt", "J1/", "J2/", "J3/", "Z.txt"]
+
+
+def test_a_links_own_time_below_a_folder_counts_and_never_its_targets(site, capfd):
+    top = jobs(site)
+    target = made(site.server / "elsewhere" / "new.bin", b"x", 99999)
+    (top / "J2" / "pointer").symlink_to(target)
+    at(top / "J2" / "pointer", 1800)   # the link was made half an hour after WHEN; its target is far newer
+    at(top / "J2", -86400)
+    assert server_copy("--json", "ls", top) == 0
+    j2 = next(entry for entry in json.loads(capfd.readouterr().out) if entry["name"] == "J2")
+    assert (j2["modified"], j2["size"], j2["files"]) == ("2026-12-09T11:01:20Z", 3, 1)
