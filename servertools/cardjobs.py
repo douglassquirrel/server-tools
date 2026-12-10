@@ -19,7 +19,8 @@ from servertools.cardbase import (
     stop_signal,
     to_caller,
 )
-from servertools.cardservices import check_services, services_part, stop_unused
+from servertools.cardload import stop_unused
+from servertools.cardservices import check_services, services_part
 from servertools.cardstate import (
     active_reservation,
     describe,

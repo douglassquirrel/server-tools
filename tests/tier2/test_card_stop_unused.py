@@ -10,7 +10,7 @@ import shlex
 import pytest
 from conftest import START, read_state, write_state
 
-from servertools import card, cardservices
+from servertools import card, cardload
 
 
 def service(marks, name, stop=None):
@@ -68,7 +68,7 @@ def job(uses=(), keeps=()):
 
 
 def stop_unused(clock, folder, the_job):
-    return cardservices.stop_unused(card.Folder(str(folder)), the_job, clock)
+    return cardload.stop_unused(card.Folder(str(folder)), the_job, clock)
 
 
 def test_stops_a_recorded_service_the_job_does_not_use(clock, folder, services, marks, capsys):
@@ -133,7 +133,7 @@ def test_a_stop_that_cannot_be_started_refuses_the_job(clock, folder, services, 
 def test_a_stop_that_does_not_end_in_time_refuses_the_job(clock, folder, services, marks, monkeypatch):
     write_service(services, "beta", service(marks, "beta", stop="sleep 30"))
     up(marks, "beta")
-    monkeypatch.setattr(cardservices, "STOP_LIMIT", 1)
+    monkeypatch.setattr(cardload, "STOP_LIMIT", 1)
     with pytest.raises(card.CardError) as caught:
         stop_unused(clock, folder, job())
     assert caught.value.code == 130
@@ -144,7 +144,7 @@ def test_a_stop_that_does_not_end_in_time_refuses_the_job(clock, folder, service
 def test_a_health_that_does_not_answer_in_time_counts_as_not_up(clock, folder, services, marks, monkeypatch):
     text = service(marks, "beta").replace("HEALTH=test -e", "HEALTH=sh -c 'sleep 30' ")
     write_service(services, "beta", text)
-    monkeypatch.setattr(cardservices, "HEALTH_LIMIT", 0.3)
+    monkeypatch.setattr(cardload, "HEALTH_LIMIT", 0.3)
     assert stop_unused(clock, folder, job()) == []
     assert stopped(marks) == []
 
