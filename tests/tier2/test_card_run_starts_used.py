@@ -10,9 +10,6 @@ import shlex
 import pytest
 from conftest import START, card_main, read_state
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 
 def service(marks, name, start=None):
     q = shlex.quote
@@ -107,6 +104,7 @@ def test_after_a_service_would_not_start_card_wait_gives_130_and_the_card_is_fre
     assert run(clock, folder, tmp_path / "ran", "--uses", "alpha") == 130
     capsys.readouterr()
     assert card_main(clock, "--dir", str(folder), "wait", "1") == 130
+    capsys.readouterr()
     assert card_main(clock, "--dir", str(folder), "status", "--json") == 0
     assert json.loads(capsys.readouterr().out)["running"] is None
 

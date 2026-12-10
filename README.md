@@ -168,7 +168,10 @@ card: job 1 ended with exit 0 after 0s.
   `status`, as `limit 1m, cannot be stopped; uses alpha and beta; keeps gamma: COMMAND`, and in
   `status --json` (`uses`, `keeps`). **Before the job starts, card stops every loaded service it neither uses nor keeps**
   (loaded: card started it, or its HEALTH answers), saying `card: job N: stopping NAME (not used by this job).`; a
-  STOP that fails refuses the job (exit 130, its command never run). card does not start services yet. A job naming
+  STOP that fails refuses the job (exit 130, its command never run). **Then it starts each service the job uses that
+  does not answer** (`card: job N: starting NAME.`), in a session of its own, and asks its HEALTH every 2 s until it
+  answers (`card: job N: NAME answers, after 42s.`) or its WAIT runs out; one that will not start or answer is stopped
+  again and refuses the job (130). The job's `--limit` counts from its own command, after the loading. A job naming
   neither needs no services folder.
 - `--dry-run`: say what would be queued and what it would wait for; change nothing.
 
@@ -342,8 +345,8 @@ NEEDS=40G
 WAIT=20m
 ```
 
-Before a job runs, `card run` stops the loaded services the job neither uses nor keeps; it does not
-start any yet. Because `START` and `STOP`
+Before a job runs, `card run` stops the loaded services the job neither uses nor keeps, and starts those
+it uses that do not answer (see "card run"). Because `START` and `STOP`
 will run as `card`'s own user, a file anyone else could change is never used: the folder and each
 file must be owned by that user and not writable by group or others, and each file must be a plain
 file, not a link. NAME is letters, digits, `.`, `_` and `-`, starting with a letter or digit; other
@@ -1027,7 +1030,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
-| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m); the job was not run | the message names the service; stop it by hand, or mend its STOP, and run the job again |
+| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; the job was not run | the message names the service; stop it by hand, or mend its STOP, and run the job again |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
@@ -1192,6 +1195,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: a service file may say `WAIT=` (how long card waits for it to answer once started; 10m if not
   given); `services --json` gains `wait`, and an unknown key's message names WAIT. Nothing is started yet. Written
   by Miao through `lmt-code` (one mending round). The server's `card` must be brought up to date for it.
+- 10 December 2026: `card run` now starts the services a job names with `--uses` (each one not already answering) and
+  waits for its HEALTH, before the job's command; one that will not start or answer refuses the job with exit 130. A
+  job's `--limit` now counts from its own command, not from when its turn came. Nothing changes for a job naming no
+  service. Written by Miao through `lmt-code` (two tasks, one mending round). The server's `card` must be brought up
+  to date for it.
 
 ## Contributing
 

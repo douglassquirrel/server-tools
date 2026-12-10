@@ -68,8 +68,10 @@ def test_a_loaded_service_the_job_does_not_use_is_stopped_before_it_starts(clock
     assert ran.exists()
     assert stopped(marks) == ["beta"]
     err = capsys.readouterr().err
-    assert "card: job 1: stopping beta (not used by this job).\ncard: job 1 starts: " in err
-    assert read_state(folder)["loaded"] == {}
+    # Since task 14b, alpha (used by the job, not up) is started between the two.
+    assert ("card: job 1: stopping beta (not used by this job).\ncard: job 1: starting alpha.\n"
+            "card: job 1: alpha answers, after 0s.\ncard: job 1 starts: ") in err
+    assert read_state(folder)["loaded"] == {"alpha": {"since": START, "job": 1}}
 
 
 def test_a_job_naming_no_service_gets_an_empty_card(clock, folder, services, marks, tmp_path):

@@ -19,7 +19,7 @@ from servertools.cardbase import (
     stop_signal,
     to_caller,
 )
-from servertools.cardload import stop_unused
+from servertools.cardload import start_used, stop_unused
 from servertools.cardservices import check_services, services_part
 from servertools.cardstate import (
     active_reservation,
@@ -150,14 +150,27 @@ def command_run(folder, args, clock):
                 KEPT["file"] = None
 
 
+def set_job_start(folder, job, clock):
+    """Set the job's start time to now in the given dict and in the state."""
+    now = clock.now()
+    job["started"] = now
+    with folder.changing(now) as state:
+        for other in state["jobs"]:
+            if other["id"] == job["id"]:
+                other["started"] = now
+                break
+
+
 def empty_card(folder, job, clock):
-    """Stop unused services before the job runs. Raise CardError(130) on failure, recording end."""
+    """Stop unused services and start used ones before the job runs. Raise CardError(130) on failure, recording end."""
     try:
         stop_unused(folder, job, clock)
+        start_used(folder, job, clock)
     except CardError:
         with folder.changing(clock.now()) as state:
             record_end(state, job, clock.now(), "ended", 130)
         raise
+    set_job_start(folder, job, clock)
 
 
 def run_queued(folder, job, clock):
