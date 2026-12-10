@@ -1,7 +1,6 @@
 """Tier 2: `server-copy --who PROJECT rm SERVER_PATH...`, the verb that removes a project's own files and folders on a
 server through copyremove.py (Miao task 34b; Settled 68; PLAN.md, "Request 04"). The stand-in ssh runs the server's
 side here; `disk` (conftest) is film's two folders on the invented server, and a folder that is nobody's."""
-import os
 import subprocess
 
 import pytest
@@ -32,7 +31,6 @@ def test_rm_with_dry_run_removes_nothing(site, disk, capfd):
     assert capfd.readouterr().out.endswith("server-copy: nothing was removed (a dry run)\n")
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao (task 38)")
 def test_rm_passes_on_the_refusals_of_removing(site, disk, capfd):
     jobs, _clips, other = disk
     assert server_copy("--who", "film", "rm", other / "keep.txt") == 158

@@ -37,7 +37,6 @@ def test_a_dry_run_copies_and_removes_nothing(site, disk, capfd, tmp_path):
         "server-copy: nothing was removed (a dry run)\n")
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao (task 38)")
 def test_a_path_outside_the_projects_folders_is_refused_before_anything_is_copied(site, disk, capfd, tmp_path):
     jobs, _clips, other = disk
     home = tmp_path / "home"

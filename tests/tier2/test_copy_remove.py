@@ -11,9 +11,6 @@ import pytest
 from servertools import copyremove, servers
 from servertools.copybase import Refused
 
-WAITING_38 = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1",
-                                reason="waiting for Miao (task 38: a project's own folder by convention)")
-
 
 def rm(site, who, *paths, dry_run=False):
     settings = servers.read_settings(site.settings, "server-copy")
@@ -89,7 +86,6 @@ def test_a_folder_holding_a_link_out_loses_the_link_and_never_what_it_leads_to(s
 
 @pytest.mark.parametrize("where", [
     "the folder itself", "outside", "beside, by its name", "relative", "a .. part", "a . part"])
-@WAITING_38
 def test_a_path_not_inside_the_projects_folders_is_refused_before_connecting(site, disk, capfd, where):
     jobs, _clips, other = disk
     path = {"the folder itself": str(jobs.parent), "outside": str(other / "keep.txt"),
@@ -102,7 +98,6 @@ def test_a_path_not_inside_the_projects_folders_is_refused_before_connecting(sit
     assert (jobs / "J2").exists() and (other / "keep.txt").exists()
 
 
-@WAITING_38
 def test_another_projects_name_has_its_own_folder_and_not_films(site, disk, capfd):
     jobs, _clips, _other = disk
     assert rm(site, "music", jobs / "J1") == 158
@@ -180,7 +175,6 @@ def without(site, start):
                              + "\n", encoding="utf-8")
 
 
-@WAITING_38
 def test_the_projects_folder_alone_decides_with_no_owners_section(site, disk, capfd):
     jobs, clips, _other = disk
     without(site, "nothing to take out")
@@ -188,7 +182,6 @@ def test_the_projects_folder_alone_decides_with_no_owners_section(site, disk, ca
     assert not (jobs / "J1").exists() and not (clips / "c1.mp4").exists()
 
 
-@WAITING_38
 def test_a_server_with_no_projects_line_is_refused_before_connecting(site, disk, capfd):
     jobs, _clips, _other = disk
     without(site, "projects =")
@@ -200,7 +193,6 @@ def test_a_server_with_no_projects_line_is_refused_before_connecting(site, disk,
     assert (jobs / "J1").exists()
 
 
-@WAITING_38
 @pytest.mark.parametrize("who", ["../film", "film/jobs", "-film", ".film", "", "film\nx"])
 def test_a_who_that_is_not_a_projects_name_is_refused_before_connecting(site, disk, capfd, who):
     jobs, _clips, _other = disk

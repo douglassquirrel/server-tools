@@ -1,6 +1,6 @@
-"""server-copy rm: remove a project's own files and folders on a server, only inside the folders the settings name as
-that project's ([owners SERVER]), never the folder itself, nothing outside it, and nothing at all when one path fails
-a check. PLAN.md, "Request 04", says what it does.
+"""server-copy rm: remove a project's own files and folders on a server, only inside the projects folder, never the
+folder itself, nothing outside it, and nothing at all when one path fails a check. PLAN.md, "Request 04", says what
+it does.
 """
 import json
 import os
@@ -8,6 +8,19 @@ import subprocess
 
 from servertools import servers
 from servertools.copybase import Refused, unreachable
+
+
+def own_folder(server, who):
+    """The project's own folder, PROJECTS/PROJECT, or raise Refused."""
+    if not servers.NAME.fullmatch(who):
+        raise Refused(f"server-copy: '{who}' is not a project's name: letters, digits, '.', '_' and '-', beginning "
+                      "with a letter or digit; nothing was removed", 158)
+    projects = server["projects"]
+    if projects is None:
+        name = server["name"]
+        raise Refused(f"server-copy: the settings name no projects folder for server {name}: add a line "
+                      f"projects = FOLDER (such as /data/work) under [server {name}]; nothing was removed", 158)
+    return projects + "/" + who
 
 REMOVE = r'''
 import json
@@ -98,7 +111,7 @@ def _check_paths(who, paths, folders, name):
                         valid = True
                         break
         if not valid:
-            msg = f"server-copy: {path} is not inside {who}'s folders on {name} ({folder_list}); nothing was removed"
+            msg = f"server-copy: {path} is not inside {who}'s folder on {name} ({folder_list}); nothing was removed"
             raise Refused(msg, 158)
         matched_folder = next(f for f in folders if path.startswith(f + "/"))
         pairs.append((path, matched_folder))
@@ -163,8 +176,7 @@ def _raise_refusal(out, name, who):
 def remove(settings, server, who, paths, dry_run):
     """Remove paths belonging to who on server, checking they are inside allowed folders."""
     name = server["name"]
-    owners = server.get("owners", {})
-    folders = owners.get(who, [])
+    folders = [own_folder(server, who)]
 
     pairs = _check_paths(who, paths, folders, name)
 
