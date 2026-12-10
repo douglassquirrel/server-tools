@@ -1,5 +1,4 @@
 """Tier 1: after-job's settings file, the server check (L1), the ssh line and the quoting."""
-import os
 import shlex
 import unicodedata
 
@@ -47,7 +46,6 @@ def refusal(call):
 
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 40)")
 def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(tmp_path):
     path = write_files(tmp_path)
     settings = afterjob.read_settings(path)
@@ -84,8 +82,7 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
 @pytest.mark.parametrize("change, message", [
     pytest.param(("[server gex]", "[servers gex]"),
                  "unknown section [servers gex]: the sections are [project] and [server NAME]",
-                 marks=pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True,
-                                         reason="waiting for the code (task 40)")),
+                 ),
     (("known_hosts = known_hosts\n", ""), "[project] needs log and known_hosts"),
     (("log = server log\n", "log = server log\ncolour = red\n"),
      "[project] has an unknown key 'colour': it has log and known_hosts"),

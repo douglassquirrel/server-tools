@@ -1,7 +1,6 @@
 """Tier 1: a server's `projects` line in the settings file: the folder on the server under which each project has its
 own folder, PROJECTS/PROJECT, within which server-copy lets that project remove files (Miao task 37; Settled 73;
 PLAN.md, "Request 04")."""
-import os
 
 import pytest
 
@@ -64,7 +63,6 @@ def test_an_empty_projects_line_is_refused(tmp_path):
     assert caught.value.message == f"server-copy: {path}: [server gex] projects is empty: write a path after it"
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 40)")
 def test_an_owners_section_is_refused_as_an_unknown_section(tmp_path):
     path = settings_with(tmp_path, GOOD + "\n[owners gex]\nfilm = /data/work/film\n")
     with pytest.raises(servers.ServerError) as caught:

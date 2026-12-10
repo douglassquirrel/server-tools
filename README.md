@@ -425,15 +425,11 @@ state = ./say-server-state
 processes = nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
 ```
 
-A section `[owners SERVER]` may say which folders on that server are whose: one line for each
-project, `PROJECT = FOLDER FOLDER ...` (split as a shell would, so a folder with a space is quoted),
-each an absolute folder below `/` with no `.` or `..` part. They are the folders within which that
-project may remove its own files on the server (film-director-tools' Request 04; being built):
-
-```
-[owners gex]
-film-director-tools = /data/work/film-director-tools/jobs /data/clips
-```
+A server's section may also name `projects = FOLDER`, an absolute folder on the server under which
+each project has a folder of its own, `FOLDER/PROJECT`, PROJECT being its name (`/data/work`, so
+film-director-tools' own folder is `/data/work/film-director-tools`). It is the one folder within
+which `server-copy rm` and `get --remove` let that project remove its files. There is no map to keep:
+a project's folder is its name, by convention.
 
 A server must be in this file, and its address must have a line in the `known_hosts` named here
 (`after-job` never adds one), or it is refused before anything connects. ssh is run with that
@@ -869,18 +865,21 @@ server-copy --json ls /data/clips
   `kind` being `file` or `folder`, and a folder also `files`, the count below it: the exact form for
   names with odd characters. An empty folder lists nothing (`[]`). A folder that is missing or is a
   file: exit 155. It connects once and only reads.
-- **`rm` removes a project's own files and folders on the server**, only strictly inside the folders
-  the settings name as that project's (`[owners SERVER]`, see "The settings file" under after-job),
-  never the folder itself or anything outside it. `--who PROJECT` names the project. Each path is
-  checked before anything is removed: on the Mac (absolute, no `.` or `..` part, inside one of the
-  project's folders: else 158), then on the server (there: else 155; its real path, links followed,
+- **`rm` removes a project's own files and folders on the server**, only strictly inside its own
+  folder, `PROJECTS/PROJECT` (the server's `projects` setting, see "The settings file" under
+  after-job), never the folder itself or anything outside it. `--who PROJECT` names the project; a
+  name that is not a project's name (`../x`, `a/b`) is refused (158). Each path is checked before
+  anything is removed: on the Mac (absolute, no `.` or `..` part, inside the project's folder: else
+  158), then on the server (there: else 155; its real path, links followed,
   inside its folder: else 158, "leads outside ... by a link"). One path failing removes nothing. A
   folder goes whole (`shutil.rmtree`, which removes a link inside as a link, never what it leads
   to); a file or a link with `os.remove`. One line each: `server-copy: removed /data/work/film/jobs/J1
   on gex (a folder: 2 files, 10 bytes)`. `--dry-run` makes every check and says `would remove ...`,
   then `nothing was removed (a dry run)`. A removal failing part way is 159, naming what was removed
-  and what was not. Any name is data: quotes, `%`, newlines. Until the shared settings have an
-  `[owners ...]` line for a project, its `rm` is refused (158).
+  and what was not. Any name is data: quotes, `%`, newlines. A server whose settings have no
+  `projects` line refuses every `rm` (158), naming the line to add. Work a project keeps elsewhere on
+  the server must be moved into its own folder first (by the project itself; server-tools helps on
+  request).
 - **`get --remove --who PROJECT` copies home, then removes what it copied on the server**, as `rm`
   removes it, and only once the copy is checked at both ends. The server paths are checked as `rm`
   checks them on the Mac before anything is copied (158, nothing copied); a copy that fails or comes
@@ -909,7 +908,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 155 | a path to copy or remove is missing, or is not a file or a folder |
 | 156 | tar failed, here or on the server (the message says which), or the check on the server failed |
 | 157 | the copy is not complete: a file is missing or of another size at the far end |
-| 158 | `rm`: not this project's to remove (outside its folders, the folder itself, a link leading out, or no `[owners]` line for it) |
+| 158 | `rm`: not this project's to remove (outside its own folder, the folder itself, a link leading out, a `--who` that is not a project's name, or no `projects` line for the server) |
 | 159 | `rm`: a removal failed part way (the message names what was removed and what was not) |
 
 ## aws-server
@@ -1364,6 +1363,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `server-copy ls` lists folders too, their names ending `/`, with the bytes below each and the
   latest change below each; `--json` entries gain `kind` (and a folder `files`). A reader of `ls`'s lines that took
   every line for a file must now pass over lines ending `/`. Written by Miao through `lmt-code` (one mending round).
+- 10 December 2026: a project's own folder on a server is now `PROJECTS/PROJECT`, by convention, PROJECTS being the
+  server's new `projects` setting (`projects = /data/work`); `rm` and `get --remove` act only inside it. The
+  `[owners SERVER]` section of earlier this evening is gone: a settings file with one is refused again, and the words
+  for an unknown section end `[project] and [server NAME]` once more. Messages listing a server's keys now end
+  `hourly_cost, install and projects`. A card-view started before this change refuses a `projects` line until it is
+  started again. Written by Miao through `lmt-code` (four tasks, first round each).
 
 ## Contributing
 

@@ -47,56 +47,17 @@ def read_settings(path, program):
         return ServerError(f"{program}: {path}: {problem}", 120)
 
     settings = {"servers": {}}
-    owners = {}
     for section in parser.sections():
         if section == "project":
             settings.update(read_project(parser[section], path.parent, wrong))
         elif section.startswith("server "):
             name = section[len("server "):]
             settings["servers"][name] = read_server(name, parser[section], path.parent, wrong)
-        elif section.startswith("owners "):
-            name = section[len("owners "):]
-            owners[name] = read_owners(name, parser[section], wrong)
         else:
-            raise wrong(f"unknown section [{section}]: the sections are [project], [server NAME] and "
-                        "[owners NAME]")
-    for name, server in settings["servers"].items():
-        server["owners"] = owners.get(name, {})
-    for name in owners:
-        if name not in settings["servers"]:
-            raise wrong(f"[owners {name}] names no server in this file: add [server {name}] first")
+            raise wrong(f"unknown section [{section}]: the sections are [project] and [server NAME]")
     if "log" not in settings:
         raise wrong("[project] needs log and known_hosts")
     return settings
-
-
-def read_owners(name, section, wrong):
-    """The [owners SERVER] section: a dict of project to list of folders."""
-    where = f"[owners {name}]"
-    result = {}
-    for key in section:
-        if not NAME.fullmatch(key):
-            raise wrong(f"{where} '{key}': a project's name is letters, digits, '.', '_' and '-', "
-                        "beginning with a letter or digit")
-        value = section[key]
-        if not value.strip():
-            raise wrong(f"{where} {key} names no folder: write its folders after it")
-        try:
-            words = shlex.split(value)
-        except ValueError as error:
-            raise wrong(f'{where} {key}: "{value}" cannot be split into words: {error}') from None
-        result[key] = [check_owner_folder(word, where, key, wrong) for word in words]
-    return result
-
-
-def check_owner_folder(folder, where, key, wrong):
-    """Check one owner folder: absolute, no dots, no bad chars, not root."""
-    stripped = folder.rstrip("/")
-    if (not stripped.startswith("/") or any(part in (".", "..") for part in stripped.split("/"))
-            or BAD_PATH.search(stripped)):
-        raise wrong(f"{where} {key}: '{folder}' is not an absolute folder below / on the server "
-                    "(no . or .. part, no %, \" or control character)")
-    return stripped
 
 
 def read_project(section, folder, wrong):
