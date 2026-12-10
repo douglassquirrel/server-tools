@@ -26,6 +26,9 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
   143  the server cannot be reached (it may be stopped); server-card never starts a server
   144  install: it could not be done (the message says why)"""
 
+INSTALL_USAGE = ("server-card: install takes only --dry-run and --commit REF: "
+                 "server-card install [--commit REF] [--dry-run]")
+
 
 class Refused(Exception):
     """A failure of server-card's own: its message and exit code."""
@@ -50,6 +53,7 @@ def build_parser():
     parser.add_argument("verb", metavar="VERB", help="one of card's verbs: " + ", ".join(VERBS))
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
+    parser.epilog = EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--dry-run]"
     return parser
 
 
@@ -80,14 +84,45 @@ def server_for(args):
     return settings, name, server
 
 
-def get_commit():
-    """The checkout's commit hash, or raise Refused."""
-    proc = subprocess.run(["git", "-C", str(CHECKOUT), "rev-parse", "--verify", "HEAD^{commit}"],
+def parse_install_args(arguments):
+    """Parse install arguments; return (dry_run, ref). Raise Refused on error."""
+    dry_run = False
+    ref = None
+    i = 0
+    while i < len(arguments):
+        arg = arguments[i]
+        if arg == "--dry-run":
+            if dry_run:
+                raise Refused(INSTALL_USAGE, 2)
+            dry_run = True
+            i += 1
+        elif arg == "--commit":
+            if ref is not None:
+                raise Refused(INSTALL_USAGE, 2)
+            if i + 1 >= len(arguments):
+                raise Refused(INSTALL_USAGE, 2)
+            val = arguments[i+1]
+            if not val or val.startswith("-"):
+                raise Refused(INSTALL_USAGE, 2)
+            ref = val
+            i += 2
+        else:
+            raise Refused(INSTALL_USAGE, 2)
+    return dry_run, ref
+
+
+def get_commit(ref=None):
+    """The checkout's commit hash for ref (default HEAD), or raise Refused."""
+    target = "HEAD^{commit}" if ref is None else ref + "^{commit}"
+    proc = subprocess.run(["git", "-C", str(CHECKOUT), "rev-parse", "--verify", target],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         msg = proc.stderr.strip()
-        raise Refused(f"server-card: the checkout's commit could not be read (git exit "
-                      f"{proc.returncode}): {msg}; nothing was installed", 144)
+        if ref is None:
+            raise Refused(f"server-card: the checkout's commit could not be read (git exit "
+                          f"{proc.returncode}): {msg}; nothing was installed", 144)
+        raise Refused(f"server-card: no commit {ref} in the checkout (git exit {proc.returncode}): "
+                      f"{msg}; nothing was installed", 144)
     return proc.stdout.strip()
 
 
@@ -168,17 +203,17 @@ echo "$before"
 
 def install(settings, name, server, args):
     """Install this checkout onto the server, or raise Refused."""
-    if args.arguments not in ([], ["--dry-run"]):
-        raise Refused("server-card: install takes only --dry-run: server-card install [--dry-run]", 2)
+    dry_run, ref = parse_install_args(args.arguments)
     base = server.get("install")
     if base is None:
         path = servers.settings_path(args.settings)
         raise Refused(f"server-card: server {name} has no install in {path}: add a line install = THE FOLDER "
                       "ON THE SERVER THAT IS server-tools' OWN", 140)
-    commit = get_commit()
-    check_clean()
+    commit = get_commit(ref)
+    if ref is None:
+        check_clean()
     id_ = commit[:12]
-    if args.arguments == ["--dry-run"]:
+    if dry_run:
         return do_dry_run(settings, server, name, base, id_)
     archive = make_archive(commit)
     when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

@@ -6,10 +6,6 @@ gives it whatever REF it is asked for; ssh runs the server's side here, on a fol
 import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao (task 32: --commit REF)", allow_module_level=True)
-
 from conftest import FIRST, SECOND, git_calls
 
 from servertools import servercard

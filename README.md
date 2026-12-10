@@ -547,7 +547,7 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 ### server-card install
 
 ```
-server-card [--settings FILE] [--server NAME] install [--dry-run]
+server-card [--settings FILE] [--server NAME] install [--commit REF] [--dry-run]
 ```
 
 Puts this checkout's `card` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
@@ -568,6 +568,16 @@ server-card: installed server-tools 1eb23c3a1b2c on gex: /data/work/server-tools
 (from the tests' stand-ins: not yet run against the real server.) `--dry-run` asks the server only where `current`
 points, and copies nothing. It needs `git` on the Mac (Xcode's command-line tools) and `tar` and `python3` on the
 server.
+
+`--commit REF` installs the commit REF names (a hash, a tag, `HEAD~1`) in place of the latest: the way back when a new
+card misbehaves. Changes not committed do not matter then, since the archive is made from the commit. A release that
+is already on the server is switched to without unpacking anything. A commit git does not know is 144 (`server-card:
+no commit REF in the checkout ...`), and nothing is sent; a REF that is empty or starts with `-` is refused (2).
+
+```
+$ server-card install --commit 90934e6
+server-card: installed server-tools 90934e6a7b8c on gex: /data/work/server-tools/current now points to releases/90934e6a7b8c (it pointed to releases/1eb23c3a1b2c).
+```
 
 ## card-pause
 
@@ -1291,6 +1301,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `card status` starts with `Installed: server-tools ID (WHEN).` when card was put on the server by
   `server-card install` (it reads the INSTALLED file beside its code), and `--json` gains `installed`. Nothing changes
   for a card without that file. Written by Miao through `lmt-code` (one mending round).
+- 10 December 2026: `server-card install --commit REF` installs an older (or any) commit of the checkout, the way
+  back when a new card misbehaves. install's other refusal now reads `install takes only --dry-run and --commit REF`.
+  Written by Miao through `lmt-code` (one mending round). Not yet run against the real server.
 
 ## Contributing
 
