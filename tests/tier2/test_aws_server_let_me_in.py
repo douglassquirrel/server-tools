@@ -108,15 +108,15 @@ def test_takes_off_its_own_old_rules_after_adding_the_new_one(aws_site, clock, c
     assert capfd.readouterr().out == (
         "the Mac's address now: 192.0.2.9\n"
         f"to add: 192.0.2.9/32 to {FIRST}, for ssh (port 22)\n"
-        f"to take off: 203.0.113.77/32 from {FIRST} (aws-server let-me-in 2027-01-13T09:00Z)\n"
-        f"to take off: 203.0.113.5/32 from {SECOND} (aws-server let-me-in 2027-01-14T19:30Z)\n"
+        f"to remove: 203.0.113.77/32 from {FIRST} (aws-server let-me-in 2027-01-13T09:00Z)\n"
+        f"to remove: 203.0.113.5/32 from {SECOND} (aws-server let-me-in 2027-01-14T19:30Z)\n"
         f"added 192.0.2.9/32 to {FIRST}\n"
-        f"took off 203.0.113.77/32 from {FIRST}\n"
-        f"took off 203.0.113.5/32 from {SECOND}\n"
+        f"removed 203.0.113.77/32 from {FIRST}\n"
+        f"removed 203.0.113.5/32 from {SECOND}\n"
         "aws: this Mac (192.0.2.9) is let in on ssh (port 22)\n")
     assert dialog_words(aws_site) == [
-        ("Let this Mac (192.0.2.9) in to the AWS server aws on ssh (port 22), and take off 2 old rules aws-server "
-         "let-me-in added (203.0.113.77/32, 203.0.113.5/32)?"), "Allow"]
+        ("Let this Mac (192.0.2.9) in to the AWS server aws on ssh (port 22), and remove 2 old firewall rules: "
+         "203.0.113.77, added 13 January at 09:00 UTC, and 203.0.113.5, added yesterday at 19:30 UTC?"), "Allow"]
     assert aws_site.aws_verbs()[2:] == ["authorize-security-group-ingress", "revoke-security-group-ingress",
                                         "revoke-security-group-ingress"]
     first, second = aws_site.calls("aws")[3:]
@@ -125,18 +125,55 @@ def test_takes_off_its_own_old_rules_after_adding_the_new_one(aws_site, clock, c
                                    "IpRanges": [{"CidrIp": "203.0.113.77/32"}]}]
     assert second[5] == SECOND
     assert permissions(second)[0]["IpRanges"] == [{"CidrIp": "203.0.113.5/32"}]
-    assert f"aws let-me-in: took off 203.0.113.5/32 from {SECOND}\n" in aws_site.log_text()
+    assert f"aws let-me-in: removed 203.0.113.5/32 from {SECOND}\n" in aws_site.log_text()
 
 
-def test_when_let_in_it_still_offers_to_take_off_old_rules(aws_site, clock, capfd):
+def test_when_let_in_it_still_offers_to_remove_old_rules(aws_site, clock, capfd):
     set_up(aws_site, mac="198.51.100.4", second=(OLD,))
     aws_site.dialog(out=ALLOW)
     assert aws_server(clock, "let-me-in") == 0
     assert dialog_words(aws_site) == [
-        "Take off 1 old rule aws-server let-me-in added to the AWS server aws's firewall (203.0.113.5/32)?", "Allow"]
+        ("Remove the firewall rule on the AWS server aws that lets in 203.0.113.5, added by let-me-in yesterday at "
+        "19:30 UTC?"), "Allow"]
     assert aws_site.aws_verbs()[2:] == ["revoke-security-group-ingress"]
     assert capfd.readouterr().out.endswith(
-        f"took off 203.0.113.5/32 from {SECOND}\naws: this Mac (198.51.100.4) is let in on ssh (port 22)\n")
+        f"removed 203.0.113.5/32 from {SECOND}\naws: this Mac (198.51.100.4) is let in on ssh (port 22)\n")
+
+
+# The clock stands at 2027-01-15T08:00Z.
+@pytest.mark.parametrize("words, said", [
+    ("aws-server let-me-in 2027-01-15T07:10Z", "203.0.113.5, added by let-me-in today at 07:10 UTC"),
+    ("aws-server let-me-in 2027-01-14T00:00Z", "203.0.113.5, added by let-me-in yesterday at 00:00 UTC"),
+    ("aws-server let-me-in 2027-01-08T23:59Z", "203.0.113.5, added by let-me-in 8 January at 23:59 UTC"),
+    ("aws-server let-me-in 2026-12-31T09:05Z", "203.0.113.5, added by let-me-in 31 December 2026 at 09:05 UTC"),
+    ("aws-server let-me-in by hand", "203.0.113.5, added by let-me-in, when not known"),
+    ("aws-server let-me-in 2027-02-30T09:00Z", "203.0.113.5, added by let-me-in, when not known"),
+    ("aws-server let-me-in ", "203.0.113.5, added by let-me-in, when not known"),
+])
+def test_the_dialog_says_when_the_old_rule_was_added(aws_site, clock, words, said):
+    set_up(aws_site, mac="198.51.100.4", second=({"CidrIp": "203.0.113.5/32", "Description": words},))
+    aws_site.dialog(out=ALLOW)
+    assert aws_server(clock, "let-me-in") == 0
+    assert dialog_words(aws_site)[0] == f"Remove the firewall rule on the AWS server aws that lets in {said}?"
+
+
+def test_removing_several_old_rules_names_each_and_when(aws_site, clock):
+    wide = {"CidrIp": "203.0.113.0/28", "Description": "aws-server let-me-in 2027-01-15T06:00Z"}
+    set_up(aws_site, mac="198.51.100.4", first=(HOME, OLDER, wide), second=(OLD,))
+    aws_site.dialog(out=ALLOW)
+    assert aws_server(clock, "let-me-in") == 0
+    assert dialog_words(aws_site)[0] == (
+        "Remove 3 old firewall rules on the AWS server aws: 203.0.113.77, added 13 January at 09:00 UTC, "
+        "203.0.113.0/28, added today at 06:00 UTC, and 203.0.113.5, added yesterday at 19:30 UTC?")
+
+
+def test_letting_in_and_removing_one_old_rule(aws_site, clock):
+    set_up(aws_site, second=(OLD,))
+    aws_site.dialog(out=ALLOW)
+    assert aws_server(clock, "let-me-in") == 0
+    assert dialog_words(aws_site)[0] == (
+        "Let this Mac (192.0.2.9) in to the AWS server aws on ssh (port 22), and remove the old firewall rule that "
+        "lets in 203.0.113.5, added yesterday at 19:30 UTC?")
 
 
 def test_keeps_its_own_rule_for_the_address_now_and_ranges_given_with_keep(aws_site, clock):
@@ -172,8 +209,8 @@ def test_a_dry_run_asks_no_ok_and_changes_nothing(aws_site, clock, capfd):
     assert aws_server(clock, "let-me-in", "--dry-run") == 0
     out = capfd.readouterr().out
     assert out.endswith(
-        f"to take off: 203.0.113.5/32 from {SECOND} (aws-server let-me-in 2027-01-14T19:30Z)\n"
-        "dry run: AWS says it would add 192.0.2.9/32 and take off 203.0.113.5/32; nothing was changed\n")
+        f"to remove: 203.0.113.5/32 from {SECOND} (aws-server let-me-in 2027-01-14T19:30Z)\n"
+        "dry run: AWS says it would add 192.0.2.9/32 and remove 203.0.113.5/32; nothing was changed\n")
     assert aws_site.calls("osascript") == []
     add, take = aws_site.calls("aws")[2:]
     assert "--dry-run" in add and "--dry-run" in take
@@ -231,7 +268,7 @@ def test_a_refused_removal_after_the_add_says_the_rule_was_left(aws_site, clock,
     captured = capfd.readouterr()
     assert f"added 192.0.2.9/32 to {FIRST}\n" in captured.out
     assert captured.err == (
-        "aws-server: AWS refused to take off 203.0.113.5/32 (UnauthorizedOperation): You are not authorized to "
+        "aws-server: AWS refused to remove 203.0.113.5/32 (UnauthorizedOperation): You are not authorized to "
         "perform this operation. The key may not change security groups until its owner allows "
         "ec2:RevokeSecurityGroupIngress. This Mac is let in; the old rule is left.\n")
 
@@ -264,6 +301,7 @@ def test_help_names_let_me_in_and_its_exit_code(clock, capfd):
     out = capfd.readouterr().out
     assert "aws-server [--settings FILE] [--server NAME] let-me-in [--keep RANGE]... [--code CODE] [--dry-run]" in out
     assert "183  let-me-in: the Mac's address is not one public IPv4 address" in out
+    assert "and remove the rules let-me-in added before" in " ".join(out.split())
 
 
 def test_firewall_names_let_me_in_for_a_mac_kept_out(aws_site, clock, capfd):

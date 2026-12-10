@@ -286,7 +286,7 @@ def build_parser():
     wall = verbs.add_parser("firewall", help="whether the server's firewall lets this Mac in on its ssh port; "
                                               "reads only")
     wall.add_argument("--json", action="store_true", help="say it as JSON")
-    door = verbs.add_parser("let-me-in", help="with an OK, let this Mac in on the server's ssh port and take off "
+    door = verbs.add_parser("let-me-in", help="with an OK, let this Mac in on the server's ssh port and remove "
                                               "the rules let-me-in added before")
     door.add_argument("--keep", type=address_range, action="append", default=[], metavar="RANGE",
                       help="an address range whose rule let-me-in added is kept, not taken off (again for more)")
@@ -944,7 +944,7 @@ def rule_call(run, verb, group, cidr, description=None, dry=False):
 
 
 def let_me_in_plan(run, mac):
-    """What let-me-in would change: (group, range) to add or None, and its own old rules to take off."""
+    """What let-me-in would change: (group, range) to add or None, and its own old rules to remove."""
     groups = server_groups(run)
     rules = group_rules(read_groups(run, groups, RULES_QUERY), run.server["port"])
     by = letting_in([(cidr, words) for _group, cidr, words in rules], mac)
@@ -954,22 +954,52 @@ def let_me_in_plan(run, mac):
     return (None if by else (groups[0], f"{mac}/32")), old, by, rules
 
 
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+
+
+def added_when(words, now):
+    """When let-me-in added a rule, from its description ("today at 07:10 UTC"); None if it cannot be read."""
+    try:
+        when = datetime.strptime(words[len(OWN_MARK):], "%Y-%m-%dT%H:%MZ")
+    except ValueError:
+        return None
+    today = datetime.fromtimestamp(now, timezone.utc).date()
+    day = {0: "today", 1: "yesterday"}.get((today - when.date()).days)
+    if day is None:
+        day = f"{when.day} {MONTHS[when.month - 1]}" + (f" {when.year}" if when.year != today.year else "")
+    return f"{day} at {when:%H:%M} UTC"
+
+
+def old_rule_words(cidr, words, now, by=""):
+    """An old rule as the dialog names it: its address (no /32) and when it was added."""
+    where = cidr.removesuffix("/32")
+    when = added_when(words, now)
+    return f"{where}, added by let-me-in, when not known" if when is None else f"{where}, added {by}{when}"
+
+
 def let_me_in_words(run, mac, add, old):
-    """The dialog's question for this change."""
-    count = len(old)
-    rules = f"{count} old rule{'s' if count != 1 else ''} aws-server let-me-in added"
-    ranges = f"({', '.join(cidr for _group, cidr, _words in old)})"
+    """The dialog's question for this change (Settled 69)."""
+    now = run.clock.now()
+    if len(old) == 1:
+        rule = old_rule_words(old[0][1], old[0][2], now, "" if add else "by let-me-in ")
+        removal = f"the firewall rule on the AWS server {run.name} that lets in {rule}"
+        removal = f"the old firewall rule that lets in {rule}" if add else removal
+    else:
+        named = [old_rule_words(cidr, words, now) for _group, cidr, words in old]
+        listed = ", ".join(named[:-1]) + ", and " + named[-1] if named else ""
+        removal = f"{len(old)} old firewall rules" + ("" if add else f" on the AWS server {run.name}") + f": {listed}"
     if not add:
-        return f"Take off {rules} to the AWS server {run.name}'s firewall {ranges}?"
+        return f"Remove {removal}?"
     return (f"Let this Mac ({mac}) in to the AWS server {run.name} on ssh (port {run.server['port']})"
-            + (f", and take off {rules} {ranges}" if old else "") + "?")
+            + (f", and remove {removal}" if old else "") + "?")
 
 
 def let_me_in_dry(run, record, add, old):
     """AWS's own dry run of each change: it checks the permissions and changes nothing."""
     for verb, group, cidr, what, how, permission in (
             [("authorize", *add, "add the rule", "change", "ec2:AuthorizeSecurityGroupIngress")] if add else []) + [
-            ("revoke", group, cidr, f"take off {cidr}", "change", "ec2:RevokeSecurityGroupIngress")
+            ("revoke", group, cidr, f"remove {cidr}", "change", "ec2:RevokeSecurityGroupIngress")
             for group, cidr, _words in old]:
         done = rule_call(run, verb, group, cidr, dry=True)
         if not (done.returncode != 0 and aws_error(done.stderr)[0] == "DryRunOperation"):
@@ -977,13 +1007,13 @@ def let_me_in_dry(run, record, add, old):
             raise change_refusal(what, done.stderr if done.returncode != 0 else "(no DryRunOperation)", how,
                                  permission)
     parts = ([f"add {add[1]}"] if add else []) + (
-        [f"take off {', '.join(cidr for _group, cidr, _words in old)}"] if old else [])
+        [f"remove {', '.join(cidr for _group, cidr, _words in old)}"] if old else [])
     say(record, f"dry run: AWS says it would {' and '.join(parts)}; nothing was changed")
     return 0
 
 
 def let_me_in_change(run, record, add, old):
-    """Add the rule, then take off each old one, saying and recording each step."""
+    """Add the rule, then remove each old one, saying and recording each step."""
     if add:
         group, cidr = add
         done = rule_call(run, "authorize", group, cidr, f"{OWN_MARK}{utc(run.clock.now(), '%Y-%m-%dT%H:%MZ')}")
@@ -994,14 +1024,14 @@ def let_me_in_change(run, record, add, old):
     for group, cidr, _words in old:
         done = rule_call(run, "revoke", group, cidr)
         if done.returncode != 0:
-            record.line(f"AWS refused to take off {cidr} ({aws_error(done.stderr)[0]}): {aws_error(done.stderr)[1]}")
-            raise change_refusal(f"take off {cidr}", done.stderr, "change", "ec2:RevokeSecurityGroupIngress",
+            record.line(f"AWS refused to remove {cidr} ({aws_error(done.stderr)[0]}): {aws_error(done.stderr)[1]}")
+            raise change_refusal(f"remove {cidr}", done.stderr, "change", "ec2:RevokeSecurityGroupIngress",
                                  " This Mac is let in; the old rule is left.")
-        say(record, f"took off {cidr} from {group}")
+        say(record, f"removed {cidr} from {group}")
 
 
 def let_me_in(run):
-    """Let this Mac in on the server's ssh port and take off this command's old rules, with Squirrel's OK."""
+    """Let this Mac in on the server's ssh port and remove this command's old rules, with Squirrel's OK."""
     port, mac = run.server["port"], mac_address()
     public_ipv4(mac)
     add, old, by, rules = let_me_in_plan(run, mac)
@@ -1015,7 +1045,7 @@ def let_me_in(run):
     if add:
         say(record, f"to add {add[1]} to {add[0]}", f"to add: {add[1]} to {add[0]}, for ssh (port {port})")
     for group, cidr, words in old:
-        say(record, f"to take off {cidr} from {group}", f"to take off: {cidr} from {group} ({words})")
+        say(record, f"to remove {cidr} from {group}", f"to remove: {cidr} from {group} ({words})")
     if run.args.dry_run:
         return let_me_in_dry(run, record, add, old)
     approve(run, record, let_me_in_words(run, mac, add, old))

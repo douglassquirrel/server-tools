@@ -1078,22 +1078,27 @@ security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174
 For a Mac on a new network (a café, the phone in a taxi), which the server's firewall keeps out. It looks as
 `firewall` does, then, with an OK (the dialog, or `--code`), adds one rule: TCP on the server's ssh port only, from
 the Mac's address now as a `/32`, to the first security group the server lists, described `aws-server let-me-in`
-and the time. In the same OK it takes off the rules it added before (their description starts `aws-server
+and the time. In the same OK it removes the rules it added before (their description starts `aws-server
 let-me-in `), except the one for the address now and any range given with `--keep`. Rules it did not add (a home
-address added by hand in AWS's console, say) are never touched. The rule is added first and the old ones taken off
+address added by hand in AWS's console, say) are never touched. The rule is added first and the old ones removed
 after, so a failure never shuts the Mac out:
 
 ```
 $ secrets run aws-llm-trial -- aws-server let-me-in
 the Mac's address now: 192.0.2.9
 to add: 192.0.2.9/32 to sg-0123456789abcdef0, for ssh (port 22)
-to take off: 203.0.113.5/32 from sg-0fedcba9876543210 (aws-server let-me-in 2027-01-14T19:30Z)
+to remove: 203.0.113.5/32 from sg-0fedcba9876543210 (aws-server let-me-in 2027-01-14T19:30Z)
 added 192.0.2.9/32 to sg-0123456789abcdef0
-took off 203.0.113.5/32 from sg-0fedcba9876543210
+removed 203.0.113.5/32 from sg-0fedcba9876543210
 aws: this Mac (192.0.2.9) is let in on ssh (port 22)
 ```
 
-(from the tests' stand-ins: it has not yet been run against AWS.) With nothing to do (let in, no old rule of its
+The dialog names each old rule by its address and when it was added (in UTC, read from its description): "Let this
+Mac (192.0.2.9) in to the AWS server aws on ssh (port 22), and remove the old firewall rule that lets in 203.0.113.5,
+added yesterday at 19:30 UTC?"; with only old rules to remove, "Remove the firewall rule on the AWS server aws that
+lets in 203.0.113.5, added by let-me-in yesterday at 19:30 UTC?".
+
+(from the tests' stand-ins.) With nothing to do (let in, no old rule of its
 own) it says so and asks nothing. `--dry-run` asks no OK and has AWS check each change without making it. Each step
 goes in the day's record. It refuses an address that is not one public IPv4 address (183). The AWS key needs three
 permissions: `ec2:DescribeSecurityGroups`, `ec2:AuthorizeSecurityGroupIngress` and
@@ -1304,6 +1309,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `server-card install --commit REF` installs an older (or any) commit of the checkout, the way
   back when a new card misbehaves. install's other refusal now reads `install takes only --dry-run and --commit REF`.
   Written by Miao through `lmt-code` (one mending round). Not yet run against the real server.
+- 10 December 2026: `aws-server let-me-in`'s dialog says "Remove" and names each old rule by its address and when it
+  was added ("... that lets in 203.0.113.5, added yesterday at 19:30 UTC?"); its lines say "to remove" and "removed"
+  where they said "to take off" and "took off".
 
 ## Contributing
 
