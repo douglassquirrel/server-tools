@@ -14,6 +14,7 @@ import time
 from pathlib import Path, PurePosixPath
 
 from servertools import servers
+from servertools.copybase import Refused, unreachable
 from servertools.copyprogress import ProgressTracker
 
 DIRECTIONS = ("put", "get", "ls")
@@ -28,15 +29,6 @@ EXIT_CODES = """exit codes:
   155  a path to copy is missing, or is not a file or a folder; the folder to list is not a folder
   156  tar failed, here or on the server
   157  the copy is not complete: a file is missing or of another size at the far end"""
-
-
-class Refused(Exception):
-    """A failure of server-copy's own: its message and exit code."""
-
-    def __init__(self, message, code):
-        super().__init__(message)
-        self.message = message
-        self.code = code
 
 
 def build_parser():
@@ -170,11 +162,6 @@ def do_ls(args, settings, name, server):
     else:
         for line in lines:
             print(line)
-
-
-def unreachable(name):
-    return Refused(f"server-copy: cannot reach server {name} (ssh exit 255): it may be stopped, or "
-                   "this network not let in. server-copy never starts a server.", 153)
 
 
 def ask_server(settings, server, question):
