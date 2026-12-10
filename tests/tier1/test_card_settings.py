@@ -44,8 +44,8 @@ def test_refuses_an_unknown_setting_naming_its_line():
         card.parse_conf("OWNER=ana\nOWENR=bo\n")
     assert (caught.value.code, caught.value.message) == (
         120,
-        ("card: card.conf line 2: unknown setting 'OWENR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN "
-        "and SHUTDOWN_CANCEL"),
+        ("card: card.conf line 2: unknown setting 'OWENR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN, "
+        "SHUTDOWN_CANCEL and SERVICES"),
     )
 
 

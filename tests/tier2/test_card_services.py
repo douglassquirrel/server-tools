@@ -5,10 +5,6 @@ import json
 import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import card_main
 
 
@@ -192,3 +188,24 @@ def test_a_wrong_card_conf_is_passed_on_naming_services_among_the_settings(clock
     assert capsys.readouterr().err == (
         "card: card.conf line 2: unknown setting 'COLOUR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
         "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES\n")
+
+
+def test_refuses_a_services_path_that_is_a_file_not_a_folder(clock, folder, capsys):
+    (folder / "services").write_text("not a folder\n", encoding="utf-8")
+    with (folder / "card.conf").open("a") as conf:
+        conf.write("SERVICES=services\n")
+    assert card(clock, folder, "services") == 120
+    assert capsys.readouterr().err == f"card: the SERVICES folder {folder / 'services'} does not exist\n"
+
+
+def test_check_of_a_service_not_there_names_the_one_that_is(clock, folder, services, capsys):
+    (services / "beta.conf").unlink()
+    assert card(clock, folder, "services", "--check", "zeta") == 121
+    assert capsys.readouterr().err == "card: there is no service 'zeta': the services are alpha\n"
+
+
+def test_check_of_a_service_not_there_names_three_with_commas(clock, folder, services, capsys):
+    (services / "gamma.conf").write_text(service(), encoding="utf-8")
+    os.chmod(services / "gamma.conf", 0o644)
+    assert card(clock, folder, "services", "--check", "zeta") == 121
+    assert capsys.readouterr().err == "card: there is no service 'zeta': the services are alpha, beta and gamma\n"

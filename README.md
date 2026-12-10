@@ -113,6 +113,8 @@ MEMORY=nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 # Optional: the command that stops the server, with its own delay, for stop-after; and the one that calls it off.
 SHUTDOWN=shutdown -h +10
 SHUTDOWN_CANCEL=shutdown -c
+# Optional: the folder of service files, for card services (relative to this folder, or whole).
+SERVICES=services
 ```
 
 ### card run
@@ -286,6 +288,55 @@ Once job 1 has ended, `status` says `Server stop: asked of the server at 18:43Z,
 $ ./card cancel-stop
 card: the planned server stop after job 1 is cancelled; the server's shutdown was called off (SHUTDOWN_CANCEL ran).
 ```
+
+### card services
+
+```
+card [--dir DIR] services [--json]
+card [--dir DIR] services --check NAME
+```
+
+A service is a program that jobs share on the card, started and stopped by commands its own
+project writes. Each one is a file `NAME.conf` in the folder `SERVICES` names in `card.conf`, in
+`card.conf`'s own form, with `START`, `STOP` and `HEALTH` (commands), `MAINTAINER` (who keeps the
+file; shown, never enforced) and, optionally, `NEEDS` (the card memory it needs; shown only):
+
+```
+# kept by film-director-tools
+START=sh -c "echo starting"
+STOP=/bin/echo stopping
+HEALTH=/bin/echo ok
+MAINTAINER=film-director-tools
+NEEDS=40G
+```
+
+`card` only reads and checks them for now: it starts and stops nothing. Because `START` and `STOP`
+will run as `card`'s own user, a file anyone else could change is never used: the folder and each
+file must be owned by that user and not writable by group or others, and each file must be a plain
+file, not a link. NAME is letters, digits, `.`, `_` and `-`, starting with a letter or digit; other
+files in the folder are passed over.
+
+`services` lists each service in name order, then each file that cannot be used, with why, and
+exits 129 if there is one; `--json` gives the same as `{"services": [...], "unusable": [{"name",
+"why"}]}`. `services --check NAME` reads that one file the same way and looks whether each
+command's program is there (a path that can be run, or found on PATH); it runs nothing. From an
+invented folder:
+
+```
+$ ./card services
+painter (film-director-tools), needs 40G
+  start: sh -c 'echo starting'
+  stop: /bin/echo stopping
+  health: /bin/echo ok
+broken: cannot be used: broken.conf has no HEALTH: a service file needs START, STOP, HEALTH and MAINTAINER
+$ ./card services --check painter
+card: service painter: the file is right, and its programs are there (sh, /bin/echo, /bin/echo).
+$ ./card services --check paint
+card: there is no service 'paint': the services are broken and painter
+```
+
+Without `SERVICES` in `card.conf`, `services` says `No services: card.conf names no SERVICES
+folder.` and exits 0.
 
 ## after-job
 
@@ -848,8 +899,8 @@ security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174
 |---|---|---|
 | 0 | done; for `run`, the command's own exit code | |
 | 2 | bad arguments (a duration that is not one, no command after `--`) | see `--help` |
-| 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
-| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan | wait, or ask for the reservation to be released; the message says which |
+| 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, the `SERVICES` folder is not there, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
+| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service | wait, or ask for the reservation to be released; the message says which |
 | 122 | the job was still running at its limit and was stopped | give a longer `--limit` |
 | 123 | the command could not be started | check its name and path |
 | 124 | `card` itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up does not stop it | |
@@ -857,13 +908,14 @@ security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174
 | 126 | `release --free`: the `FREE` command failed or could not start; `cancel-stop`: `SHUTDOWN_CANCEL` failed, or is missing once `SHUTDOWN` has run | check `card.conf`; call the shutdown off by hand (`shutdown -c`) |
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
+| 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 914 tests, about 67 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 952 tests, about 70 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -907,6 +959,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   is no guard against someone starting or stopping the server elsewhere
   (AWS's console, another key). Unattended stops (after-job's `--stop`, a server's own shutdown)
   do not go through it.
+- `card services` reads and checks service files only; nothing starts or stops a service yet. A
+  `SERVICES` that is a link to a folder is refused as not there, and anything in the folder named
+  `NAME.conf` that is not a plain file (a folder, say) is said to be "a link". `--check`'s list of
+  the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
 
@@ -985,6 +1041,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   adds `stop-after` and `cancel-stop`, and two optional settings, `SHUTDOWN` and `SHUTDOWN_CANCEL`; `card status
   --json` gains `stop_after`, and an unknown setting's message names the two new ones. Nothing changes for a
   `card.conf` without them. Not yet tried against the real server or AWS.
+- 10 December 2026: `card` takes an optional setting `SERVICES` (a folder of service files) and a new verb,
+  `services` (and `services --check NAME`), which lists and checks them and starts nothing; exit code 129 is new. An
+  unknown setting's message names SERVICES too. Nothing changes for a `card.conf` without it. Written by Miao through
+  `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
 
 ## Contributing
 

@@ -1,12 +1,8 @@
 """Tier 1: a service file, read as a pure function (Miao task 12; PLAN.md, "card services: service files")."""
 import ast
-import os
 from pathlib import Path
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import card
 

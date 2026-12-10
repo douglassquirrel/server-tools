@@ -65,7 +65,9 @@ skipped if the UTC day changes during it. Still as given: waiting on the program
 hundredth of a second, as it is a real process they wait on.
 
 `test_card_leftovers.py` (in `tier2/`) runs real jobs that leave a real `sleep` behind, and looks that it is gone.
-`card.py` stands at 99%: not reached is one branch, a group that empties between card's last look and its SIGKILL.
+`card.py` stands at 99%: not reached are a group that empties between card's last look and its SIGKILL; a service
+folder or file owned by another user (a test cannot make one without root); a service file gone between the folder's
+listing and its `lstat`; and parse_service's last `elif`, which every key reaches true.
 
 `test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
 the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call

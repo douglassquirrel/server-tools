@@ -11,7 +11,9 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -75,12 +77,12 @@ def parse_conf(text):
         key, value = key.strip(), unquote(raw.strip())
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
-        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
+        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES"):
             raise CardError(
                 f"card: card.conf line {number}: unknown setting '{key}': "
-                "the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN and SHUTDOWN_CANCEL"
+                "the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL and SERVICES"
             )
-        if key == "OWNER":
+        if key in ("OWNER", "SERVICES"):
             conf[key] = value
         elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
             conf[key] = split_setting(raw.strip(), number, key)
@@ -96,6 +98,268 @@ def parse_conf(text):
             "card: card.conf names no OWNER: add a line OWNER=NAME, the name whose commands come first"
         )
     return conf
+
+
+SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS")
+
+
+def service_error(name, message):
+    """A CardError with exit code 129 and the standard prefix for service errors."""
+    return CardError(f"card: service {name}: {message}", 129)
+
+
+def parse_service(text, name):
+    """Parse the text of a service file NAME.conf into its parts. Raises CardError (code 129) on problems."""
+    data = {"name": name, "start": None, "stop": None, "health": None, "maintainer": None, "needs": None}
+    keys_seen = set()
+
+    for number, line in enumerate(text.splitlines(), 1):
+        line_stripped = line.strip()
+        if not line_stripped or line_stripped.startswith("#"):
+            continue
+        key, raw_value = parse_service_line(line_stripped, number, name)
+        value = unquote(raw_value)
+        if not value:
+            raise service_error(name, f"{name}.conf: {key} is empty")
+        keys_seen.add(key)
+        if key in ("START", "STOP", "HEALTH"):
+            data[key.lower()] = split_service_command(value, number, key, name)
+        elif key == "MAINTAINER":
+            data["maintainer"] = value
+        elif key == "NEEDS":
+            data["needs"] = value
+
+    for required in ("START", "STOP", "HEALTH", "MAINTAINER"):
+        if required not in keys_seen:
+            raise service_error(name, f"{name}.conf has no {required}: a service file needs START, STOP, HEALTH and MAINTAINER")
+
+    return data
+
+
+def split_service_command(value, number, key, name):
+    """Split a command string from a service file into words; raises CardError if it fails."""
+    try:
+        return shlex.split(value)
+    except ValueError as error:
+        raise service_error(
+            name,
+            f'{name}.conf line {number}: {key}: "{value}" cannot be split into words: {error}'
+        ) from None
+
+
+def parse_service_line(line, number, name):
+    """Split one non-blank line of a service file into KEY and raw VALUE; raises CardError if bad."""
+    if "=" not in line:
+        raise service_error(name, f"{name}.conf line {number}: not KEY=value: '{line}'")
+    key, _, raw_value = line.partition("=")
+    key = key.strip()
+    raw_value = raw_value.strip()
+    if key not in SERVICE_KEYS:
+        raise service_error(
+            name,
+            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER and NEEDS"
+        )
+    return key, raw_value
+
+
+def check_service_folder(folder_path):
+    """Check that the services folder exists and is safe. Returns path or raises CardError."""
+    if not folder_path.exists():
+        raise CardError(f"card: the SERVICES folder {folder_path} does not exist", 120)
+
+    st = os.lstat(folder_path)
+    if not stat.S_ISDIR(st.st_mode):
+        raise CardError(f"card: the SERVICES folder {folder_path} does not exist", 120)
+
+    uid = os.getuid()
+    if st.st_uid != uid:
+        raise CardError(f"card: the SERVICES folder {folder_path} can be written by others than card's user: no service in it is used", 129)
+
+    mode = st.st_mode
+    if mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise CardError(f"card: the SERVICES folder {folder_path} can be written by others than card's user: no service in it is used", 129)
+
+    return folder_path
+
+
+def check_service_file(file_path):
+    """Check that the service file is safe. Returns True if usable, False if unusable (logging reason)."""
+    name = file_path.stem
+
+    if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$', name):
+        return False, f"'{name}' is not a service name: letters, digits, '.', '_' and '-', starting with a letter or digit"
+
+    try:
+        st = os.lstat(file_path)
+    except OSError:
+        return False, f"{file_path.name} cannot be read"
+
+    if not stat.S_ISREG(st.st_mode):
+        return False, f"{file_path.name} is a link, not a plain file"
+
+    uid = os.getuid()
+    if st.st_uid != uid:
+        return False, f"{file_path.name} can be written by others than card's user"
+
+    mode = st.st_mode
+    if mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return False, f"{file_path.name} can be written by others than card's user"
+
+    return True, None
+
+
+def format_command(command):
+    """Format a command list as a string suitable for display."""
+    return " ".join(shlex.quote(part) for part in command)
+
+
+def get_services_list(folder):
+    """Get the list of usable services and unusable files from the configured folder."""
+    services_dir_str = folder.conf.get("SERVICES")
+    if not services_dir_str:
+        return [], [], None
+
+    services_dir = resolve_services_folder(services_dir_str, folder.path)
+
+    try:
+        check_service_folder(services_dir)
+    except CardError as e:
+        return [], [], e
+
+    usable = []
+    unusable = []
+
+    for entry in sorted(services_dir.iterdir()):
+        if entry.suffix != ".conf":
+            continue
+        process_service_entry(entry, usable, unusable)
+
+    return usable, unusable, None
+
+
+def resolve_services_folder(services_dir_str, base_path):
+    """Resolve the SERVICES path relative to card's folder if needed."""
+    services_dir = Path(services_dir_str)
+    if not services_dir.is_absolute():
+        services_dir = base_path / services_dir_str
+    return services_dir
+
+
+def process_service_entry(entry, usable, unusable):
+    """Check safety and parse one service file entry; add to usable or unusable lists."""
+    ok, why = check_service_file(entry)
+    if not ok:
+        unusable.append({"name": entry.stem, "why": why})
+        return
+
+    try:
+        content = entry.read_text(encoding="utf-8")
+        service_data = parse_service(content, entry.stem)
+        usable.append(service_data)
+    except CardError as e:
+        msg = e.message.replace(f"card: service {entry.stem}: ", "", 1)
+        unusable.append({"name": entry.stem, "why": msg})
+
+
+def command_services(folder, args, clock):
+    """card services: list services or check one."""
+    if args.check:
+        return do_check_service(folder, args.check)
+
+    usable, unusable, err = get_services_list(folder)
+
+    if err:
+        print(err.message, file=sys.stderr)
+        return err.code
+
+    if not folder.conf.get("SERVICES"):
+        print("No services: card.conf names no SERVICES folder.")
+        return 0
+
+    if args.json:
+        print(json.dumps({"services": usable, "unusable": unusable}))
+        return 129 if unusable else 0
+
+    for service in usable:
+        maintainer_part = f" ({service['maintainer']})"
+        needs_part = f", needs {service['needs']}" if service['needs'] else ""
+        print(f"{service['name']}{maintainer_part}{needs_part}")
+        print(f"  start: {format_command(service['start'])}")
+        print(f"  stop: {format_command(service['stop'])}")
+        print(f"  health: {format_command(service['health'])}")
+    for bad in unusable:
+        print(f"{bad['name']}: cannot be used: {bad['why']}")
+
+    return 129 if unusable else 0
+
+
+def do_check_service(folder, name):
+    """Check a specific service."""
+    file_path = find_service_file(folder, name)
+    ok, why = check_service_file(file_path)
+    if not ok:
+        raise service_error(name, why)
+
+    content = file_path.read_text(encoding="utf-8")
+    service_data = parse_service(content, name)
+
+    programs = []
+    for key in ("start", "stop", "health"):
+        cmd = service_data[key]
+        program = cmd[0]
+        programs.append(program)
+        check_program_exists(name, key.upper(), program)
+
+    progs_str = ", ".join(programs)
+    print(f"card: service {name}: the file is right, and its programs are there ({progs_str}).")
+    return 0
+
+
+def find_service_file(folder, name):
+    """Find the path to a service file, checking name validity and folder safety. Raises CardError if not found."""
+    if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$', name):
+        raise service_error(
+            name,
+            f"'{name}' is not a service name: letters, digits, '.', '_' and '-', starting with a letter or digit"
+        )
+
+    services_dir_str = folder.conf.get("SERVICES")
+    if not services_dir_str:
+        raise CardError(f"card: there is no service '{name}': card.conf names no SERVICES folder", 121)
+
+    services_dir = resolve_services_folder(services_dir_str, folder.path)
+    check_service_folder(services_dir)
+
+    file_path = services_dir / f"{name}.conf"
+    if not file_path.exists():
+        all_names = [p.stem for p in services_dir.glob("*.conf") if check_service_file(p)[0]]
+        all_names.sort()
+        if not all_names:
+            raise CardError(f"card: there is no service '{name}': the SERVICES folder {services_dir} holds none", 121)
+
+        list_str = format_name_list(all_names)
+        raise CardError(f"card: there is no service '{name}': the services are {list_str}", 121)
+
+    return file_path
+
+
+def format_name_list(names):
+    """Format a list of names as 'A', 'A and B' or 'A, B and C'."""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return ", ".join(names[:-1]) + f" and {names[-1]}"
+
+
+def check_program_exists(name, key, program):
+    """Check if a program exists; raise CardError if not."""
+    if "/" in program:
+        if not os.path.isfile(program) or not os.access(program, os.X_OK):
+            raise CardError(f"card: service {name}: {key}'s program {program} is not there", 129)
+    else:
+        if not shutil.which(program):
+            raise CardError(f"card: service {name}: {key}'s program {program} is not there", 129)
 
 
 def active_reservation(state, now):
@@ -1028,7 +1292,8 @@ EXIT_CODES = """exit codes:
   126  the FREE command in card.conf failed or could not start (release --free), or
        SHUTDOWN_CANCEL (cancel-stop)
   127  the job's card process had gone (wait)
-  128  the job was stopped with card stop"""
+  128  the job was stopped with card stop
+  129  a service file is wrong, unsafe, or names a program that is not there (services)"""
 
 
 def command_usage(folder, args, clock):
@@ -1125,12 +1390,18 @@ def build_parser():
     usage = verbs.add_parser("usage", help="who has used the card, and for how long")
     usage.add_argument("--since", metavar="YYYY-MM-DD", help="count only use after this day began")
     usage.add_argument("--json", action="store_true", help="the same as JSON, for programs")
+
+    services = verbs.add_parser("services", help="list services or check one")
+    services.add_argument("--json", action="store_true", help="the same facts as JSON, for programs")
+    services.add_argument("--check", metavar="NAME", help="check if a service is correct and its programs exist")
+
     return parser
 
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
          "release": command_release, "wait": command_wait, "usage": command_usage,
-         "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop}
+         "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop,
+         "services": command_services}
 
 
 def parse(argv):

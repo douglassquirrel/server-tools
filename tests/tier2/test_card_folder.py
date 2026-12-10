@@ -36,7 +36,7 @@ def test_passes_on_a_wrong_card_conf_as_its_message(clock, folder, capsys):
     assert card_main(clock, "--dir", str(folder), "status") == 120
     assert capsys.readouterr().err == (
         "card: card.conf line 2: unknown setting 'COLOUR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
-        "SHUTDOWN and SHUTDOWN_CANCEL\n"
+        "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES\n"
     )
 
 
