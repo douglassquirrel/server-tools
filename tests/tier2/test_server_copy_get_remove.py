@@ -110,3 +110,41 @@ def test_help_names_get_remove(capfd):
     out = capfd.readouterr().out
     assert "server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT get" in out
     assert "--remove" in out
+
+
+# ---- the project's own folder by convention, PROJECTS/PROJECT (Miao task 39; Settled 73) ----
+
+def without(site, start):
+    """The settings with every line beginning `start` taken out, and the [owners gex] section too."""
+    text = site.settings.read_text(encoding="utf-8").split("\n[owners gex]")[0]
+    site.settings.write_text("".join(line for line in text.splitlines(keepends=True) if not line.startswith(start))
+                             + "\n", encoding="utf-8")
+
+
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 39)")
+def test_get_remove_needs_no_owners_section(site, disk, capfd, tmp_path):
+    jobs, _clips, _other = disk
+    without(site, "nothing to take out")
+    assert server_copy("--remove", "--who", "film", "get", jobs / "J1", tmp_path / "home") == 0
+    assert (tmp_path / "home" / "J1" / "job.json").exists()
+    assert not (jobs / "J1").exists()
+
+
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 39)")
+def test_get_remove_with_no_projects_line_is_refused_before_anything_is_copied(site, disk, capfd, tmp_path):
+    jobs, _clips, _other = disk
+    without(site, "projects =")
+    assert server_copy("--remove", "--who", "film", "get", jobs / "J1", tmp_path / "home") == 158
+    assert capfd.readouterr().err == (
+        "server-copy: the settings name no projects folder for server gex: add a line projects = FOLDER (such as "
+        "/data/work) under [server gex]; nothing was removed\n")
+    assert site.ssh_calls() == []
+    assert not (tmp_path / "home").exists()
+
+
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 39)")
+def test_get_remove_with_a_who_that_is_not_a_projects_name_is_refused_before_connecting(site, disk, capfd, tmp_path):
+    jobs, _clips, _other = disk
+    assert server_copy("--remove", "--who", "../film", "get", jobs / "J1", tmp_path / "home") == 158
+    assert "server-copy: '../film' is not a project's name" in capfd.readouterr().err
+    assert site.ssh_calls() == []
