@@ -11,6 +11,9 @@ import pytest
 from servertools import copyremove, servers
 from servertools.copybase import Refused
 
+WAITING_38 = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1",
+                                reason="waiting for Miao (task 38: a project's own folder by convention)")
+
 
 def rm(site, who, *paths, dry_run=False):
     settings = servers.read_settings(site.settings, "server-copy")
@@ -86,6 +89,7 @@ def test_a_folder_holding_a_link_out_loses_the_link_and_never_what_it_leads_to(s
 
 @pytest.mark.parametrize("where", [
     "the folder itself", "outside", "beside, by its name", "relative", "a .. part", "a . part"])
+@WAITING_38
 def test_a_path_not_inside_the_projects_folders_is_refused_before_connecting(site, disk, capfd, where):
     jobs, _clips, other = disk
     path = {"the folder itself": str(jobs.parent), "outside": str(other / "keep.txt"),
@@ -93,17 +97,18 @@ def test_a_path_not_inside_the_projects_folders_is_refused_before_connecting(sit
             "a .. part": f"{jobs}/J1/../../other/keep.txt", "a . part": f"{jobs}/./J1"}[where]
     assert rm(site, "film", jobs / "J2", path) == 158
     assert capfd.readouterr().err == (
-        f"server-copy: {path} is not inside film's folders on gex ({jobs.parent}); nothing was removed\n")
+        f"server-copy: {path} is not inside film's folder on gex ({jobs.parent}); nothing was removed\n")
     assert site.ssh_calls() == []
     assert (jobs / "J2").exists() and (other / "keep.txt").exists()
 
 
-def test_a_project_the_settings_give_no_folders_is_refused_before_connecting(site, disk, capfd):
+@WAITING_38
+def test_another_projects_name_has_its_own_folder_and_not_films(site, disk, capfd):
     jobs, _clips, _other = disk
     assert rm(site, "music", jobs / "J1") == 158
+    music = jobs.parent.parent / "music"
     assert capfd.readouterr().err == (
-        "server-copy: the settings name no folders on gex for music: add a line music = FOLDER ... under "
-        "[owners gex]; nothing was removed\n")
+        f"server-copy: {jobs / 'J1'} is not inside music's folder on gex ({music}); nothing was removed\n")
     assert site.ssh_calls() == []
 
 
@@ -163,4 +168,45 @@ def test_python_failing_on_the_server_is_156(site, disk, capfd, monkeypatch):
     monkeypatch.setattr(copyremove, "REMOVE", "raise SystemExit(3)", raising=False)
     assert rm(site, "film", jobs / "J1") == 156
     assert "python3 there: exit 3" in capfd.readouterr().err
+    assert (jobs / "J1").exists()
+
+
+# ---- a project's own folder by convention: PROJECTS/PROJECT (Miao task 38; Settled 73) ----
+
+def without(site, start):
+    """The settings with every line beginning `start` taken out, and the [owners gex] section too."""
+    text = site.settings.read_text(encoding="utf-8").split("\n[owners gex]")[0]
+    site.settings.write_text("".join(line for line in text.splitlines(keepends=True) if not line.startswith(start))
+                             + "\n", encoding="utf-8")
+
+
+@WAITING_38
+def test_the_projects_folder_alone_decides_with_no_owners_section(site, disk, capfd):
+    jobs, clips, _other = disk
+    without(site, "nothing to take out")
+    assert rm(site, "film", jobs / "J1", clips / "c1.mp4") == 0
+    assert not (jobs / "J1").exists() and not (clips / "c1.mp4").exists()
+
+
+@WAITING_38
+def test_a_server_with_no_projects_line_is_refused_before_connecting(site, disk, capfd):
+    jobs, _clips, _other = disk
+    without(site, "projects =")
+    assert rm(site, "film", jobs / "J1") == 158
+    assert capfd.readouterr().err == (
+        "server-copy: the settings name no projects folder for server gex: add a line projects = FOLDER (such as "
+        "/data/work) under [server gex]; nothing was removed\n")
+    assert site.ssh_calls() == []
+    assert (jobs / "J1").exists()
+
+
+@WAITING_38
+@pytest.mark.parametrize("who", ["../film", "film/jobs", "-film", ".film", "", "film\nx"])
+def test_a_who_that_is_not_a_projects_name_is_refused_before_connecting(site, disk, capfd, who):
+    jobs, _clips, _other = disk
+    assert rm(site, who, jobs / "J1") == 158
+    assert capfd.readouterr().err == (
+        f"server-copy: '{who}' is not a project's name: letters, digits, '.', '_' and '-', beginning with a letter "
+        "or digit; nothing was removed\n")
+    assert site.ssh_calls() == []
     assert (jobs / "J1").exists()
