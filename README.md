@@ -44,6 +44,9 @@ checks the server's host key and writes the new address into the settings file.
 The eighth is **`server-up`**, run on the Mac: it says whether a server answers over ssh (up, not
 answering, or not set up), with no AWS key, and changes nothing.
 
+The ninth is **`card-pause`**, run on the Mac by the server's owner: it takes the card for him without stopping
+anyone's job, makes the time longer or ends it, and says what runs and waits, in plain words.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -523,6 +526,37 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 141 | the server is refused: not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
+
+## card-pause
+
+```
+card-pause [--settings FILE] [--server NAME] [DURATION] [--for NAME] [--more DURATION | --end] [--dry-run]
+```
+
+Run on the Mac, for the server's owner: take the card for yourself without stopping anyone's job, make the time
+longer, end it, and see the picture in plain words. It finds the server as `server-card` does and runs `card`'s own
+verbs there (`status --json`, `reserve --after-current`, `release`), one ssh call each; it adds words, not powers, and
+never starts or stops a server.
+
+- `card-pause` alone: the picture, changing nothing.
+- `card-pause 1h`: `card reserve 1h --after-current` for card's owner (`--for NAME` for another name): a job running is
+  left to finish and the hour starts when it ends; card's own lines are passed on, then the picture.
+- `card-pause --more 30m`: the time held made longer: a hold waiting on a job gets 30m more; one under way, what is left
+  plus 30m. Nothing held: refused (121).
+- `card-pause --end`: `card release` for whoever holds it, then the picture (what goes next). Nothing held: it says so.
+- `--dry-run`: card's own dry run of the reserve or release; no picture.
+
+The picture (from the tests' invented server):
+
+```
+Held: for squirrel for 1h, from when job 7 ends.
+Running: job 7 "scene" (film-director) since 07:59Z, ends by 08:59Z at the latest.
+Waiting, in turn order: job 8 "eval" (local-llm-trial), job 9 (film).
+```
+
+Exit codes: card's own, passed on (card's message with it, even when its `status` fails); 2 for arguments that do
+not go together (a DURATION with `--more` or `--end`, `--more` with `--end`, `--for` without a DURATION); 140 to 143
+as for `server-card`.
 
 ## server-up
 
@@ -1037,12 +1071,12 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 1039 tests, about 70 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 1144 tests, about 70 to 115 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
-for every tool but `server-run`, which is at 96%, and `aws-server`, at 99% (`tests/README.md` says
+for every tool but `server-run`, which is at 96%, and `aws-server`, `card` and `card-pause`, at 99% (`tests/README.md` says
 which lines and why). `aws-server`'s tests run with only the stand-ins and `/bin` on PATH, so the
 real `aws` and `osascript` cannot be reached: no test asks AWS anything or opens a dialog.
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
@@ -1200,6 +1234,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   job's `--limit` now counts from its own command, not from when its turn came. Nothing changes for a job naming no
   service. Written by Miao through `lmt-code` (two tasks, one mending round). The server's `card` must be brought up
   to date for it.
+- 10 December 2026: `card-pause` is new: the server's owner takes the card without stopping anyone, makes the time
+  longer (`--more`) or ends it (`--end`), and sees the picture in plain words (see "card-pause"). It needs the
+  server's card to have `reserve --after-current` (since 49ea924). Written by Miao through `lmt-code` (one mending
+  round). Not yet run against the real server.
 
 ## Contributing
 

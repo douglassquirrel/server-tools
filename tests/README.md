@@ -68,7 +68,14 @@ hundredth of a second, as it is a real process they wait on.
 card's modules (`card.py` and the `card*.py` beside it, split by concern on 10 December 2026) stand at 99 to 100%: not reached
 are a group that empties between card's last look and its SIGKILL (cardjobs.py); in cardservices.py, a service
 folder or file owned by another user (a test cannot make one without root); a service file gone between the folder's
-listing and its `lstat`; and parse_service's last `elif`, which every key reaches true.
+listing and its `lstat`; and parse_service's last `elif`, which every key reaches true. In cardjobs.py's
+`set_job_start`, the loop's branches for a job not in the state, which cannot happen while it loads.
+
+`test_card_pause.py` (in `tier2/`) runs `card-pause` against the same `site` as server-card's tests: the stand-in ssh
+runs the real `card` here, on the real clock. `cardpause.py` stands at 99%: not reached is the picture's line for a
+hold waiting on no job (`until` null with no `after_job`), which card never writes. The tests for its later paths
+(`--server`, several servers, `--more --dry-run`, card refusing a change, through a small refusing card the test
+writes) were written after the code; `kept-scripts/break-cardpause-edges.sh`, outside the checkout, broke two in copies.
 
 `test_server_copy.py` (in `tier2/`) uses the same `site`: the stand-in `ssh` runs the command for the server here, so
 the real `tar` and `python3` answer it, and the server's disk is a folder of the test's own. Most tests call

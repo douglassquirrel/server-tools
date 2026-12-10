@@ -5,16 +5,12 @@ The server is the tests' invented one: the stand-in ssh runs the real card here,
 on the real clock. Jobs "running" or "waiting" belong to a real child process of the test, as in card's own tests."""
 import json
 import math
-import os
 import shlex
 import subprocess
 import time
 
 import pytest
 from conftest import START, STUBS, other_job, read_state
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import cardpause
 
@@ -228,3 +224,58 @@ def test_when_cards_status_fails_its_own_message_and_code_are_passed_on(site, ca
     (site.queue / "state.json").write_text("not json at all\n", encoding="utf-8")
     assert card_pause() == 120
     assert "state.json" in capfd.readouterr().err
+
+
+def test_a_server_named_with_server_is_used(site, capfd):
+    site.card_state()
+    assert card_pause("--server", "gex") == 0
+    assert capfd.readouterr().out == IDLE
+
+
+def test_several_servers_and_none_named_is_refused(site, capfd):
+    with site.settings.open("a", encoding="utf-8") as settings:
+        settings.write("\n[server desk]\naddress = 198.51.100.9\nuser = root\nkey = keys/id_example\n")
+    assert card_pause() == 140
+    assert capfd.readouterr().err == (
+        "card-pause: the settings file has more than one server: name one with --server (desk, gex)\n")
+    assert card_words(site) == []
+
+
+def test_a_server_not_in_the_settings_is_refused(site, capfd):
+    site.card_state()
+    assert card_pause("--server", "elsewhere") == 141
+    assert capfd.readouterr().err.startswith("card-pause: ")
+    assert card_words(site) == []
+
+
+def test_more_as_a_dry_run_changes_nothing_and_shows_no_picture(site, stand_in_process, capfd):
+    held = {"who": "squirrel", "until": None, "after_job": 7, "duration": 3600}
+    busy(site, stand_in_process, reservation=held)
+    assert card_pause("--more", "30m", "--dry-run") == 0
+    assert read_state(site.queue)["reservation"] == held
+    assert card_words(site) == ["status --json", "reserve 5400s --after-current --who squirrel --dry-run"]
+    assert "Held:" not in capfd.readouterr().out
+
+
+def refusing_card(site, tmp_path):
+    """A card that refuses reserve and release (exit 121, as card refuses), and is the real card otherwise."""
+    wrapper = tmp_path / "refusing card"
+    wrapper.write_text('#!/bin/sh\ncase "$3" in reserve|release) echo "card: refused here, for the test" >&2; '
+                       f'exit 121 ;; esac\nexec {shlex.quote(str(STUBS.parent.parent / "card"))} "$@"\n',
+                       encoding="utf-8")
+    wrapper.chmod(0o755)
+    text = site.settings.read_text(encoding="utf-8")
+    line = next(line for line in text.splitlines() if line.startswith("card = "))
+    site.settings.write_text(text.replace(line, f"card = {shlex.quote(str(wrapper))} --dir "
+                                                f"{shlex.quote(str(site.queue))}"), encoding="utf-8")
+
+
+@pytest.mark.parametrize("args", [("--more", "30m"), ("--end",)])
+def test_cards_refusal_of_the_change_is_passed_on_with_no_picture(site, tmp_path, capfd, args):
+    site.card_state(reservation={"who": "squirrel", "until": time.time() + 600})
+    refusing_card(site, tmp_path)
+    assert card_pause(*args) == 121
+    captured = capfd.readouterr()
+    assert "card: refused here, for the test" in captured.err
+    assert "Held:" not in captured.out
+    assert len(card_words(site)) == 2
