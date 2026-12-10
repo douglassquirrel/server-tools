@@ -7,13 +7,9 @@ import json
 import os
 from datetime import datetime, timezone
 
-import pytest
-
 from servertools import servercopy
 
 WHEN = datetime(2026, 12, 9, 10, 31, 20, tzinfo=timezone.utc).timestamp()
-WAITING_36 = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1",
-                                reason="waiting for Miao (task 36: ls of folders)")
 
 
 def server_copy(*args):
@@ -38,7 +34,6 @@ def renders(site):
     return folder
 
 
-@WAITING_36
 def test_lists_each_file_directly_in_the_folder_with_size_utc_time_and_name_sorted_by_name(site, capfd):
     folder = renders(site)
     assert server_copy("ls", folder) == 0
@@ -51,7 +46,6 @@ def test_lists_each_file_directly_in_the_folder_with_size_utc_time_and_name_sort
     assert len(site.ssh_calls()) == 1
 
 
-@WAITING_36
 def test_json_gives_the_same_files_as_a_list_of_objects(site, capfd):
     folder = renders(site)
     assert server_copy("--json", "ls", folder) == 0
@@ -72,7 +66,6 @@ def test_an_empty_folder_lists_nothing(site, capfd):
     assert capfd.readouterr().out == "[]\n"
 
 
-@WAITING_36
 def test_names_and_the_folder_are_handed_over_as_data(site, capfd):
     folder = site.server / "it's a $HOME `id` \\ Zoë"
     made(folder / "it's \"Zoë\" $PATH.mov", b"z" * 3)

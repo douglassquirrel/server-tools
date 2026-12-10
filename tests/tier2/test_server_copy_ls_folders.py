@@ -5,11 +5,6 @@ import json
 import os
 from datetime import datetime, timezone
 
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao (task 36: ls of folders)", allow_module_level=True)
-
 from servertools import servercopy
 
 WHEN = datetime(2026, 12, 9, 10, 31, 20, tzinfo=timezone.utc).timestamp()

@@ -859,12 +859,16 @@ server-copy --json ls /data/clips
   bytes so far` (the files wholly copied, and the bytes of file data so far, the file being copied
   included; counted over all the paths of one copy). A copy shorter than a second says nothing of
   it. Standard output still has only the one line above, at the end.
-- **`ls` lists the files directly in a server folder**, sorted by name, one line each: size in bytes, last
-  change in UTC, name (`2000 2026-12-09T11:31:20Z b clip.mov`), so a line splits on its first two spaces.
-  Files only: not folders, nor what is in them; a link is listed as what it points to. `--json` gives
-  a list of `{"name", "size", "modified"}`, the exact form for names with odd characters. An empty
-  folder lists nothing (`[]`). A folder that is missing or is a file: exit 155. It connects once and
-  only reads.
+- **`ls` lists the files and folders directly in a server folder**, sorted by name, one line each: size
+  in bytes, last change in UTC, name (`2000 2026-12-09T11:31:20Z b clip.mov`), so a line splits on its
+  first two spaces. A folder's name ends `/`; its size is the bytes of every file below it, and its
+  time the latest change of it or of anything below it (a link's own time, never its target's), so an
+  old job folder can be picked by age: `103 2026-12-09T12:31:20Z J1/`. Links below a folder are never
+  followed or counted; a link directly in the listed folder is listed as what it points to (a link to a
+  folder with nothing below it counted). `--json` gives a list of `{"name", "kind", "size", "modified"}`,
+  `kind` being `file` or `folder`, and a folder also `files`, the count below it: the exact form for
+  names with odd characters. An empty folder lists nothing (`[]`). A folder that is missing or is a
+  file: exit 155. It connects once and only reads.
 - **`rm` removes a project's own files and folders on the server**, only strictly inside the folders
   the settings name as that project's (`[owners SERVER]`, see "The settings file" under after-job),
   never the folder itself or anything outside it. `--who PROJECT` names the project. Each path is
@@ -1357,6 +1361,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `server-copy --remove --who PROJECT get ...` is new: it removes what it copied on the server once
   the copy is checked at both ends. `--who` with `put`, `ls`, or `get` without `--remove` is now refused with the words
   `--who is for rm and get --remove`. Written by Miao through `lmt-code` (first round, as written).
+- 10 December 2026: `server-copy ls` lists folders too, their names ending `/`, with the bytes below each and the
+  latest change below each; `--json` entries gain `kind` (and a folder `files`). A reader of `ls`'s lines that took
+  every line for a file must now pass over lines ending `/`. Written by Miao through `lmt-code` (one mending round).
 
 ## Contributing
 

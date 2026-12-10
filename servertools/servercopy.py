@@ -45,8 +45,8 @@ def build_parser():
         description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
                     "in the settings file and in its known_hosts. The folder copied into is made if missing. Nothing "
                     "is replaced without --replace, and every file is checked at both ends afterwards. ls lists the "
-                    "files directly in a server folder: size, last change (UTC) and name, one line each. rm removes "
-                    "a project's own files on the server.",
+                    "files and folders directly in a server folder: size, last change (UTC) and name, one line each, "
+                    "a folder's name ending /. rm removes a project's own files on the server.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -138,6 +138,33 @@ def server_for(args):
 # kinds (is each path a file or folder), exists (which names are in a folder), files (each file under some names
 # in a folder, with its size).
 LOOK = """import json, os, sys
+
+def walk_stats(path):
+    total_size = 0
+    file_count = 0
+    max_time = -1.0
+    for root, dirs, files in os.walk(path, followlinks=False):
+        for f in files:
+            fp = os.path.join(root, f)
+            try:
+                st = os.lstat(fp)
+            except OSError:
+                continue
+            if not os.path.islink(fp) and os.path.isfile(fp):
+                total_size += st.st_size
+                file_count += 1
+            if st.st_mtime > max_time:
+                max_time = st.st_mtime
+        for d in dirs:
+            dp = os.path.join(root, d)
+            try:
+                st = os.lstat(dp)
+            except OSError:
+                continue
+            if st.st_mtime > max_time:
+                max_time = st.st_mtime
+    return total_size, file_count, max_time
+
 ask = json.loads(sys.argv[1])
 if ask["op"] == "kinds":
     answer = [os.path.isfile(p) or os.path.isdir(p) for p in ask["paths"]]
@@ -151,9 +178,22 @@ elif ask["op"] == "ls":
         items = []
         for entry in os.listdir(folder):
             full = os.path.join(folder, entry)
-            if os.path.isfile(full):
-                stat = os.stat(full)
-                items.append([entry, stat.st_size, int(stat.st_mtime)])
+            try:
+                if os.path.isfile(full):
+                    stat = os.stat(full)
+                    items.append([entry, "file", stat.st_size, 0, int(stat.st_mtime)])
+                elif os.path.isdir(full):
+                    is_link = os.path.islink(full)
+                    target_stat = os.stat(full)
+                    if is_link:
+                        size, count, mtime = 0, 0, target_stat.st_mtime
+                    else:
+                        size, count, max_walk = walk_stats(full)
+                        own_mtime = target_stat.st_mtime
+                        mtime = max(own_mtime, max_walk) if max_walk >= 0 else own_mtime
+                    items.append([entry, "folder", size, count, int(mtime)])
+            except OSError:
+                pass
         items.sort(key=lambda x: x[0])
         answer = items
 else:
@@ -174,7 +214,7 @@ def format_time(seconds):
 
 
 def do_ls(args, settings, name, server):
-    """List files directly in the server folder."""
+    """List files and folders directly in the server folder."""
     folder = args.paths[0]
     result = ask_server(settings, server, {"op": "ls", "folder": folder})
     if isinstance(result, dict) and result.get("error"):
@@ -182,12 +222,16 @@ def do_ls(args, settings, name, server):
 
     lines = []
     objects = []
-    for entry_name, size, mtime in result:
+    for entry_name, kind, size, files, mtime in result:
         time_str = format_time(mtime)
         if args.json:
-            objects.append({"name": entry_name, "size": size, "modified": time_str})
+            obj = {"name": entry_name, "kind": kind, "size": size, "modified": time_str}
+            if kind == "folder":
+                obj["files"] = files
+            objects.append(obj)
         else:
-            lines.append(f"{size} {time_str} {entry_name}")
+            suffix = "/" if kind == "folder" else ""
+            lines.append(f"{size} {time_str} {entry_name}{suffix}")
 
     if args.json:
         print(json.dumps(objects))
