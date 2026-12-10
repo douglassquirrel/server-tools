@@ -93,12 +93,7 @@ print(json.dumps({"done_all": True}), flush=True)
 
 
 def _check_paths(who, paths, folders, name):
-    """Check that who has folders and each path is strictly inside one."""
-    if not folders:
-        msg = (f"server-copy: the settings name no folders on {name} for {who}: add a line "
-               f"{who} = FOLDER ... under [owners {name}]; nothing was removed")
-        raise Refused(msg, 158)
-
+    """Check that each path is strictly inside one of the folders (the project's own, from own_folder)."""
     folder_list = ", ".join(folders)
     pairs = []
     for path in paths:
