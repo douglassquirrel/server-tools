@@ -80,6 +80,8 @@ def test_says_when_known_hosts_cannot_be_written_and_leaves_no_new_file(aws_site
     finally:
         os.chmod(aws_site.project, 0o755)
     assert capfd.readouterr().err == (
+        f"aws-server: the state file {aws_site.project / 'aws-server-state-aws.json'} cannot be written (Permission "
+        "denied): going on without it\n"
         f"aws-server: known_hosts {aws_site.known_hosts} cannot be written (Permission denied)\n")
     assert aws_site.settings.read_text() == settings_before
     assert sorted(path.name for path in aws_site.project.iterdir()) == [

@@ -37,7 +37,7 @@ def test_says_the_state_as_json(aws_site, clock, capfd):
         "cost": 13.88, "currency": "EUR", "card": None}
 
 
-def test_says_a_stopped_server_is_stopped_and_writes_nothing(aws_site, clock, capfd):
+def test_says_a_stopped_server_is_stopped_and_writes_nothing_but_its_state_file(aws_site, clock, capfd):
     aws_site.describe("stopped")
     before = aws_site.settings.read_bytes()
     assert aws_server(clock, "state") == 0

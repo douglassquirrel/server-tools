@@ -310,6 +310,7 @@ class Run:
         except servers.ServerError as error:
             raise Refused(error.message, OWN_CODES[error.code]) from None
         self.aws = aws_settings(self.server, self.name, self.path)
+        self.keep_failed = False   # the state file could not be written: said once
         for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
             self.need(variable)
 
@@ -342,7 +343,26 @@ class Run:
         done = self.aws_call("describe-instances", "--query", QUERY)
         if done.returncode != 0:
             raise aws_refusal("describe the server", done.stderr)
-        return read_instance(done.stdout)
+        info = read_instance(done.stdout)
+        self.keep(info)
+        return info
+
+    def keep(self, info):
+        """The last known state, beside the settings file, for anyone to read (PLAN.md, "the last known state")."""
+        if getattr(self.args, "dry_run", False):
+            return
+        now = self.clock.now()
+        kept = json.loads(state_json(self.name, info, now, self.aws["rate"], self.aws["currency"]))
+        del kept["address"]
+        kept["read"] = utc(now, "%Y-%m-%dT%H:%M:%SZ")
+        path = self.path.parent / f"aws-server-state-{self.name}.json"
+        try:
+            write_whole(path, json.dumps(kept) + "\n", "the state file")
+            os.chmod(path, 0o644)
+        except Refused as refused:
+            if not self.keep_failed:
+                print(f"{refused.message}: going on without it", file=sys.stderr)
+            self.keep_failed = True
 
     def ask_card(self, info):
         """What card says is on the running server's card, over the checked ssh; None if there is no card to ask.

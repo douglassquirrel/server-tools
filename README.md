@@ -776,6 +776,22 @@ never makes `state` fail. `--json` gives the same as `{"server", "state", "addre
 "minutes", "cost", "currency", "card"}`, with nulls where there is none; `card` is `{"running",
 "waiting", "reserved", "idle_since", "idle_minutes"}`, or `{"problem"}`.
 
+### The last known state, for anyone to read
+
+Each time `aws-server` has AWS's answer about the server (`state`, `start`, `stop`, and each look
+while it waits for a start or a stop, but never under `--dry-run`), it writes it to
+`aws-server-state-NAME.json` beside the settings file (NAME the server's name there), mode 644, so
+that a program with no AWS key can say "running since 06:00Z" and the cost:
+
+```
+{"server": "aws", "state": "running", "since": "2027-01-15T06:00:00Z", "minutes": 120, "cost": 13.88, "currency": "EUR", "read": "2027-01-15T08:00:00Z"}
+```
+
+It is `state --json`'s answer without the address and the card, with `read`, when AWS was asked.
+It is aws-server's last look, not a watch: a missing file, or an old `read`, means "not known". A
+file that cannot be written is said on stderr (`aws-server: the state file PATH cannot be written
+(WHY): going on without it`) and the command goes on, its exit code unchanged.
+
 ### start and stop, and the OK
 
 A stopped server is started, and a running one stopped, only with an OK for that one action:
@@ -915,7 +931,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 952 tests, about 70 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 965 tests, about 66 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -1045,6 +1061,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   `services` (and `services --check NAME`), which lists and checks them and starts nothing; exit code 129 is new. An
   unknown setting's message names SERVICES too. Nothing changes for a `card.conf` without it. Written by Miao through
   `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
+- 10 December 2026: `aws-server` keeps its last known state in `aws-server-state-NAME.json` beside the settings file,
+  for anyone to read with no AWS key (see "The last known state"). Nothing else changes; a file that cannot be
+  written is said and passed over.
 
 ## Contributing
 

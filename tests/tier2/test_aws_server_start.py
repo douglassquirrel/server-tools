@@ -236,7 +236,7 @@ def test_keeps_the_settings_files_mode_and_other_lines(aws_site, clock):
     aws_server(clock, "start")
     assert stat.S_IMODE(os.stat(aws_site.settings).st_mode) == 0o640
     assert sorted(path.name for path in aws_site.project.iterdir()) == [
-        "keys", "known_hosts", "server log", "servers.conf"]
+        "aws-server-state-aws.json", "keys", "known_hosts", "server log", "servers.conf"]
 
 
 def test_writes_through_a_linked_settings_file_to_the_real_one(aws_site, clock):
