@@ -5,12 +5,17 @@ uses, and passes card's output and exit code back. It never starts or stops a se
 PLAN.md, "server-card", says what it does.
 """
 import argparse
+import shlex
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 from servertools import servers
 
-VERBS = ("status", "reserve", "release", "run", "wait", "usage", "stop", "services", "cancel-stop")
+CHECKOUT = Path(__file__).resolve().parent.parent
+
+VERBS = ("status", "reserve", "release", "run", "wait", "usage", "stop", "services", "cancel-stop", "install")
 OWN_CODES = {120: 140, 121: 141, 122: 142}
 EXIT_CODES = """exit codes: card's own (see card --help on the server), and these of server-card's:
   2    bad arguments, or a verb card does not have
@@ -18,7 +23,8 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
        servers and --server names none
   141  the server is refused: not in the settings file, or not in known_hosts
   142  the server's key cannot be read
-  143  the server cannot be reached (it may be stopped); server-card never starts a server"""
+  143  the server cannot be reached (it may be stopped); server-card never starts a server
+  144  install: it could not be done (the message says why)"""
 
 
 class Refused(Exception):
@@ -34,8 +40,8 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-card",
         description="Take and release the card on a server from the Mac: runs card's own verbs "
-                    "(status, reserve, release, run, wait, usage, stop, services, cancel-stop) on the server named in the "
-                    "settings file, over ssh, and passes back what card says.",
+                    "(status, reserve, release, run, wait, usage, stop, services, cancel-stop, install) on the server "
+                    "named in the settings file, over ssh, and passes back what card says.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -74,8 +80,113 @@ def server_for(args):
     return settings, name, server
 
 
+def get_commit():
+    """The checkout's commit hash, or raise Refused."""
+    proc = subprocess.run(["git", "-C", str(CHECKOUT), "rev-parse", "--verify", "HEAD^{commit}"],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        msg = proc.stderr.strip()
+        raise Refused(f"server-card: the checkout's commit could not be read (git exit "
+                      f"{proc.returncode}): {msg}; nothing was installed", 144)
+    return proc.stdout.strip()
+
+
+def check_clean():
+    """Check that card and servertools are clean, or raise Refused."""
+    proc = subprocess.run(["git", "-C", str(CHECKOUT), "status", "--porcelain", "--", "card", "servertools"],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.stdout:
+        raise Refused(f"server-card: card or servertools/ has changes not committed in {CHECKOUT}: "
+                      "commit them first; nothing was installed", 144)
+
+
+def make_archive(commit):
+    """Make the tar archive bytes, or raise Refused."""
+    proc = subprocess.run(["git", "-C", str(CHECKOUT), "archive", "--format=tar", commit, "card", "servertools"],
+                          stdin=subprocess.DEVNULL, capture_output=True, check=False)
+    if proc.returncode != 0:
+        msg = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise Refused(f"server-card: git could not make the archive (exit {proc.returncode}): "
+                      f"{msg}; nothing was installed", 144)
+    return proc.stdout
+
+
+def cannot_reach(name):
+    """The Refused for an ssh exit 255."""
+    return Refused(f"server-card: cannot reach server {name} (ssh exit 255): it may be stopped, or "
+                   "this network not let in. server-card never starts a server.", 143)
+
+
+def do_dry_run(settings, server, name, base, id_):
+    """Do a dry run: print what would happen, or raise Refused."""
+    cmd = servers.ssh_argv(settings, server, "readlink " + shlex.quote(base + "/current") + " || true")
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.returncode == 255:
+        raise cannot_reach(name)
+    where = proc.stdout.strip()
+    if where:
+        msg = f"(current points to {where})"
+    else:
+        msg = "(current points nowhere)"
+    print(f"server-card: would install server-tools {id_} on {name} in {base}/releases/{id_} {msg}; "
+          "nothing was copied.")
+    return 0
+
+
+def run_install_script(settings, server, name, base, id_, when, archive_bytes):
+    """Run the install script on the server, or raise Refused."""
+    script = f"""set -e
+base={shlex.quote(base)}; id={shlex.quote(id_)}; when={shlex.quote(when)}
+mkdir -p "$base/releases"
+cd "$base"
+if [ -d "releases/$id" ]; then cat > /dev/null; else
+  rm -rf "releases/$id.partial"; mkdir "releases/$id.partial"; tar -x -C "releases/$id.partial"
+  printf 'server-tools %s\\n%s\\n' "$id" "$when" > "releases/$id.partial/INSTALLED"
+  mv "releases/$id.partial" "releases/$id"
+fi
+before=$(readlink current 2>/dev/null || true)
+rm -f current.new; ln -s "releases/$id" current.new
+python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' current.new current
+echo "$before"
+"""
+    cmd = servers.ssh_argv(settings, server, script)
+    proc = subprocess.run(cmd, input=archive_bytes, stdout=subprocess.PIPE, stderr=None, check=False)
+    if proc.returncode == 255:
+        raise cannot_reach(name)
+    if proc.returncode != 0:
+        raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
+                      "the server's words above); current was not changed", 144)
+    before = proc.stdout.decode("utf-8", errors="replace").strip()
+    if before:
+        pointed = f"(it pointed to {before})."
+    else:
+        pointed = "(it pointed nowhere)."
+    print(f"server-card: installed server-tools {id_} on {name}: {base}/current now points to "
+          f"releases/{id_} {pointed}")
+    return 0
+
+
+def install(settings, name, server, args):
+    """Install this checkout onto the server, or raise Refused."""
+    if args.arguments not in ([], ["--dry-run"]):
+        raise Refused("server-card: install takes only --dry-run: server-card install [--dry-run]", 2)
+    base = server.get("install")
+    if base is None:
+        path = servers.settings_path(args.settings)
+        raise Refused(f"server-card: server {name} has no install in {path}: add a line install = THE FOLDER "
+                      "ON THE SERVER THAT IS server-tools' OWN", 140)
+    commit = get_commit()
+    check_clean()
+    id_ = commit[:12]
+    if args.arguments == ["--dry-run"]:
+        return do_dry_run(settings, server, name, base, id_)
+    archive = make_archive(commit)
+    when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return run_install_script(settings, server, name, base, id_, when, archive)
+
+
 def main(argv):
-    """Run server-card with these arguments; returns the exit code (card's own, or 140 to 143)."""
+    """Run server-card with these arguments; returns the exit code (card's own, or 140 to 144)."""
     try:
         args = build_parser().parse_args(argv)
     except SystemExit as stop:
@@ -85,6 +196,8 @@ def main(argv):
             raise Refused(f"server-card: '{args.verb}' is not a verb of card: the verbs are "
                           f"{', '.join(VERBS[:-1])} and {VERBS[-1]}", 2)
         settings, name, server = server_for(args)
+        if args.verb == "install":
+            return install(settings, name, server, args)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
@@ -92,7 +205,7 @@ def main(argv):
     done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
                           check=False)
     if done.returncode == 255:
-        print(f"server-card: cannot reach server {name} (ssh exit 255): it may be stopped, or "
-              "this network not let in. server-card never starts a server.", file=sys.stderr)
-        return 143
+        refused = cannot_reach(name)
+        print(refused.message, file=sys.stderr)
+        return refused.code
     return done.returncode

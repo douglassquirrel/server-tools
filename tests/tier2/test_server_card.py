@@ -1,9 +1,7 @@
 """Tier 2: server-card runs card's own verbs on the server, over the ssh after-job uses."""
 import json
-import os
 import subprocess
 
-import pytest
 from conftest import STUBS, read_state
 
 from servertools import servercard
@@ -103,7 +101,6 @@ def test_with_several_servers_one_must_be_named(site, capfd):
     assert server_card("--server", "gex", "status") == 0
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_refuses_a_verb_card_does_not_have(site, capfd):
     assert server_card("start") == 2
     assert capfd.readouterr().err.splitlines()[-1] == (

@@ -499,7 +499,7 @@ server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VER
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services` and `cancel-stop`; its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services` and `cancel-stop` (or `install`, server-card's own: below); its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 ```
@@ -538,6 +538,32 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 141 | the server is refused: not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
+| 144 | `install`: it could not be done (no commit, changes not committed, git failing, or the copy failing on the server: the message says which) |
+
+### server-card install
+
+```
+server-card [--settings FILE] [--server NAME] install [--dry-run]
+```
+
+Puts this checkout's `card` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
+`card`'s. The server's section in the settings names the folder on the server that is this project's own, `install =
+/data/work/server-tools`. install takes the checkout's latest commit (refusing if `card` or `servertools/` has changes
+not committed, so what goes is exactly that commit), makes the archive with `git archive` on the Mac, sends it in one
+ssh call, unpacks it into `FOLDER/releases/ID` (ID: the commit's first 12 characters; a copy cut short is left as
+`ID.partial` and never used), writes `INSTALLED` there (the commit and the time), and then switches the link
+`FOLDER/current` to it in one step. A job already running keeps the code it started with; nothing old is deleted;
+card's queue folder and `card.conf` are not touched. It never starts the server. The settings' `card` line then names
+`FOLDER/current/card`.
+
+```
+$ server-card install
+server-card: installed server-tools 1eb23c3a1b2c on gex: /data/work/server-tools/current now points to releases/1eb23c3a1b2c (it pointed to releases/90934e6a7b8c).
+```
+
+(from the tests' stand-ins: not yet run against the real server.) `--dry-run` asks the server only where `current`
+points, and copies nothing. It needs `git` on the Mac (Xcode's command-line tools) and `tar` and `python3` on the
+server.
 
 ## card-pause
 
@@ -1254,6 +1280,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   server that is server-tools' own, for `server-card install` (being built); the messages that list a server's keys
   now end `hourly_cost and install`. Nothing changes for a settings file without it. Written by Miao through
   `lmt-code` (first round, as written).
+- 10 December 2026: `server-card install` is new: it puts this checkout's card onto the server, into a new folder
+  under the server's `install` folder, and switches `current` to it (see "server-card install"); exit code 144 is
+  new, and the list of verbs in a refusal now ends `and install`. Written by Miao through `lmt-code` (two mending
+  rounds). Not yet run against the real server.
 
 ## Contributing
 

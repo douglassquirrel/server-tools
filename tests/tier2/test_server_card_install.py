@@ -10,9 +10,6 @@ import re
 import pytest
 from conftest import STUBS
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import servercard
 
 FIRST = "1eb23c3a1b2c" + "d" * 28
@@ -187,3 +184,11 @@ def test_help_and_the_verb_list_name_install(capfd):
 
 def test_the_stand_in_git_is_a_file_of_the_repository():
     assert os.access(STUBS / "git", os.X_OK)
+
+
+def test_a_dry_run_that_cannot_reach_the_server_is_143(site, install, capfd):
+    site.ssh_fails.write_text("5\n", encoding="utf-8")
+    assert server_card("install", "--dry-run") == 143
+    assert capfd.readouterr().err == (
+        "server-card: cannot reach server gex (ssh exit 255): it may be stopped, or this network not let in. "
+        "server-card never starts a server.\n")
