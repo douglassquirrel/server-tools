@@ -1,0 +1,43 @@
+"""Tier 2: server-card passes card's services verb on (Miao task 16; PLAN.md, "server-card")."""
+import os
+
+import pytest
+
+if os.environ.get("LMT_MIAO_TESTS") != "1":
+    pytest.skip("waiting for Miao", allow_module_level=True)
+
+from servertools import servercard
+
+
+def server_card(*args):
+    return servercard.main(list(args))
+
+
+def test_services_is_cards_services_on_the_server(site, capfd):
+    site.card_state()
+    assert server_card("services") == 0
+    assert capfd.readouterr().out == "No services: card.conf names no SERVICES folder.\n"
+    [call] = site.ssh_calls()
+    assert call[-1].endswith(" services")
+
+
+def test_services_check_passes_its_name_on_and_cards_code_back(site, capfd):
+    site.card_state()
+    assert server_card("services", "--check", "comfyui") == 121
+    assert capfd.readouterr().err == "card: there is no service 'comfyui': card.conf names no SERVICES folder\n"
+    [call] = site.ssh_calls()
+    assert call[-1].endswith(" services --check comfyui")
+
+
+def test_a_verb_card_does_not_have_is_refused_naming_services_among_the_verbs(site, capfd):
+    assert server_card("start") == 2
+    assert capfd.readouterr().err.splitlines()[-1] == (
+        "server-card: 'start' is not a verb of card: the verbs are status, reserve, release, run, "
+        "wait, usage, stop and services")
+    assert site.ssh_calls() == []
+
+
+def test_help_names_services(capfd):
+    assert server_card("--help") == 0
+    out = capfd.readouterr().out
+    assert "usage, stop, services) on the server" in " ".join(out.split())
