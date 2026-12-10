@@ -417,7 +417,7 @@ def main(argv, clock=time.monotonic):
 
         if args.direction == "get" and args.remove:
             sources = args.paths[:-1]
-            folders = server["owners"].get(args.who, [])
+            folders = [copyremove.own_folder(server, args.who)]
             copyremove._check_paths(args.who, sources, folders, name)
 
         check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
