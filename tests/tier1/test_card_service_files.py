@@ -1,5 +1,6 @@
 """Tier 1: a service file, read as a pure function (Miao task 12; PLAN.md, "card services: service files")."""
 import ast
+import os
 from pathlib import Path
 
 import pytest
@@ -16,10 +17,14 @@ NEEDS=56G
 """
 
 
+WAITING_FOR_MIAO = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+
+
+@WAITING_FOR_MIAO
 def test_reads_a_service_file():
     assert card.parse_service(GOOD, "alpha") == {
         "name": "alpha", "start": ["sh", "-c", "echo up"], "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"],
-        "maintainer": "film-director-tools", "needs": "56G"}
+        "maintainer": "film-director-tools", "needs": "56G", "wait": 600}
 
 
 def test_needs_is_optional():
@@ -35,12 +40,13 @@ def test_refuses_a_file_without_one_of_the_four(key):
         129, f"card: service alpha: alpha.conf has no {key}: a service file needs START, STOP, HEALTH and MAINTAINER")
 
 
+@WAITING_FOR_MIAO
 def test_refuses_an_unknown_key_naming_its_line():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD.replace("NEEDS=56G", "COLOUR=red"), "alpha")
     assert (caught.value.code, caught.value.message) == (
         129, ("card: service alpha: alpha.conf line 6: unknown setting 'COLOUR': a service file has START, STOP, "
-             "HEALTH, MAINTAINER and NEEDS"))
+             "HEALTH, MAINTAINER, NEEDS and WAIT"))
 
 
 def test_refuses_a_line_that_is_not_key_and_value():

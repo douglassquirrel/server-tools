@@ -49,14 +49,15 @@ def test_lists_each_service_in_name_order(clock, folder, services, capsys):
     assert capsys.readouterr().out == LISTED
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_lists_them_as_json(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--json") == 0
     assert json.loads(capsys.readouterr().out) == {
         "services": [
             {"name": "alpha", "maintainer": "film-director-tools", "needs": "56G", "start": ["sh", "-c", "echo up"],
-             "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"]},
+             "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"], "wait": 600},
             {"name": "beta", "maintainer": "local-model-tools", "needs": None, "start": ["sh", "-c", "echo up"],
-             "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"]}],
+             "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"], "wait": 600}],
         "unusable": []}
 
 
