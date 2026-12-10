@@ -41,6 +41,9 @@ since when and at what cost, and starts or stops it, each start or stop only wit
 one action (a dialog on the Mac, or the code a phone's authenticator app shows). After a start it
 checks the server's host key and writes the new address into the settings file.
 
+The eighth is **`server-up`**, run on the Mac: it says whether a server answers over ssh (up, not
+answering, or not set up), with no AWS key, and changes nothing.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -507,6 +510,44 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
 
+## server-up
+
+```
+server-up [--settings FILE] [--server NAME] [--json]
+```
+
+Says whether a server answers, with no AWS key and no OK, so a project can tell whether the server
+is running before it sends work. It checks the server as every tool here does (named in the
+settings file, `--settings`, else `SERVER_TOOLS_SETTINGS`, else `servers.conf` here; in its
+known_hosts; its key readable), then asks it `cat /proc/uptime` over the same checked ssh, giving
+up after 5 seconds to connect and 10 in all. It starts, stops and wakes nothing, takes no turn on
+the card, and writes nothing.
+
+```
+$ server-up
+server-up: aws is up (it answers over ssh), up 1d02h.
+$ server-up --json
+{"server": "aws", "state": "up", "up_seconds": 97189}
+$ server-up --server nosuch
+server-up: there is no server 'nosuch' in the settings file: it has aws
+```
+
+"Up" promises only that the server answers over ssh with your key: nothing of the card or a
+service, which may still be starting. When it does not answer: `server-up: aws is not answering
+over ssh: it may be stopped, starting, or unreachable from here. aws-server state, with the AWS
+key, gives the fuller answer.` (`--json`: `"state": "not answering"`). When the server is not set
+up, the settings' own message on stderr (`--json`: `{"server", "state": "not set up", "why"}` on
+stdout as well).
+
+| Code | Meaning |
+|---|---|
+| 0 | up: the server answers over ssh |
+| 2 | bad arguments |
+| 140 | the settings file is missing or wrong, or names several servers and `--server` names none |
+| 141 | the server is not in the settings file, or not in known_hosts |
+| 142 | the server's key cannot be read |
+| 143 | not answering: stopped, starting, or unreachable from here |
+
 ## card-view
 
 ```
@@ -952,7 +993,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 985 tests, about 63 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 1021 tests, about 65 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -973,7 +1014,8 @@ program. `tests/README.md` says more.
 Manual check (Tier 3): on a server, in a scratch folder with a `card.conf`, run `./card run --who
 me --name check --limit 1m --dry-run -- true`, then without `--dry-run`, then `./card status`. For `after-job`,
 from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-run` against the real
-server, which connects once and changes nothing. For `card-view`: run `card-view` against the real
+server, which connects once and changes nothing. For `server-up`: run it, and `--json`, against the real server
+(it asks only the uptime). For `card-view`: run `card-view` against the real
 server and look at the page (it reads only), then Ctrl-C. For `aws-server`, on a copy of the
 settings: `state`, `state --json` and `start --dry-run` while the server runs, which ask AWS only to
 describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry run) and a
@@ -1093,6 +1135,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `card reserve` takes `--after-current`: a reservation that waits for the job running to end,
   stopping nobody, and begins then (see "card reserve and card release"). Plain `reserve` is unchanged. Written by
   Miao through `lmt-code` (one mending round); the server's `card` must be brought up to date for it.
+- 10 December 2026: `server-up` is new: it says whether a server answers over ssh, with no AWS key (see
+  "server-up"). Written by Miao through `lmt-code` (two mending rounds), the first in local-model-tools' blocks format.
 
 ## Contributing
 
