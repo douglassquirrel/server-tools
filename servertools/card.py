@@ -671,7 +671,48 @@ def new_job(state, args, now):
     """A job for `card run`'s arguments, numbered next."""
     return {"id": state["next"], "who": args.who, "command": args.command, "limit": args.limit,
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
-            "started": None, "requeued": False, "name": args.name}
+            "started": None, "requeued": False, "name": args.name,
+            "uses": dedupe(args.uses), "keeps": dedupe(args.keeps)}
+
+
+def dedupe(names):
+    """The names given, each once, in the order first given."""
+    seen = []
+    for name in names or []:
+        if name not in seen:
+            seen.append(name)
+    return seen
+
+
+def check_services(folder, uses, keeps):
+    """Check that the named services are usable; raise CardError on the first problem."""
+    if not uses and not keeps:
+        return
+    overlap = set(uses) & set(keeps)
+    if overlap:
+        name = next(n for n in uses if n in overlap)
+        raise CardError(f"card: {name} is named by both --uses and --keeps: a job uses a service or keeps it, not both", 2)
+    if not folder.conf.get("SERVICES"):
+        raise CardError(f"card: --uses {uses[0]}: card.conf names no SERVICES folder" if uses else
+                        f"card: --keeps {keeps[0]}: card.conf names no SERVICES folder", 121)
+    usable, unusable, err = get_services_list(folder)
+    if err:
+        raise err
+    usable_names = {service["name"] for service in usable}
+    services_dir_str = folder.conf.get("SERVICES")
+    services_dir = resolve_services_folder(services_dir_str, folder.path)
+    for kind, names in (("uses", uses), ("keeps", keeps)):
+        for name in names:
+            if name in usable_names:
+                continue
+            bad = next((item for item in unusable if item["name"] == name), None)
+            if bad:
+                raise CardError(f"card: --{kind} {name}: service {name} cannot be used: {bad['why']}", 121)
+            all_names = sorted(usable_names)
+            if not all_names:
+                raise CardError(f"card: --{kind} {name}: there is no service '{name}': the SERVICES folder {services_dir} holds none", 121)
+            list_str = format_name_list(all_names)
+            raise CardError(f"card: --{kind} {name}: there is no service '{name}': the services are {list_str}", 121)
 
 
 def describe(job):
@@ -760,14 +801,17 @@ def stop(child, number, grace, clock):
 
 def command_run(folder, args, clock):
     """card run: queue the job, wait its turn, run it, record its end."""
+    check_services(folder, dedupe(args.uses), dedupe(args.keeps))
     if args.dry_run:
         state = looking(folder, clock.now())
         job = new_job(state, args, clock.now())
         state["jobs"].append(job)
         reason = why_waiting(state, folder.conf, job, clock.now())
         stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
+        part = services_part(job)
+        tail = f"; {part}" if part else ""
         print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} "
-              f"(limit {format_duration(job['limit'])}, {stopping}); "
+              f"(limit {format_duration(job['limit'])}, {stopping}{tail}); "
               + (f"it would wait: {reason}." if reason else "nothing ahead of it."))
         return 0
     job = queue(folder, args, clock)
@@ -1100,7 +1144,21 @@ def ending_line(entry):
 def job_line(job):
     """The facts about a job waiting or running, after its number and who."""
     stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
-    return f"limit {format_duration(job['limit'])}, {stopping}: {describe(job)}"
+    part = services_part(job)
+    tail = f"; {part}" if part else ""
+    return f"limit {format_duration(job['limit'])}, {stopping}{tail}: {describe(job)}"
+
+
+def services_part(job):
+    """The '; uses ... ; keeps ...' part of a job line, or '' if neither."""
+    parts = []
+    uses = job.get("uses", [])
+    keeps = job.get("keeps", [])
+    if uses:
+        parts.append(f"uses {format_name_list(uses)}")
+    if keeps:
+        parts.append(f"keeps {format_name_list(keeps)}")
+    return "; ".join(parts)
 
 
 def command_status(folder, args, clock):
@@ -1356,6 +1414,10 @@ def build_parser():
                      help="if it cannot start at once, refuse instead of waiting")
     run.add_argument("--name", help="(needed) a very short name for the job, 1 to 40 characters, shown with its "
                                     'number wherever card speaks of it: "edit-video test"')
+    run.add_argument("--uses", action="append", metavar="NAME",
+                     help="a service this job uses (again for more)")
+    run.add_argument("--keeps", action="append", metavar="NAME",
+                     help="a service to leave loaded, though this job does not use it (again for more)")
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
     status = verbs.add_parser("status", help="what runs, what waits, what is reserved")

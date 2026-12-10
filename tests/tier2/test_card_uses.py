@@ -4,10 +4,6 @@ The services are invented. A job's services are checked and kept on it; nothing 
 import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import card_main, other_job, write_state
 
 from servertools import card

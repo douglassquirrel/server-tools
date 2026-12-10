@@ -1,13 +1,7 @@
 """Tier 1: the services a job uses and keeps, kept on the job (Miao task 13; PLAN.md, "card services: a job names what
 it uses")."""
 import ast
-import os
 from pathlib import Path
-
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import card
 

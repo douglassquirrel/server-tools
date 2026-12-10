@@ -158,6 +158,13 @@ card: job 1 ended with exit 0 after 0s.
   is the command's own business. Without it, `card` says before the job starts that it cannot be
   stopped, and a reservation waits for it.
 - `--no-wait`: if it cannot start at once, refuse (exit 121) rather than wait.
+- `--uses NAME` (again for more): a service the job uses (see "card services"). `--keeps NAME` (again for
+  more): a service to be left loaded although the job does not use it. Each name must be a service
+  card can use: one that is not there, or cannot be used, or a name given to both, is refused before
+  anything is queued (121, or 2 for both), saying why. They are kept on the job and shown by
+  `status`, as `limit 1m, cannot be stopped; uses alpha and beta; keeps gamma: COMMAND`, and in
+  `status --json` (`uses`, `keeps`). **card starts and stops nothing for them yet.** A job naming
+  neither needs no services folder.
 - `--dry-run`: say what would be queued and what it would wait for; change nothing.
 
 When it waits, it says why, once each time the reason changes: `job 1 (voices) is running, since
@@ -933,7 +940,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 965 tests, about 66 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 985 tests, about 63 seconds, coverage 99%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -1068,6 +1075,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   written is said and passed over.
 - 10 December 2026: `server-card` passes on two more of card's verbs, `services` (and `services --check NAME`) and
   `cancel-stop`, which the server's card has had since db5eb2d. Written by Miao through `lmt-code` (one mending round).
+- 10 December 2026: `card run` takes `--uses NAME` and `--keeps NAME` (services; checked, kept on the job and shown,
+  nothing started yet); `status` shows them on a job's line. Nothing changes for a job naming neither. Written by
+  Miao through `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
 
 ## Contributing
 
