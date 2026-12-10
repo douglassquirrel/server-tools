@@ -829,6 +829,7 @@ lost`. Only the start of stderr is looked at (16 KB), where ssh says why it coul
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... LOCAL_FOLDER
 server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER
+server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...
 ```
 
 `put` copies each local file or folder into SERVER_FOLDER on the server; `get` copies each file or
@@ -863,6 +864,18 @@ server-copy --json ls /data/clips
   a list of `{"name", "size", "modified"}`, the exact form for names with odd characters. An empty
   folder lists nothing (`[]`). A folder that is missing or is a file: exit 155. It connects once and
   only reads.
+- **`rm` removes a project's own files and folders on the server**, only strictly inside the folders
+  the settings name as that project's (`[owners SERVER]`, see "The settings file" under after-job),
+  never the folder itself or anything outside it. `--who PROJECT` names the project. Each path is
+  checked before anything is removed: on the Mac (absolute, no `.` or `..` part, inside one of the
+  project's folders: else 158), then on the server (there: else 155; its real path, links followed,
+  inside its folder: else 158, "leads outside ... by a link"). One path failing removes nothing. A
+  folder goes whole (`shutil.rmtree`, which removes a link inside as a link, never what it leads
+  to); a file or a link with `os.remove`. One line each: `server-copy: removed /data/work/film/jobs/J1
+  on gex (a folder: 2 files, 10 bytes)`. `--dry-run` makes every check and says `would remove ...`,
+  then `nothing was removed (a dry run)`. A removal failing part way is 159, naming what was removed
+  and what was not. Any name is data: quotes, `%`, newlines. Until the shared settings have an
+  `[owners ...]` line for a project, its `rm` is refused (158).
 - It never starts or stops a server, and does not retry. A lost connection leaves the copy
   incomplete: run it again with `--replace`.
 
@@ -882,9 +895,11 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 152 | the server's key cannot be read |
 | 153 | the server cannot be reached (it may be stopped), or the connection was lost part-way |
 | 154 | a name to be copied is already in the folder copied into, and `--replace` was not given |
-| 155 | a path to copy is missing, or is not a file or a folder |
+| 155 | a path to copy or remove is missing, or is not a file or a folder |
 | 156 | tar failed, here or on the server (the message says which), or the check on the server failed |
 | 157 | the copy is not complete: a file is missing or of another size at the far end |
+| 158 | `rm`: not this project's to remove (outside its folders, the folder itself, a link leading out, or no `[owners]` line for it) |
+| 159 | `rm`: a removal failed part way (the message names what was removed and what was not) |
 
 ## aws-server
 
@@ -1327,6 +1342,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   [server NAME] and [owners NAME]`. Nothing changes for a settings file without one. A card-view or other command
   started before this change refuses such a section until it is started again. Written by Miao through `lmt-code`
   (one mending round).
+- 10 December 2026: `server-copy --who PROJECT rm SERVER_PATH...` is new: it removes a project's own files and
+  folders on the server, only inside the folders `[owners SERVER]` names as its own (see "server-copy"); exit codes
+  158 and 159 are new, and 155 covers a path to remove. The refusal of an unknown verb now ends `put, get, ls or rm`;
+  `ls` with `--replace` or `--dry-run` is refused with words of its own for each. Written by Miao through `lmt-code`
+  (copyremove.py: two mending rounds; the verb: first round, form tidied here).
 
 ## Contributing
 

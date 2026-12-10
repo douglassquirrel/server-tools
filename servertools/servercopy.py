@@ -1,9 +1,9 @@
 """server-copy: copy files and folders to and from a server, from the Mac. A temporary tool.
 
 put copies local files or folders into a folder on the server; get copies files or folders on the server into a
-folder here; by tar over the ssh and settings after-job and server-card use. It replaces nothing without --replace
-and checks afterwards that every file arrived whole. It never starts or stops a server. PLAN.md, "server-copy,
-temporary", says what it does.
+folder here; rm removes a project's own files on the server; by tar over the ssh and settings after-job and
+server-card use. It replaces nothing without --replace and checks afterwards that every file arrived whole. It never
+starts or stops a server. PLAN.md, "server-copy, temporary", says what it does.
 """
 import argparse
 import json
@@ -13,22 +13,25 @@ import sys
 import time
 from pathlib import Path, PurePosixPath
 
-from servertools import servers
+from servertools import copyremove, servers
 from servertools.copybase import Refused, unreachable
 from servertools.copyprogress import ProgressTracker
 
-DIRECTIONS = ("put", "get", "ls")
+DIRECTIONS = ("put", "get", "ls", "rm")
 EXIT_CODES = """exit codes:
-  0    copied, and every file checked at both ends; or listed
+  0    copied, and every file checked at both ends; or listed; or removed
   2    bad arguments
   150  the settings file is missing or wrong, or names several servers and --server names none
   151  the server is refused: not in the settings file, or not in known_hosts
   152  the server's key cannot be read
   153  the server cannot be reached (it may be stopped), or the connection was lost
   154  a name to be copied is already in the folder copied into, and --replace was not given
-  155  a path to copy is missing, or is not a file or a folder; the folder to list is not a folder
+  155  a path to copy or remove is missing, or is not a file or a folder; the folder to list is not a folder
   156  tar failed, here or on the server
-  157  the copy is not complete: a file is missing or of another size at the far end"""
+  157  the copy is not complete: a file is missing or of another size at the far end
+  158  rm: not this project's to remove (outside its folders in [owners SERVER], the folder itself,
+       or a link leading out)
+  159  rm: a removal failed part way (the message says what was removed)"""
 
 
 def build_parser():
@@ -37,11 +40,13 @@ def build_parser():
         usage="server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... "
               "LOCAL_FOLDER\n"
-              "       server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER",
+              "       server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER\n"
+              "       server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...",
         description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
                     "in the settings file and in its known_hosts. The folder copied into is made if missing. Nothing "
                     "is replaced without --replace, and every file is checked at both ends afterwards. ls lists the "
-                    "files directly in a server folder: size, last change (UTC) and name, one line each.",
+                    "files directly in a server folder: size, last change (UTC) and name, one line each. rm removes "
+                    "a project's own files on the server.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -54,23 +59,41 @@ def build_parser():
                         help="write over files of the same name in the folder copied into")
     parser.add_argument("--json", action="store_true",
                         help="with ls: the listing as JSON")
-    parser.add_argument("direction", metavar="put|get|ls")
+    parser.add_argument("--who", metavar="PROJECT",
+                        help="the project whose files these are (for rm)")
+    parser.add_argument("direction", metavar="put|get|ls|rm")
     parser.add_argument("paths", nargs="*", metavar="PATH",
                         help="the files or folders to copy, then the folder to copy them into; for ls, the "
-                             "server folder")
+                             "server folder; for rm, the server paths to remove")
     return parser
 
 
 def check_arguments(args):
     """Refuse a direction or a list of paths that cannot be a copy."""
     if args.direction not in DIRECTIONS:
-        raise Refused(f"server-copy: '{args.direction}' is not put, get or ls", 2)
-    if args.direction == "ls":
+        raise Refused(f"server-copy: '{args.direction}' is not put, get, ls or rm", 2)
+
+    if args.direction == "rm":
+        if not args.who:
+            raise Refused("server-copy: rm needs --who PROJECT, the project whose files these are", 2)
+        if not args.paths:
+            raise Refused("server-copy: rm needs at least one server path to remove", 2)
+        if args.replace:
+            raise Refused("server-copy: --replace is for put and get", 2)
+        if args.json:
+            raise Refused("server-copy: --json is for ls", 2)
+    elif args.direction == "ls":
+        if args.who:
+            raise Refused("server-copy: --who is for rm", 2)
         if len(args.paths) != 1:
             raise Refused("server-copy: ls needs one server folder", 2)
-        if args.replace or args.dry_run:
-            raise Refused("server-copy: --replace and --dry-run are for put and get", 2)
+        if args.replace:
+            raise Refused("server-copy: --replace is for put and get", 2)
+        if args.dry_run:
+            raise Refused("server-copy: --dry-run is for put, get and rm", 2)
     else:
+        if args.who:
+            raise Refused("server-copy: --who is for rm", 2)
         if args.json:
             raise Refused("server-copy: --json is for ls", 2)
         if len(args.paths) < 2:
@@ -334,6 +357,9 @@ def main(argv, clock=time.monotonic):
         settings, name, server = server_for(args)
         if args.direction == "ls":
             do_ls(args, settings, name, server)
+            return 0
+        if args.direction == "rm":
+            copyremove.remove(settings, server, args.who, args.paths, args.dry_run)
             return 0
 
         check, copy = (check_put, put) if args.direction == "put" else (check_get, get)

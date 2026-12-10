@@ -1,14 +1,9 @@
 """Tier 2: `server-copy --who PROJECT rm SERVER_PATH...`, the verb that removes a project's own files and folders on a
 server through copyremove.py (Miao task 34b; Settled 68; PLAN.md, "Request 04"). The stand-in ssh runs the server's
 side here; `disk` (conftest) is film's two folders on the invented server, and a folder that is nobody's."""
-import os
 import subprocess
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao (task 34b: server-copy rm)", allow_module_level=True)
-
 from conftest import STUBS
 
 from servertools import servercopy
