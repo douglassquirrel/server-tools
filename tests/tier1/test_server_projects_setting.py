@@ -1,12 +1,8 @@
 """Tier 1: a server's `projects` line in the settings file: the folder on the server under which each project has its
 own folder, PROJECTS/PROJECT, within which server-copy lets that project remove files (Miao task 37; Settled 73;
 PLAN.md, "Request 04")."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao (task 37: the projects setting)", allow_module_level=True)
 
 from servertools import servers
 
