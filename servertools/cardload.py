@@ -1,10 +1,11 @@
 """card's loading around a job: the services a job neither uses nor keeps stopped (and, next, those it uses
 started), with card's record of what is loaded."""
 import os
+import re
 import signal
 import subprocess
 
-from servertools.cardbase import CardError, format_duration, say, stop_signal
+from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
 from servertools.cardservices import get_services_list
 
 HEALTH_LIMIT = 10
@@ -137,8 +138,86 @@ def start_used(folder, job, clock):
     return started
 
 
+NEEDS_SIZE = re.compile(r"^(\d+)([GM])$")
+
+
+def _parse_needs(job_id, name, needs_str):
+    """Parse NEEDS string to MiB; say if invalid; return None if invalid."""
+    match = NEEDS_SIZE.fullmatch(needs_str)
+    if not match:
+        say(f"job {job_id}: {name}'s NEEDS '{needs_str}' is not a size such as 86G, so the card's memory was not checked.")
+        return None
+    val = int(match.group(1))
+    unit = match.group(2)
+    return val * (1024 if unit == 'G' else 1)
+
+
+def _wait_for_room(job_id, name, needs_str, needs_mib, mem_cmd, clock):
+    """Wait up to 30s for room; return free MiB at end. Raises CardError if no room."""
+    deadline = clock.now() + 30
+    while True:
+        used, total = _read_memory(mem_cmd)
+        if used is None:
+            # Should have been caught before calling this, but handle defensively
+            break
+        free = total - used
+        if free >= needs_mib:
+            return free
+        if clock.now() >= deadline:
+            break
+        clock.sleep(2)
+
+    used, total = _read_memory(mem_cmd)
+    if used is None:
+        free = 0  # Fallback, though unlikely here
+    else:
+        free = total - used
+
+    free_gib = free / 1024
+    msg = f"card: job {job_id}: {name} needs {needs_str} and the card has {free_gib:.1f}G free: the job is not run."
+    raise CardError(msg, 130)
+
+
+def _check_memory(folder, job, service, name, clock):
+    """Check NEEDS against card memory; raise CardError if not enough."""
+    needs_str = service.get("needs")
+    mem_cmd = folder.conf.get("MEMORY")
+    if not needs_str or not mem_cmd:
+        return
+    needs_mib = _parse_needs(job["id"], name, needs_str)
+    if needs_mib is None:
+        return
+    used, total = _read_memory(mem_cmd)
+    if used is None:
+        say(f"job {job['id']}: the card's memory could not be read from MEMORY, so {name}'s NEEDS was not checked.")
+        return
+    if needs_mib > total:
+        whole_gib = total / 1024
+        msg = f"card: job {job['id']}: {name} needs {needs_str}, more than the card's whole {whole_gib:.1f}G: the job is not run."
+        raise CardError(msg, 130)
+    free = total - used
+    if free < needs_mib:
+        _wait_for_room(job["id"], name, needs_str, needs_mib, mem_cmd, clock)
+
+def _read_memory(cmd):
+    """Run MEMORY command; return (used_mib, total_mib) or (None, None)."""
+    try:
+        rc, lines = run_setting(cmd, "MEMORY")
+    except CardError:
+        return None, None
+    if rc != 0 or not lines:
+        return None, None
+    line = lines[0].strip()
+    match = re.fullmatch(r"(\d+) MiB, (\d+) MiB", line)
+    if not match:
+        return None, None
+    return int(match.group(1)), int(match.group(2))
+
+
 def _start_one_service(folder, job, service, name, clock):
     """Start one service and wait for it to answer. Raises CardError on failure."""
+    _check_memory(folder, job, service, name, clock)
+    
     now = clock.now()
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})

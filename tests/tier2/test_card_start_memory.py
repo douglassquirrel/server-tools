@@ -63,7 +63,6 @@ def started(marks):
     return log.read_text(encoding="utf-8").split() if log.exists() else []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 48)")
 def test_a_card_too_full_for_the_service_starts_nothing_and_refuses_the_job(clock, folder, marks, memory):
     install(folder, marks)
     with pytest.raises(card.CardError) as caught:
@@ -74,7 +73,6 @@ def test_a_card_too_full_for_the_service_starts_nothing_and_refuses_the_job(cloc
     assert clock.now() == START + 30
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 48)")
 def test_memory_given_back_within_the_grace_lets_the_service_start(clock, folder, marks, memory):
     install(folder, marks)
     clock.at(6, lambda: memory.write_text(ROOMY, encoding="utf-8"))
@@ -91,7 +89,6 @@ def test_a_card_with_room_starts_the_service_at_once(clock, folder, marks, memor
     assert clock.now() == START
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 48)")
 @pytest.mark.parametrize("needs", ["a lot", "86", "86 GB", "-5G"])
 def test_a_needs_that_is_no_size_is_not_checked_and_said_so(clock, folder, marks, memory, needs, capsys):
     install(folder, marks, needs=needs)
@@ -100,7 +97,6 @@ def test_a_needs_that_is_no_size_is_not_checked_and_said_so(clock, folder, marks
             in capsys.readouterr().err)
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 48)")
 @pytest.mark.parametrize("said", ["", "no card here\n", "96508, 97887\n"])
 def test_a_memory_that_cannot_be_read_is_not_checked_and_said_so(clock, folder, marks, memory, said, capsys):
     memory.write_text(said, encoding="utf-8")
@@ -130,7 +126,6 @@ def test_a_service_already_answering_is_not_started_and_not_checked(clock, folde
     assert "memory" not in capsys.readouterr().err
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 48)")
 def test_a_needs_over_the_whole_card_is_refused_at_once_saying_so(clock, folder, marks, memory):
     memory.write_text(ROOMY, encoding="utf-8")   # 95.6G in all: 97887 MiB
     install(folder, marks, needs="96G")

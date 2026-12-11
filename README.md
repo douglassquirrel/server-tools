@@ -383,7 +383,7 @@ card [--dir DIR] services --check NAME
 A service is a program that jobs share on the card, started and stopped by commands its own
 project writes. Each one is a file `NAME.conf` in the folder `SERVICES` names in `card.conf`, in
 `card.conf`'s own form, with `START`, `STOP` and `HEALTH` (commands), `MAINTAINER` (who keeps the
-file; shown, never enforced) and, optionally, `NEEDS` (the card memory it needs; shown only) and
+file; shown, never enforced) and, optionally, `NEEDS` (the card memory it needs, as `86G` or `512M`: with `MEMORY` in card.conf, checked before START, below) and
 `WAIT` (how long `card` waits for `HEALTH` to answer after `START`, in card's durations: 90s, 20m;
 10m if not given; `services --json` gives it as `wait`, in seconds):
 
@@ -1488,6 +1488,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   size, not their limit alone: a short job that uses a service that is not loaded may now count as long. Without
   LONG_WINDOW nothing else changes. See "card window and the long-jobs window". Written here, not by Miao (PLAN.md,
   Settled 82). Not built yet: `card run --detach`, and `card run --dry-run` saying whether a job would be held.
+- 11 December 2026: before card starts a service a job uses, it checks the service's NEEDS (`86G`, `512M`) against
+  the card's free memory, read from card.conf's MEMORY (`USED MiB, TOTAL MiB`). Too little free: card waits up to 30
+  seconds for memory to be given back, then refuses the job (130, `NAME needs 86G and the card has 12.3G free`) and
+  starts nothing; a NEEDS over the whole card is refused at once. A NEEDS that is not a size, or a MEMORY that cannot
+  be read, is not checked, and card says so. Without NEEDS or MEMORY nothing changes. Written by Miao through
+  `lmt-code` (two mending rounds; imports and indentation tidied here).
 
 ## Contributing
 
