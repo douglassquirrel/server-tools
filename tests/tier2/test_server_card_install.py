@@ -7,7 +7,6 @@ the server's disk; its name has a space and an apostrophe in it."""
 import os
 import re
 
-import pytest
 from conftest import FIRST, SECOND, STUBS, git_calls
 
 from servertools import servercard
@@ -104,7 +103,6 @@ def test_a_copy_that_fails_on_the_server_leaves_no_release_and_current_as_it_was
     assert not os.path.lexists(install / "current")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 43)")
 def test_no_install_line_is_needed_the_folder_comes_from_projects(site, install, capfd):
     text = site.settings.read_text(encoding="utf-8")
     site.settings.write_text("".join(line for line in text.splitlines(keepends=True)

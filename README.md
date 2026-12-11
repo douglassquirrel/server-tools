@@ -568,7 +568,7 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 |---|---|
 | card's own | whatever `card` on the server returned (see its table below) |
 | 2 | bad arguments, or a verb `card` does not have |
-| 140 | the settings file is missing or wrong, names no `card` for the server, or names several servers and `--server` names none |
+| 140 | the settings file is missing or wrong, names no `card` for the server (or, for `install`, no `projects` folder), or names several servers and `--server` names none |
 | 141 | the server is refused: not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
@@ -585,9 +585,10 @@ The first form puts this checkout's card onto the server; the second, another pr
 own folder there (see "Another project's checkout", below).
 
 Puts this checkout's `card` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
-`card`'s. The server's section in the settings names the folder on the server that is this project's own, `install =
-/data/work/server-tools`. install takes the checkout's latest commit (refusing if `card` or `servertools/` has changes
-not committed, so what goes is exactly that commit), makes the archive with `git archive` on the Mac, sends it in one
+`card`'s. Its folder on the server is this project's own by the projects convention, `PROJECTS/server-tools`, PROJECTS
+being the server's `projects` setting (`/data/work/server-tools` on aws; without one, 140). install takes the
+checkout's latest commit (refusing if `card` or `servertools/` has changes not committed, so what goes is exactly
+that commit), makes the archive with `git archive` on the Mac, sends it in one
 ssh call, unpacks it into `FOLDER/releases/ID` (ID: the commit's first 12 characters; a copy cut short is left as
 `ID.partial` and never used), writes `INSTALLED` there (the commit and the time), and then switches the link
 `FOLDER/current` to it in one step. A job already running keeps the code it started with; nothing old is deleted;
@@ -1425,7 +1426,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 11 December 2026: card's service files may have `ENDPOINT=`, `MODEL=` and `CONTEXT=` (see "card services");
   `card services --json` gives `endpoint`, `model` and `context` for every service, null where not given, and the
   words for an unknown setting now end `NEEDS, WAIT, ENDPOINT, MODEL and CONTEXT`. Nothing changes for a file without
-  them. Written by Miao through `lmt-code` (two mending rounds). On the server once installed there.
+  them. Written by Miao through `lmt-code` (two mending rounds). On the server since 11 December 2026, 10:59Z.
+- 11 December 2026: `server-card install` alone takes server-tools' own folder on the server from the `projects`
+  setting, `PROJECTS/server-tools`, as for any project; the `install` line is no longer read (a server without one is
+  no longer refused; one without `projects` is, 140). On aws the folder is the same, `/data/work/server-tools`, so
+  nothing moves. Written by Miao through `lmt-code` (first round, as written).
 
 ## Contributing
 

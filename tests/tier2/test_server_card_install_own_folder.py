@@ -6,7 +6,6 @@ git and ssh are the stand-ins of test_server_card_install.py. The install fixtur
 aws; these tests make the install line name another folder, or take a line out, to show which one is used."""
 import os
 
-import pytest
 from conftest import FIRST, git_calls
 
 from servertools import servercard
@@ -25,7 +24,6 @@ def install_line_elsewhere(site):
     return elsewhere
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 43)")
 def test_the_own_install_goes_into_projects_server_tools_whatever_the_install_line_names(site, install, capfd):
     elsewhere = install_line_elsewhere(site)
     assert server_card("install") == 0
@@ -36,7 +34,6 @@ def test_the_own_install_goes_into_projects_server_tools_whatever_the_install_li
         f"releases/{FIRST[:12]} (it pointed nowhere).\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 43)")
 def test_a_dry_run_names_the_projects_folder(site, install, capfd):
     install_line_elsewhere(site)
     assert server_card("install", "--dry-run") == 0
@@ -45,7 +42,6 @@ def test_a_dry_run_names_the_projects_folder(site, install, capfd):
         "points nowhere); nothing was copied.\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 43)")
 def test_no_projects_line_is_refused_naming_the_projects_line(site, install, tmp_path, capfd):
     text = site.settings.read_text(encoding="utf-8")
     site.settings.write_text("".join(line for line in text.splitlines(keepends=True)
@@ -58,7 +54,6 @@ def test_no_projects_line_is_refused_naming_the_projects_line(site, install, tmp
     assert git_calls(tmp_path) == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 43)")
 def test_who_server_tools_is_refused_whatever_the_install_line_names(site, install, tmp_path, capfd):
     install_line_elsewhere(site)
     assert server_card("install", "--who", "server-tools", "--checkout", str(tmp_path / "a checkout")) == 144

@@ -235,17 +235,23 @@ def check_checkout(checkout):
                       "give the checkout's own folder; nothing was installed", 144)
 
 
+def get_projects_folder(name, server):
+    """Return the projects folder from settings, or raise Refused."""
+    projects = server.get("projects")
+    if projects is None:
+        raise Refused(f"server-card: the settings name no projects folder for server {name}: add a line "
+                      f"projects = FOLDER (such as /data/work) under [server {name}]; nothing was installed", 140)
+    return projects
+
+
 def setup_project(name, server, who, checkout_arg):
     """Check the project's name and folder, and the checkout; return (base, checkout)."""
     if not PROJECT_NAME.fullmatch(who):
         raise Refused(f"server-card: '{who}' is not a project's name: letters, digits, '.', '_' and '-', "
                       "beginning with a letter or digit; nothing was installed", 2)
-    projects = server.get("projects")
-    if projects is None:
-        raise Refused(f"server-card: the settings name no projects folder for server {name}: add a line "
-                      f"projects = FOLDER (such as /data/work) under [server {name}]; nothing was installed", 140)
+    projects = get_projects_folder(name, server)
     base = projects + "/" + who
-    if base == server.get("install"):
+    if base == projects + "/server-tools":
         raise Refused(f"server-card: {base} is server-tools' own install on {name}: install server-tools with "
                       "server-card install alone; nothing was installed", 144)
     checkout = Path(checkout_arg).absolute()
@@ -257,11 +263,8 @@ def install(settings, name, server, args):
     """Install this checkout onto the server, or raise Refused."""
     dry_run, ref, who, checkout_arg = parse_install_args(args.arguments)
     if who is None:
-        base = server.get("install")
-        if base is None:
-            path = servers.settings_path(args.settings)
-            raise Refused(f"server-card: server {name} has no install in {path}: add a line install = THE FOLDER "
-                          "ON THE SERVER THAT IS server-tools' OWN", 140)
+        projects = get_projects_folder(name, server)
+        base = projects + "/server-tools"
         checkout, project, paths = CHECKOUT, "server-tools", ("card", "servertools")
     else:
         base, checkout = setup_project(name, server, who, checkout_arg)
