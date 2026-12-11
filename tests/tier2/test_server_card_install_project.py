@@ -304,7 +304,8 @@ def test_a_server_it_cannot_reach_is_143(site, claw, capfd):
     checkout, _projects = claw
     site.ssh_fails.write_text("5\n", encoding="utf-8")
     assert bench(checkout) == 143
-    assert capfd.readouterr().err == (
+    # ssh's own words come first: the install passes the server's stderr through.
+    assert capfd.readouterr().err.endswith(
         "server-card: cannot reach server gex (ssh exit 255): it may be stopped, or this network not let in. "
         "server-card never starts a server.\n")
 
