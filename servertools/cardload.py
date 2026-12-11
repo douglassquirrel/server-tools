@@ -4,7 +4,7 @@ import os
 import signal
 import subprocess
 
-from servertools.cardbase import CardError, format_duration, say
+from servertools.cardbase import CardError, format_duration, say, stop_signal
 from servertools.cardservices import get_services_list
 
 HEALTH_LIMIT = 10
@@ -173,6 +173,18 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
     wait_limit = service.get("wait", 600)
     while True:
         elapsed = clock.now() - start_time
+        sig = stop_signal()
+        if sig:
+            why = f"stopped by {sig} while waiting for {name} to answer"
+            _handle_start_failure(folder, job, service, name, clock, why)
+
+        state = folder.load()
+        jobs = state.get("jobs", [])
+        marked_stop = any(j["id"] == job["id"] and j.get("stop") for j in jobs)
+        if marked_stop:
+            why = f"stopped by card stop while waiting for {name} to answer"
+            _handle_start_failure(folder, job, service, name, clock, why)
+
         if ask_health(service):
             say(f"job {job['id']}: {name} answers, after {format_duration(elapsed)}.")
             return

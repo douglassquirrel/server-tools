@@ -1445,6 +1445,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   (its whole process group), not only its own process; each runs in a session of its own. A command that ends in time
   leaves what it started running, as before: a START that starts a server and returns is unchanged. Written by Miao
   through `lmt-code` (first round, as written).
+- 11 December 2026: while card waits for a service it started to answer, `card stop` on the job, or SIGTERM or SIGINT
+  to its `card run`, now ends the wait within 2 seconds: card runs the service's STOP and refuses the job (130),
+  `stopped by card stop while waiting for NAME to answer` (or `by SIGTERM`). Before, nothing could end it until the
+  service's WAIT ran out. Written by Miao through `lmt-code` (first round; a blank line's spaces tidied here).
 
 ## Contributing
 

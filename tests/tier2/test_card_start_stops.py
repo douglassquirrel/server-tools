@@ -71,7 +71,6 @@ def mark_stop(folder):
     (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 47)")
 def test_card_stop_during_the_wait_stops_the_service_and_refuses_the_job_at_once(clock, folder, services, marks,
                                                                                 no_signal):
     clock.at(10, lambda: mark_stop(folder))
@@ -83,7 +82,6 @@ def test_card_stop_during_the_wait_stops_the_service_and_refuses_the_job_at_once
     assert json.loads((folder / "state.json").read_text(encoding="utf-8")).get("loaded", {}) == {}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 47)")
 @pytest.mark.parametrize("number, name", [(signal.SIGTERM, "SIGTERM"), (signal.SIGINT, "SIGINT")])
 def test_a_signal_during_the_wait_stops_the_service_and_refuses_the_job_at_once(clock, folder, services, marks,
                                                                                no_signal, number, name):
