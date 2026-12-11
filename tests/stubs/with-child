@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in for a service's START, STOP or HEALTH that leaves a process behind, for card's tests (Miao task 46):
+#   with-child PIDFILE hang|return
+# starts a child that sleeps for five minutes, writes its own process id and the child's to PIDFILE ("SELF CHILD"),
+# then either hangs (becomes a five-minute sleep, the same process) or returns at once with exit 0. The tests kill anything
+# left over.
+sleep 300 &
+echo "$$ $!" > "$1.part" && mv "$1.part" "$1"
+if [ "$2" = hang ]; then exec sleep 300; fi
+exit 0
