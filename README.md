@@ -187,7 +187,8 @@ card: job 1 ended with exit 0 after 0s.
   (loaded: card started it, or its HEALTH answers), saying `card: job N: stopping NAME (not used by this job).`; a
   STOP that fails refuses the job (exit 130, its command never run). **Then it starts each service the job uses that
   does not answer** (`card: job N: starting NAME.`), in a session of its own, and asks its HEALTH every 2 s until it
-  answers (`card: job N: NAME answers, after 42s.`) or its WAIT runs out; one that will not start or answer is stopped
+  answers (`card: job N: NAME answers, after 42s.`) or its WAIT runs out, or HEALTH exits 3, meaning down (`NAME's HEALTH
+  says it is down`: no more waiting); one that will not start or answer is stopped
   again and refuses the job (130). The job's `--limit` counts from its own command, after the loading. A job naming
   neither needs no services folder.
 - `--dry-run`: say what would be queued and what it would wait for; change nothing.
@@ -1494,6 +1495,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   starts nothing; a NEEDS over the whole card is refused at once. A NEEDS that is not a size, or a MEMORY that cannot
   be read, is not checked, and card says so. Without NEEDS or MEMORY nothing changes. Written by Miao through
   `lmt-code` (two mending rounds; imports and indentation tidied here).
+- 11 December 2026: while card waits for a service it started to answer, a HEALTH that exits 3 means the service is
+  down: card stops waiting at once, runs its STOP and refuses the job (130, `NAME's HEALTH says it is down`). Any other
+  exit but 0 is still "not yet"; elsewhere (before starting, and to see what is loaded) 3 is only "not answering".
+  A HEALTH that never exits 3 works as before. Written by Miao through `lmt-code` (first round, as written).
 
 ## Contributing
 

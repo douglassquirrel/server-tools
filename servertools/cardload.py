@@ -58,12 +58,18 @@ def stop_unused(folder, job, clock):
 
 def ask_health(service):
     """Ask HEALTH once; True if it answers within HEALTH_LIMIT."""
+    _, code = _ask_health_code(service)
+    return code == 0
+
+
+def _ask_health_code(service):
+    """Ask HEALTH once; return (True, exit_code) or (False, None)."""
     cmd = service["health"]
     try:
         rc = _run_limited(cmd, HEALTH_LIMIT)
-        return rc == 0
+        return True, rc
     except (subprocess.TimeoutExpired, OSError):
-        return False
+        return False, None
 
 
 def is_loaded(name, record, service):
@@ -264,9 +270,12 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
             why = f"stopped by card stop while waiting for {name} to answer"
             _handle_start_failure(folder, job, service, name, clock, why)
 
-        if ask_health(service):
+        ok, code = _ask_health_code(service)
+        if ok and code == 0:
             say(f"job {job['id']}: {name} answers, after {format_duration(elapsed)}.")
             return
+        if ok and code == 3:
+            _handle_start_failure(folder, job, service, name, clock, f"{name}'s HEALTH says it is down")
         if elapsed >= wait_limit:
             _handle_start_failure(folder, job, service, name, clock, f"{name} did not answer within {format_duration(wait_limit)}")
         clock.sleep(2)

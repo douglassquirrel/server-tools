@@ -54,7 +54,6 @@ def logged(marks, what):
     return log.read_text(encoding="utf-8").split() if log.exists() else []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 49)")
 def test_a_health_that_says_down_after_start_ends_the_wait_at_once(clock, folder, marks):
     install(folder, marks, 3)
     assert refused(clock, folder) == (130, "card: job 5: alpha's HEALTH says it is down: the job is not run.")
@@ -63,7 +62,6 @@ def test_a_health_that_says_down_after_start_ends_the_wait_at_once(clock, folder
     assert logged(marks, "stopped") == ["alpha"]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 49)")
 def test_a_health_that_says_down_part_way_through_the_wait_ends_it_then(clock, folder, marks):
     install(folder, marks, 1)
     clock.at(20, lambda: (marks / "health").write_text("3\n", encoding="utf-8"))
