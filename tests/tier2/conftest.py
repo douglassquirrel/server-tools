@@ -281,11 +281,11 @@ SECOND = "90934e6a7b8c" + "e" * 28
 @pytest.fixture
 def install(site, tmp_path, monkeypatch):
     """The site's server gex with a projects folder, server-tools' own install folder PROJECTS/server-tools inside it
-    (named by an install line too, as on aws until task 44); an invented tree for the stand-in git to archive."""
+    (by the projects convention, Settled 77); an invented tree for the stand-in git to archive."""
     from servertools import servercard
     base = site.server / "work it's" / "server-tools"
     with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"projects = {base.parent}\ninstall = {base}\n")
+        settings.write(f"projects = {base.parent}\n")
     tree = tmp_path / "tree"
     (tree / "servertools").mkdir(parents=True)
     (tree / "card").write_text("#!/bin/sh\necho the card\n", encoding="utf-8")

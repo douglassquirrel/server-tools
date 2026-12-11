@@ -2,6 +2,8 @@
 own folder, PROJECTS/PROJECT, within which server-copy lets that project remove files (Miao task 37; Settled 73;
 PLAN.md, "Request 04")."""
 
+import os
+
 import pytest
 
 from servertools import servers
@@ -69,3 +71,14 @@ def test_an_owners_section_is_refused_as_an_unknown_section(tmp_path):
         servers.read_settings(path, "server-copy")
     assert caught.value.message == (
         f"server-copy: {path}: unknown section [owners gex]: the sections are [project] and [server NAME]")
+
+
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 44)")
+def test_an_install_line_is_refused_as_an_unknown_key(tmp_path):
+    path = settings_with(tmp_path, GOOD.replace("projects = /data/work/", "projects = /data/work/\n"
+                                                                            "install = /data/work/server-tools"))
+    with pytest.raises(servers.ServerError) as caught:
+        servers.read_settings(path, "server-card")
+    assert (caught.value.code, caught.value.message) == (
+        120, (f"server-card: {path}: [server gex] has an unknown key 'install': a server may have address, user, key, "
+              "port, card, stop, state, processes, aws_instance, aws_region, aws_secret, hourly_cost and projects"))
