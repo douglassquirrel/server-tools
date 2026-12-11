@@ -184,12 +184,13 @@ def test_check_refuses_a_name_that_is_not_a_service_name_and_reads_nothing_outsi
         "with a letter or digit\n")
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (Request 61)")
 def test_a_wrong_card_conf_is_passed_on_naming_services_among_the_settings(clock, folder, capsys):
     (folder / "card.conf").write_text("OWNER=ana\nCOLOUR=red\n", encoding="utf-8")
     assert card(clock, folder, "status") == 120
     assert capsys.readouterr().err == (
         "card: card.conf line 2: unknown setting 'COLOUR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
-        "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES\n")
+        "SHUTDOWN, SHUTDOWN_CANCEL, SERVICES and LONG_WINDOW\n")
 
 
 def test_refuses_a_services_path_that_is_a_file_not_a_folder(clock, folder, capsys):

@@ -1,5 +1,6 @@
 """Tier 1: a service file, read as a pure function (Miao task 12; PLAN.md, "card services: service files")."""
 import ast
+import os
 from pathlib import Path
 
 import pytest
@@ -74,12 +75,13 @@ def test_card_conf_takes_a_services_folder():
     assert card.parse_conf("OWNER=ana\nSERVICES=services\n")["SERVICES"] == "services"
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (Request 61)")
 def test_card_conf_names_services_among_its_settings():
     with pytest.raises(card.CardError) as caught:
         card.parse_conf("OWNER=ana\nOWENR=bo\n")
     assert (caught.value.code, caught.value.message) == (
         120, ("card: card.conf line 2: unknown setting 'OWENR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
-             "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES"))
+             "SHUTDOWN, SHUTDOWN_CANCEL, SERVICES and LONG_WINDOW"))
 
 
 def test_no_service_function_is_over_30_lines_with_its_docstring():

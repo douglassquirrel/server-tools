@@ -1,4 +1,7 @@
 """Tier 2: finding the state folder and card.conf, and their failures."""
+import os
+
+import pytest
 from conftest import card_main
 
 
@@ -31,12 +34,13 @@ def test_refuses_a_folder_with_no_card_conf(clock, folder, capsys):
     )
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (Request 61)")
 def test_passes_on_a_wrong_card_conf_as_its_message(clock, folder, capsys):
     (folder / "card.conf").write_text("OWNER=ana\nCOLOUR=red\n", encoding="utf-8")
     assert card_main(clock, "--dir", str(folder), "status") == 120
     assert capsys.readouterr().err == (
         "card: card.conf line 2: unknown setting 'COLOUR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
-        "SHUTDOWN, SHUTDOWN_CANCEL and SERVICES\n"
+        "SHUTDOWN, SHUTDOWN_CANCEL, SERVICES and LONG_WINDOW\n"
     )
 
 
