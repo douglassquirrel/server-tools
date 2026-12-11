@@ -16,7 +16,7 @@ ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
 SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes",
-               "aws_instance", "aws_region", "aws_secret", "hourly_cost", "install", "projects")
+               "aws_instance", "aws_region", "aws_secret", "hourly_cost", "projects")
 COMMAND_KEYS = ("card", "stop", "state", "processes")
 AWS_KEYS = ("aws_instance", "aws_region", "aws_secret", "hourly_cost")   # aws-server's; it checks them
 
@@ -100,9 +100,6 @@ def read_server(name, section, folder, wrong):
         server[key] = split_command(section[key], where, key, wrong) if key in section else None
     for key in AWS_KEYS:
         server[key] = section.get(key)
-    server["install"] = check_folder_key("install", section.get("install"), where, wrong,
-                                         "that is server-tools' own, such as /data/work/server-tools") \
-        if "install" in section else None
     server["projects"] = check_folder_key("projects", section.get("projects"), where, wrong,
                                           "under which each project has a folder of its own, such as /data/work") \
         if "projects" in section else None

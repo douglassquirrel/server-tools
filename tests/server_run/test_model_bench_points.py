@@ -36,6 +36,5 @@ class SettingsMessageTests(ServerRunTest):
         self.assert_refused(result, 121)
         # The shared settings reader's words (servers.py), naming the file, since server-run reads its settings there.
         self.assertIn(f"server-run: {self.settings}: [server gex] needs address, user and key, and may have port, card, "
-                      f"stop, state, processes, aws_instance, aws_region, aws_secret, hourly_cost, install and "
-                      f"projects\n".encode(),
+                      f"stop, state, processes, aws_instance, aws_region, aws_secret, hourly_cost and projects\n".encode(),
                       result.err)

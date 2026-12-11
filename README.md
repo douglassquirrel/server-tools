@@ -1431,6 +1431,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   setting, `PROJECTS/server-tools`, as for any project; the `install` line is no longer read (a server without one is
   no longer refused; one without `projects` is, 140). On aws the folder is the same, `/data/work/server-tools`, so
   nothing moves. Written by Miao through `lmt-code` (first round, as written).
+- 11 December 2026: the `install` key is gone from the settings file: a server's section with an `install` line is
+  refused as an unknown key, and the words listing a server's keys end `hourly_cost and projects`. Take the line out
+  of your settings (the shared settings' was taken out the same moment). A card-view started before this change must
+  be started again. Written by Miao through `lmt-code` (first round, as written).
 
 ## Contributing
 
