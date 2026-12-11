@@ -26,8 +26,9 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
   143  the server cannot be reached (it may be stopped); server-card never starts a server
   144  install: it could not be done (the message says why)"""
 
-INSTALL_USAGE = ("server-card: install takes only --dry-run and --commit REF: "
-                 "server-card install [--commit REF] [--dry-run]")
+INSTALL_USAGE = ("server-card: install takes only --dry-run, --commit REF and --who PROJECT --checkout FOLDER: "
+                 "server-card install [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
+PROJECT_NAME = servers.NAME
 
 
 class Refused(Exception):
@@ -53,7 +54,8 @@ def build_parser():
     parser.add_argument("verb", metavar="VERB", help="one of card's verbs: " + ", ".join(VERBS))
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
-    parser.epilog = EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--dry-run]"
+    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--dry-run]\n"
+                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]")
     return parser
 
 
@@ -85,9 +87,9 @@ def server_for(args):
 
 
 def parse_install_args(arguments):
-    """Parse install arguments; return (dry_run, ref). Raise Refused on error."""
+    """Parse install arguments; return (dry_run, ref, who, checkout). Raise Refused on error."""
     dry_run = False
-    ref = None
+    values = {"--commit": None, "--who": None, "--checkout": None}
     i = 0
     while i < len(arguments):
         arg = arguments[i]
@@ -96,49 +98,67 @@ def parse_install_args(arguments):
                 raise Refused(INSTALL_USAGE, 2)
             dry_run = True
             i += 1
-        elif arg == "--commit":
-            if ref is not None:
+        elif arg in values:
+            if values[arg] is not None:
                 raise Refused(INSTALL_USAGE, 2)
             if i + 1 >= len(arguments):
                 raise Refused(INSTALL_USAGE, 2)
-            val = arguments[i+1]
+            val = arguments[i + 1]
             if not val or val.startswith("-"):
                 raise Refused(INSTALL_USAGE, 2)
-            ref = val
+            values[arg] = val
             i += 2
+        elif "=" in arg and arg.split("=", 1)[0] in values:
+            raise Refused(INSTALL_USAGE, 2)
         else:
             raise Refused(INSTALL_USAGE, 2)
-    return dry_run, ref
+    who, checkout = values["--who"], values["--checkout"]
+    if (who is None) != (checkout is None):
+        raise Refused(INSTALL_USAGE, 2)
+    return dry_run, values["--commit"], who, checkout
 
 
-def get_commit(ref=None):
+def get_commit(checkout, ref=None, own=False):
     """The checkout's commit hash for ref (default HEAD), or raise Refused."""
     target = "HEAD^{commit}" if ref is None else ref + "^{commit}"
-    proc = subprocess.run(["git", "-C", str(CHECKOUT), "rev-parse", "--verify", target],
+    proc = subprocess.run(["git", "-C", str(checkout), "rev-parse", "--verify", target],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         msg = proc.stderr.strip()
         if ref is None:
-            raise Refused(f"server-card: the checkout's commit could not be read (git exit "
+            if own:
+                raise Refused(f"server-card: the checkout's commit could not be read (git exit "
+                              f"{proc.returncode}): {msg}; nothing was installed", 144)
+            raise Refused(f"server-card: the commit of {checkout} could not be read (git exit "
                           f"{proc.returncode}): {msg}; nothing was installed", 144)
-        raise Refused(f"server-card: no commit {ref} in the checkout (git exit {proc.returncode}): "
+        if own:
+            raise Refused(f"server-card: no commit {ref} in the checkout (git exit {proc.returncode}): "
+                          f"{msg}; nothing was installed", 144)
+        raise Refused(f"server-card: no commit {ref} in {checkout} (git exit {proc.returncode}): "
                       f"{msg}; nothing was installed", 144)
     return proc.stdout.strip()
 
 
-def check_clean():
-    """Check that card and servertools are clean, or raise Refused."""
-    proc = subprocess.run(["git", "-C", str(CHECKOUT), "status", "--porcelain", "--", "card", "servertools"],
-                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+def check_clean(checkout, paths=None):
+    """Check that the checkout is clean, or raise Refused."""
+    cmd = ["git", "-C", str(checkout), "status", "--porcelain"]
+    if paths:
+        cmd += ["--"] + list(paths)
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.stdout:
-        raise Refused(f"server-card: card or servertools/ has changes not committed in {CHECKOUT}: "
-                      "commit them first; nothing was installed", 144)
+        if paths:
+            raise Refused(f"server-card: card or servertools/ has changes not committed in {checkout}: "
+                          "commit them first; nothing was installed", 144)
+        raise Refused(f"server-card: {checkout} has changes not committed: commit them first; "
+                      "nothing was installed", 144)
 
 
-def make_archive(commit):
+def make_archive(checkout, commit, paths):
     """Make the tar archive bytes, or raise Refused."""
-    proc = subprocess.run(["git", "-C", str(CHECKOUT), "archive", "--format=tar", commit, "card", "servertools"],
-                          stdin=subprocess.DEVNULL, capture_output=True, check=False)
+    cmd = ["git", "-C", str(checkout), "archive", "--format=tar", commit]
+    if paths:
+        cmd += list(paths)
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, check=False)
     if proc.returncode != 0:
         msg = proc.stderr.decode("utf-8", errors="replace").strip()
         raise Refused(f"server-card: git could not make the archive (exit {proc.returncode}): "
@@ -152,7 +172,7 @@ def cannot_reach(name):
                    "this network not let in. server-card never starts a server.", 143)
 
 
-def do_dry_run(settings, server, name, base, id_):
+def do_dry_run(settings, server, name, base, id_, project):
     """Do a dry run: print what would happen, or raise Refused."""
     cmd = servers.ssh_argv(settings, server, "readlink " + shlex.quote(base + "/current") + " || true")
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
@@ -163,20 +183,20 @@ def do_dry_run(settings, server, name, base, id_):
         msg = f"(current points to {where})"
     else:
         msg = "(current points nowhere)"
-    print(f"server-card: would install server-tools {id_} on {name} in {base}/releases/{id_} {msg}; "
+    print(f"server-card: would install {project} {id_} on {name} in {base}/releases/{id_} {msg}; "
           "nothing was copied.")
     return 0
 
 
-def run_install_script(settings, server, name, base, id_, when, archive_bytes):
+def run_install_script(settings, server, name, base, id_, when, archive_bytes, project):
     """Run the install script on the server, or raise Refused."""
     script = f"""set -e
-base={shlex.quote(base)}; id={shlex.quote(id_)}; when={shlex.quote(when)}
+base={shlex.quote(base)}; id={shlex.quote(id_)}; when={shlex.quote(when)}; proj={shlex.quote(project)}
 mkdir -p "$base/releases"
 cd "$base"
 if [ -d "releases/$id" ]; then cat > /dev/null; else
   rm -rf "releases/$id.partial"; mkdir "releases/$id.partial"; tar -x -C "releases/$id.partial"
-  printf 'server-tools %s\\n%s\\n' "$id" "$when" > "releases/$id.partial/INSTALLED"
+  printf '%s %s\\n%s\\n' "$proj" "$id" "$when" > "releases/$id.partial/INSTALLED"
   mv "releases/$id.partial" "releases/$id"
 fi
 before=$(readlink current 2>/dev/null || true)
@@ -196,28 +216,65 @@ echo "$before"
         pointed = f"(it pointed to {before})."
     else:
         pointed = "(it pointed nowhere)."
-    print(f"server-card: installed server-tools {id_} on {name}: {base}/current now points to "
+    print(f"server-card: installed {project} {id_} on {name}: {base}/current now points to "
           f"releases/{id_} {pointed}")
     return 0
 
 
+def check_checkout(checkout):
+    """Check that checkout is the top folder of a git checkout, or raise Refused."""
+    proc = subprocess.run(["git", "-C", str(checkout), "rev-parse", "--show-prefix"],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        msg = proc.stderr.strip()
+        raise Refused(f"server-card: {checkout} is not a git checkout (git exit {proc.returncode}): "
+                      f"{msg}; nothing was installed", 144)
+    prefix = proc.stdout.strip()
+    if prefix:
+        raise Refused(f"server-card: {checkout} is not the top folder of its checkout ({prefix} within it): "
+                      "give the checkout's own folder; nothing was installed", 144)
+
+
+def setup_project(name, server, who, checkout_arg):
+    """Check the project's name and folder, and the checkout; return (base, checkout)."""
+    if not PROJECT_NAME.fullmatch(who):
+        raise Refused(f"server-card: '{who}' is not a project's name: letters, digits, '.', '_' and '-', "
+                      "beginning with a letter or digit; nothing was installed", 2)
+    projects = server.get("projects")
+    if projects is None:
+        raise Refused(f"server-card: the settings name no projects folder for server {name}: add a line "
+                      f"projects = FOLDER (such as /data/work) under [server {name}]; nothing was installed", 140)
+    base = projects + "/" + who
+    if base == server.get("install"):
+        raise Refused(f"server-card: {base} is server-tools' own install on {name}: install server-tools with "
+                      "server-card install alone; nothing was installed", 144)
+    checkout = Path(checkout_arg).absolute()
+    check_checkout(checkout)
+    return base, checkout
+
+
 def install(settings, name, server, args):
     """Install this checkout onto the server, or raise Refused."""
-    dry_run, ref = parse_install_args(args.arguments)
-    base = server.get("install")
-    if base is None:
-        path = servers.settings_path(args.settings)
-        raise Refused(f"server-card: server {name} has no install in {path}: add a line install = THE FOLDER "
-                      "ON THE SERVER THAT IS server-tools' OWN", 140)
-    commit = get_commit(ref)
+    dry_run, ref, who, checkout_arg = parse_install_args(args.arguments)
+    if who is None:
+        base = server.get("install")
+        if base is None:
+            path = servers.settings_path(args.settings)
+            raise Refused(f"server-card: server {name} has no install in {path}: add a line install = THE FOLDER "
+                          "ON THE SERVER THAT IS server-tools' OWN", 140)
+        checkout, project, paths = CHECKOUT, "server-tools", ("card", "servertools")
+    else:
+        base, checkout = setup_project(name, server, who, checkout_arg)
+        project, paths = who, ()
+    commit = get_commit(checkout, ref, own=(who is None))
     if ref is None:
-        check_clean()
+        check_clean(checkout, paths if who is None else None)
     id_ = commit[:12]
     if dry_run:
-        return do_dry_run(settings, server, name, base, id_)
-    archive = make_archive(commit)
+        return do_dry_run(settings, server, name, base, id_, project)
+    archive = make_archive(checkout, commit, paths)
     when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return run_install_script(settings, server, name, base, id_, when, archive)
+    return run_install_script(settings, server, name, base, id_, when, archive, project)
 
 
 def main(argv):

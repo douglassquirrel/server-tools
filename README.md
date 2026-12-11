@@ -554,7 +554,11 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 
 ```
 server-card [--settings FILE] [--server NAME] install [--commit REF] [--dry-run]
+server-card [--settings FILE] [--server NAME] install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]
 ```
+
+The first form puts this checkout's card onto the server; the second, another project's checkout into that project's
+own folder there (see "Another project's checkout", below).
 
 Puts this checkout's `card` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
 `card`'s. The server's section in the settings names the folder on the server that is this project's own, `install =
@@ -584,6 +588,26 @@ no commit REF in the checkout ...`), and nothing is sent; a REF that is empty or
 $ server-card install --commit 90934e6
 server-card: installed server-tools 90934e6a7b8c on gex: /data/work/server-tools/current now points to releases/90934e6a7b8c (it pointed to releases/1eb23c3a1b2c).
 ```
+
+#### Another project's checkout
+
+`install --who PROJECT --checkout FOLDER` does the same for another project's git checkout on the Mac: the whole of
+its latest commit (or `--commit REF`), everything git has committed and nothing else (not a file beside the checkout,
+not one left out of git), goes into that project's own folder on the server, `PROJECTS/PROJECT` (the server's
+`projects` setting, then the name), as `releases/ID`, with `current` switched to it. A job then runs it as
+`PROJECTS/PROJECT/current/COMMAND`. FOLDER is the top folder of the checkout; any change not committed there, an
+untracked file too, refuses the install (144). PROJECT is letters, digits, `.`, `_` and `-` (else 2); a server with no
+`projects` line is 140; the folder that is server-tools' own install is refused (144), so no checkout can take the
+card's place. `INSTALLED` holds the project's name, the commit and the time.
+
+```
+$ server-card install --who model-bench-tools --checkout ~/code/model-bench-tools
+server-card: installed model-bench-tools 1eb23c3a1b2c on gex: /data/work/model-bench-tools/current now points to releases/1eb23c3a1b2c (it pointed nowhere).
+```
+
+(from the tests' stand-ins: not yet run against the real server.) Refusals, each 144 and before anything is sent:
+`FOLDER is not a git checkout`, `FOLDER is not the top folder of its checkout (PREFIX within it)`, `FOLDER has changes
+not committed`, `no commit REF in FOLDER`.
 
 ## card-pause
 
@@ -1369,6 +1393,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   for an unknown section end `[project] and [server NAME]` once more. Messages listing a server's keys now end
   `hourly_cost, install and projects`. A card-view started before this change refuses a `projects` line until it is
   started again. Written by Miao through `lmt-code` (four tasks, first round each).
+- 11 December 2026: `server-card install --who PROJECT --checkout FOLDER` is new: it installs another project's
+  committed checkout into its own folder on the server, `PROJECTS/PROJECT/current` (see "Another project's
+  checkout"). install's other refusal now reads `install takes only --dry-run, --commit REF and --who PROJECT
+  --checkout FOLDER`, and `--help` lists both forms. Nothing else changes for `server-card install` alone. Written by
+  Miao through `lmt-code` (two mending rounds). Not yet run against the real server.
 
 ## Contributing
 

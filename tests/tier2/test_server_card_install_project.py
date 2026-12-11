@@ -42,7 +42,6 @@ def snapshot(folder):
     return found
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_claws_checkout_goes_into_its_own_folder_and_current_points_at_it(site, claw, tmp_path, capfd):
     checkout, projects = claw
     folder = projects / WHO
@@ -64,7 +63,6 @@ def test_a_claws_checkout_goes_into_its_own_folder_and_current_points_at_it(site
         ["-C", str(checkout), "archive", "--format=tar", FIRST]]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_only_the_committed_tree_goes_and_nothing_beside_the_checkout(site, claw, tmp_path):
     checkout, projects = claw
     assert bench(checkout) == 0
@@ -74,7 +72,6 @@ def test_only_the_committed_tree_goes_and_nothing_beside_the_checkout(site, claw
     assert archive == [["-C", str(checkout), "archive", "--format=tar", FIRST]]   # the whole commit, no paths
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_checkout_given_from_the_working_folder_is_handed_to_git_made_whole(site, claw, tmp_path, monkeypatch):
     checkout, _projects = claw
     monkeypatch.chdir(checkout.parent)
@@ -82,14 +79,12 @@ def test_a_checkout_given_from_the_working_folder_is_handed_to_git_made_whole(si
     assert {call[1] for call in git_calls(tmp_path)} == {str(checkout)}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_flags_are_taken_in_any_order(site, claw, capfd):
     checkout, _projects = claw
     assert server_card("install", "--dry-run", "--checkout", str(checkout), "--commit", "HEAD", "--who", WHO) == 0
     assert capfd.readouterr().out.startswith(f"server-card: would install {WHO} {ID} on gex")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_changes_not_committed_untracked_files_too_refuse_before_anything_is_sent(site, claw, tmp_path, capfd,
                                                                                     monkeypatch):
     checkout, projects = claw
@@ -103,7 +98,6 @@ def test_changes_not_committed_untracked_files_too_refuse_before_anything_is_sen
     assert not (projects / WHO).exists()
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_folder_that_is_no_checkout_is_refused_before_anything_is_sent(site, claw, tmp_path, capfd, monkeypatch):
     checkout, _projects = claw
     monkeypatch.setenv("AFTER_TEST_GIT_FAIL", "rev-parse")
@@ -115,7 +109,6 @@ def test_a_folder_that_is_no_checkout_is_refused_before_anything_is_sent(site, c
     assert len(git_calls(tmp_path)) == 1
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_folder_inside_a_checkout_is_refused_as_git_would_send_that_folder_alone(site, claw, tmp_path, capfd,
                                                                                    monkeypatch):
     checkout, _projects = claw
@@ -128,7 +121,6 @@ def test_a_folder_inside_a_checkout_is_refused_as_git_would_send_that_folder_alo
     assert len(git_calls(tmp_path)) == 1
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_checkout_whose_commit_cannot_be_read_is_refused(site, claw, capfd, monkeypatch):
     checkout, _projects = claw
     monkeypatch.setenv("AFTER_TEST_GIT_COMMIT", "")
@@ -139,7 +131,6 @@ def test_a_checkout_whose_commit_cannot_be_read_is_refused(site, claw, capfd, mo
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_commit_installs_that_commit_with_no_look_at_changes_not_committed(site, claw, tmp_path, monkeypatch):
     checkout, projects = claw
     status = tmp_path / "status"
@@ -153,7 +144,6 @@ def test_commit_installs_that_commit_with_no_look_at_changes_not_committed(site,
         ["-C", str(checkout), "archive", "--format=tar", FIRST]]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_commit_git_does_not_know_is_refused_before_anything_is_sent(site, claw, capfd, monkeypatch):
     checkout, _projects = claw
     monkeypatch.setenv("AFTER_TEST_GIT_COMMIT", "")
@@ -164,7 +154,6 @@ def test_a_commit_git_does_not_know_is_refused_before_anything_is_sent(site, cla
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_new_install_leaves_the_release_a_running_job_uses_as_it_was(site, claw, capfd, monkeypatch):
     checkout, projects = claw
     folder = projects / WHO
@@ -178,7 +167,6 @@ def test_a_new_install_leaves_the_release_a_running_job_uses_as_it_was(site, cla
     assert capfd.readouterr().out.endswith(f"(it pointed to releases/{ID}).\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_going_back_with_commit_switches_to_the_release_there_and_unpacks_nothing(site, claw, monkeypatch):
     checkout, projects = claw
     folder = projects / WHO
@@ -193,7 +181,6 @@ def test_going_back_with_commit_switches_to_the_release_there_and_unpacks_nothin
     assert mark.exists()
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_two_claws_side_by_side_leave_each_other_server_tools_and_the_queue_alone(site, claw, tmp_path, monkeypatch):
     checkout, projects = claw
     claw_tree = os.environ["AFTER_TEST_GIT_TREE"]
@@ -212,7 +199,6 @@ def test_two_claws_side_by_side_leave_each_other_server_tools_and_the_queue_alon
     assert sorted(os.listdir(projects)) == ["film-director-tools", WHO, "server-tools"]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_dry_run_copies_nothing_and_says_where_current_points(site, claw, tmp_path, capfd):
     checkout, projects = claw
     folder = projects / WHO
@@ -229,7 +215,6 @@ def test_a_dry_run_copies_nothing_and_says_where_current_points(site, claw, tmp_
     assert f"(current points to releases/{ID})" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_no_projects_line_is_refused_naming_the_line_to_add(site, claw, tmp_path, capfd):
     checkout, _projects = claw
     text = site.settings.read_text(encoding="utf-8")
@@ -243,7 +228,6 @@ def test_no_projects_line_is_refused_naming_the_line_to_add(site, claw, tmp_path
     assert git_calls(tmp_path) == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 @pytest.mark.parametrize("who", ["a b", "..", ".hidden", "x/y", "é", "a;rm"])
 def test_a_who_that_is_no_projects_name_is_refused_before_git_or_ssh(site, claw, tmp_path, capfd, who):
     checkout, _projects = claw
@@ -255,7 +239,6 @@ def test_a_who_that_is_no_projects_name_is_refused_before_git_or_ssh(site, claw,
     assert git_calls(tmp_path) == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_server_tools_own_install_is_never_written_over_by_a_checkout(site, claw, tmp_path, capfd):
     checkout, projects = claw
     assert server_card("install", "--who", "server-tools", "--checkout", str(checkout)) == 144
@@ -266,7 +249,6 @@ def test_server_tools_own_install_is_never_written_over_by_a_checkout(site, claw
     assert git_calls(tmp_path) == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 @pytest.mark.parametrize("arguments", [
     ["--who", WHO],
     ["--checkout", "somewhere"],
@@ -288,7 +270,6 @@ def test_install_refuses_arguments_it_does_not_take_naming_both_forms(site, claw
     assert git_calls(tmp_path) == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_copy_that_fails_on_the_server_leaves_no_release_and_current_as_it_was(site, claw, capfd, monkeypatch):
     checkout, projects = claw
     monkeypatch.setenv("AFTER_TEST_GIT_GARBAGE", "1")
@@ -299,7 +280,6 @@ def test_a_copy_that_fails_on_the_server_leaves_no_release_and_current_as_it_was
     assert not os.path.lexists(projects / WHO / "current")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_a_server_it_cannot_reach_is_143(site, claw, capfd):
     checkout, _projects = claw
     site.ssh_fails.write_text("5\n", encoding="utf-8")
@@ -310,7 +290,6 @@ def test_a_server_it_cannot_reach_is_143(site, claw, capfd):
         "server-card never starts a server.\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 41)")
 def test_help_names_both_forms_of_install(capfd):
     assert server_card("--help") == 0
     out = capfd.readouterr().out
