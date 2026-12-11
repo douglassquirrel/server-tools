@@ -280,11 +280,12 @@ SECOND = "90934e6a7b8c" + "e" * 28
 
 @pytest.fixture
 def install(site, tmp_path, monkeypatch):
-    """The site's server gex with an install folder; an invented tree for the stand-in git to archive."""
+    """The site's server gex with a projects folder, server-tools' own install folder PROJECTS/server-tools inside it
+    (named by an install line too, as on aws until task 44); an invented tree for the stand-in git to archive."""
     from servertools import servercard
-    base = site.server / "server-tools it's"
+    base = site.server / "work it's" / "server-tools"
     with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"install = {base}\n")
+        settings.write(f"projects = {base.parent}\ninstall = {base}\n")
     tree = tmp_path / "tree"
     (tree / "servertools").mkdir(parents=True)
     (tree / "card").write_text("#!/bin/sh\necho the card\n", encoding="utf-8")
@@ -304,10 +305,7 @@ def claw(site, install, tmp_path, monkeypatch):
     projects folder holding server-tools' own install (as /data/work does on aws), and the stand-in git archives an
     invented tree of the claw's. The checkout sits in an outer folder with notes and a key of its own, which must never
     go; its name has a space, an apostrophe, a $ and a non-ASCII letter. Returns (checkout, projects folder)."""
-    projects = install.parent / "work it's"
-    text = site.settings.read_text(encoding="utf-8").replace(f"install = {install}\n",
-                                                               f"install = {projects}/server-tools\n")
-    site.settings.write_text(text + f"projects = {projects}\n", encoding="utf-8")
+    projects = install.parent
     tree = tmp_path / "claw tree"
     (tree / "benchtools").mkdir(parents=True)
     (tree / "bench").write_text("#!/bin/sh\necho the bench\n", encoding="utf-8")
