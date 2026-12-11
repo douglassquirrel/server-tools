@@ -128,3 +128,15 @@ def test_a_service_already_answering_is_not_started_and_not_checked(clock, folde
     assert start_used(clock, folder) == []
     assert started(marks) == []
     assert "memory" not in capsys.readouterr().err
+
+
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 48)")
+def test_a_needs_over_the_whole_card_is_refused_at_once_saying_so(clock, folder, marks, memory):
+    memory.write_text(ROOMY, encoding="utf-8")   # 95.6G in all: 97887 MiB
+    install(folder, marks, needs="96G")
+    with pytest.raises(card.CardError) as caught:
+        start_used(clock, folder)
+    assert (caught.value.code, caught.value.message) == (
+        130, "card: job 5: alpha needs 96G, more than the card's whole 95.6G: the job is not run.")
+    assert started(marks) == []
+    assert clock.now() == START
