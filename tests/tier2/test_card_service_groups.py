@@ -90,7 +90,6 @@ def job(uses=()):
     return {"id": 5, "who": "model-manager-tools", "uses": list(uses), "keeps": []}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 46)")
 def test_a_start_that_outruns_its_limit_is_stopped_with_all_it_started(clock, folder, marks, pids, monkeypatch):
     install_service(folder, marks, start=with_child(pids, "hang"))
     monkeypatch.setattr(cardload, "START_LIMIT", 0.5)
@@ -103,7 +102,6 @@ def test_a_start_that_outruns_its_limit_is_stopped_with_all_it_started(clock, fo
     assert gone_soon(child)
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 46)")
 def test_a_stop_that_outruns_its_limit_is_stopped_with_all_it_started(clock, folder, marks, pids, monkeypatch):
     install_service(folder, marks, stop=with_child(pids, "hang"))
     (marks / "alpha.up").touch()
@@ -117,7 +115,6 @@ def test_a_stop_that_outruns_its_limit_is_stopped_with_all_it_started(clock, fol
     assert gone_soon(child)
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 46)")
 def test_a_health_that_outruns_its_limit_is_stopped_with_all_it_started(clock, folder, marks, pids, monkeypatch):
     install_service(folder, marks, health=with_child(pids, "hang"))
     monkeypatch.setattr(cardload, "HEALTH_LIMIT", 0.5)

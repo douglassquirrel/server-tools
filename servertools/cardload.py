@@ -1,5 +1,7 @@
 """card's loading around a job: the services a job neither uses nor keeps stopped (and, next, those it uses
 started), with card's record of what is loaded."""
+import os
+import signal
 import subprocess
 
 from servertools.cardbase import CardError, format_duration, say
@@ -8,6 +10,22 @@ from servertools.cardservices import get_services_list
 HEALTH_LIMIT = 10
 STOP_LIMIT = 120
 START_LIMIT = 120
+
+
+def _run_limited(cmd, limit):
+    """Run cmd with limit; return exit code. Kills process group on timeout."""
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True)
+    try:
+        return proc.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        raise subprocess.TimeoutExpired(cmd, limit)
 
 
 def stop_unused(folder, job, clock):
@@ -41,9 +59,8 @@ def ask_health(service):
     """Ask HEALTH once; True if it answers within HEALTH_LIMIT."""
     cmd = service["health"]
     try:
-        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, timeout=HEALTH_LIMIT, check=False)
-        return res.returncode == 0
+        rc = _run_limited(cmd, HEALTH_LIMIT)
+        return rc == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
 
@@ -60,8 +77,7 @@ def run_stop(folder, job, service, name, clock):
     say(f"job {job['id']}: stopping {name} (not used by this job).")
     cmd = service["stop"]
     try:
-        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, timeout=STOP_LIMIT, check=False)
+        rc = _run_limited(cmd, STOP_LIMIT)
     except subprocess.TimeoutExpired:
         limit_str = format_duration(STOP_LIMIT)
         msg = f"card: job {job['id']}: {name}'s STOP did not end within {limit_str}: the card may not be empty, so the job is not run."
@@ -72,8 +88,8 @@ def run_stop(folder, job, service, name, clock):
         keep_on_record(folder, name, clock)
         raise CardError(msg, 130)
 
-    if res.returncode != 0:
-        msg = f"card: job {job['id']}: {name}'s STOP failed (exit {res.returncode}): the card may not be empty, so the job is not run."
+    if rc != 0:
+        msg = f"card: job {job['id']}: {name}'s STOP failed (exit {rc}): the card may not be empty, so the job is not run."
         keep_on_record(folder, name, clock)
         raise CardError(msg, 130)
 
@@ -141,16 +157,14 @@ def _start_one_service(folder, job, service, name, clock):
 def _run_start(service, name):
     """Run START; return why it failed, or None."""
     try:
-        res = subprocess.run(service["start"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, timeout=START_LIMIT, check=False,
-                             start_new_session=True)
+        rc = _run_limited(service["start"], START_LIMIT)
     except subprocess.TimeoutExpired:
         return f"{name}'s START did not end within {format_duration(START_LIMIT)}"
     except OSError as exc:
         return f"{name}'s START could not be started ({exc.strerror})"
 
-    if res.returncode != 0:
-        return f"{name}'s START failed (exit {res.returncode})"
+    if rc != 0:
+        return f"{name}'s START failed (exit {rc})"
     return None
 
 
@@ -170,9 +184,8 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
 def _handle_start_failure(folder, job, service, name, clock, why):
     """Stop a failed service and raise CardError."""
     try:
-        res = subprocess.run(service["stop"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, timeout=STOP_LIMIT, check=False)
-        if res.returncode == 0:
+        rc = _run_limited(service["stop"], STOP_LIMIT)
+        if rc == 0:
             with folder.changing(clock.now()) as state:
                 state.setdefault("loaded", {}).pop(name, None)
     except (subprocess.TimeoutExpired, OSError):

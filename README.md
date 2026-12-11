@@ -1441,6 +1441,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   write: before, files came out 664 and folders 775, and card refused service files installed that way. A release
   installed before this change keeps its modes: install a new commit to get one without. Written by Miao through
   `lmt-code` (one mending round, for length).
+- 11 December 2026: a service's START, STOP or HEALTH that outruns its limit is now killed with everything it started
+  (its whole process group), not only its own process; each runs in a session of its own. A command that ends in time
+  leaves what it started running, as before: a START that starts a server and returns is unchanged. Written by Miao
+  through `lmt-code` (first round, as written).
 
 ## Contributing
 
