@@ -1,0 +1,107 @@
+"""card's long-jobs window (bernstein's Request 61): which long jobs are held, a job's size, and the window's line.
+
+LONG_WINDOW in card.conf gives the window's hours in UTC, as minutes of the day (start, end); it may cross midnight.
+`card window open|close` sets state["window"] = {"open", "until", "who"}, which counts instead of the hours until
+"until", the window's next edge by its hours. A long job is one whose size is over SHORT."""
+from servertools.cardbase import clock_time, format_duration
+
+DAY = 86400
+
+
+def size_of(job):
+    """The job's size; a job queued before sizes were kept counts its limit."""
+    return job.get("size", job["limit"])
+
+
+def is_long(job, conf):
+    return size_of(job) > conf["SHORT"]
+
+
+def job_size(limit, uses, waits, loaded):
+    """The limit, plus the WAIT of each service used that is not loaded."""
+    return limit + sum(waits.get(name, 0) for name in uses if name not in loaded)
+
+
+def open_by_hours(conf, now):
+    """Whether the window's hours include now."""
+    start, end = (minute * 60 for minute in conf["LONG_WINDOW"])
+    second = now % DAY
+    if start < end:
+        return start <= second < end
+    return second >= start or second < end
+
+
+def next_edge(conf, now):
+    """The next moment after now at which the window opens or shuts by its hours."""
+    day = now - now % DAY
+    edges = sorted(day + offset * DAY + minute * 60 for offset in (0, 1) for minute in conf["LONG_WINDOW"])
+    return next(edge for edge in edges if edge > now)
+
+
+def set_by_hand(state, now):
+    """The window as opened or shut by `card window`, while that still counts; else None."""
+    setting = state.get("window")
+    return setting if setting and setting["until"] > now else None
+
+
+def is_open(state, conf, now):
+    hand = set_by_hand(state, now)
+    return hand["open"] if hand else open_by_hours(conf, now)
+
+
+def hours_words(conf):
+    """The window's hours as people read them: 00:00Z to 06:30Z."""
+    return " to ".join(f"{minute // 60:02d}:{minute % 60:02d}Z" for minute in conf["LONG_WINDOW"])
+
+
+def may_be_held(job, conf):
+    """Whether the window can hold this job at all: a project's long job that cannot be stopped."""
+    return ("LONG_WINDOW" in conf and job["who"] != conf["OWNER"] and not job["stoppable"]
+            and is_long(job, conf))
+
+
+def held(state, conf, job, now):
+    """Why the window holds this job now, in words; None when it does not."""
+    if not may_be_held(job, conf):
+        return None
+    hand = set_by_hand(state, now)
+    if hand and hand["open"]:
+        return None
+    if hand or not open_by_hours(conf, now):
+        return f"held for the long-jobs window, {hours_words(conf)}"
+    shuts = next_edge(conf, now)
+    if now + size_of(job) > shuts:
+        return f"held: it would not end before the long-jobs window shuts at {clock_time(shuts)}"
+    return None
+
+
+def window_line(state, conf, now):
+    """card status's line about the window; None without LONG_WINDOW."""
+    if "LONG_WINDOW" not in conf:
+        return None
+    head = f"Long-jobs window: {hours_words(conf)}, "
+    hand = set_by_hand(state, now)
+    if hand:
+        how = ("open: opened", "shut: shut")[not hand["open"]]
+        return f"{head}{how} by {hand['who']} until {clock_time(hand['until'])}, then by its hours."
+    edge = format_duration(next_edge(conf, now) - now)
+    if open_by_hours(conf, now):
+        return f"{head}open (shuts in {edge})."
+    return f"{head}shut (opens in {edge})."
+
+
+def gives_way_to(state, conf, job, now):
+    """The number of the short job a running long one gives way to, outside the window; None if it goes on."""
+    if "LONG_WINDOW" not in conf or job["who"] == conf["OWNER"] or not job["stoppable"] or not is_long(job, conf):
+        return None
+    if is_open(state, conf, now):
+        return None
+    from servertools.cardstate import whose_turn  # cardstate imports this module
+
+    jobs = [dict(other, state="waiting", requeued=False) if other["id"] == job["id"] else other
+            for other in state["jobs"]]
+    turn = whose_turn({**state, "jobs": jobs}, conf, now)
+    first = next((other for other in jobs if other["id"] == turn), None)
+    if first is None or first["id"] == job["id"] or is_long(first, conf):
+        return None
+    return turn

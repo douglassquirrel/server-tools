@@ -1,5 +1,4 @@
 """Tier 1: card's durations and its card.conf, read as pure functions."""
-import os
 
 import pytest
 
@@ -41,7 +40,6 @@ def test_refuses_a_conf_with_no_owner():
     )
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (Request 61)")
 def test_refuses_an_unknown_setting_naming_its_line():
     with pytest.raises(card.CardError) as caught:
         card.parse_conf("OWNER=ana\nOWENR=bo\n")

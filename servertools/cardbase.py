@@ -11,6 +11,7 @@ import time
 
 UNITS = {"s": 1, "m": 60, "h": 3600}
 DURATION = re.compile(r"(\d+(?:\.\d+)?)([smh])")
+WINDOW = re.compile(r"(\d\d):(\d\d)-(\d\d):(\d\d)")
 POLL = 1.0
 KEEP_ENDED = 50
 NAME_LONGEST = 40
@@ -56,7 +57,7 @@ def parse_duration(text):
 
 
 def parse_conf(text):
-    """The settings in card.conf's text: OWNER, and SHORT and GRACE in seconds."""
+    """The settings in card.conf's text: OWNER, SHORT and GRACE in seconds, LONG_WINDOW as (start, end) minutes."""
     conf = {"SHORT": 1800, "GRACE": 60}
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -66,13 +67,16 @@ def parse_conf(text):
         key, value = key.strip(), unquote(raw.strip())
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
-        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES"):
+        if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES",
+                       "LONG_WINDOW"):
             raise CardError(
-                f"card: card.conf line {number}: unknown setting '{key}': "
-                "the settings are OWNER, SHORT, GRACE, FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL and SERVICES"
+                f"card: card.conf line {number}: unknown setting '{key}': the settings are OWNER, SHORT, GRACE, "
+                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES and LONG_WINDOW"
             )
         if key in ("OWNER", "SERVICES"):
             conf[key] = value
+        elif key == "LONG_WINDOW":
+            conf[key] = parse_window(value, number)
         elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
             conf[key] = split_setting(raw.strip(), number, key)
         else:
@@ -87,6 +91,18 @@ def parse_conf(text):
             "card: card.conf names no OWNER: add a line OWNER=NAME, the name whose commands come first"
         )
     return conf
+
+
+def parse_window(value, number):
+    """LONG_WINDOW's HH:MM-HH:MM (UTC; it may cross midnight) as minutes of the day, (start, end)."""
+    match = WINDOW.fullmatch(value)
+    if match:
+        start_hour, start_minute, end_hour, end_minute = (int(part) for part in match.groups())
+        start, end = start_hour * 60 + start_minute, end_hour * 60 + end_minute
+        if max(start_hour, end_hour) < 24 and max(start_minute, end_minute) < 60 and start != end:
+            return start, end
+    raise CardError(f"card: card.conf line {number}: LONG_WINDOW: '{value}' is not a window: give its start and "
+                    "end in UTC as HH:MM-HH:MM, such as 00:00-06:30 (it may cross midnight)")
 
 
 def format_name_list(names):

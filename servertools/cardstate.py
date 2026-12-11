@@ -18,6 +18,7 @@ from servertools.cardbase import (
     run_setting,
     say,
 )
+from servertools.cardwindow import held, size_of
 
 
 def pending_words(reservation):
@@ -46,16 +47,17 @@ def whose_turn(state, conf, now):
     reservation = active_reservation(state, now)
     if reservation:
         waiting = [job for job in waiting if job["who"] == reservation["who"]]
-    if not waiting:
-        return None
-    return min(waiting, key=lambda job: turn_key(job, conf))["id"]
+    for job in sorted(waiting, key=lambda job: turn_key(job, conf)):
+        if held(state, conf, job, now) is None:
+            return job["id"]
+    return None
 
 
 def turn_key(job, conf):
-    """Sort key: put-back jobs, then the owner's, then short ones, then long; first come first."""
+    """Sort key: put-back jobs, then the owner's, then short ones, then long (by size); first come first."""
     if job["who"] == conf["OWNER"]:
         rank = 0
-    elif job["limit"] <= conf["SHORT"]:
+    elif size_of(job) <= conf["SHORT"]:
         rank = 1
     else:
         rank = 2
@@ -221,6 +223,9 @@ def why_waiting(state, conf, job, now):
     """Why the job may not start now, in words; None when it is its turn."""
     if whose_turn(state, conf, now) == job["id"]:
         return None
+    holding = held(state, conf, job, now)
+    if holding:
+        return holding
     running = [other for other in state["jobs"] if other["state"] == "running"]
     if running:
         other = running[0]
@@ -233,7 +238,8 @@ def why_waiting(state, conf, job, now):
         return (f"the card is reserved for {reservation['who']} "
                 f"until {clock_time(reservation['until'])}")
     ahead = sum(1 for other in state["jobs"]
-                if other["state"] == "waiting" and turn_key(other, conf) < turn_key(job, conf))
+                if other["state"] == "waiting" and turn_key(other, conf) < turn_key(job, conf)
+                and held(state, conf, other, now) is None)
     return f"{ahead} job goes first" if ahead == 1 else f"{ahead} jobs go first"
 
 
