@@ -45,7 +45,7 @@ def test_values_are_unquoted_as_the_other_lines_are():
 
 
 @pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
-@pytest.mark.parametrize("given", ["lots", "0", "-5", "131072.5", "128k", "1e5", "0x100", "+5"])
+@pytest.mark.parametrize("given", ["lots", "0", "-5", "131072.5", "128k", "1e5", "0x100", "+5", "²", "١٢٣"])
 def test_refuses_a_context_that_is_not_a_whole_number_of_tokens_naming_the_line(given):
     assert refusal(GOOD + f"CONTEXT={given}\n") == (
         129, (f"card: service alpha: alpha.conf line 7: CONTEXT: '{given}' is not a whole number of tokens: give one "
