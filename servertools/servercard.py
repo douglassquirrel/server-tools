@@ -188,15 +188,16 @@ def do_dry_run(settings, server, name, base, id_, project):
     return 0
 
 
-def run_install_script(settings, server, name, base, id_, when, archive_bytes, project):
-    """Run the install script on the server, or raise Refused."""
-    script = f"""set -e
+def install_script(base, id_, when, project):
+    """Return the text of the script to run on the server for this install."""
+    return f"""set -e
 base={shlex.quote(base)}; id={shlex.quote(id_)}; when={shlex.quote(when)}; proj={shlex.quote(project)}
 mkdir -p "$base/releases"
 cd "$base"
 if [ -d "releases/$id" ]; then cat > /dev/null; else
   rm -rf "releases/$id.partial"; mkdir "releases/$id.partial"; tar -x -C "releases/$id.partial"
   printf '%s %s\\n%s\\n' "$proj" "$id" "$when" > "releases/$id.partial/INSTALLED"
+  chmod -R go-w "releases/$id.partial"
   mv "releases/$id.partial" "releases/$id"
 fi
 before=$(readlink current 2>/dev/null || true)
@@ -204,6 +205,11 @@ rm -f current.new; ln -s "releases/$id" current.new
 python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' current.new current
 echo "$before"
 """
+
+
+def run_install_script(settings, server, name, base, id_, when, archive_bytes, project):
+    """Run the install script on the server, or raise Refused."""
+    script = install_script(base, id_, when, project)
     cmd = servers.ssh_argv(settings, server, script)
     proc = subprocess.run(cmd, input=archive_bytes, stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:

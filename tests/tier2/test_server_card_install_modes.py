@@ -48,7 +48,6 @@ def umask_002():
     os.umask(old)
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 45)")
 def test_server_tools_own_release_is_writable_by_its_owner_only(site, install, tmp_path, umask_002):
     group_writable(tmp_path / "tree")
     assert server_card("install") == 0
@@ -57,7 +56,6 @@ def test_server_tools_own_release_is_writable_by_its_owner_only(site, install, t
     assert writable_by_others(release) == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 45)")
 def test_a_projects_release_is_writable_by_its_owner_only(site, claw, tmp_path, umask_002):
     checkout, projects = claw
     tree = tmp_path / "claw tree"

@@ -590,8 +590,10 @@ being the server's `projects` setting (`/data/work/server-tools` on aws; without
 checkout's latest commit (refusing if `card` or `servertools/` has changes not committed, so what goes is exactly
 that commit), makes the archive with `git archive` on the Mac, sends it in one
 ssh call, unpacks it into `FOLDER/releases/ID` (ID: the commit's first 12 characters; a copy cut short is left as
-`ID.partial` and never used), writes `INSTALLED` there (the commit and the time), and then switches the link
-`FOLDER/current` to it in one step. A job already running keeps the code it started with; nothing old is deleted;
+`ID.partial` and never used), writes `INSTALLED` there (the commit and the time), takes away the group's and
+others' write permission from everything in it (git's archive carries 664 and 775, and card refuses a service file
+others can write), and then switches the link `FOLDER/current` to it in one step. A release already on the server is
+switched to as it is, unpacked and changed no further. A job already running keeps the code it started with; nothing old is deleted;
 card's queue folder and `card.conf` are not touched. It never starts the server. The settings' `card` line then names
 `FOLDER/current/card`.
 
@@ -1435,6 +1437,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   refused as an unknown key, and the words listing a server's keys end `hourly_cost and projects`. Take the line out
   of your settings (the shared settings' was taken out the same moment). A card-view started before this change must
   be started again. Written by Miao through `lmt-code` (first round, as written).
+- 11 December 2026: `server-card install` (both forms) leaves nothing in a new release that its group or others can
+  write: before, files came out 664 and folders 775, and card refused service files installed that way. A release
+  installed before this change keeps its modes: install a new commit to get one without. Written by Miao through
+  `lmt-code` (one mending round, for length).
 
 ## Contributing
 
