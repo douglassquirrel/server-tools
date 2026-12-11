@@ -133,6 +133,8 @@ SHUTDOWN=shutdown -h +10
 SHUTDOWN_CANCEL=shutdown -c
 # Optional: the folder of service files, for card services (relative to this folder, or whole).
 SERVICES=services
+# Optional: the long-jobs window, in UTC (it may cross midnight): see "card window and the long-jobs window".
+LONG_WINDOW=00:00-06:30
 ```
 
 ### card run
@@ -215,6 +217,37 @@ Waiting: nothing.
 Ended lately:
   job 1 (film) ended at 17:22Z with exit 0 after 0s: echo hello
 ```
+
+### card window and the long-jobs window
+
+With `LONG_WINDOW=HH:MM-HH:MM` in card.conf (UTC; it may cross midnight, as `22:00-04:00`), long jobs wait for the
+window. A job's **size** is its `--limit` plus the `WAIT` of each service it `--uses` that card has not on its record
+as loaded when the job is queued; a job is **long** when its size is over `SHORT`, and jobs are ranked short or long
+by their size. Then:
+
+- A project's long job that cannot be stopped is **held** outside the window, and inside it too when it would not end
+  before the window shuts. A held job keeps its place among the long jobs; card passes over it to the next job that
+  may start. `card run` says `job 4 waits: held for the long-jobs window, 00:00Z to 06:30Z.` (or `held: it would not
+  end before the long-jobs window shuts at 06:30Z`); `--no-wait` refuses it with those words (121).
+- A long job that can be stopped (`--stoppable`) may run by day while no short job waits. When a short job comes, it
+  is stopped, put back among the long jobs (not at the head of the queue, as after a reservation), and started again
+  from the beginning once no short job waits: `job 4 is stopped for job 5, a short job, outside the long-jobs window;
+  it will start again when no short job waits.` Inside the window it is never stopped for a short job.
+- The owner's jobs are never held or stopped for the window (PLAN.md, open question 48).
+- Without `LONG_WINDOW`, nothing changes.
+
+`card window open` or `card window close` (the owner only; `--who` defaults to OWNER) opens or shuts the window by
+hand until its next edge by its hours: opened at 08:00Z with the hours 00:00-06:30, it stays open until 00:00Z and
+then by its hours until 06:30Z. Opened by hand, a long job starts whatever its size. It prints the status line:
+
+```
+Long-jobs window: 00:00Z to 06:30Z, open: opened by ana until 00:00Z, then by its hours.
+```
+
+`card status` shows the window after the reservation lines (`Long-jobs window: 00:00Z to 06:30Z, shut (opens in
+16h).`), and each held job's reason before its limit: `job 2 (film), held for the long-jobs window, 00:00Z to 06:30Z;
+limit 2h, cannot be stopped: make video`. `--json` gains `long_window` (`hours`, `open`, `next_edge`, `set_by`, the
+name that set it by hand or null) and `held` (the reason, or null) on each waiting job.
 
 ### card reserve and card release
 
@@ -533,7 +566,7 @@ server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VER
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services` and `cancel-stop` (or `install`, server-card's own: below); its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop` and `window` (or `install`, server-card's own: below); its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 ```
@@ -1198,7 +1231,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 0 | done; for `run`, the command's own exit code | |
 | 2 | bad arguments (a duration that is not one, no command after `--`) | see `--help` |
 | 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, the `SERVICES` folder is not there, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
-| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service | wait, or ask for the reservation to be released; the message says which |
+| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service; `window`: no `LONG_WINDOW`, or not the owner | wait, or ask for the reservation to be released; the message says which |
 | 122 | the job was still running at its limit and was stopped | give a longer `--limit` |
 | 123 | the command could not be started | check its name and path |
 | 124 | `card` itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up does not stop it | |
@@ -1449,6 +1482,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   to its `card run`, now ends the wait within 2 seconds: card runs the service's STOP and refuses the job (130),
   `stopped by card stop while waiting for NAME to answer` (or `by SIGTERM`). Before, nothing could end it until the
   service's WAIT ran out. Written by Miao through `lmt-code` (first round; a blank line's spaces tidied here).
+- 11 December 2026: card has a long-jobs window (bernstein's Request 61): `LONG_WINDOW=HH:MM-HH:MM` in card.conf
+  (UTC), `card window open|close` (the owner only), a job's size (its limit plus the WAIT of services it uses that are
+  not loaded), and `card status` showing the window and why a job is held. Jobs are now ranked short or long by their
+  size, not their limit alone: a short job that uses a service that is not loaded may now count as long. Without
+  LONG_WINDOW nothing else changes. See "card window and the long-jobs window". Written here, not by Miao (PLAN.md,
+  Settled 82). Not built yet: `card run --detach`, and `card run --dry-run` saying whether a job would be held.
 
 ## Contributing
 

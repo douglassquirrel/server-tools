@@ -3,7 +3,7 @@
 LONG_WINDOW in card.conf gives the window's hours in UTC, as minutes of the day (start, end); it may cross midnight.
 `card window open|close` sets state["window"] = {"open", "until", "who"}, which counts instead of the hours until
 "until", the window's next edge by its hours. A long job is one whose size is over SHORT."""
-from servertools.cardbase import clock_time, format_duration
+from servertools.cardbase import CardError, clock_time, format_duration
 
 DAY = 86400
 
@@ -105,3 +105,29 @@ def gives_way_to(state, conf, job, now):
     if first is None or first["id"] == job["id"] or is_long(first, conf):
         return None
     return turn
+
+
+def window_facts(state, conf, now):
+    """The window for card status --json; None without LONG_WINDOW."""
+    if "LONG_WINDOW" not in conf:
+        return None
+    hand = set_by_hand(state, now)
+    return {"hours": hours_words(conf), "open": is_open(state, conf, now),
+            "next_edge": hand["until"] if hand else next_edge(conf, now), "set_by": hand["who"] if hand else None}
+
+
+def command_window(folder, args, clock):
+    """card window open|close: the owner opens or shuts the window until its next edge by its hours."""
+    conf = folder.conf
+    if "LONG_WINDOW" not in conf:
+        raise CardError("card: card.conf has no LONG_WINDOW: add a line LONG_WINDOW=HH:MM-HH:MM (UTC), such as "
+                        "00:00-06:30.", 121)
+    if args.who != conf["OWNER"]:
+        raise CardError(f"card: only {conf['OWNER']}, the card's owner, may open or shut the long-jobs window: it is "
+                        "unchanged.", 121)
+    now = clock.now()
+    with folder.changing(now) as state:
+        state["window"] = {"open": args.how == "open", "until": next_edge(conf, now), "who": args.who}
+        line = window_line(state, conf, now)
+    print(line)
+    return 0

@@ -40,7 +40,6 @@ def state_while_waiting(clock, folder, process, seen):
 
 # A job's size, kept when it is queued
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_a_job_is_queued_with_its_size_its_limit_and_the_wait_for_a_service_not_loaded(
         clock, folder, waits, stand_in_process, tmp_path):
     write_state(folder, [other_job(1, stand_in_process)])
@@ -51,7 +50,6 @@ def test_a_job_is_queued_with_its_size_its_limit_and_the_wait_for_a_service_not_
     assert [job["size"] for job in seen["jobs"] if job["id"] == 2] == [720]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_a_service_already_loaded_adds_nothing_to_a_jobs_size(clock, folder, waits, stand_in_process):
     write_state(folder, [other_job(1, stand_in_process)])
     state = read_state(folder)
@@ -88,7 +86,6 @@ def test_with_no_wait_a_held_job_is_refused_saying_why(clock, folder, capsys):
 
 # card window open|close
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_the_owner_opens_the_window_until_its_hours_begin(clock, folder, capsys):
     with_window(folder)
     assert window(clock, folder, "open") == 0
@@ -97,7 +94,6 @@ def test_the_owner_opens_the_window_until_its_hours_begin(clock, folder, capsys)
         "Long-jobs window: 00:00Z to 06:30Z, open: opened by ana until 00:00Z, then by its hours.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_the_owner_shuts_the_window_inside_its_hours_until_they_end(clock, folder, capsys):
     with_window(folder)
     clock.time = START + 17 * 3600
@@ -107,7 +103,6 @@ def test_the_owner_shuts_the_window_inside_its_hours_until_they_end(clock, folde
         "Long-jobs window: 00:00Z to 06:30Z, shut: shut by ana until 06:30Z, then by its hours.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_a_job_held_for_the_window_starts_once_the_owner_opens_it(clock, folder, tmp_path, capsys):
     with_window(folder)
     clock.at(30, lambda: window(clock, folder, "open"))
@@ -119,7 +114,6 @@ def test_a_job_held_for_the_window_starts_once_the_owner_opens_it(clock, folder,
     assert read_state(folder)["ended"][0]["started"] == START + 30
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_only_the_owner_may_open_or_shut_the_window(clock, folder, capsys):
     with_window(folder)
     assert window(clock, folder, "open", "--who", "film") == 121
@@ -128,14 +122,12 @@ def test_only_the_owner_may_open_or_shut_the_window(clock, folder, capsys):
     assert not (folder / "state.json").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_card_window_without_long_window_is_refused(clock, folder, capsys):
     assert window(clock, folder, "open") == 121
     assert capsys.readouterr().err == (
         "card: card.conf has no LONG_WINDOW: add a line LONG_WINDOW=HH:MM-HH:MM (UTC), such as 00:00-06:30.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_card_window_takes_open_or_close_only(clock, folder, capsys):
     with_window(folder)
     assert window(clock, folder, "wide") == 2
@@ -144,7 +136,6 @@ def test_card_window_takes_open_or_close_only(clock, folder, capsys):
 
 # card status
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_status_shows_the_window_and_why_a_long_job_is_held(clock, folder, stand_in_process, capsys):
     with_window(folder)
     write_state(folder, [other_job(1, stand_in_process, who="voices", limit=600),
@@ -162,7 +153,6 @@ def test_status_shows_the_window_and_why_a_long_job_is_held(clock, folder, stand
     )
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_status_json_gives_the_window_and_each_held_jobs_reason(clock, folder, stand_in_process, capsys):
     with_window(folder)
     write_state(folder, [other_job(2, stand_in_process, state="waiting", limit=7200),
@@ -183,7 +173,6 @@ def test_status_without_long_window_has_no_window_line(clock, folder, capsys):
 
 # A long job running by day gives way to a short one
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_by_day_a_long_stoppable_job_gives_way_to_a_short_one_and_starts_again_after(
         clock, folder, stand_in_process, tmp_path, capsys):
     with_window(folder)

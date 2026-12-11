@@ -20,6 +20,8 @@ from servertools.cardstate import (
     run_code,
     turn_key,
 )
+from servertools.cardwindow import held as held_why
+from servertools.cardwindow import window_facts, window_line
 
 INSTALLED = Path(__file__).resolve().parent.parent / "INSTALLED"
 
@@ -105,6 +107,9 @@ def command_status(folder, args, clock):
                "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}
         if inst is not None:
             out["installed"] = inst
+        if "LONG_WINDOW" in folder.conf:
+            out["long_window"] = window_facts(state, folder.conf, now)
+            out["waiting"] = [dict(job, held=held_why(state, folder.conf, job, now)) for job in waiting]
         if has_services:
             out["loaded"] = state.get("loaded", {})
         print(json.dumps(out))
@@ -129,6 +134,9 @@ def command_status(folder, args, clock):
         print(f"Reservations waiting, in turn order: {turns}.")
     if state.get("stop_after"):
         print(plan_line(state["stop_after"]))
+    window = window_line(state, folder.conf, now)
+    if window:
+        print(window)
     if running:
         job = running[0]
         print(f"Running: {label(job)} since {clock_time(job['started'])}, "
@@ -137,7 +145,8 @@ def command_status(folder, args, clock):
         print("Running: nothing.")
     print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
     for job in waiting:
-        print(f"  {label(job)}, {job_line(job)}")
+        why = held_why(state, folder.conf, job, now)
+        print(f"  {label(job)}, {why}; {job_line(job)}" if why else f"  {label(job)}, {job_line(job)}")
     print("Ended lately:" if state["ended"] else "Ended lately: nothing.")
     for entry in state["ended"][-10:]:
         print(f"  {ending_line(entry)}")

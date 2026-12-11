@@ -2,7 +2,6 @@
 import json
 import subprocess
 
-import pytest
 from conftest import STUBS, read_state
 
 from servertools import servercard
@@ -102,7 +101,6 @@ def test_with_several_servers_one_must_be_named(site, capfd):
     assert server_card("--server", "gex", "status") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code (Request 61)")
 def test_refuses_a_verb_card_does_not_have(site, capfd):
     assert server_card("start") == 2
     assert capfd.readouterr().err.splitlines()[-1] == (

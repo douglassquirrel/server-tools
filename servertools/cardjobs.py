@@ -20,7 +20,7 @@ from servertools.cardbase import (
     to_caller,
 )
 from servertools.cardload import start_used, stop_unused
-from servertools.cardservices import check_services, services_part
+from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
     active_reservation,
     describe,
@@ -33,6 +33,7 @@ from servertools.cardstate import (
     record_end,
     why_waiting,
 )
+from servertools.cardwindow import gives_way_to, job_size
 
 
 def new_job(state, args, now):
@@ -60,10 +61,20 @@ def check_name(name):
     return name
 
 
+def size_now(folder, job, state):
+    """The job's size: its limit, and the WAIT of each service it uses that is not on the record as loaded."""
+    if not job["uses"]:
+        return job["limit"]
+    usable, _unusable, _error = get_services_list(folder)
+    return job_size(job["limit"], job["uses"], {service["name"]: service["wait"] for service in usable},
+                    state.get("loaded", {}))
+
+
 def queue(folder, args, clock):
     """Put the job in the queue; with --no-wait, refuse instead if it cannot start now."""
     with folder.changing(clock.now()) as state:
         job = new_job(state, args, clock.now())
+        job["size"] = size_now(folder, job, state)
         state["next"] += 1
         state["jobs"].append(job)
         reason = why_waiting(state, folder.conf, job, clock.now())
@@ -131,6 +142,7 @@ def command_run(folder, args, clock):
     if args.dry_run:
         state = looking(folder, clock.now())
         job = new_job(state, args, clock.now())
+        job["size"] = size_now(folder, job, state)
         state["jobs"].append(job)
         reason = why_waiting(state, folder.conf, job, clock.now())
         stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
@@ -188,6 +200,11 @@ def run_queued(folder, job, clock):
         outcome, code = watch(folder, job, child, clock)
         end_leftovers(child, number, folder.conf["GRACE"], clock)
         finish_copying(child)
+        if outcome == "gave way":
+            put_back(folder, number, clock, requeued=False)
+            say(f"job {number} is stopped for job {job['gave_way_to']}, a short job, outside the long-jobs window; "
+                "it will start again when no short job waits.")
+            continue
         if outcome != "reserved":
             break
         reservation = put_back(folder, number, clock)
@@ -294,13 +311,17 @@ def watch(folder, job, child, clock):
         reservation = active_reservation(state, clock.now())
         if job["stoppable"] and reservation and reservation["who"] != job["who"] and reservation.get("until") is not None:
             return "reserved", stop(child, job["id"], grace, clock)
+        job["gave_way_to"] = gives_way_to(state, folder.conf, job, clock.now())
+        if job["gave_way_to"] is not None:
+            return "gave way", stop(child, job["id"], grace, clock)
 
 
-def put_back(folder, number, clock):
-    """Put a job stopped for a reservation back at the head of the queue; the reservation."""
+def put_back(folder, number, clock, requeued=True):
+    """Put a stopped job back in the queue: at its head after a reservation (the reservation is returned), or among
+    the long jobs after giving way to a short one by day."""
     with folder.changing(clock.now()) as state:
         job = next(other for other in state["jobs"] if other["id"] == number)
-        job["state"], job["started"], job["requeued"] = "waiting", None, True
+        job["state"], job["started"], job["requeued"] = "waiting", None, requeued
         return active_reservation(state, clock.now())
 
 

@@ -228,3 +228,14 @@ def test_without_long_window_a_running_long_job_does_not_give_way():
     conf = {key: value for key, value in CONF.items() if key != "LONG_WINDOW"}
     running = job(1, stoppable=True, state="running", started=START - 60)
     assert window().gives_way_to(state_of(running, job(2, limit=120)), conf, running, START) is None
+
+
+def test_the_window_for_status_json_when_opened_by_hand():
+    opened = {"open": True, "until": at(0, day=DAY + 86400), "who": "ana"}
+    assert window().window_facts(state_of(window_set=opened), CONF, START) == {
+        "hours": "00:00Z to 06:30Z", "open": True, "next_edge": at(0, day=DAY + 86400), "set_by": "ana"}
+
+
+def test_no_window_for_status_json_without_long_window():
+    conf = {key: value for key, value in CONF.items() if key != "LONG_WINDOW"}
+    assert window().window_facts(state_of(), conf, START) is None

@@ -35,6 +35,7 @@ from servertools.cardreserve import command_release, command_reserve
 from servertools.cardservices import command_services, parse_service
 from servertools.cardstate import Folder, whose_turn
 from servertools.cardstatus import command_status, command_usage, command_wait, job_line
+from servertools.cardwindow import command_window
 
 # Names reached through `card` as before the split; card's parts live in the card*.py modules beside this one.
 __all__ = ["GONE", "KEEP_ENDED", "CardError", "Clock", "Folder", "build_parser", "is_alive", "job_line", "main",
@@ -46,7 +47,7 @@ EXIT_CODES = """exit codes:
   120  the folder or its card.conf is missing or wrong
   121  refused: --no-wait and the job cannot start now, or reserved for another name; stop: the
        job is another name's; stop-after, cancel-stop: no SHUTDOWN, a stop already planned, a job not
-       waiting or running, or another name's plan
+       waiting or running, or another name's plan; window: no LONG_WINDOW, or not the owner
   122  the job was stopped at its limit
   123  the command could not be started
   124  card itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up
@@ -126,13 +127,18 @@ def build_parser():
     services.add_argument("--json", action="store_true", help="the same facts as JSON, for programs")
     services.add_argument("--check", metavar="NAME", help="check if a service is correct and its programs exist")
 
+    window = verbs.add_parser("window", help="open or shut the long-jobs window (LONG_WINDOW in card.conf) until its "
+                                             "next edge; the owner only")
+    window.add_argument("how", choices=("open", "close"), help="open or close")
+    window.add_argument("--who", help="who asks (default: OWNER in card.conf); only the owner may")
+
     return parser
 
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
          "release": command_release, "wait": command_wait, "usage": command_usage,
          "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop,
-         "services": command_services}
+         "services": command_services, "window": command_window}
 
 
 def parse(argv):
@@ -177,7 +183,7 @@ def main(argv, clock=None):
             raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that "
                             "holds card.conf")
         folder = Folder(where)
-        if args.verb == "reserve" and not args.who:
+        if args.verb in ("reserve", "window") and not args.who:
             args.who = folder.conf["OWNER"]
         return VERBS[args.verb](folder, args, clock)
     except CardError as error:
