@@ -364,6 +364,30 @@ NEEDS=40G
 WAIT=20m
 ```
 
+A service that answers over HTTP, a language model above all, may also say where and how, so that a job using it can
+learn that from `card services --json`; each line is optional:
+
+- `ENDPOINT`: the URL it answers at; it must begin `http://` or `https://` and hold no space.
+- `MODEL`: the name a request sends, as any text.
+- `CONTEXT`: the context window in tokens it was started with, a whole number (the digits 0 to 9, not 0).
+
+A bad one makes the file unusable, with the line and why (`chat.conf line 9: CONTEXT: 'lots' is not a whole number
+of tokens: give one such as 131072`). `services` shows each one given after `health:`; `--json` gives `endpoint`,
+`model` and `context` for every service, null where not given. From an invented folder:
+
+```
+$ ./card services
+chat (model-manager-tools), needs 60G
+  start: sh -c 'echo starting'
+  stop: /bin/echo stopping
+  health: /bin/echo ok
+  endpoint: http://127.0.0.1:8000/v1/chat/completions
+  model: example/chat-model
+  context: 131072 tokens
+$ ./card services --json
+{"services": [{"name": "chat", "start": ["sh", "-c", "echo starting"], "stop": ["/bin/echo", "stopping"], "health": ["/bin/echo", "ok"], "maintainer": "model-manager-tools", "needs": "60G", "wait": 600, "endpoint": "http://127.0.0.1:8000/v1/chat/completions", "model": "example/chat-model", "context": 131072}], "unusable": []}
+```
+
 Before a job runs, `card run` stops the loaded services the job neither uses nor keeps, and starts those
 it uses that do not answer (see "card run"). Because `START` and `STOP`
 will run as `card`'s own user, a file anyone else could change is never used: the folder and each
@@ -1398,6 +1422,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   checkout"). install's other refusal now reads `install takes only --dry-run, --commit REF and --who PROJECT
   --checkout FOLDER`, and `--help` lists both forms. Nothing else changes for `server-card install` alone. Written by
   Miao through `lmt-code` (two mending rounds). Not yet run against the real server.
+- 11 December 2026: card's service files may have `ENDPOINT=`, `MODEL=` and `CONTEXT=` (see "card services");
+  `card services --json` gives `endpoint`, `model` and `context` for every service, null where not given, and the
+  words for an unknown setting now end `NEEDS, WAIT, ENDPOINT, MODEL and CONTEXT`. Nothing changes for a file without
+  them. Written by Miao through `lmt-code` (two mending rounds). On the server once installed there.
 
 ## Contributing
 

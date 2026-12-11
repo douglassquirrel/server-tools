@@ -36,7 +36,6 @@ def card(clock, folder, *args):
     return card_main(clock, "--dir", str(folder), *args)
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
 def test_lists_each_line_given_after_health(clock, folder, services, capsys):
     assert card(clock, folder, "services") == 0
     assert capsys.readouterr().out == (
@@ -58,7 +57,6 @@ def test_lists_each_line_given_after_health(clock, folder, services, capsys):
         "  model: small\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
 def test_json_gives_endpoint_model_and_context_and_null_where_not_given(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--json") == 0
     common = {"maintainer": "model-manager-tools", "needs": None, "wait": 600, **COMMANDS}
@@ -71,14 +69,12 @@ def test_json_gives_endpoint_model_and_context_and_null_where_not_given(clock, f
         "unusable": []}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
 def test_check_passes_a_file_with_all_three(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--check", "alpha") == 0
     assert capsys.readouterr().out == (
         "card: service alpha: the file is right, and its programs are there (sh, /bin/echo, /bin/echo).\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
 def test_a_context_that_is_no_number_makes_the_file_unusable_naming_the_setting(clock, folder, services, capsys):
     write(services, "delta", BASE + "CONTEXT=lots\n")
     assert card(clock, folder, "services") == 129
@@ -90,7 +86,6 @@ def test_a_context_that_is_no_number_makes_the_file_unusable_naming_the_setting(
                                  "131072"}]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
 def test_check_of_a_bad_context_is_129_naming_the_setting(clock, folder, services, capsys):
     write(services, "delta", BASE + "CONTEXT=lots\n")
     assert card(clock, folder, "services", "--check", "delta") == 129
@@ -99,7 +94,6 @@ def test_check_of_a_bad_context_is_129_naming_the_setting(clock, folder, service
         "131072\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 42)")
 def test_check_of_an_endpoint_that_is_no_url_is_129_naming_the_setting(clock, folder, services, capsys):
     write(services, "delta", BASE + "ENDPOINT=localhost:8000\n")
     assert card(clock, folder, "services", "--check", "delta") == 129

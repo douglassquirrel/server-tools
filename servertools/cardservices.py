@@ -16,7 +16,7 @@ from servertools.cardbase import (
     unquote,
 )
 
-SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT")
+SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT", "ENDPOINT", "MODEL", "CONTEXT")
 
 
 def service_error(name, message):
@@ -24,9 +24,44 @@ def service_error(name, message):
     return CardError(f"card: service {name}: {message}", 129)
 
 
+def parse_endpoint(value, number, name):
+    """Validate ENDPOINT URL; raises CardError (code 129) if bad."""
+    if not value.startswith(("http://", "https://")) or any(c.isspace() for c in value):
+        msg = f"{name}.conf line {number}: ENDPOINT: '{value}' is not a URL: give one beginning http:// or https://"
+        raise service_error(name, msg)
+    return value
+
+
+def parse_context(value, number, name):
+    """Validate CONTEXT integer; raises CardError (code 129) if bad."""
+    if not (value.isascii() and value.isdigit()) or int(value) == 0:
+        msg = f"{name}.conf line {number}: CONTEXT: '{value}' is not a whole number of tokens: give one such as 131072"
+        raise service_error(name, msg)
+    return int(value)
+
+
+def apply_service_setting(data, key, value, number, name):
+    """Apply one setting from a service file to the data dictionary."""
+    if key in ("START", "STOP", "HEALTH"):
+        data[key.lower()] = split_service_command(value, number, key, name)
+    elif key == "MAINTAINER":
+        data["maintainer"] = value
+    elif key == "NEEDS":
+        data["needs"] = value
+    elif key == "WAIT":
+        data["wait"] = parse_wait(value, number, name)
+    elif key == "ENDPOINT":
+        data["endpoint"] = parse_endpoint(value, number, name)
+    elif key == "MODEL":
+        data["model"] = value
+    elif key == "CONTEXT":
+        data["context"] = parse_context(value, number, name)
+
+
 def parse_service(text, name):
     """Parse the text of a service file NAME.conf into its parts. Raises CardError (code 129) on problems."""
-    data = {"name": name, "start": None, "stop": None, "health": None, "maintainer": None, "needs": None, "wait": 600}
+    data = {"name": name, "start": None, "stop": None, "health": None, "maintainer": None, "needs": None,
+            "wait": 600, "endpoint": None, "model": None, "context": None}
     keys_seen = set()
 
     for number, line in enumerate(text.splitlines(), 1):
@@ -38,14 +73,7 @@ def parse_service(text, name):
         if not value:
             raise service_error(name, f"{name}.conf: {key} is empty")
         keys_seen.add(key)
-        if key in ("START", "STOP", "HEALTH"):
-            data[key.lower()] = split_service_command(value, number, key, name)
-        elif key == "MAINTAINER":
-            data["maintainer"] = value
-        elif key == "NEEDS":
-            data["needs"] = value
-        elif key == "WAIT":
-            data["wait"] = parse_wait(value, number, name)
+        apply_service_setting(data, key, value, number, name)
 
     for required in ("START", "STOP", "HEALTH", "MAINTAINER"):
         if required not in keys_seen:
@@ -83,7 +111,7 @@ def parse_service_line(line, number, name):
     if key not in SERVICE_KEYS:
         raise service_error(
             name,
-            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS and WAIT"
+            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL and CONTEXT"
         )
     return key, raw_value
 
@@ -187,6 +215,22 @@ def process_service_entry(entry, usable, unusable):
         unusable.append({"name": entry.stem, "why": msg})
 
 
+def print_service(service):
+    """Print one usable service's details to stdout."""
+    maintainer_part = f" ({service['maintainer']})"
+    needs_part = f", needs {service['needs']}" if service['needs'] else ""
+    print(f"{service['name']}{maintainer_part}{needs_part}")
+    print(f"  start: {format_command(service['start'])}")
+    print(f"  stop: {format_command(service['stop'])}")
+    print(f"  health: {format_command(service['health'])}")
+    if service.get("endpoint"):
+        print(f"  endpoint: {service['endpoint']}")
+    if service.get("model"):
+        print(f"  model: {service['model']}")
+    if service.get("context") is not None:
+        print(f"  context: {service['context']} tokens")
+
+
 def command_services(folder, args, clock):
     """card services: list services or check one."""
     if args.check:
@@ -207,12 +251,7 @@ def command_services(folder, args, clock):
         return 129 if unusable else 0
 
     for service in usable:
-        maintainer_part = f" ({service['maintainer']})"
-        needs_part = f", needs {service['needs']}" if service['needs'] else ""
-        print(f"{service['name']}{maintainer_part}{needs_part}")
-        print(f"  start: {format_command(service['start'])}")
-        print(f"  stop: {format_command(service['stop'])}")
-        print(f"  health: {format_command(service['health'])}")
+        print_service(service)
     for bad in unusable:
         print(f"{bad['name']}: cannot be used: {bad['why']}")
 
