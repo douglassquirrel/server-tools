@@ -70,7 +70,9 @@ def job_line(job):
     stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
     part = services_part(job)
     tail = f"; {part}" if part else ""
-    return f"limit {format_duration(job['limit'])}, {stopping}{tail}: {describe(job)}"
+    expect = job.get("expect")
+    expect_part = f", expected {format_duration(expect)}" if expect is not None else ""
+    return f"limit {format_duration(job['limit'])}{expect_part}, {stopping}{tail}: {describe(job)}"
 
 
 def loaded_line(record):

@@ -23,7 +23,6 @@ def ended(how="ended", took=2400, expect=None, code=0):
 
 # Task 55: the job line in card status
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 55)")
 def test_the_job_line_gives_the_expected_time_after_the_limit():
     assert job_line(job(expect=120)) == "limit 10m, expected 2m, cannot be stopped: make 'it now'"
 
