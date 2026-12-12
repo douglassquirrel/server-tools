@@ -124,3 +124,13 @@ a real `card run` whose job plans the stop on itself, on the real clock. `test_a
 `test_aws_server_stop_after.py` and `test_aws_server_firewall.py` use `aws_site`. `kept-scripts/break-card-stop-edges.sh`
 shows the four tests of card's rarer stop-after failures, written after the code, each fail on a copy with that path
 broken.
+
+`server-setup`'s tests (`tier1/test_server_setup_check.py`, `tier1/test_server_hold_parts.py`,
+`tier2/test_server_setup.py`, `tier2/test_server_hold.py`, `tier2/test_server_setup_hold.py`) answer from the stand-in
+`ssh`: phase 1's with one file for every call (`AFTER_TEST_SSH_ANSWER`), hold's with a folder of answers, one for each
+call in turn (`AFTER_TEST_SSH_ANSWERS`: `N`, `N.err`, `N.code`, `N.hang`, and what call N was sent kept in `N.in`).
+`hold`'s changing script is itself run under `sh` with `record-args` linked in as `apt-mark`, so the names and lines
+it is given reach apt-mark and the file exactly, however awkward. `serverhold.py` stands at 96%: not reached are a read
+failing after a change that failed (it says the server is not answering), the lost connection during `hold off`'s
+change (the same path as `on`'s, which is tested), the after-change words for a file "not as it should be" (status's
+are tested) and an action argparse cannot give; `serversetup.py` at 96%, its rarer failures of the operating system.

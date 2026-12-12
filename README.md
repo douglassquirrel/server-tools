@@ -51,8 +51,9 @@ The tenth is **`server-settings`**, run on the Mac: `server-settings check` read
 does and checks each server as they all check it before contacting it, contacting nothing and writing nothing. Run
 it at the start of a long task.
 
-The eleventh is **`server-setup`**, run on the Mac: phase 1 of a server's set-up, reading only: `inspect`, `check`
-(the card, the open module, the hold) and `baseline`.
+The eleventh is **`server-setup`**, run on the Mac: a server's set-up, in phases: `inspect`, `check` (the card, the
+open module, the hold) and `baseline`, which only read; and `hold status|on|off`, which keeps the NVIDIA driver and
+its kernel from being replaced unasked.
 
 ## Requirements
 
@@ -796,11 +797,13 @@ server-settings: /Users/ana/servers.conf: [server aws] has no projects line: add
 server-setup [--settings FILE] [--server NAME] inspect
 server-setup [--settings FILE] [--server NAME] check [--card TEXT]
 server-setup [--settings FILE] [--server NAME] baseline --out FOLDER
+server-setup [--settings FILE] [--server NAME] hold status
+server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]
 ```
 
-The machine set-up, from the Mac, in phases; the first is built, and **only reads**. Each verb finds and checks the
-server as every tool does, then makes one ssh call whose command (fixed, nothing of yours in it) changes nothing on the
-server.
+The machine set-up, from the Mac, in phases. Each verb finds and checks the server as every tool does. `inspect`,
+`check` and `baseline` **only read**: one ssh call each, whose command (fixed, nothing of yours in it) changes nothing
+on the server. `hold` is the first that changes something, and only what is said under "hold" below.
 
 - `inspect`: the machine's facts, as the server gives them: system and kernel, drives, the NVIDIA card, memory,
   processor, the packages held, what wants a reboot, and the space on `/` and `/data`.
@@ -834,6 +837,54 @@ server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12
 | 203 | the server does not answer over ssh, or not within 2 minutes |
 | 204 | `check`: a check failed |
 | 205 | `baseline`: the record cannot be written (it is there already, or its folder cannot be made) |
+| 206 | `hold status`: the hold is not complete |
+| 207 | `hold on` or `off`: the change failed on the server, or left the hold not as asked (what is not is said) |
+| 208 | `hold`: nothing to hold, or the kernel the server boots next cannot be read (nothing is changed) |
+
+### hold
+
+`hold` keeps the server's NVIDIA driver, and the kernel it was built for, from being replaced unasked (by
+unattended-upgrades, or an upgrade by hand), so that a reboot never leaves the card without its driver. What it holds:
+every installed package whose name begins `nvidia`, `libnvidia` or `linux-modules-nvidia`, and the packages that pull
+in the kernel the server boots next (on aws `linux-aws`, `linux-image-aws`, `linux-headers-aws`; on a plain Ubuntu
+machine `linux-virtual` and the like).
+
+- `hold status` reads only: each package held or not, and whether our own apt file is there as it should be. Exit 0
+  when all are held and the file is right, else 206.
+- `hold on` holds what is not yet held (`apt-mark hold`) and writes **our own** apt file,
+  `/etc/apt/apt.conf.d/52server-tools-hold`, whose `Unattended-Upgrade::Package-Blacklist` keeps unattended-upgrades
+  off the same packages. Ubuntu's own `50unattended-upgrades` is never touched: apt adds the two lists together.
+- `hold off` lets go only of what `hold on` holds, and removes only our file. It is how a deliberate update starts.
+- `--dry-run` says what `on` or `off` would change, and changes nothing. With nothing to change, neither changes
+  anything.
+- After a change it reads the server again and says what it found. As root the change runs as is; as another user,
+  through `sudo -n`, which must not ask for a password.
+
+Tried on a throwaway Ubuntu 26.04 machine (logging in as a user, so through `sudo -n`), 12 December 2026:
+
+```
+$ server-setup hold on --dry-run
+server-setup: setup-test: hold on: would hold 4: linux-headers-generic, linux-headers-virtual, linux-image-virtual, linux-virtual
+server-setup: setup-test: hold on: would write our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: setup-test: --dry-run: nothing was changed
+$ server-setup hold on
+server-setup: setup-test: hold on: held 4: linux-headers-generic, linux-headers-virtual, linux-image-virtual, linux-virtual
+server-setup: setup-test: hold on: wrote our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: setup-test: hold complete (4 of 4 held, and our file)
+$ server-setup hold off
+server-setup: setup-test: hold off: unheld 4: linux-headers-generic, linux-headers-virtual, linux-image-virtual, linux-virtual
+server-setup: setup-test: hold off: removed our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: setup-test: hold off (none of 4 held, no file of ours)
+```
+
+And on aws, where the packages were held by hand, reading only:
+
+```
+$ server-setup hold on --dry-run
+server-setup: aws: hold on: would hold 1: linux-aws
+server-setup: aws: hold on: would write our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: aws: --dry-run: nothing was changed
+```
 
 ## card-view
 
@@ -1357,13 +1408,13 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 1144 tests, about 70 to 115 seconds, coverage 99%
+.venv/bin/pytest          # the whole suite: 1664 tests, about 90 to 160 seconds on a busy Mac, coverage 98%
 .venv/bin/ruff check .    # lint
 ```
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
-for every tool but `server-run`, which is at 96%, and `aws-server`, `card` and `card-pause`, at 99% (`tests/README.md` says
-which lines and why). `aws-server`'s tests run with only the stand-ins and `/bin` on PATH, so the
+for most tools; `server-run` and `server-setup` (with `hold`) are at 96%, and `aws-server`, `card` and `card-pause`
+at 99% (`tests/README.md` says which lines and why). `aws-server`'s tests run with only the stand-ins and `/bin` on PATH, so the
 real `aws` and `osascript` cannot be reached: no test asks AWS anything or opens a dialog.
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
 what was changed here. No test is marked slow.
@@ -1652,6 +1703,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the service's WAIT (the longest card waits), so a short job from a cold service that answers in seconds (ComfyUI)
   is no longer counted long and held for the long-jobs window. A service card has never seen start still counts its
   WAIT. film-director-tools' Request 13; written by Miao through `lmt-code` (two tasks, no mending round).
+- 12 December 2026: `server-setup hold status|on|off [--dry-run]`: holds the NVIDIA driver and the packages that pull in
+  the kernel the server boots next, and writes its own apt file so that unattended-upgrades leaves them alone; `hold
+  off` undoes exactly that. New codes 206, 207, 208 (see "server-setup"). Written by Miao through `lmt-code` (two
+  tasks: three rounds, two of them mending, then one round; lint tidies here). Tried on a throwaway Ubuntu machine;
+  on aws read only so far.
 
 ## Contributing
 
