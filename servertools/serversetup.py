@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import serverhold, servers
+from servertools import serverdriver, serverhold, servers
 
 TIME_LIMIT = 120
 OWN_CODES = {120: 200, 121: 201, 122: 202}
@@ -25,7 +25,13 @@ EXIT_CODES = """exit codes: server-setup's own:
   205  baseline: the record cannot be written
   206  hold status: the hold is not complete
   207  hold on or off: the change failed, or left the hold not as asked
-  208  hold: nothing to hold, or the kernel booted next cannot be read"""
+  208  hold: nothing to hold, or the kernel booted next cannot be read
+  209  driver install: the hold is on (hold off first)
+  210  driver install: no driver to choose, or the one named is not offered or not open
+  211  driver: ubuntu-drivers is not on the server
+  212  driver install: the card is in use
+  213  driver install: not approved in the dialog
+  214  driver install: the install failed, or did not take"""
 
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
@@ -76,8 +82,11 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] check [--card TEXT]\n"
               "server-setup [--settings FILE] [--server NAME] baseline --out FOLDER\n"
               "server-setup [--settings FILE] [--server NAME] hold status\n"
-              "server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]",
-        description="Read a server: inspect its facts, check its graphics card, or record a baseline.",
+              "server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]\n"
+              "server-setup [--settings FILE] [--server NAME] driver list\n"
+              "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]",
+        description=("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, "
+                     "hold its driver and kernel, and install the driver."),
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -92,6 +101,10 @@ def build_parser():
     p_hold = subparsers.add_parser("hold", help="hold the NVIDIA driver and its kernel, or let them go")
     p_hold.add_argument("action", choices=["status", "on", "off"])
     p_hold.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+    p_driver = subparsers.add_parser("driver", help="list the NVIDIA drivers offered, or install one")
+    p_driver.add_argument("action", choices=["list", "install"])
+    p_driver.add_argument("--driver", metavar="NAME", help="the driver to install (default: see --help)")
+    p_driver.add_argument("--dry-run", action="store_true", help="say what would be installed, and install nothing")
     return parser
 
 
@@ -348,10 +361,18 @@ def do_hold(settings, server, name, action, dry_run):
     return serverhold.hold(settings, server, name, action, dry_run)
 
 
+def do_driver(settings, server, name, action, driver_name, dry_run):
+    """Run driver on the server."""
+    return serverdriver.driver(settings, server, name, action, driver_name, dry_run)
+
+
 def run_command(args, now):
     """Run the chosen verb; returns the exit code."""
     if args.verb == "hold" and args.action == "status" and args.dry_run:
         print("server-setup: --dry-run is for hold on and hold off", file=sys.stderr)
+        return 2
+    if args.verb == "driver" and args.action == "list" and (args.driver or args.dry_run):
+        print("server-setup: --driver and --dry-run are for driver install", file=sys.stderr)
         return 2
     try:
         settings, name, server = get_server(args)
@@ -368,6 +389,8 @@ def run_command(args, now):
             return do_baseline(settings, server, name, args.out, now)
         elif args.verb == "hold":
             return do_hold(settings, server, name, args.action, args.dry_run)
+        elif args.verb == "driver":
+            return do_driver(settings, server, name, args.action, args.driver, args.dry_run)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
