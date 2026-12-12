@@ -1707,7 +1707,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the kernel the server boots next, and writes its own apt file so that unattended-upgrades leaves them alone; `hold
   off` undoes exactly that. New codes 206, 207, 208 (see "server-setup"). Written by Miao through `lmt-code` (two
   tasks: three rounds, two of them mending, then one round; lint tidies here). Tried on a throwaway Ubuntu machine;
-  on aws read only so far.
+  on aws, held since 19:16Z (14 packages and our file).
 
 ## Contributing
 
