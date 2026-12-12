@@ -1,4 +1,7 @@
 """Tier 2: card status and card wait, which only read."""
+import os
+
+import pytest
 from conftest import START, card_main, end, other_job, read_state, write_state
 
 
@@ -117,6 +120,7 @@ def test_status_names_a_job_that_could_not_start_or_was_stopped_with_card(clock,
     ]
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 60)")
 def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_in_process, capsys):
     import json
     running = other_job(1, stand_in_process, who="voices", stoppable=True)
@@ -128,21 +132,23 @@ def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_i
     assert card_main(clock, "--dir", str(folder), "status", "--json") == 0
     assert json.loads(capsys.readouterr().out) == {
         "reservation": {"who": "ana", "until": START + 600},
-        "running": running,
-        "waiting": [short_wait, long_wait],
+        "running": dict(running, short=False),   # its limit, 1h, against card's own SHORT, 30m (Request 68)
+        "waiting": [dict(short_wait, short=True), dict(long_wait, short=False)],
         "ended": [ended(number) for number in range(3, 13)],
         "reservations_waiting": [],
         "memory": None,
         "stop_after": None,
+        "short": 1800,
     }
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 60)")
 def test_status_as_json_of_an_idle_card(clock, folder, capsys):
     import json
     card_main(clock, "--dir", str(folder), "status", "--json")
     assert json.loads(capsys.readouterr().out) == {
         "reservation": None, "running": None, "waiting": [], "ended": [],
-        "reservations_waiting": [], "memory": None, "stop_after": None}
+        "reservations_waiting": [], "memory": None, "stop_after": None, "short": 1800}
 
 
 def test_status_lists_a_job_that_never_started_and_every_ending_after_it(clock, folder, capsys):
