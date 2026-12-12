@@ -3,15 +3,10 @@ nothing (Miao task 51; film-director-tools' Request 08; Settled 88; PLAN.md "The
 start, and server-settings check", (B)).
 
 The servers are invented; the stand-in ssh records any call, and none is made."""
-import os
 import shutil
 import subprocess
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import STUBS, no_line, remove_setting, set_setting
 
 from servertools import serversettings

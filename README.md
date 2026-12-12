@@ -47,6 +47,10 @@ answering, or not set up), with no AWS key, and changes nothing.
 The ninth is **`card-pause`**, run on the Mac by the server's owner: it takes the card for him without stopping
 anyone's job, makes the time longer or ends it, and says what runs and waits, in plain words.
 
+The tenth is **`server-settings`**, run on the Mac: `server-settings check` reads the settings file as every tool
+does and checks each server as they all check it before contacting it, contacting nothing and writing nothing. Run
+it at the start of a long task.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -79,7 +83,7 @@ export CARD_DIR=~/card-queue
 Every user of the card must use the same folder (give it with `--dir DIR` or `CARD_DIR`).
 
 On the Mac, the tools that reach a server (`server-card`, `card-pause`, `after-job`, `server-run`, `server-copy`,
-`server-up`, `card-view`, `aws-server`) read one settings file (see "The settings file" under after-job). They look for
+`server-up`, `card-view`, `aws-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
 it in `--settings FILE`, then in `SERVER_TOOLS_SETTINGS`, then as `servers.conf` in the folder you run them from. To
 run them from any folder, name it once in your shell's startup file (`~/.zshrc` for Terminal's zsh), then open a new
 Terminal window:
@@ -747,6 +751,38 @@ stdout as well).
 | 141 | the server is not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
 | 143 | not answering: stopped, starting, or unreachable from here |
+
+## server-settings
+
+```
+server-settings check [--settings FILE] [--server NAME]
+```
+
+Reads the settings file (found as every tool finds it) and checks each server in it, in the file's order, or only
+the one `--server` names, as every tool checks a server before it contacts it: the server is in the file, has a
+`card` and a `projects` line, has the four AWS lines all or none, is in known_hosts, and its key can be read. Every
+server is checked before anything is said. It contacts no server and writes nothing, not even a log. Run it at the
+start of a long task, so that a line missing for its last step is found before its first.
+
+```
+$ server-settings check
+server-settings: /Users/ana/servers.conf is right: server aws has address, user, key, card, projects and the AWS lines
+```
+
+A server with no AWS lines is said as `has address, user, key, card and projects`. The first wrong server stops it,
+with that server's refusal, the one every tool would give, on stderr:
+
+```
+server-settings: /Users/ana/servers.conf: [server aws] has no projects line: add one, such as projects = /data/work (every step of server-tools needs it)
+```
+
+| Code | Meaning |
+|---|---|
+| 0 | the settings file is right for every server checked |
+| 2 | bad arguments |
+| 190 | the settings file is missing or wrong, names no server, or a server lacks a line |
+| 191 | the server is not in the settings file, or not in known_hosts |
+| 192 | the server's key cannot be read |
 
 ## card-view
 
@@ -1535,6 +1571,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   ones could each wait for the other. And a long job that can be stopped gives way to a short one while its service is
   still starting, not only once its command runs. Both count only for `card run`s started after the install. Written
   here, not by Miao, at Squirrel's word (PLAN.md, Settled 98).
+- 12 December 2026: a new command, `server-settings check`, checks the settings file as every tool does, contacting
+  nothing: one line per server when all are right, else the first refusal (exit 190, 191 or 192). Call it at the start
+  of a long task. See "server-settings". Written by Miao through `lmt-code` (no mending round).
 
 ## Contributing
 
