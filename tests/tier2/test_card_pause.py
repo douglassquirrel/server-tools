@@ -5,12 +5,13 @@ The server is the tests' invented one: the stand-in ssh runs the real card here,
 on the real clock. Jobs "running" or "waiting" belong to a real child process of the test, as in card's own tests."""
 import json
 import math
+import os
 import shlex
 import subprocess
 import time
 
 import pytest
-from conftest import START, STUBS, other_job, read_state
+from conftest import START, STUBS, no_line, other_job, read_state
 
 from servertools import cardpause
 
@@ -192,10 +193,11 @@ def test_a_server_it_cannot_reach_is_143(site, capfd):
         "never starts a server.\n")
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_a_server_with_no_card_line_is_refused(site, capfd):
     site.write_settings(card=False)
     assert card_pause() == 140
-    assert capfd.readouterr().err.startswith("card-pause: server gex has no card in ")
+    assert capfd.readouterr().err == no_line("card-pause", site.settings, "card")
     assert card_words(site) == []
 
 

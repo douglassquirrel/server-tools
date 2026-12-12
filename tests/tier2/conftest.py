@@ -121,6 +121,16 @@ def set_setting(path, key, value):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+EXAMPLES = {"card": "card = /data/work/server-tools/current/card --dir /data/card-queue",
+            "projects": "projects = /data/work"}
+
+
+def no_line(program, settings, key, server="gex"):
+    """The whole settings check's refusal of a server with no `key` line (Request 08, Settled 88), with its newline."""
+    return (f"{program}: {settings}: [server {server}] has no {key} line: add one, such as {EXAMPLES[key]} (every step "
+            "of server-tools needs it)\n")
+
+
 def remove_setting(path, key):
     """Take every `key = ...` line out of the settings file, for a test of a server without it."""
     lines = path.read_text(encoding="utf-8").splitlines()

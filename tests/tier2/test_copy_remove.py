@@ -7,8 +7,9 @@ import os
 import sys
 
 import pytest
+from conftest import no_line
 
-from servertools import copyremove, servers
+from servertools import copyremove, servercopy, servers
 from servertools.copybase import Refused
 
 
@@ -182,13 +183,12 @@ def test_the_projects_folder_alone_decides_with_no_owners_section(site, disk, ca
     assert not (jobs / "J1").exists() and not (clips / "c1.mp4").exists()
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_a_server_with_no_projects_line_is_refused_before_connecting(site, disk, capfd):
     jobs, _clips, _other = disk
     without(site, "projects =")
-    assert rm(site, "film", jobs / "J1") == 158
-    assert capfd.readouterr().err == (
-        "server-copy: the settings name no projects folder for server gex: add a line projects = FOLDER (such as "
-        "/data/work) under [server gex]; nothing was removed\n")
+    assert servercopy.main(["--who", "film", "rm", str(jobs / "J1")]) == 150   # through main, which says the refusal
+    assert capfd.readouterr().err == no_line("server-copy", site.settings, "projects")
     assert site.ssh_calls() == []
     assert (jobs / "J1").exists()
 

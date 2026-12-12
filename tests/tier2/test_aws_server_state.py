@@ -1,5 +1,6 @@
 """Tier 2: aws-server state, and what every verb refuses before it asks AWS anything."""
 import json
+import os
 
 import pytest
 from conftest import OLD_ADDRESS, STUBS
@@ -106,13 +107,14 @@ def test_refuses_with_no_settings_file(aws_site, clock, capfd):
     assert capfd.readouterr().err.startswith(f"aws-server: there is no settings file {aws_site.settings}: ")
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_refuses_a_server_with_no_aws_keys(aws_site, clock, capfd):
     text = aws_site.settings.read_text()
     aws_site.settings.write_text(text.replace("aws_instance = i-0123456789abcdef0\n", ""))
     assert aws_server(clock, "state") == 170
     assert capfd.readouterr().err == (
-        f"aws-server: {aws_site.settings}: [server aws] aws_instance '' is not an instance id: it is i- and hex "
-        "digits, such as i-0123456789abcdef0\n")
+        f"aws-server: {aws_site.settings}: [server aws] has aws_region but no aws_instance: a server on AWS needs "
+        "aws_instance, aws_region, aws_secret and hourly_cost\n")
 
 
 def test_refuses_a_server_not_in_the_settings(aws_site, clock, capfd):

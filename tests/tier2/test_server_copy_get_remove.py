@@ -4,6 +4,7 @@ The stand-in ssh runs the server's side here; `disk` (conftest) is film's two fo
 import os
 
 import pytest
+from conftest import no_line
 
 from servertools import servercopy
 
@@ -129,13 +130,12 @@ def test_get_remove_needs_no_owners_section(site, disk, capfd, tmp_path):
     assert not (jobs / "J1").exists()
 
 
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_get_remove_with_no_projects_line_is_refused_before_anything_is_copied(site, disk, capfd, tmp_path):
     jobs, _clips, _other = disk
     without(site, "projects =")
-    assert server_copy("--remove", "--who", "film", "get", jobs / "J1", tmp_path / "home") == 158
-    assert capfd.readouterr().err == (
-        "server-copy: the settings name no projects folder for server gex: add a line projects = FOLDER (such as "
-        "/data/work) under [server gex]; nothing was removed\n")
+    assert server_copy("--remove", "--who", "film", "get", jobs / "J1", tmp_path / "home") == 150
+    assert capfd.readouterr().err == no_line("server-copy", site.settings, "projects")
     assert site.ssh_calls() == []
     assert not (tmp_path / "home").exists()
 

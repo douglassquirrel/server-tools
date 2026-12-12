@@ -1,7 +1,9 @@
 """Tier 2: aws-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
+import os
 
-from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, remove_setting, with_card
+import pytest
+from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
 
 from servertools import awsserver
 
@@ -45,11 +47,13 @@ def test_state_json_gives_the_card(aws_site, clock, capfd, monkeypatch):
         "running": None, "waiting": 0, "reserved": None, "idle_since": "2027-01-15T07:35:00Z", "idle_minutes": 25}
 
 
-def test_state_json_gives_a_null_card_for_a_server_without_one(aws_site, clock, capfd):
+@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
+def test_state_refuses_a_server_without_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
-    assert aws_server(clock, "state", "--json") == 0
-    assert json.loads(capfd.readouterr().out)["card"] is None
+    assert aws_server(clock, "state", "--json") == 170
+    assert capfd.readouterr().err == no_line("aws-server", aws_site.settings, "card", server="aws")
+    assert aws_site.calls("aws") == []
 
 
 def test_a_card_that_cannot_be_reached_is_said_and_state_still_succeeds(aws_site, clock, capfd, monkeypatch):
