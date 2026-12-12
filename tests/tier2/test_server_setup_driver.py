@@ -82,12 +82,11 @@ def test_help_gives_the_driver_forms_its_six_codes_and_says_what_server_setup_is
     for line in ("  209  driver install: the hold is on (hold off first)\n",
                  "  210  driver install: no driver to choose, or the one named is not offered or not open\n",
                  "  211  driver: ubuntu-drivers is not on the server\n",
-                 "  212  driver install: the card is in use\n",
-                 "  213  driver install: not approved in the dialog\n",
                  "  214  driver install: the install failed, or did not take\n"):
         assert line in out
+    # 212, 213 and the rest of the description, as update changes them: test_server_setup_update.py
     assert ("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, hold its "
-            "driver and kernel, and install the driver.") in out
+            "driver and kernel, ") in out
     assert "Read a server:" not in out
 
 
