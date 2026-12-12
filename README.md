@@ -47,12 +47,12 @@ answering, or not set up), with no AWS key, and changes nothing.
 The ninth is **`card-pause`**, run on the Mac by the server's owner: it takes the card for him without stopping
 anyone's job, makes the time longer or ends it, and says what runs and waits, in plain words.
 
-The eleventh is **`server-setup`**, run on the Mac: phase 1 of a server's set-up, reading only: `inspect`, `check`
-(the card, the open module, the hold) and `baseline`.
-
 The tenth is **`server-settings`**, run on the Mac: `server-settings check` reads the settings file as every tool
 does and checks each server as they all check it before contacting it, contacting nothing and writing nothing. Run
 it at the start of a long task.
+
+The eleventh is **`server-setup`**, run on the Mac: phase 1 of a server's set-up, reading only: `inspect`, `check`
+(the card, the open module, the hold) and `baseline`.
 
 ## Requirements
 
