@@ -46,7 +46,6 @@ def test_a_long_limit_with_a_short_expected_time_is_not_held_for_the_window(cloc
     assert ran.exists()
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 54)")
 def test_a_long_expected_time_is_held_for_the_window_as_a_long_limit_is(clock, folder, capsys):
     with_window(folder)
     assert card_main(clock, "--dir", str(folder), "run", "--who", "film", "--name", "clip", "--limit", "2h", "--expect",

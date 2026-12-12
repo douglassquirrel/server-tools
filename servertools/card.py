@@ -15,6 +15,7 @@ from servertools.cardbase import (
     STOPPED,
     CardError,
     Clock,
+    format_duration,
     is_alive,
     on_hangup,
     on_signal,
@@ -76,6 +77,8 @@ def build_parser():
     run = verbs.add_parser("run", help="queue a command, wait its turn, run it")
     run.add_argument("--who", required=True, help="whose job this is")
     run.add_argument("--limit", required=True, help="the longest it may run: 90s, 45m, 2h")
+    run.add_argument("--expect", metavar="DURATION",
+                     help="the time the job is expected to take, at most its limit (default: the limit)")
     run.add_argument("--stoppable", action="store_true",
                      help="it may be stopped for a reservation and started again after")
     run.add_argument("--no-wait", action="store_true",
@@ -141,6 +144,20 @@ VERBS = {"run": command_run, "status": command_status, "reserve": command_reserv
          "services": command_services, "window": command_window}
 
 
+def _check_run_expect(args):
+    """Check --expect against --limit for the run verb."""
+    if args.expect is None:
+        return
+    expect_seconds = parse_duration(args.expect)
+    if expect_seconds > args.limit:
+        raise CardError(
+            f"card: --expect {format_duration(expect_seconds)} is longer than --limit "
+            f"{format_duration(args.limit)}: give the time the job is expected to take, at most its limit",
+            2
+        )
+    args.expect = expect_seconds
+
+
 def parse(argv):
     """The parsed arguments, with the limit read and the command's -- taken off."""
     parser = build_parser()
@@ -155,6 +172,7 @@ def parse(argv):
             raise CardError("card: give the command to run after --: "
                             "card run --who NAME --name TEXT --limit DURATION -- COMMAND", 2)
         args.limit = parse_duration(args.limit)
+        _check_run_expect(args)
         if args.name is None:
             raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
                             'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '
