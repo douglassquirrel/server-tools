@@ -802,7 +802,8 @@ It runs only while this command runs: stop it with Ctrl-C.
 
 The page shows the server (its address, whether it can be reached and how long it has been up, or
 since when it has not been reached and when it was last seen); the reservation; the job running
-(its number, who, its command, since when, its limit, whether it can be stopped); the reservations
+(its number, who, its command, since when, its limit, its expected time if it has one, and then when it is expected
+to end, `expected to end at 08:02Z`, or, past that, `2m over its expected 3m`; whether it can be stopped); the reservations
 and jobs waiting, in turn order; the card's memory in use (`MEMORY` in `card.conf`) and each process
 using the card, with its memory and its command line, marked when memory is held while no job runs;
 and the last ten jobs ended, newest first, with how each ended. It looks again every 30 seconds
@@ -1582,6 +1583,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   `projects`, the AWS lines): it says each on stderr (`... (not needed to copy files home): add one`) and copies as
   usual, so results can always be copied home. `get --remove`, `put`, `ls` and `rm` still refuse. Written by Miao
   through `lmt-code` (one long line wrapped here).
+- 12 December 2026: card-view gives the running job's expected end (`expected to end at 08:02Z`) and, past it, how far
+  over it is (`2m over its expected 3m`); each job's line already gave its expected time beside its limit. Restart a
+  card-view started before 06:14Z on 12 December to see either. bernstein's Request 65; written by Miao through
+  `lmt-code` (one long line wrapped here).
 
 ## Contributing
 

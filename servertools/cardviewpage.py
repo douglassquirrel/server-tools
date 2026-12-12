@@ -59,15 +59,31 @@ def server_html(look, name, address, now, last_seen, down_since, every):
             f'<p class="muted">What ssh said: {e(look["problem"])}</p>')
 
 
-def queue_html(status):
+def expected_words(job, now):
+    """Words about a running job's expected end time, or empty string if none."""
+    expect = job.get("expect")
+    if expect is None:
+        return ""
+    started = job["started"]
+    end = started + expect
+    if now <= end:
+        return f"expected to end at {clock_time(end)}, "
+    over = format_duration(now - end)
+    exp_str = format_duration(expect)
+    return f"{over} over its expected {exp_str}, "
+
+
+def queue_html(status, now):
     """The reservation, the job running, and what waits, in turn order."""
     held = status.get("reservation")
     parts = ["<h2>Now</h2><section class=\"card\">",
              row("Reserved", f"for {e(held['who'])} until {clock_time(held['until'])}" if held else "no")]
     running = status.get("running")
     if running:
+        expected = expected_words(running, now)
         parts.append(row("Running", f"{e(label(running))} since "
-                                    f"{clock_time(running['started'])}, " + command_html(job_line(running), 140),
+                                    f"{clock_time(running['started'])}, {expected}"
+                                    + command_html(job_line(running), 140),
                          "busy"))
     else:
         parts.append(row("Running", "nothing"))
@@ -116,7 +132,7 @@ def view_html(look, name, address, now, last_seen, down_since, every):
     if look["reachable"] and look["status"] is None:
         parts.append(f'<p class="problem">{e(look["problem"])}</p>')
     if look["status"] is not None:
-        parts += [queue_html(look["status"]), memory_html(look), ended_html(look["status"])]
+        parts += [queue_html(look["status"], now), memory_html(look), ended_html(look["status"])]
     return "".join(parts)
 
 
