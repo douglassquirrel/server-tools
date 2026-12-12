@@ -1045,6 +1045,14 @@ hourly_cost = 6.94 EUR
 The server must be in known_hosts, as for every tool here: its key there is the one a started server
 is checked against.
 
+Like every command here, aws-server refuses a server whose section lacks a line some step of server-tools needs
+(`card`, `projects`), before it asks AWS anything. `stop` is the one exception: stopping needs neither, and a server
+that costs money must always be stoppable. It says each missing line on stderr and stops the server as usual:
+
+```
+aws-server: /Users/ana/servers.conf: [server aws] has no projects line (not needed to stop the server): add one
+```
+
 ### state
 
 Reads only, and needs no OK: the state AWS gives (`running`, `stopped`, `pending`, `stopping`, …),
@@ -1514,6 +1522,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   server-card and card-pause 140, card-view 160, aws-server 170, after-job 120). So a line missing for a task's last
   step stops it at its first. server-run checks only its own lines, as before. Written by Miao through `lmt-code`
   (one mending round). (film-director-tools' Request 08; a check-only command, `server-settings check`, is to come.)
+- 12 December 2026: `aws-server stop` takes a server with no `card` or `projects` line: it says each such line on
+  stderr (`... has no projects line (not needed to stop the server): add one`) and stops the server as usual, so a
+  server can always be stopped. Every other verb still refuses it.
 
 ## Contributing
 

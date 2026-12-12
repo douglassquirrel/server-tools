@@ -1,13 +1,9 @@
 """Tier 2: aws-server stop takes a server that lacks a line some other step needs, says each such line and stops it
-(Miao task 52a; film-director-tools' Request 08; Settled 88; PLAN.md "The whole settings file checked at every
-start", (C)). Every other verb still refuses the server; stop still refuses one not in known_hosts (L1)."""
-import os
+(task 52a, written here as aws-server is: Settled 54; film-director-tools' Request 08; Settled 88; PLAN.md "The whole
+settings file checked at every start", (C)). Every other verb still refuses the server; stop still refuses one not in
+known_hosts (L1)."""
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import OLD_ADDRESS, no_line, remove_setting
 
 from servertools import awsserver

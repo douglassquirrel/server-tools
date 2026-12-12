@@ -324,13 +324,23 @@ class Run:
         try:
             self.settings = servers.read_settings(self.path, "aws-server")
             self.name = choose_server(self.settings, args.server, self.path)
-            self.server = servers.check_server(self.settings, self.name, "aws-server")
+            self.server = servers.check_server(self.settings, self.name, "aws-server", need_all=args.verb != "stop")
         except servers.ServerError as error:
             raise Refused(error.message, OWN_CODES[error.code]) from None
+        if args.verb == "stop":
+            self.say_not_needed()
         self.aws = aws_settings(self.server, self.name, self.path)
         self.keep_failed = False   # the state file could not be written: said once
         for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
             self.need(variable)
+
+    def say_not_needed(self):
+        """For stop: each line the server lacks that some other step needs, said on stderr (Settled 88 (C)). The AWS
+        lines are aws_settings' to refuse."""
+        for key in servers.missing_lines(self.server):
+            if key in ("card", "projects"):
+                print(f"aws-server: {self.path}: [server {self.name}] has no {key} line (not needed to stop the "
+                      "server): add one", file=sys.stderr)
 
     def need(self, variable):
         """A secret's value from the environment, or a refusal naming it (never its value)."""
