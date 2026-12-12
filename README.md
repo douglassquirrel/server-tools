@@ -53,7 +53,7 @@ it at the start of a long task.
 
 The eleventh is **`server-setup`**, run on the Mac: a server's set-up, in phases: `inspect`, `check` (the card, the
 open module, the hold) and `baseline`, which only read; and `hold status|on|off`, which keeps the NVIDIA driver and
-its kernel from being replaced unasked.
+its kernel from being replaced unasked; and `driver list|install`, the NVIDIA driver Ubuntu offers it.
 
 ## Requirements
 
@@ -799,6 +799,8 @@ server-setup [--settings FILE] [--server NAME] check [--card TEXT]
 server-setup [--settings FILE] [--server NAME] baseline --out FOLDER
 server-setup [--settings FILE] [--server NAME] hold status
 server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]
+server-setup [--settings FILE] [--server NAME] driver list
+server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases. Each verb finds and checks the server as every tool does. `inspect`,
@@ -840,6 +842,12 @@ server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12
 | 206 | `hold status`: the hold is not complete |
 | 207 | `hold on` or `off`: the change failed on the server, or left the hold not as asked (what is not is said) |
 | 208 | `hold`: nothing to hold, or the kernel the server boots next cannot be read (nothing is changed) |
+| 209 | `driver install`: the hold is on (run `hold off` first) |
+| 210 | `driver install`: no driver to choose, or the one named is not offered or not open |
+| 211 | `driver`: the server has no `ubuntu-drivers` (Ubuntu's package `ubuntu-drivers-common`) |
+| 212 | `driver install`: a process is using the card |
+| 213 | `driver install`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
+| 214 | `driver install`: the install failed on the server, or ran and the driver is not installed |
 
 ### hold
 
@@ -885,6 +893,39 @@ server-setup: aws: hold on: would hold 1: linux-aws
 server-setup: aws: hold on: would write our file /etc/apt/apt.conf.d/52server-tools-hold
 server-setup: aws: --dry-run: nothing was changed
 ```
+
+### driver
+
+`driver list` reads only: each NVIDIA driver Ubuntu offers the server for compute (`ubuntu-drivers list --gpgpu`),
+its kernel modules package, which is installed and which is running, and which one `driver install` would choose.
+`driver install` installs one, Ubuntu's own way: `ubuntu-drivers install --gpgpu nvidia:SUFFIX`, then `apt-get
+install -y nvidia-utils-BRANCH-server` (or `nvidia-utils-BRANCH`).
+
+- The driver: `--driver NAME`, one that `driver list` shows and an open one (the card needs the open kernel module).
+  Without it, the open driver already installed, or else the newest `-server-open` offered.
+- It refuses, changing nothing: while the hold is on (run `hold off` first, and `hold on` after); while any process
+  uses the card; when the server has no `ubuntu-drivers`; and without your OK, given in a dialog on the Mac that names
+  the driver and the server (Cancel is the default; nobody answering gives up after 5 minutes).
+- `--dry-run` says what it would install, after the same checks, and opens no dialog.
+- It never reboots and never holds: when it is done it says so, and what to do next (reboot, `server-setup check`,
+  `server-setup hold on`). The install is given 30 minutes.
+
+On aws, 12 December 2026 (reading only; the hold is on there):
+
+```
+$ server-setup driver list
+server-setup: aws: driver: nvidia-driver-595-server-open (modules linux-modules-nvidia-595-server-open-aws): installed, running 595.112.07
+server-setup: aws: driver: nvidia-driver-620-server-open (modules linux-modules-nvidia-620-server-open-aws)
+server-setup: aws: driver: nvidia-driver-580-server-open (modules linux-modules-nvidia-580-server-open-aws)
+server-setup: aws: driver: nvidia-driver-595-server (modules linux-modules-nvidia-595-server-aws): not open
+…
+server-setup: aws: driver install would choose nvidia-driver-595-server-open (installed already)
+$ server-setup driver install --driver nvidia-driver-620-server-open --dry-run
+server-setup: aws: the hold is on: run server-setup hold off first, and hold on after; nothing was installed
+```
+
+A real install has not yet been run by this command: it waits for a GPU server where the driver may change (see
+"Known limitations").
 
 ## card-view
 
@@ -1408,14 +1449,15 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 1664 tests, about 90 to 160 seconds on a busy Mac, coverage 98%
+.venv/bin/pytest          # the whole suite: 1730 tests, about 90 to 160 seconds on a busy Mac, coverage 98%
 .venv/bin/ruff check .    # lint
 ```
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
-for most tools; `server-run` and `server-setup` (with `hold`) are at 96%, and `aws-server`, `card` and `card-pause`
-at 99% (`tests/README.md` says which lines and why). `aws-server`'s tests run with only the stand-ins and `/bin` on PATH, so the
-real `aws` and `osascript` cannot be reached: no test asks AWS anything or opens a dialog.
+for most tools; `server-run` and `server-setup` (with `hold` and `driver`) are at 96% to 97%, and `aws-server`,
+`card` and `card-pause` at 99% (`tests/README.md` says which lines and why). `aws-server`'s tests run with only the
+stand-ins and `/bin` on PATH, so the real `aws` and `osascript` cannot be reached: no test asks AWS anything or opens a
+dialog; `server-setup driver`'s dialog is the same stand-in.
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
 what was changed here. No test is marked slow.
 
@@ -1439,6 +1481,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 
 ## Known limitations and non-goals
 
+- `server-setup driver install` has not yet installed a driver for real: its every refusal and its dry run were tried
+  on aws and on a throwaway Ubuntu machine, but an install needs a GPU server whose driver may change (a second
+  instance, or aws in a deliberate window with the card empty), each on the owner's word. The approval is a dialog on
+  the Mac only: there is no `--code` for it, as aws-server has.
 - `card` does not see or reserve the card from another machine by itself: run it over SSH.
 - It cannot pause a job in place: freezing a job keeps its card memory, so a stoppable job is
   stopped and started again instead.
@@ -1708,6 +1754,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   off` undoes exactly that. New codes 206, 207, 208 (see "server-setup"). Written by Miao through `lmt-code` (two
   tasks: three rounds, two of them mending, then one round; lint tidies here). Tried on a throwaway Ubuntu machine;
   on aws, held since 19:16Z (14 packages and our file).
+- 12 December 2026: `server-setup driver list` and `driver install [--driver NAME] [--dry-run]`: the NVIDIA drivers
+  Ubuntu offers the server, and one installed Ubuntu's own way, only with the hold off, the card idle and an OK in a
+  dialog on the Mac. New codes 209 to 214. `--help` now says what server-setup does (no longer "Read a server").
+  Written by Miao through `lmt-code` (two tasks: three rounds, two of them mending, then one round; one long line
+  wrapped here). Tried on aws reading only, and on a throwaway Ubuntu machine; no real install yet.
 
 ## Contributing
 

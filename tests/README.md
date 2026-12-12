@@ -134,3 +134,10 @@ it is given reach apt-mark and the file exactly, however awkward. `serverhold.py
 failing after a change that failed (it says the server is not answering), the lost connection during `hold off`'s
 change (the same path as `on`'s, which is tested), the after-change words for a file "not as it should be" (status's
 are tested) and an action argparse cannot give; `serversetup.py` at 96%, its rarer failures of the operating system.
+
+`server-setup driver`'s tests (`tier1/test_server_driver_parts.py`, `tier2/test_server_driver.py`,
+`tier2/test_server_setup_driver.py`) answer from the same folder of ssh answers, and the OK's dialog is aws-server's
+stand-in `osascript` (`AWS_SERVER_TEST_DIR`), which opens nothing. `serverdriver.py` stands at 97%: not reached are a
+`-server-open` driver whose name has no branch number, a dialog that cannot be started at all (an OSError, not a
+non-zero exit), the read after an install passing its time limit (its lost connection is tested), and an action
+argparse cannot give.
