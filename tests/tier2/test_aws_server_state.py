@@ -17,7 +17,8 @@ def test_says_the_state_address_running_time_and_cost(aws_site, clock, capfd):
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "state") == 0
     assert capfd.readouterr().out == (
-        "aws: running at 203.0.113.7 since 2027-01-15T06:00Z (2 h 0 min, about 13.88 EUR at 6.94 EUR an hour)\n")
+        "aws: running at 203.0.113.7 since 2027-01-15T06:00Z (2 h 0 min, about 13.88 EUR at 6.94 EUR an hour)\n"
+        "card: idle since 2027-01-15T06:00Z (2 h 0 min)\n")
     assert aws_site.calls("aws") == [[
         "ec2", "describe-instances", "--region", "eu-north-1", "--instance-ids", "i-0123456789abcdef0",
         "--output", "json", "--no-cli-pager", "--query", QUERY]]
@@ -34,7 +35,8 @@ def test_says_the_state_as_json(aws_site, clock, capfd):
     assert aws_server(clock, "state", "--json") == 0
     assert json.loads(capfd.readouterr().out) == {
         "server": "aws", "state": "running", "address": OLD_ADDRESS, "since": "2027-01-15T06:00:00Z", "minutes": 120,
-        "cost": 13.88, "currency": "EUR", "card": None}
+        "cost": 13.88, "currency": "EUR", "card": {"running": None, "waiting": 0, "reserved": None,
+                                                     "idle_since": "2027-01-15T06:00:00Z", "idle_minutes": 120}}
 
 
 def test_says_a_stopped_server_is_stopped_and_writes_nothing_but_its_state_file(aws_site, clock, capfd):

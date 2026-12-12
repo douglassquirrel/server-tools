@@ -18,12 +18,15 @@ key = keys/id_example
 card = /srv/card/card --dir '/srv/card queue'
 stop = secrets run aws -- python3 tools/stop.py stop
 state = python3 tools/stop.py state
+projects = /srv/work
 
 [server desk]
 address = desk.example.test
 user = ana
 key = ~/keys/desk key
 port = 2222
+card = /srv/card/card --dir /srv/queue
+projects = /srv/work
 """
 
 
@@ -58,10 +61,10 @@ def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(t
         "stop": ["secrets", "run", "aws", "--", "python3", "tools/stop.py", "stop"],
         "state": ["python3", "tools/stop.py", "state"], "processes": None,
         "aws_instance": None, "aws_region": None, "aws_secret": None, "hourly_cost": None,
-        "projects": None,
+        "projects": "/srv/work",
     }
     desk = settings["servers"]["desk"]
-    assert (desk["port"], desk["card"], desk["stop"]) == (2222, None, None)
+    assert (desk["port"], desk["card"], desk["stop"]) == (2222, ["/srv/card/card", "--dir", "/srv/queue"], None)
     assert str(desk["key"]).startswith(str(afterjob.Path.home()))
 
 

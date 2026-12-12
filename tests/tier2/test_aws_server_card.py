@@ -1,7 +1,7 @@
 """Tier 2: aws-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
 
-from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, with_card
+from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, remove_setting, with_card
 
 from servertools import awsserver
 
@@ -46,6 +46,7 @@ def test_state_json_gives_the_card(aws_site, clock, capfd, monkeypatch):
 
 
 def test_state_json_gives_a_null_card_for_a_server_without_one(aws_site, clock, capfd):
+    remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "state", "--json") == 0
     assert json.loads(capfd.readouterr().out)["card"] is None

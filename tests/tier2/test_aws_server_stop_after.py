@@ -1,6 +1,6 @@
 """Tier 2: aws-server stop-after JOB: the OK asked on the Mac, then card on the server told to plan the stop."""
 import pytest
-from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, with_card
+from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, remove_setting, with_card
 
 from servertools import awsserver
 
@@ -92,6 +92,7 @@ def test_needs_the_settings_to_have_the_servers_address(aws_site, clock, capfd, 
 
 
 def test_needs_a_card_line(aws_site, clock, capfd):
+    remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "stop-after", "257") == 170
     assert capfd.readouterr().err == (

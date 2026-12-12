@@ -19,7 +19,7 @@ def test_stops_a_running_server_on_the_dialogs_stop(aws_site, clock, capfd):
     aws_site.dialog(out="button returned:Stop, gave up:false\n")
     settings, known = aws_site.settings.read_bytes(), aws_site.known_hosts.read_bytes()
     assert aws_server(clock, "stop") == 0
-    assert capfd.readouterr().out == "asked AWS to stop aws\naws: stopped\n"
+    assert capfd.readouterr().out == "card: idle since 2027-01-15T06:00Z (2 h 0 min)\nasked AWS to stop aws\naws: stopped\n"
     assert aws_site.aws_verbs() == ["describe-instances", "stop-instances", "describe-instances", "describe-instances"]
     assert aws_site.calls("aws")[1] == ["ec2", "stop-instances", "--region", "eu-north-1", "--instance-ids",
                                         "i-0123456789abcdef0", "--output", "json", "--no-cli-pager"]
@@ -36,7 +36,8 @@ def test_the_stop_dialog_says_how_long_it_has_run_and_what_it_has_cost(aws_site,
     aws_server(clock, "stop")
     [call] = aws_site.calls("osascript")
     assert call[call.index("--") + 1:] == [
-        "Stop the AWS server aws? It has been running 2 h 0 min, about 13.88 EUR so far.", "Stop"]
+        ("Stop the AWS server aws? It has been running 2 h 0 min, about 13.88 EUR so far. The card has been idle since "
+         "06:00Z (2 h 0 min)."), "Stop"]
 
 
 def test_cancel_stops_nothing(aws_site, clock, capfd):
@@ -112,6 +113,7 @@ def test_a_dry_run_asks_aws_whether_it_would_and_stops_nothing(aws_site, clock, 
     aws_site.aws_fails("stop-instances", 1, "DryRunOperation", "Request would have succeeded.")
     assert aws_server(clock, "stop", "--dry-run") == 0
     assert capfd.readouterr().out == (
+        "card: idle since 2027-01-15T06:00Z (2 h 0 min)\n"
         "dry run: no dialog opened (a real stop asks for the OK)\n"
         "dry run: AWS says it would stop aws; nothing was stopped\n")
     assert aws_site.calls("aws")[1][:2] == ["ec2", "stop-instances"] and aws_site.calls("aws")[1][-1] == "--dry-run"

@@ -104,6 +104,27 @@ assert os.access(STUBS / "record-args", os.X_OK)
 
 
 CARD = STUBS.parent.parent / "card"
+PROJECTS = "work it's"   # the folder on the invented server under which each project has its own
+
+
+def set_setting(path, key, value):
+    """Set `key = value` in the settings file's last section: the line put in place of one already there, else added
+    at the end, so that no key is given twice (a file with a key twice cannot be read)."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    last = max(number for number, line in enumerate(lines) if line.startswith("["))
+    for number in range(last + 1, len(lines)):
+        if lines[number].partition("=")[0].strip() == key:
+            lines[number] = f"{key} = {value}"
+            break
+    else:
+        lines.append(f"{key} = {value}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def remove_setting(path, key):
+    """Take every `key = ...` line out of the settings file, for a test of a server without it."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(line for line in lines if line.partition("=")[0].strip() != key) + "\n", encoding="utf-8")
 
 
 class Site:
@@ -143,7 +164,7 @@ class Site:
         monkeypatch.setenv("AFTER_TEST_CAFFEINATE", str(self.caffeinate))
         monkeypatch.chdir(self.project)
 
-    def write_settings(self, card=True, stop=True, state=True):
+    def write_settings(self, card=True, stop=True, state=True, projects=True):
         lines = ["[project]", "log = server log", "known_hosts = known_hosts", "",
                  "[server gex]", "address = 203.0.113.7", "user = root", "key = keys/id_example"]
         if card:
@@ -152,6 +173,8 @@ class Site:
             lines.append(f"stop = {shlex.quote(str(STUBS / 'stop-server'))} now")
         if state:
             lines.append(f"state = {shlex.quote(str(STUBS / 'server-state'))}")
+        if projects:  # every server has one, as a settings file must from Request 08 (Settled 88)
+            lines.append(f"projects = {self.server / PROJECTS}")
         self.settings.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def card_state(self, jobs=(), reservation=None, ended=()):
@@ -198,11 +221,16 @@ class AwsSite:
         self.settings.write_text(
             "# the shared settings\n[project]\nlog = server log\nknown_hosts = known_hosts\n\n[server aws]\n"
             f"address = {OLD_ADDRESS}\nuser = root\nkey = keys/id_example\naws_instance = i-0123456789abcdef0\n"
-            "aws_region = eu-north-1\naws_secret = aws-example\nhourly_cost = 6.94 EUR\n", encoding="utf-8")
+            "aws_region = eu-north-1\naws_secret = aws-example\nhourly_cost = 6.94 EUR\n"
+            f"card = {shlex.quote(str(STUBS / 'aws-card'))} --dir '/srv/card queue'\nprojects = /data/work\n", encoding="utf-8")
         self.log = self.project / "server log"
         self.test_dir = root / "stand-ins"
         (self.test_dir / "calls").mkdir(parents=True)
         (self.test_dir / "answers").mkdir()
+        # A server has a card line (Request 08, Settled 88): by default its card has nothing on it, and has had nothing.
+        (self.test_dir / "answers" / "card.out").write_text(json.dumps(
+            {"reservation": None, "running": None, "waiting": [], "reservations_waiting": [], "memory": None,
+             "ended": []}), encoding="utf-8")
         monkeypatch.setenv("AWS_SERVER_TEST_DIR", str(self.test_dir))
         monkeypatch.setenv("PATH", f"{STUBS}:/bin")
         monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE")
@@ -264,8 +292,7 @@ def aws_site(tmp_path, monkeypatch):
 
 def with_card(site, out=None, exit=0, monkeypatch=None):
     """Give the site's server a card line (the stand-in aws-card, through the stand-in ssh) and card's answer."""
-    with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"card = {shlex.quote(str(STUBS / 'aws-card'))} --dir '/srv/card queue'\n")
+    set_setting(site.settings, "card", f"{shlex.quote(str(STUBS / 'aws-card'))} --dir '/srv/card queue'")
     site.ssh_log = site.root / "ssh calls"
     monkeypatch.setenv("AFTER_TEST_SSH_LOG", str(site.ssh_log))
     if out is not None:
@@ -284,8 +311,7 @@ def install(site, tmp_path, monkeypatch):
     (by the projects convention, Settled 77); an invented tree for the stand-in git to archive."""
     from servertools import servercard
     base = site.server / "work it's" / "server-tools"
-    with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"projects = {base.parent}\n")
+    set_setting(site.settings, "projects", str(base.parent))
     tree = tmp_path / "tree"
     (tree / "servertools").mkdir(parents=True)
     (tree / "card").write_text("#!/bin/sh\necho the card\n", encoding="utf-8")
@@ -342,6 +368,5 @@ def disk(site):
     (clips / "c1.mp4").write_text("clip\n", encoding="utf-8")
     other.mkdir()
     (other / "keep.txt").write_text("keep\n", encoding="utf-8")
-    with site.settings.open("a", encoding="utf-8") as settings:
-        settings.write(f"projects = {film.parent}/\n")
+    set_setting(site.settings, "projects", f"{film.parent}/")
     return jobs, clips, other

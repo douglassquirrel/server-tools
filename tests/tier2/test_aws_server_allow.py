@@ -96,6 +96,7 @@ def test_an_unattended_stop_uses_the_ok_given_ahead(aws_site, clock, capfd):
     capfd.readouterr()
     assert aws_server(clock, "stop", "--unattended") == 0
     assert capfd.readouterr().out == (
+        "card: idle since 2027-01-15T06:00Z (3 h 0 min)\n"
         "using the OK given ahead (dialog, until 2027-01-15T20:00Z: night queue)\nasked AWS to stop aws\n"
         "aws: stopped\n")
     assert len(aws_site.calls("osascript")) == 1   # only allow-stop's
@@ -198,6 +199,7 @@ def test_an_unattended_dry_run_checks_the_ok_without_using_it(aws_site, clock, c
     capfd.readouterr()
     assert aws_server(clock, "stop", "--unattended", "--dry-run") == 0
     assert capfd.readouterr().out == (
+        "card: idle since 2027-01-15T06:00Z (2 h 0 min)\n"
         "dry run: the OK given ahead would be used (dialog, until 2027-01-15T20:00Z)\n"
         "dry run: AWS says it would stop aws; nothing was stopped\n")
     assert ok_file(aws_site).exists()
