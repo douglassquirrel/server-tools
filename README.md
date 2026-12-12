@@ -1508,6 +1508,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   time, not its limit: a clip with `--limit 10m --expect 2m` is short. `card status` and `--dry-run` show it; a job that
   runs past it goes on to its limit and its ending line says `over its expected 3m`. Without `--expect`, nothing
   changes. Written by Miao through `lmt-code` (four tasks; one docstring shortened here).
+- 12 December 2026: every command but server-run checks, before it contacts the server, that the server in the
+  settings file has a `card` line, a `projects` line, and the four AWS lines all or none, and refuses with one line
+  naming the file, the server and the line to add (each command's own exit code for wrong settings: server-copy 150,
+  server-card and card-pause 140, card-view 160, aws-server 170, after-job 120). So a line missing for a task's last
+  step stops it at its first. server-run checks only its own lines, as before. Written by Miao through `lmt-code`
+  (one mending round). (film-director-tools' Request 08; a check-only command, `server-settings check`, is to come.)
 
 ## Contributing
 

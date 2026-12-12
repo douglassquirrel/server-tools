@@ -215,7 +215,6 @@ def test_a_dry_run_copies_nothing_and_says_where_current_points(site, claw, tmp_
     assert f"(current points to releases/{ID})" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_no_projects_line_is_refused_naming_the_line_to_add(site, claw, tmp_path, capfd):
     checkout, _projects = claw
     text = site.settings.read_text(encoding="utf-8")

@@ -130,7 +130,6 @@ def test_get_remove_needs_no_owners_section(site, disk, capfd, tmp_path):
     assert not (jobs / "J1").exists()
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_get_remove_with_no_projects_line_is_refused_before_anything_is_copied(site, disk, capfd, tmp_path):
     jobs, _clips, _other = disk
     without(site, "projects =")

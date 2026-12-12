@@ -1,8 +1,6 @@
 """Tier 2: after-job waits for a card job, copies its results, and refuses before connecting."""
-import os
 import stat
 
-import pytest
 from conftest import START, end, ended_job, no_line, other_job
 
 from servertools import afterjob
@@ -146,7 +144,6 @@ def test_refuses_a_server_missing_from_known_hosts_before_connecting(clock, site
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_refuses_a_card_job_when_the_server_has_no_card_command(clock, site, capsys):
     site.write_settings(card=False)
     assert after(clock, "gex", "--card-job", "7") == 120

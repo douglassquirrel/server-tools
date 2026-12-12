@@ -183,7 +183,6 @@ def test_the_projects_folder_alone_decides_with_no_owners_section(site, disk, ca
     assert not (jobs / "J1").exists() and not (clips / "c1.mp4").exists()
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_a_server_with_no_projects_line_is_refused_before_connecting(site, disk, capfd):
     jobs, _clips, _other = disk
     without(site, "projects =")

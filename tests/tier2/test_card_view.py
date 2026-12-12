@@ -180,11 +180,9 @@ def test_a_browser_that_cannot_be_opened_is_said_and_the_page_still_served(site,
 
 
 @pytest.mark.parametrize("change, code, message", [
-    pytest.param(lambda site: site.write_settings(card=False), 160,
-                 "card-view: {settings}: [server gex] has no card line: add one, such as card = "
-                 "/data/work/server-tools/current/card --dir /data/card-queue (every step of server-tools needs it)",
-                 marks=pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True,
-                                         reason="waiting for the code (task 50)")),
+    (lambda site: site.write_settings(card=False), 160,
+     ("card-view: {settings}: [server gex] has no card line: add one, such as card = "
+     "/data/work/server-tools/current/card --dir /data/card-queue (every step of server-tools needs it)")),
     (lambda site: (site.project / "known_hosts").write_text("198.51.100.1 ssh-ed25519 AAAA\n", encoding="utf-8"),
      161, ("card-view: server gex (203.0.113.7) has no line in {known_hosts}: add its host key there first; "
           "card-view never adds one")),
@@ -325,7 +323,6 @@ def test_a_settings_file_that_cannot_be_read_for_now_is_said_and_read_again_at_t
     assert "reachable</span>" in answers[1]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_a_settings_file_that_loses_the_card_line_is_said_at_the_next_look(site):
     site.card_state()
     serve, answers = serving_with_changes(lambda: site.write_settings(card=False))

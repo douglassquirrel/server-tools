@@ -46,7 +46,7 @@ def read_settings(path, program):
     def wrong(problem):
         return ServerError(f"{program}: {path}: {problem}", 120)
 
-    settings = {"servers": {}}
+    settings = {"path": path, "servers": {}}
     for section in parser.sections():
         if section == "project":
             settings.update(read_project(parser[section], path.parent, wrong))
@@ -141,13 +141,51 @@ def split_command(value, where, key, wrong):
         raise wrong(f'{where} {key}: "{value}" cannot be split into words: {error}') from None
 
 
-def check_server(settings, name, program):
+ONLY_OWN_LINES = ("server-run",)
+
+
+def missing_lines(server):
+    """The names of the lines a server lacks, in order."""
+    missing = []
+    if server.get("card") is None:
+        missing.append("card")
+    if server.get("projects") is None:
+        missing.append("projects")
+    aws_present = [k for k in AWS_KEYS if server.get(k)]
+    if aws_present:
+        for k in AWS_KEYS:
+            if not server.get(k):
+                missing.append(k)
+    return missing
+
+
+def check_whole(settings, name, program, server):
+    """Refuse a server that lacks a line some step of server-tools needs."""
+    missing = missing_lines(server)
+    if not missing:
+        return
+    first = missing[0]
+    if first in ("card", "projects"):
+        suffix = ("add one, such as card = /data/work/server-tools/current/card --dir /data/card-queue"
+                  if first == "card" else "add one, such as projects = /data/work")
+        msg = (f"{program}: {settings['path']}: [server {name}] has no {first} line: {suffix} "
+               "(every step of server-tools needs it)")
+        raise ServerError(msg, 120)
+    present = next(k for k in AWS_KEYS if server.get(k))
+    msg = (f"{program}: {settings['path']}: [server {name}] has {present} but no {first}: "
+           "a server on AWS needs aws_instance, aws_region, aws_secret and hourly_cost")
+    raise ServerError(msg, 120)
+
+
+def check_server(settings, name, program, need_all=True):
     """The server, if it may be reached: in the settings, in known_hosts, its key readable (L1)."""
     servers = settings["servers"]
     if name not in servers:
         raise ServerError(f"{program}: there is no server '{name}' in the settings file: it has "
                             f"{', '.join(sorted(servers))}", 121)
     server = servers[name]
+    if need_all and program not in ONLY_OWN_LINES:
+        check_whole(settings, name, program, server)
     known_hosts = settings["known_hosts"]
     try:
         lines = known_hosts.read_text(encoding="utf-8").splitlines()

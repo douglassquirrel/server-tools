@@ -1,5 +1,4 @@
 """Tier 2: aws-server stop-after JOB: the OK asked on the Mac, then card on the server told to plan the stop."""
-import os
 
 import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
@@ -93,7 +92,6 @@ def test_needs_the_settings_to_have_the_servers_address(aws_site, clock, capfd, 
         "aws-server: the settings do not have the server's address yet: aws-server start brings them up to it\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_needs_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))

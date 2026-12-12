@@ -1,7 +1,6 @@
 """Tier 1: the whole settings check, in servers.check_server (Miao task 50; film-director-tools' Request 08; Settled 88,
 89; PLAN.md "The whole settings file checked at every start"). Every program but server-run refuses, before it contacts
 the server, a server that lacks a line some step of server-tools needs: card, projects, and the AWS lines all or none."""
-import os
 
 import pytest
 
@@ -43,14 +42,12 @@ def test_a_server_with_all_four_aws_lines_is_taken(tmp_path):
     assert check(path)["aws_region"] == "eu-north-1"
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_refuses_a_server_with_no_projects_line_naming_the_file_and_the_line(tmp_path):
     path = settings_with(tmp_path, f"{CARD}\n")
     assert refusal(path) == (120, (f"server-copy: {path}: [server gex] has no projects line: add one, such as "
                                   "projects = /data/work (every step of server-tools needs it)"))
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_refuses_a_server_with_no_card_line_naming_the_file_and_the_line(tmp_path):
     path = settings_with(tmp_path, "projects = /data/work\n")
     assert refusal(path, program="aws-server") == (
@@ -58,13 +55,11 @@ def test_refuses_a_server_with_no_card_line_naming_the_file_and_the_line(tmp_pat
              "/data/work/server-tools/current/card --dir /data/card-queue (every step of server-tools needs it)"))
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_with_both_missing_the_card_line_is_named_first(tmp_path):
     path = settings_with(tmp_path, "")
     assert "has no card line" in refusal(path)[1]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 @pytest.mark.parametrize(("present", "missing"), [
     ("aws_instance", "aws_region"), ("aws_region", "aws_instance"), ("hourly_cost", "aws_instance")])
 def test_refuses_a_server_with_some_aws_lines_but_not_all(tmp_path, present, missing):
@@ -75,7 +70,6 @@ def test_refuses_a_server_with_some_aws_lines_but_not_all(tmp_path, present, mis
              "aws_region, aws_secret and hourly_cost"))
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_a_missing_line_is_found_before_known_hosts_is_read(tmp_path):
     path = settings_with(tmp_path, f"{CARD}\n")
     (path.parent / "known_hosts").write_text("", encoding="utf-8")
@@ -92,20 +86,17 @@ def test_server_run_checks_only_the_lines_it_uses(tmp_path):
     assert check(path, program="server-run")["card"] is None
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_need_all_false_checks_only_address_user_key_and_known_hosts(tmp_path):
     path = settings_with(tmp_path, "")
     assert check(path, need_all=False)["projects"] is None
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_missing_lines_says_each_line_missing_in_turn(tmp_path):
     path = settings_with(tmp_path, "aws_instance = i-0123456789abcdef0\n", name="aws")
     server = servers.read_settings(path, "aws-server")["servers"]["aws"]
     assert servers.missing_lines(server) == ["card", "projects", "aws_region", "aws_secret", "hourly_cost"]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_missing_lines_of_a_whole_server_is_empty(tmp_path):
     path = settings_with(tmp_path, f"{CARD}\nprojects = /data/work\n")
     assert servers.missing_lines(servers.read_settings(path, "server-card")["servers"]["gex"]) == []

@@ -1,9 +1,7 @@
 """Tier 2: server-card runs card's own verbs on the server, over the ssh after-job uses."""
 import json
-import os
 import subprocess
 
-import pytest
 from conftest import STUBS, no_line, read_state
 
 from servertools import servercard
@@ -83,7 +81,6 @@ def test_refuses_a_server_not_in_the_settings_before_connecting(site, capfd):
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_refuses_a_server_with_no_card_command(site, capfd):
     site.write_settings(card=False)
     assert server_card("status") == 140

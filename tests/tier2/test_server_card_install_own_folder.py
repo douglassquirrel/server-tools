@@ -5,7 +5,6 @@ convention"), and a settings file with the old install line is refused (Miao tas
 git and ssh are the stand-ins of test_server_card_install.py. The install fixture names only a projects folder."""
 import os
 
-import pytest
 from conftest import FIRST, git_calls, no_line
 
 from servertools import servercard
@@ -31,7 +30,6 @@ def test_a_dry_run_names_the_projects_folder(site, install, capfd):
         "points nowhere); nothing was copied.\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_no_projects_line_is_refused_naming_the_projects_line(site, install, tmp_path, capfd):
     text = site.settings.read_text(encoding="utf-8")
     site.settings.write_text("".join(line for line in text.splitlines(keepends=True)

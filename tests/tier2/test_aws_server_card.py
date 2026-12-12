@@ -1,8 +1,6 @@
 """Tier 2: aws-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
-import os
 
-import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
 
 from servertools import awsserver
@@ -47,7 +45,6 @@ def test_state_json_gives_the_card(aws_site, clock, capfd, monkeypatch):
         "running": None, "waiting": 0, "reserved": None, "idle_since": "2027-01-15T07:35:00Z", "idle_minutes": 25}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 50)")
 def test_state_refuses_a_server_without_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
