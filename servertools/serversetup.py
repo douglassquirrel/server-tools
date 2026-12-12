@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servers
+from servertools import serverhold, servers
 
 TIME_LIMIT = 120
 OWN_CODES = {120: 200, 121: 201, 122: 202}
@@ -22,7 +22,10 @@ EXIT_CODES = """exit codes: server-setup's own:
   202  its key cannot be read
   203  the server does not answer over ssh or not within the time limit
   204  check: a check failed
-  205  baseline: the record cannot be written"""
+  205  baseline: the record cannot be written
+  206  hold status: the hold is not complete
+  207  hold on or off: the change failed, or left the hold not as asked
+  208  hold: nothing to hold, or the kernel booted next cannot be read"""
 
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
@@ -71,7 +74,9 @@ def build_parser():
         prog="server-setup",
         usage="server-setup [--settings FILE] [--server NAME] inspect\n"
               "server-setup [--settings FILE] [--server NAME] check [--card TEXT]\n"
-              "server-setup [--settings FILE] [--server NAME] baseline --out FOLDER",
+              "server-setup [--settings FILE] [--server NAME] baseline --out FOLDER\n"
+              "server-setup [--settings FILE] [--server NAME] hold status\n"
+              "server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]",
         description="Read a server: inspect its facts, check its graphics card, or record a baseline.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
@@ -84,6 +89,9 @@ def build_parser():
     p_check.add_argument("--card", metavar="TEXT", help="the expected card name")
     p_base = subparsers.add_parser("baseline", help="record a baseline")
     p_base.add_argument("--out", metavar="FOLDER", required=True, help="where to write the record")
+    p_hold = subparsers.add_parser("hold", help="hold the NVIDIA driver and its kernel, or let them go")
+    p_hold.add_argument("action", choices=["status", "on", "off"])
+    p_hold.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
     return parser
 
 
@@ -335,8 +343,16 @@ def do_baseline(settings, server, name, out_folder, now):
     return 0
 
 
+def do_hold(settings, server, name, action, dry_run):
+    """Run hold on the server."""
+    return serverhold.hold(settings, server, name, action, dry_run)
+
+
 def run_command(args, now):
     """Run the chosen verb; returns the exit code."""
+    if args.verb == "hold" and args.action == "status" and args.dry_run:
+        print("server-setup: --dry-run is for hold on and hold off", file=sys.stderr)
+        return 2
     try:
         settings, name, server = get_server(args)
     except Refused as refused:
@@ -350,6 +366,8 @@ def run_command(args, now):
             return do_check(settings, server, name, args.card)
         elif args.verb == "baseline":
             return do_baseline(settings, server, name, args.out, now)
+        elif args.verb == "hold":
+            return do_hold(settings, server, name, args.action, args.dry_run)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
