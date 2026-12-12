@@ -197,12 +197,20 @@ def begin_pending_reservation(state, job_id, now):
         state["reservation_since"] = now
 
 
+def over_expected(entry, took):
+    """Words saying the job ran over its expected time, or empty string."""
+    expect = entry.get("expect")
+    if expect is None or took <= expect:
+        return ""
+    return f", over its expected {format_duration(expect)}"
+
+
 def record_end(state, job, now, how, code):
     """Take the job off the queue and keep a line about its end."""
     state["jobs"] = [other for other in state["jobs"] if other["id"] != job["id"]]
     state["ended"].append({"id": job["id"], "who": job["who"], "command": job["command"],
                            "exit": code, "how": how, "started": job.get("started"), "ended": now,
-                           "name": job.get("name")})
+                           "name": job.get("name"), "expect": job.get("expect")})
     if job.get("started") is not None:
         note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"],
                          "to": now})
@@ -277,11 +285,13 @@ def ending_line(entry):
         how = {"stopped at limit": "stopped at its limit"}.get(entry["how"], entry["how"])
         middle = f"{how} at {when}, with no start time recorded"
     else:
-        took = format_duration(entry["ended"] - entry["started"])
-        middle = {"stopped at limit": f"stopped at its limit at {when} after {took}",
-                  "card stopped": f"stopped with card at {when} after {took}",
-                  "stopped by card stop": f"stopped by card stop at {when} after {took}"}.get(
-                      entry["how"], f"ended at {when} with exit {entry['exit']} after {took}")
+        took_seconds = entry["ended"] - entry["started"]
+        took = format_duration(took_seconds)
+        extra = over_expected(entry, took_seconds)
+        middle = {"stopped at limit": f"stopped at its limit at {when} after {took}{extra}",
+                  "card stopped": f"stopped with card at {when} after {took}{extra}",
+                  "stopped by card stop": f"stopped by card stop at {when} after {took}{extra}"}.get(
+                      entry["how"], f"ended at {when} with exit {entry['exit']} after {took}{extra}")
     return f"{head} {middle}: {describe(entry)}"
 
 

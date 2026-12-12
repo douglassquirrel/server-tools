@@ -173,6 +173,10 @@ card: job 1 ended with exit 0 after 0s.
   without one is refused (exit 2), and nothing is queued.
 - `--limit DURATION`: the longest it may run. At its limit it is sent SIGTERM, and SIGKILL after
   `GRACE`.
+- `--expect DURATION`: the time the job is expected to take, at most its limit (more is refused, exit 2). card counts
+  the job short or long by it, not by the limit, which stays the ceiling. `card status` and `--dry-run` show it
+  (`limit 10m, expected 2m, ...`); a job that runs past it goes on to its limit, and its ending line says so:
+  `job 4 (film) ended at 01:12Z with exit 0 after 14m, over its expected 3m: ...`.
 - `--stoppable`: the job may be stopped for a reservation (SIGTERM, then SIGKILL after `GRACE`)
   and started again from the beginning when the reservation ends. Carrying on from where it got
   is the command's own business. Without it, `card` says before the job starts that it cannot be
@@ -222,7 +226,7 @@ Ended lately:
 ### card window and the long-jobs window
 
 With `LONG_WINDOW=HH:MM-HH:MM` in card.conf (UTC; it may cross midnight, as `22:00-04:00`), long jobs wait for the
-window. A job's **size** is its `--limit` plus the `WAIT` of each service it `--uses` that card has not on its record
+window. A job's **size** is its `--expect`, else its `--limit`, plus the `WAIT` of each service it `--uses` that card has not on its record
 as loaded when the job is queued; a job is **long** when its size is over `SHORT`, and jobs are ranked short or long
 by their size. Then:
 
@@ -1499,6 +1503,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   down: card stops waiting at once, runs its STOP and refuses the job (130, `NAME's HEALTH says it is down`). Any other
   exit but 0 is still "not yet"; elsewhere (before starting, and to see what is loaded) 3 is only "not answering".
   A HEALTH that never exits 3 works as before. Written by Miao through `lmt-code` (first round, as written).
+- 12 December 2026: `card run --expect DURATION`, the time a job is expected to take, at most its `--limit` (which
+  stays its ceiling). card counts a job short or long, ranks it and holds it for the long-jobs window by its expected
+  time, not its limit: a clip with `--limit 10m --expect 2m` is short. `card status` and `--dry-run` show it; a job that
+  runs past it goes on to its limit and its ending line says `over its expected 3m`. Without `--expect`, nothing
+  changes. Written by Miao through `lmt-code` (four tasks; one docstring shortened here).
 
 ## Contributing
 
