@@ -1,7 +1,6 @@
 """Tier 1: server-setup check's pure parts: reading the server's answer and judging it, and the commands it sends
 (Miao tasks 61 and 62; Settled 93, 102; PLAN.md "server-setup", "Phase 1, read only"). The answers are invented, in
 the form seen on aws on 12 December 2026."""
-import os
 
 import pytest
 
@@ -21,7 +20,6 @@ def answer(smi=CARD, smi_code=0, licence="Dual MIT/GPL", packages=tuple(HELD), k
             + "@@reboot@@\n" + "".join(f"{r}\n" for r in reboot))
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_reads_each_part_of_the_answer():
     facts = serversetup.read_check(answer(reboot=("dbus", "libc6", "dbus")))
     assert facts == {"smi_code": 0, "smi": CARD, "licence": "Dual MIT/GPL",
@@ -31,20 +29,17 @@ def test_reads_each_part_of_the_answer():
                      "reboot": ["dbus", "libc6"]}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_reads_an_answer_with_empty_parts():
     facts = serversetup.read_check(answer(smi="", smi_code=9, licence="", packages=(), kernel=("", "", "")))
     assert facts == {"smi_code": 9, "smi": "", "licence": "", "packages": [],
                      "kernel": {"next": "", "module": "", "running": ""}, "reboot": []}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_an_answer_with_no_kernel_part_reads_it_as_empty():
     text = answer().replace("@@kernel@@\n7.0.0-1021-aws\n595.112.07\n595.112.07\n", "")
     assert serversetup.read_check(text)["kernel"] == {"next": "", "module": "", "running": ""}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_whole_answer_passes_every_check():
     assert serversetup.judge(serversetup.read_check(answer())) == [
         ("ok", "the card answers: NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, driver 595.112.07"),
@@ -53,34 +48,29 @@ def test_a_whole_answer_passes_every_check():
         NEXT_OK]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_with_card_the_name_is_checked_after_the_card_answers():
     judged = serversetup.judge(serversetup.read_check(answer()), card="RTX PRO 6000")
     assert judged[1] == ("ok", "the card's name has RTX PRO 6000")
     assert len(judged) == 5
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_next_kernel_whose_module_is_another_version_fails():
     judged = serversetup.judge(serversetup.read_check(answer(kernel=("7.0.0-1022-aws", "580.95.05", "595.112.07"))))
     assert judged[3] == ("FAIL", ("the next kernel, 7.0.0-1022-aws, has the NVIDIA module 580.95.05, not 595.112.07 as "
                                  "running: a reboot would leave the card without its driver"))
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_next_kernel_with_no_module_fails():
     judged = serversetup.judge(serversetup.read_check(answer(kernel=("7.0.0-1022-aws", "", "595.112.07"))))
-    assert judged[3] == ("FAIL", ("the next kernel, 7.0.0-1022-aws, has no NVIDIA module: a reboot would leave the card "
-                                 "without its driver"))
+    assert judged[3] == ("FAIL", ("the next kernel, 7.0.0-1022-aws, has no NVIDIA module: a reboot would leave the "
+                                  "card without its driver"))
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_next_kernel_that_cannot_be_read_fails():
     judged = serversetup.judge(serversetup.read_check(answer(kernel=("", "", "595.112.07"))))
     assert judged[3] == ("FAIL", "the kernel the server boots next cannot be read")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_running_driver_whose_version_cannot_be_read_fails_the_kernel_line():
     judged = serversetup.judge(serversetup.read_check(answer(kernel=("7.0.0-1021-aws", "595.112.07", ""))))
     assert judged[3] == ("FAIL", ("the next kernel, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, but the running "
@@ -141,7 +131,6 @@ def test_a_package_held_but_not_installed_does_not_count():
     assert judged[2] == ("ok", "all 3 installed NVIDIA packages are held")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_reboot_wanted_is_a_note_after_the_checks():
     judged = serversetup.judge(serversetup.read_check(answer(reboot=("dbus", "linux-image-7.0.0-1021-aws", "dbus"))))
     assert judged[-1] == ("note", "a reboot is wanted, for dbus, linux-image-7.0.0-1021-aws")

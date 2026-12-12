@@ -38,13 +38,17 @@ COMMANDS = {
               "nvidia-smi --query-gpu=name,memory.total,driver_version,power.limit --format=csv,noheader 2>&1; "
               "echo @@licence@@; modinfo -F license nvidia 2>/dev/null; "
               f"echo @@packages@@; {PACKAGES}; "
+              "echo @@kernel@@; k=$(readlink /boot/vmlinuz | sed 's/^vmlinuz-//'); echo \"$k\"; "
+              "echo \"$(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
+              "echo \"$(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null | head -1)\"; "
               "echo @@reboot@@; cat /var/run/reboot-required.pkgs 2>/dev/null; true"),
     "baseline": ("echo '== system'; cat /etc/os-release; echo '== kernel'; uname -a; echo '== card'; nvidia-smi 2>&1; "
                  "echo '== card, details'; nvidia-smi -q 2>&1 | head -40; "
                  "echo '== driver'; cat /proc/driver/nvidia/version 2>/dev/null; echo '== processor'; lscpu; "
                  "echo '== memory'; free -g; echo '== drives'; lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT; "
-                 "df -h / /data 2>/dev/null; echo '== power limit'; nvidia-smi --query-gpu=name,power.limit,power.max_limit,"
-                 "clocks.max.sm --format=csv 2>&1; echo '== python'; python3 --version 2>&1; "
+                 "df -h / /data 2>/dev/null; echo '== power limit'; "
+                 "nvidia-smi --query-gpu=name,power.limit,power.max_limit,clocks.max.sm --format=csv 2>&1; "
+                 "echo '== python'; python3 --version 2>&1; "
                  "echo '== cloud instance'; t=$(curl -s -m 3 -X PUT http://169.254.169.254/latest/api/token "
                  "-H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null); if [ -n \"$t\" ]; then for k in "
                  "instance-type placement/availability-zone ami-id; do echo \"$k: $(curl -s -m 3 -H "
@@ -122,8 +126,8 @@ def run_ssh(settings, server, verb, name):
 
 
 def split_answer_parts(text):
-    """Split the answer into its four parts by the marks."""
-    parts = {"smi_code": "", "smi": [], "licence": [], "packages": [], "reboot": []}
+    """Split the answer into its five parts by the marks."""
+    parts = {"smi_code": "", "smi": [], "licence": [], "packages": [], "kernel": [], "reboot": []}
     current = None
     for line in text.splitlines():
         if line.startswith("@@smi@@"):
@@ -135,6 +139,9 @@ def split_answer_parts(text):
             continue
         if line.startswith("@@packages@@"):
             current = "packages"
+            continue
+        if line.startswith("@@kernel@@"):
+            current = "kernel"
             continue
         if line.startswith("@@reboot@@"):
             current = "reboot"
@@ -162,11 +169,16 @@ def build_facts(parts):
         if s and s not in seen:
             reboots.append(s)
             seen.add(s)
+    kernel_lines = [l.strip() for l in parts["kernel"]]
+    while len(kernel_lines) < 3:
+        kernel_lines.append("")
+    kernel = {"next": kernel_lines[0], "module": kernel_lines[1], "running": kernel_lines[2]}
     return {
         "smi_code": code,
         "smi": "\n".join(parts["smi"]).strip(),
         "licence": "\n".join(parts["licence"]).strip(),
         "packages": pkgs,
+        "kernel": kernel,
         "reboot": reboots
     }
 
@@ -225,6 +237,24 @@ def check_packages(packages):
     return ("ok", f"all {len(installed)} installed NVIDIA packages are held")
 
 
+def check_next_kernel(kernel):
+    next_k = kernel["next"]
+    module = kernel["module"]
+    running = kernel["running"]
+    if not next_k:
+        return ("FAIL", "the kernel the server boots next cannot be read")
+    if not module:
+        return ("FAIL", (f"the next kernel, {next_k}, has no NVIDIA module: a reboot would leave the card without its "
+                        "driver"))
+    if not running:
+        return ("FAIL", (f"the next kernel, {next_k}, has the NVIDIA module {module}, but the running driver's version "
+                        "cannot be read"))
+    if module != running:
+        return ("FAIL", (f"the next kernel, {next_k}, has the NVIDIA module {module}, not {running} as running: a "
+                        "reboot would leave the card without its driver"))
+    return ("ok", f"the next kernel, {next_k}, has the NVIDIA module {module}, as running")
+
+
 def check_reboot(reboot):
     """Check if a reboot is needed."""
     if reboot:
@@ -237,7 +267,8 @@ def judge(facts, card=None):
     res, name, ok = check_card_answers(facts)
     results = [res]
     for fn, args in [(check_card_name, (card, name, ok)), (check_licence, (facts["licence"],)),
-                     (check_packages, (facts["packages"],)), (check_reboot, (facts["reboot"],))]:
+                     (check_packages, (facts["packages"],)), (check_next_kernel, (facts["kernel"],)),
+                     (check_reboot, (facts["reboot"],))]:
         out = fn(*args)
         if out:
             results.append(out)

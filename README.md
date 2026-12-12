@@ -804,7 +804,9 @@ server.
 - `inspect`: the machine's facts, as the server gives them: system and kernel, drives, the NVIDIA card, memory,
   processor, the packages held, what wants a reboot, and the space on `/` and `/data`.
 - `check`: one line each, `ok` or `FAIL`: the card answers (nvidia-smi), its name has `--card TEXT` (if given), the
-  open kernel module, every installed NVIDIA package held; a reboot wanted is a `note`, not a failure.
+  open kernel module, every installed NVIDIA package held, and the kernel the server boots next has the NVIDIA module
+  of the running driver's version (else a reboot would leave the card without its driver); a reboot wanted is a
+  `note`, not a failure.
 - `baseline --out FOLDER`: the fuller record, written **on the Mac** as `FOLDER/baseline-SERVER-YYYY-MM-DDTHHMMZ.txt`
   (FOLDER made if missing; a record already there is never written over).
 
@@ -814,8 +816,9 @@ server-setup: aws: ok: the card answers: NVIDIA RTX PRO 6000 Blackwell Server Ed
 server-setup: aws: ok: the card's name has RTX PRO 6000
 server-setup: aws: ok: the open kernel module (Dual MIT/GPL)
 server-setup: aws: ok: all 11 installed NVIDIA packages are held
+server-setup: aws: ok: the next kernel, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, as running
 server-setup: aws: note: a reboot is wanted, for dbus, linux-image-7.0.0-1021-aws, linux-base, libc6
-server-setup: aws: check passed (4 of 4)
+server-setup: aws: check passed (5 of 5)
 $ server-setup baseline --out ~/baselines
 server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12-12T1253Z.txt (153 lines)
 ```
@@ -1641,6 +1644,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 12 December 2026: a new command, `server-setup`, phase 1 of the machine set-up: `inspect`, `check [--card TEXT]` and
   `baseline --out FOLDER`, each reading only (see "server-setup"). Written by Miao through `lmt-code` (two mending
   rounds; one long line wrapped here).
+- 12 December 2026: `server-setup check` says whether the kernel the server boots next has the NVIDIA module of the
+  running driver's version (FAIL if not: a reboot would leave the card without its driver). Written by Miao through
+  `lmt-code` (no mending round; long lines wrapped here). local-llm-trial's suggestion.
 
 ## Contributing
 

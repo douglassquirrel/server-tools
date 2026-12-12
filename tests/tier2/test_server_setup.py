@@ -1,7 +1,6 @@
 """Tier 2: server-setup inspect, check and baseline against an invented server (Miao task 61; Settled 93; PLAN.md
 "server-setup", "Phase 1, read only"). The stand-in ssh answers from a file, fails or hangs; each verb makes one ssh
 call whose command is the module's own text for it, and changes nothing on the server."""
-import os
 import subprocess
 import time
 
@@ -51,7 +50,6 @@ def test_each_verb_makes_one_ssh_call_with_its_own_command_over_the_checked_ssh(
 
 # check
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_check_says_each_check_and_passes(site, answer, capfd):
     answer.write_text(WHOLE, encoding="utf-8")
     assert setup("check") == 0
@@ -64,7 +62,6 @@ def test_check_says_each_check_and_passes(site, answer, capfd):
         "server-setup: gex: check passed (4 of 4)\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_check_with_card_checks_its_name_too(site, answer, capfd):
     answer.write_text(WHOLE, encoding="utf-8")
     assert setup("check", "--card", "RTX PRO 6000") == 0
@@ -73,7 +70,6 @@ def test_check_with_card_checks_its_name_too(site, answer, capfd):
     assert out.endswith("server-setup: gex: check passed (5 of 5)\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_failed_check_is_exit_204_saying_how_many_passed(site, answer, capfd):
     answer.write_text(WHOLE.replace("hi \n", "ii \n", 1), encoding="utf-8")
     assert setup("check") == 204
@@ -82,7 +78,6 @@ def test_a_failed_check_is_exit_204_saying_how_many_passed(site, answer, capfd):
     assert out.endswith("server-setup: gex: check failed (3 of 4 passed)\n")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_a_reboot_wanted_is_said_as_a_note_and_does_not_fail_the_check(site, answer, capfd):
     answer.write_text(WHOLE + "libc6\n", encoding="utf-8")
     assert setup("check") == 0
@@ -211,7 +206,6 @@ def test_bad_arguments_are_exit_2(site, capfd, args):
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 62)")
 def test_runs_as_a_program_from_a_project_folder(site, answer):
     answer.write_text(WHOLE, encoding="utf-8")
     done = subprocess.run([SERVER_SETUP, "check"], cwd=site.project, capture_output=True, text=True, check=False,
