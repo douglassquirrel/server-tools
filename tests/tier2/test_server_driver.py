@@ -1,16 +1,10 @@
 """Tier 2: server-setup driver list and driver install against an invented server (Miao task 65a; PLAN.md
 "server-setup", "Phase 2", 2b). The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS) and
 keeps what each was sent; the OK's dialog is the stand-in osascript, which opens nothing."""
-import os
 
 import pytest
 
-from servertools import servers
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
-from servertools import serverdriver, serverhold
+from servertools import serverdriver, serverhold, servers
 
 OFFERED = ["nvidia-driver-595-server-open, (kernel modules provided by linux-modules-nvidia-595-server-open-aws)",
            "nvidia-driver-620-server-open, (kernel modules provided by linux-modules-nvidia-620-server-open-aws)",

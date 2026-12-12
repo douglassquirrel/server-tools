@@ -1,13 +1,9 @@
 """Tier 1: server-setup driver's pure parts: reading the server's answer, a driver's facts and state, the choice, and
 the install's script (Miao task 65a; PLAN.md "server-setup", "Phase 2", 2b). The answers are invented, in the form
 seen on aws on 12 December 2026."""
-import os
 import shlex
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverdriver
 
