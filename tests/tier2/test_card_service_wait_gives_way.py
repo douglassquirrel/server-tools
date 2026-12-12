@@ -1,5 +1,5 @@
 """Tier 2: a long job that can be stopped gives way to a short one while card waits for its service to answer, as it
-does once its command runs (Miao tasks 58a, in cardload.py, and 58b, in cardjobs.py; Settled 97; PLAN.md "card gives way during a service's start").
+does once its command runs (written here at Squirrel's word, Settled 98, in cardload.py and cardjobs.py; Settled 97; PLAN.md "card gives way during a service's start").
 
 On 12 December 2026 a film picture waited behind a check still loading q27-fp8 (WAIT 30m): card looked for a short
 job to give way to only once the check's command ran. START is 08:00Z; LONG_WINDOW=00:00-07:30 is shut. Services as in
@@ -58,7 +58,6 @@ def read_job(clock, folder, *who):
                      "alpha", "--", "true")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 58)")
 def test_a_long_job_gives_way_while_its_service_starts_and_runs_after(clock, slow, marks, stand_in_process, capsys):
     short_job_at(clock, slow, 5, stand_in_process)
     picture_done_and_alpha_up_at(clock, marks, 60, stand_in_process)
@@ -69,7 +68,6 @@ def test_a_long_job_gives_way_while_its_service_starts_and_runs_after(clock, slo
     assert entry["exit"] == 0
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 58)")
 def test_giving_way_in_the_wait_puts_the_job_back_and_takes_the_service_off_the_record(
         clock, slow, marks, stand_in_process):
     short_job_at(clock, slow, 5, stand_in_process)
@@ -112,7 +110,6 @@ def test_inside_the_window_a_long_job_does_not_give_way_while_its_service_starts
     assert logged(marks, "stopped") == []
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 58a)")
 def test_start_used_stops_the_service_and_raises_gave_way_when_a_short_job_waits(clock, slow, marks, stand_in_process):
     reading = dict(other_job(3, stand_in_process, who="bob", limit=3600, state="running", stoppable=True),
                    uses=["alpha"], size=5400)

@@ -237,9 +237,14 @@ by their size. Then:
 - A long job that can be stopped (`--stoppable`) may run by day while no short job waits. When a short job comes, it
   is stopped, put back among the long jobs (not at the head of the queue, as after a reservation), and started again
   from the beginning once no short job waits: `job 4 is stopped for job 5, a short job, outside the long-jobs window;
-  it will start again when no short job waits.` Inside the window it is never stopped for a short job.
+  it will start again when no short job waits.` Inside the window it is never stopped for a short job. It gives way
+  while card is still starting a service it uses, too: the service being started is stopped first.
 - The owner's jobs are never held or stopped for the window (PLAN.md, open question 48).
 - Without `LONG_WINDOW`, nothing changes.
+- card reads card.conf each time it looks at the queue, so a change to SHORT or LONG_WINDOW counts at once for every
+  `card run`, those already waiting included. If card.conf is then wrong or gone, card goes on with the settings it read
+  last and says so once: `card: card.conf cannot be used now (card.conf line 5: unknown setting 'COLOUR': ...); card
+  goes on with the settings it read last.` (A wrong card.conf is still refused when a `card run` starts.)
 
 `card window open` or `card window close` (the owner only; `--who` defaults to OWNER) opens or shuts the window by
 hand until its next edge by its hours: opened at 08:00Z with the hours 00:00-06:30, it stays open until 00:00Z and
@@ -1525,6 +1530,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 12 December 2026: `aws-server stop` takes a server with no `card` or `projects` line: it says each such line on
   stderr (`... has no projects line (not needed to stop the server): add one`) and stops the server as usual, so a
   server can always be stopped. Every other verb still refuses it.
+- 12 December 2026: card reads card.conf each time it looks at the queue, so a change to SHORT or LONG_WINDOW counts
+  at once for every `card run`; before, each kept the settings it started with, and after a change the older and newer
+  ones could each wait for the other. And a long job that can be stopped gives way to a short one while its service is
+  still starting, not only once its command runs. Both count only for `card run`s started after the install. Written
+  here, not by Miao, at Squirrel's word (PLAN.md, Settled 98).
 
 ## Contributing
 

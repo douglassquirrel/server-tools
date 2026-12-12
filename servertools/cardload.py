@@ -7,6 +7,7 @@ import subprocess
 
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
 from servertools.cardservices import get_services_list
+from servertools.cardwindow import gives_way_to
 
 HEALTH_LIMIT = 10
 STOP_LIMIT = 120
@@ -269,6 +270,7 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
         if marked_stop:
             why = f"stopped by card stop while waiting for {name} to answer"
             _handle_start_failure(folder, job, service, name, clock, why)
+        _give_way_if_due(folder, job, service, name, clock, state)
 
         ok, code = _ask_health_code(service)
         if ok and code == 0:
@@ -281,8 +283,27 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
         clock.sleep(2)
 
 
-def _handle_start_failure(folder, job, service, name, clock, why):
-    """Stop a failed service and raise CardError."""
+class GaveWay(Exception):
+    """A long job gave way to a short one while its service started (Settled 97): `to` is the short job's number. Not
+    a CardError, so that empty_card does not end the job: run_queued puts it back."""
+
+    def __init__(self, to):
+        super().__init__(to)
+        self.to = to
+
+
+def _give_way_if_due(folder, job, service, name, clock, state):
+    """While a service starts, give way as watch does once the command runs: on a short job's turn, stop the service
+    being started and raise GaveWay."""
+    mine = next((other for other in state.get("jobs", []) if other["id"] == job["id"]), job)
+    to = gives_way_to(state, folder.conf, mine, clock.now())
+    if to is not None:
+        _stop_service(folder, service, name, clock)
+        raise GaveWay(to)
+
+
+def _stop_service(folder, service, name, clock):
+    """Run the service's STOP, and take it off card's record of what is loaded if STOP succeeds."""
     try:
         rc = _run_limited(service["stop"], STOP_LIMIT)
         if rc == 0:
@@ -290,5 +311,10 @@ def _handle_start_failure(folder, job, service, name, clock, why):
                 state.setdefault("loaded", {}).pop(name, None)
     except (subprocess.TimeoutExpired, OSError):
         pass
+
+
+def _handle_start_failure(folder, job, service, name, clock, why):
+    """Stop a failed service and raise CardError."""
+    _stop_service(folder, service, name, clock)
 
     raise CardError(f"card: job {job['id']}: {why}: the job is not run.", 130)

@@ -17,7 +17,7 @@ from servertools.cardbase import (
     stop_signal,
     to_caller,
 )
-from servertools.cardload import start_used, stop_unused
+from servertools.cardload import GaveWay, start_used, stop_unused
 from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
     active_reservation,
@@ -185,6 +185,23 @@ def empty_card(folder, job, clock):
     set_job_start(folder, job, clock)
 
 
+def gave_way(folder, number, to, clock):
+    """Put back a job that gave way to short job `to`, by day, and say so."""
+    put_back(folder, number, clock, requeued=False)
+    say(f"job {number} is stopped for job {to}, a short job, outside the long-jobs window; it will start again when "
+        "no short job waits.")
+
+
+def card_ready(folder, job, clock):
+    """empty_card; False when the job gave way while a service it uses was starting (Settled 97): then put back."""
+    try:
+        empty_card(folder, job, clock)
+    except GaveWay as giving:
+        gave_way(folder, job["id"], giving.to, clock)
+        return False
+    return True
+
+
 def run_queued(folder, job, clock):
     """card run, once its job is queued: wait its turn, run it, record its end; run's exit code."""
     number = job["id"]
@@ -194,16 +211,15 @@ def run_queued(folder, job, clock):
             f"at most {format_duration(job['limit'])}.")
     while True:
         job = wait_turn(folder, number, clock)
-        empty_card(folder, job, clock)
+        if not card_ready(folder, job, clock):
+            continue
         say(f"job {number} starts: {describe(job)}")
         child = start(folder, job, clock)
         outcome, code = watch(folder, job, child, clock)
         end_leftovers(child, number, folder.conf["GRACE"], clock)
         finish_copying(child)
         if outcome == "gave way":
-            put_back(folder, number, clock, requeued=False)
-            say(f"job {number} is stopped for job {job['gave_way_to']}, a short job, outside the long-jobs window; "
-                "it will start again when no short job waits.")
+            gave_way(folder, number, job["gave_way_to"], clock)
             continue
         if outcome != "reserved":
             break
