@@ -70,7 +70,8 @@ def get_settings_and_servers(args):
 def report_line(path, name, server):
     """The line saying the server is right."""
     if server.get("aws_instance"):
-        return f"server-settings: {path} is right: server {name} has address, user, key, card, projects and the AWS lines"
+        return (f"server-settings: {path} is right: server {name} has address, user, key, card, projects and the AWS "
+                "lines")
     return f"server-settings: {path} is right: server {name} has address, user, key, card and projects"
 
 

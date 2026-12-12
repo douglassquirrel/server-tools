@@ -128,7 +128,14 @@ def server_for(args):
     try:
         settings = servers.read_settings(path, "server-copy")
         name = choose_server(settings, args.server, path)
-        return settings, name, dict(servers.check_server(settings, name, "server-copy"), name=name)
+        lenient = args.direction == "get" and not args.remove
+        need_all = not lenient
+        server = servers.check_server(settings, name, "server-copy", need_all=need_all)
+        if lenient:
+            for key in servers.missing_lines(server):
+                print(f"server-copy: {path}: [server {name}] has no {key} line (not needed to copy files home): "
+                      "add one", file=sys.stderr)
+        return settings, name, dict(server, name=name)
     except servers.ServerError as error:
         raise Refused(error.message, error.code + 30) from None
 

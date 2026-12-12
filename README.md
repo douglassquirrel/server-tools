@@ -963,7 +963,11 @@ server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVE
 folder on the server into LOCAL_FOLDER here. The folder copied into is made if missing. It reads the
 settings file as `server-card` does (`--settings`, else `SERVER_TOOLS_SETTINGS`, else
 `servers.conf` here; `--server NAME`, or the only server there), and connects only to a server
-named there and in its known_hosts. The server needs `tar` and `python3`.
+named there and in its known_hosts. The server needs `tar` and `python3`. Like every tool here it refuses a server
+whose section lacks a line some step needs (`card`, `projects`, the AWS lines all or none), with one exception: a
+plain `get`, which needs none of them, so that results can always be copied home. It says each missing line on stderr
+(`server-copy: FILE: [server aws] has no projects line (not needed to copy files home): add one`) and copies as usual.
+`get --remove` still needs `projects`, and refuses without it.
 
 ```
 server-copy put "beat 03" voice.wav /data/film-director/in
@@ -1574,6 +1578,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 12 December 2026: a new command, `server-settings check`, checks the settings file as every tool does, contacting
   nothing: one line per server when all are right, else the first refusal (exit 190, 191 or 192). Call it at the start
   of a long task. See "server-settings". Written by Miao through `lmt-code` (no mending round).
+- 12 December 2026: a plain `server-copy get` takes a server with lines missing that only other steps need (`card`,
+  `projects`, the AWS lines): it says each on stderr (`... (not needed to copy files home): add one`) and copies as
+  usual, so results can always be copied home. `get --remove`, `put`, `ls` and `rm` still refuse. Written by Miao
+  through `lmt-code` (one long line wrapped here).
 
 ## Contributing
 
