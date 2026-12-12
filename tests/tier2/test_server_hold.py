@@ -8,12 +8,7 @@ import subprocess
 import pytest
 from conftest import STUBS
 
-from servertools import servers
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
-from servertools import serverhold
+from servertools import serverhold, servers
 
 PATH = "/etc/apt/apt.conf.d/52server-tools-hold"
 SET = ["libnvidia-compute-595-server", "linux-aws", "linux-headers-aws", "linux-image-aws",

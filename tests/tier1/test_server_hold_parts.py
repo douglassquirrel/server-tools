@@ -1,13 +1,9 @@
 """Tier 1: server-setup hold's pure parts: reading the server's answer, the set held, our apt file and the script
 for the changing call (Miao task 64a; Settled 104; PLAN.md "server-setup", "Phase 2", 2a). The answers are invented,
 in the form seen on aws and on the Lima machine on 12 December 2026."""
-import os
 import shlex
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverhold
 
