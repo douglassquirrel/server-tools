@@ -254,6 +254,12 @@ def _run_start(service, name):
     return None
 
 
+def _record_start_measure(folder, name, elapsed, clock):
+    """Keep the time it took for the service to answer in the state under 'starts'."""
+    with folder.changing(clock.now()) as state:
+        state.setdefault("starts", {})[name] = elapsed
+
+
 def _wait_for_health(folder, job, service, name, clock, start_time):
     """Wait for HEALTH to answer; raise CardError if it does not."""
     wait_limit = service.get("wait", 600)
@@ -275,6 +281,7 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
         ok, code = _ask_health_code(service)
         if ok and code == 0:
             say(f"job {job['id']}: {name} answers, after {format_duration(elapsed)}.")
+            _record_start_measure(folder, name, elapsed, clock)
             return
         if ok and code == 3:
             _handle_start_failure(folder, job, service, name, clock, f"{name}'s HEALTH says it is down")

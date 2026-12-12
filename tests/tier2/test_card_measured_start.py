@@ -56,14 +56,12 @@ def size_while_waiting(clock, folder, process, number, *args):
 
 # 63a: the measure kept
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 63a)")
 def test_a_start_that_answers_keeps_how_long_it_took(clock, comfy, marks):
     up_at(clock, marks, 42, "alpha")
     cardload.start_used(card.Folder(str(comfy)), job(), clock)
     assert read_state(comfy)["starts"] == {"alpha": 42}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 63a)")
 def test_a_later_start_replaces_the_measure(clock, comfy, marks):
     with_starts(comfy, {"alpha": 200})
     up_at(clock, marks, 6, "alpha")
@@ -71,7 +69,6 @@ def test_a_later_start_replaces_the_measure(clock, comfy, marks):
     assert read_state(comfy)["starts"] == {"alpha": 6}
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 63a)")
 def test_the_measures_of_other_services_are_kept(clock, comfy, marks):
     with_starts(comfy, {"beta": 90})
     up_at(clock, marks, 10, "alpha")
