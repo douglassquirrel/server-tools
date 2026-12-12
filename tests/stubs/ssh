@@ -7,6 +7,8 @@
 # output, as a connection lost part-way through would. With $AFTER_TEST_SSH_STDIN set, it appends what it is sent
 # on standard input to that file. With $AFTER_TEST_SSH_ANSWER set, it prints that file in place of running the
 # command, and exits $AFTER_TEST_SSH_ANSWER_CODE (default 0); with $AFTER_TEST_SSH_HANG set, it hangs (sleep 30).
+# With $AFTER_TEST_SSH_ANSWERS naming a folder, call N (counted in its file count) keeps what it is sent on standard
+# input in N.in, hangs if N.hang is there, prints N to stdout and N.err to stderr if there, and exits N.code (default 0).
 # Otherwise it runs its last argument, the
 # command for the server, with sh here, standing in for the server's shell.
 for a in "$@"; do printf '%s\0' "$a"; done >> "$AFTER_TEST_SSH_LOG"
@@ -26,6 +28,16 @@ if [ "$may_fail" = yes ] && [ -s "$AFTER_TEST_SSH_FAILS" ]; then
     echo "ssh: connect to host 203.0.113.7 port 22: Connection timed out" >&2
     exit 255
   fi
+fi
+if [ -n "$AFTER_TEST_SSH_ANSWERS" ]; then
+  d=$AFTER_TEST_SSH_ANSWERS
+  n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$d/count"
+  cat > "$d/$n.in"
+  if [ -e "$d/$n.hang" ]; then exec sleep 30; fi
+  if [ -e "$d/$n" ]; then cat "$d/$n"; fi
+  if [ -e "$d/$n.err" ]; then cat "$d/$n.err" >&2; fi
+  exit "$(cat "$d/$n.code" 2>/dev/null || echo 0)"
 fi
 if [ -n "$AFTER_TEST_SSH_ANSWER" ]; then
   cat "$AFTER_TEST_SSH_ANSWER"
