@@ -235,9 +235,10 @@ Ended lately:
 ### card window and the long-jobs window
 
 With `LONG_WINDOW=HH:MM-HH:MM` in card.conf (UTC; it may cross midnight, as `22:00-04:00`), long jobs wait for the
-window. A job's **size** is its `--expect`, else its `--limit`, plus the `WAIT` of each service it `--uses` that card has not on its record
-as loaded when the job is queued; a job is **long** when its size is over `SHORT`, and jobs are ranked short or long
-by their size. Then:
+window. A job's **size** is its `--expect`, else its `--limit`, plus, for each service it `--uses` that card has not
+on its record as loaded when the job is queued, how long that service's last start took to answer (card keeps it under
+`starts` in its state), or its `WAIT` if card has never seen it start; a job is **long** when its size is over `SHORT`,
+and jobs are ranked short or long by their size. Then:
 
 - A project's long job that cannot be stopped is **held** outside the window, and inside it too when it would not end
   before the window shuts. A held job keeps its place among the long jobs; card passes over it to the next job that
@@ -1647,6 +1648,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 12 December 2026: `server-setup check` says whether the kernel the server boots next has the NVIDIA module of the
   running driver's version (FAIL if not: a reboot would leave the card without its driver). Written by Miao through
   `lmt-code` (no mending round; long lines wrapped here). local-llm-trial's suggestion.
+- 12 December 2026: a job's size counts how long each service it uses took to answer at its last start, in place of
+  the service's WAIT (the longest card waits), so a short job from a cold service that answers in seconds (ComfyUI)
+  is no longer counted long and held for the long-jobs window. A service card has never seen start still counts its
+  WAIT. film-director-tools' Request 13; written by Miao through `lmt-code` (two tasks, no mending round).
 
 ## Contributing
 

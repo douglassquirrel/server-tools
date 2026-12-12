@@ -60,13 +60,15 @@ def check_name(name):
 
 
 def size_now(folder, job, state):
-    """The job's size: its expected time, else its limit, plus the WAIT of each service it uses that is not loaded."""
+    """The job's size: its expected time, else its limit, plus, for each service it uses that is not loaded, its last
+    start's measured time, else its WAIT."""
     base = job.get("expect") if job.get("expect") is not None else job["limit"]
     if not job["uses"]:
         return base
     usable, _unusable, _error = get_services_list(folder)
-    return job_size(base, job["uses"], {service["name"]: service["wait"] for service in usable},
-                    state.get("loaded", {}))
+    starts = state.get("starts", {})
+    waits = {service["name"]: starts.get(service["name"], service["wait"]) for service in usable}
+    return job_size(base, job["uses"], waits, state.get("loaded", {}))
 
 
 def queue(folder, args, clock):

@@ -90,7 +90,6 @@ def test_a_service_already_up_is_not_measured(clock, comfy, marks):
 
 # 63b: the measure counted in a job's size
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 63b)")
 def test_a_jobs_size_counts_the_services_last_start_in_place_of_its_wait(clock, comfy, stand_in_process):
     with_starts(comfy, {"alpha": 10})
     assert size_while_waiting(clock, comfy, stand_in_process, 2, "--limit", "20m", "--expect", "6m",
@@ -111,7 +110,6 @@ def test_a_service_loaded_counts_nothing_as_before(clock, comfy, stand_in_proces
                               "--uses", "alpha") == 360
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 63b)")
 def test_a_picture_expected_6m_from_a_cold_service_that_starts_in_seconds_is_not_held(clock, comfy, capsys):
     with_starts(comfy, {"alpha": 10})
     up_at(clock, comfy.parent / "marks", 3, "alpha")
