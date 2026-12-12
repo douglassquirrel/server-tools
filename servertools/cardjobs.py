@@ -39,6 +39,7 @@ from servertools.cardwindow import gives_way_to, job_size
 def new_job(state, args, now):
     """A job for `card run`'s arguments, numbered next."""
     return {"id": state["next"], "who": args.who, "command": args.command, "limit": args.limit,
+            "expect": getattr(args, "expect", None),
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps)}
@@ -62,11 +63,12 @@ def check_name(name):
 
 
 def size_now(folder, job, state):
-    """The job's size: its limit, and the WAIT of each service it uses that is not on the record as loaded."""
+    """The job's size: its expected time, else its limit, plus the WAIT of each service it uses that is not loaded."""
+    base = job.get("expect") if job.get("expect") is not None else job["limit"]
     if not job["uses"]:
-        return job["limit"]
+        return base
     usable, _unusable, _error = get_services_list(folder)
-    return job_size(job["limit"], job["uses"], {service["name"]: service["wait"] for service in usable},
+    return job_size(base, job["uses"], {service["name"]: service["wait"] for service in usable},
                     state.get("loaded", {}))
 
 
@@ -146,10 +148,11 @@ def command_run(folder, args, clock):
         state["jobs"].append(job)
         reason = why_waiting(state, folder.conf, job, clock.now())
         stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
+        expect_part = f", expected {format_duration(job['expect'])}" if job.get("expect") is not None else ""
         part = services_part(job)
         tail = f"; {part}" if part else ""
         print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} "
-              f"(limit {format_duration(job['limit'])}, {stopping}{tail}); "
+              f"(limit {format_duration(job['limit'])}{expect_part}, {stopping}{tail}); "
               + (f"it would wait: {reason}." if reason else "nothing ahead of it."))
         return 0
     job = queue(folder, args, clock)
