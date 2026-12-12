@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from servertools import cardview
+from servertools import cardview, cardviewpage
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 SERVER = {"address": "203.0.113.7", "card": ["/srv/card/card", "--dir", "/srv/card queue"],
@@ -105,18 +105,18 @@ def test_no_up_time_is_left_unknown():
     ("plain words", "plain words"),
 ])
 def test_secrets_in_command_lines_are_masked(given, shown):
-    assert cardview.masked(given) == shown
+    assert cardviewpage.masked(given) == shown
 
 
 def test_a_long_command_line_is_shortened_to_its_start():
-    assert cardview.shortened("x" * 200, 20) == "x" * 19 + "…"
-    assert cardview.shortened("short", 20) == "short"
+    assert cardviewpage.shortened("x" * 200, 20) == "x" * 19 + "…"
+    assert cardviewpage.shortened("short", 20) == "short"
 
 
 def view(look, **given):
     facts = {"name": "gex", "address": "203.0.113.7", "now": NOW, "last_seen": NOW, "down_since": None, "every": 30}
     facts.update(given)
-    return cardview.view_html(look, **facts)
+    return cardviewpage.view_html(look, **facts)
 
 
 def test_the_view_shows_the_server_reservation_running_and_waiting_in_turn_order():
@@ -186,7 +186,7 @@ def test_the_view_shows_a_problem_with_card_and_nothing_made_up():
 
 
 def test_the_whole_page_carries_the_view_and_refreshes_every_so_often():
-    page = cardview.page("<p>the view</p>", "gex", 30)
+    page = cardviewpage.page("<p>the view</p>", "gex", 30)
     assert "<p>the view</p>" in page
     assert "30000" in page
     assert "<title>card-view: gex</title>" in page
