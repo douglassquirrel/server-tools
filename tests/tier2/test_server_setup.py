@@ -1,15 +1,10 @@
 """Tier 2: server-setup inspect, check and baseline against an invented server (Miao task 61; Settled 93; PLAN.md
 "server-setup", "Phase 1, read only"). The stand-in ssh answers from a file, fails or hangs; each verb makes one ssh
 call whose command is the module's own text for it, and changes nothing on the server."""
-import os
 import subprocess
 import time
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import STUBS
 
 from servertools import serversetup

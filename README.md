@@ -47,6 +47,9 @@ answering, or not set up), with no AWS key, and changes nothing.
 The ninth is **`card-pause`**, run on the Mac by the server's owner: it takes the card for him without stopping
 anyone's job, makes the time longer or ends it, and says what runs and waits, in plain words.
 
+The eleventh is **`server-setup`**, run on the Mac: phase 1 of a server's set-up, reading only: `inspect`, `check`
+(the card, the open module, the hold) and `baseline`.
+
 The tenth is **`server-settings`**, run on the Mac: `server-settings check` reads the settings file as every tool
 does and checks each server as they all check it before contacting it, contacting nothing and writing nothing. Run
 it at the start of a long task.
@@ -785,6 +788,48 @@ server-settings: /Users/ana/servers.conf: [server aws] has no projects line: add
 | 190 | the settings file is missing or wrong, names no server, or a server lacks a line |
 | 191 | the server is not in the settings file, or not in known_hosts |
 | 192 | the server's key cannot be read |
+
+## server-setup
+
+```
+server-setup [--settings FILE] [--server NAME] inspect
+server-setup [--settings FILE] [--server NAME] check [--card TEXT]
+server-setup [--settings FILE] [--server NAME] baseline --out FOLDER
+```
+
+The machine set-up, from the Mac, in phases; the first is built, and **only reads**. Each verb finds and checks the
+server as every tool does, then makes one ssh call whose command (fixed, nothing of yours in it) changes nothing on the
+server.
+
+- `inspect`: the machine's facts, as the server gives them: system and kernel, drives, the NVIDIA card, memory,
+  processor, the packages held, what wants a reboot, and the space on `/` and `/data`.
+- `check`: one line each, `ok` or `FAIL`: the card answers (nvidia-smi), its name has `--card TEXT` (if given), the
+  open kernel module, every installed NVIDIA package held; a reboot wanted is a `note`, not a failure.
+- `baseline --out FOLDER`: the fuller record, written **on the Mac** as `FOLDER/baseline-SERVER-YYYY-MM-DDTHHMMZ.txt`
+  (FOLDER made if missing; a record already there is never written over).
+
+```
+$ server-setup check --card "RTX PRO 6000"
+server-setup: aws: ok: the card answers: NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, driver 595.112.07
+server-setup: aws: ok: the card's name has RTX PRO 6000
+server-setup: aws: ok: the open kernel module (Dual MIT/GPL)
+server-setup: aws: ok: all 11 installed NVIDIA packages are held
+server-setup: aws: note: a reboot is wanted, for dbus, linux-image-7.0.0-1021-aws, linux-base, libc6
+server-setup: aws: check passed (4 of 4)
+$ server-setup baseline --out ~/baselines
+server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12-12T1253Z.txt (153 lines)
+```
+
+| Code | Meaning |
+|---|---|
+| 0 | done; for `check`, every check passed |
+| 2 | bad arguments |
+| 200 | the settings file is missing or wrong, or names several servers and `--server` names none |
+| 201 | the server is not in the settings file, or not in known_hosts |
+| 202 | the server's key cannot be read |
+| 203 | the server does not answer over ssh, or not within 2 minutes |
+| 204 | `check`: a check failed |
+| 205 | `baseline`: the record cannot be written (it is there already, or its folder cannot be made) |
 
 ## card-view
 
@@ -1593,6 +1638,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the running job and each waiting one, as card itself counts it; a program watching the card need not keep its own
   copy of SHORT. The text form is unchanged. bernstein's Request 68; written by Miao through `lmt-code` (one mending
   round). On aws from its install (see the diary).
+- 12 December 2026: a new command, `server-setup`, phase 1 of the machine set-up: `inspect`, `check [--card TEXT]` and
+  `baseline --out FOLDER`, each reading only (see "server-setup"). Written by Miao through `lmt-code` (two mending
+  rounds; one long line wrapped here).
 
 ## Contributing
 
