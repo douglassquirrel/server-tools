@@ -207,7 +207,9 @@ When it waits, it says why, once each time the reason changes: `job 1 (voices) i
 ### card status
 
 Reads only. With `--json`, the same facts as one JSON object for programs: `reservation` (or null),
-`running` (or null), `waiting` (in turn order) and `ended` (the last ten).
+`running` (or null), `waiting` (in turn order) and `ended` (the last ten); and `short`, card.conf's SHORT in seconds
+as the file has it now, with a `short` on the running job and each waiting one, true when card counts it as short
+(its size, or its limit if it has none, at most SHORT).
 
 When card was put on the server by `server-card install`, status starts with the version installed, from the
 INSTALLED file beside its code: `Installed: server-tools 1eb23c3a1b2c (2026-12-10T16:05:00Z).`; `--json` gains
@@ -1587,6 +1589,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   over it is (`2m over its expected 3m`); each job's line already gave its expected time beside its limit. Restart a
   card-view started before 06:14Z on 12 December to see either. bernstein's Request 65; written by Miao through
   `lmt-code` (one long line wrapped here).
+- 12 December 2026: `card status --json` gives `short`, card.conf's SHORT in seconds, and a `short` (true or false) on
+  the running job and each waiting one, as card itself counts it; a program watching the card need not keep its own
+  copy of SHORT. The text form is unchanged. bernstein's Request 68; written by Miao through `lmt-code` (one mending
+  round). On aws from its install (see the diary).
 
 ## Contributing
 

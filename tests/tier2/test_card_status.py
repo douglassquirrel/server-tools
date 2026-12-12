@@ -1,7 +1,5 @@
 """Tier 2: card status and card wait, which only read."""
-import os
 
-import pytest
 from conftest import START, card_main, end, other_job, read_state, write_state
 
 
@@ -120,7 +118,6 @@ def test_status_names_a_job_that_could_not_start_or_was_stopped_with_card(clock,
     ]
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 60)")
 def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_in_process, capsys):
     import json
     running = other_job(1, stand_in_process, who="voices", stoppable=True)
@@ -142,7 +139,6 @@ def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_i
     }
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 60)")
 def test_status_as_json_of_an_idle_card(clock, folder, capsys):
     import json
     card_main(clock, "--dir", str(folder), "status", "--json")

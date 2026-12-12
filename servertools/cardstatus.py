@@ -21,9 +21,17 @@ from servertools.cardstate import (
 )
 from servertools.cardstopafter import plan_line
 from servertools.cardwindow import held as held_why
-from servertools.cardwindow import window_facts, window_line
+from servertools.cardwindow import is_long, window_facts, window_line
 
 INSTALLED = Path(__file__).resolve().parent.parent / "INSTALLED"
+
+
+def with_short(out, conf):
+    """Add 'short' to the output dict and to each running/waiting job."""
+    out["short"] = conf["SHORT"]
+    if out["running"]:
+        out["running"] = dict(out["running"], short=not is_long(out["running"], conf))
+    out["waiting"] = [dict(job, short=not is_long(job, conf)) for job in out["waiting"]]
 
 
 def installed_now():
@@ -112,6 +120,7 @@ def command_status(folder, args, clock):
         if "LONG_WINDOW" in folder.conf:
             out["long_window"] = window_facts(state, folder.conf, now)
             out["waiting"] = [dict(job, held=held_why(state, folder.conf, job, now)) for job in waiting]
+        with_short(out, folder.conf)
         if has_services:
             out["loaded"] = state.get("loaded", {})
         print(json.dumps(out))
