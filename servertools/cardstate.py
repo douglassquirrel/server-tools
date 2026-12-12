@@ -79,10 +79,30 @@ class Folder:
                 f"card: there is no card.conf in {self.path}: write one with a line OWNER=NAME"
             )
         self.conf = parse_conf(conf_path.read_text(encoding="utf-8"))
+        self.conf_path, self.conf_fault = conf_path, None
         self.state_path = self.path / "state.json"
 
+    def reread_conf(self):
+        """card.conf as it is now, so that every card run judges by the same settings (Settled 96). A file that has
+        turned wrong or gone keeps the settings read last, and is said once for each fault."""
+        try:
+            conf = parse_conf(self.conf_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            why = "it is not there"
+        except (OSError, UnicodeDecodeError):
+            why = "it cannot be read"
+        except CardError as error:
+            why = error.message.removeprefix("card: ")
+        else:
+            self.conf, self.conf_fault = conf, None
+            return
+        if why != self.conf_fault:
+            say(f"card.conf cannot be used now ({why}); card goes on with the settings it read last.")
+            self.conf_fault = why
+
     def load(self):
-        """The state as it is now; a fresh one if card has kept none yet."""
+        """The state as it is now, with card.conf read again; a fresh state if card has kept none yet."""
+        self.reread_conf()
         if not self.state_path.exists():
             return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
         try:

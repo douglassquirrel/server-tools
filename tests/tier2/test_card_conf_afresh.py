@@ -1,12 +1,10 @@
 """Tier 2: card reads card.conf afresh each time it looks at the queue, so that every card run judges by the file as
-it is now, not as it was when that card run started (Miao task 57; Settled 96; PLAN.md "card reads card.conf afresh").
+it is now, not as it was when that card run started (written here at Squirrel's word, Settled 98; Settled 96; PLAN.md "card reads card.conf afresh").
 
 On 12 December 2026 SHORT went from 35m to 10m while a job's card run, started before, still judged by 35m: it took a
 30m job for a short one and waited for it, while every newer card run waited for it. START is 08:00Z."""
 import json
-import os
 
-import pytest
 from conftest import START, card_main, other_job, read_state, write_state
 
 from servertools.cardstate import Folder
@@ -26,7 +24,6 @@ def take_off(folder, number):
     (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 57)")
 def test_a_waiting_card_run_judges_by_short_as_card_conf_says_now(clock, folder, stand_in_process, capsys):
     set_conf(folder, CONF)
     thirty = dict(other_job(7, stand_in_process, limit=1800, state="waiting", stoppable=True), size=1800)
@@ -40,7 +37,6 @@ def test_a_waiting_card_run_judges_by_short_as_card_conf_says_now(clock, folder,
     assert entry["started"] == START + 10   # job 7 is long under 10m too, and job 3 comes first
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 57)")
 def test_a_held_job_starts_when_card_conf_opens_the_window_for_it(clock, folder, capsys):
     set_conf(folder, CONF)
     clock.at(10, lambda: set_conf(folder, CONF.replace("LONG_WINDOW=00:00-07:30", "LONG_WINDOW=08:00-10:00")))
@@ -52,7 +48,6 @@ def test_a_held_job_starts_when_card_conf_opens_the_window_for_it(clock, folder,
     assert entry["started"] == START + 10
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 57)")
 def test_each_look_at_the_state_reads_card_conf_again(folder, capsys):
     set_conf(folder, CONF)
     seen = Folder(folder)
@@ -65,7 +60,6 @@ def test_each_look_at_the_state_reads_card_conf_again(folder, capsys):
     assert capsys.readouterr().err == ""
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 57)")
 def test_a_card_conf_made_wrong_keeps_the_settings_read_last_and_says_so_once(folder, capsys):
     set_conf(folder, CONF)
     seen = Folder(folder)
@@ -79,7 +73,6 @@ def test_a_card_conf_made_wrong_keeps_the_settings_read_last_and_says_so_once(fo
         "SHORT, GRACE, FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES and LONG_WINDOW); " + KEEPS)
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 57)")
 def test_a_card_conf_taken_away_keeps_the_settings_read_last_and_says_so_once(folder, capsys):
     set_conf(folder, CONF)
     seen = Folder(folder)
@@ -90,7 +83,6 @@ def test_a_card_conf_taken_away_keeps_the_settings_read_last_and_says_so_once(fo
     assert capsys.readouterr().err == "card: card.conf cannot be used now (it is not there); " + KEEPS
 
 
-@pytest.mark.xfail(os.environ.get("LMT_MIAO_TESTS") != "1", strict=True, reason="waiting for the code (task 57)")
 def test_a_card_conf_mended_counts_again_and_a_new_fault_is_said_again(folder, capsys):
     set_conf(folder, CONF)
     seen = Folder(folder)
@@ -105,3 +97,13 @@ def test_a_card_conf_mended_counts_again_and_a_new_fault_is_said_again(folder, c
     owner = ("card: card.conf cannot be used now (card.conf names no OWNER: add a line OWNER=NAME, the name whose "
              "commands come first); " + KEEPS)
     assert capsys.readouterr().err == owner + owner
+
+
+def test_a_card_conf_that_cannot_be_read_keeps_the_settings_read_last_and_says_so_once(folder, capsys):
+    set_conf(folder, CONF)
+    seen = Folder(folder)
+    (folder / "card.conf").write_bytes(b"OWNER=\xff\n")   # not UTF-8
+    seen.load()
+    seen.load()
+    assert seen.conf["SHORT"] == 2100
+    assert capsys.readouterr().err == "card: card.conf cannot be used now (it cannot be read); " + KEEPS
