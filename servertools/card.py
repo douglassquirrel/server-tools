@@ -25,10 +25,8 @@ from servertools.cardbase import (
 )
 from servertools.cardjobs import (
     check_name,
-    command_cancel_stop,
     command_run,
     command_stop,
-    command_stop_after,
     new_job,
     signal_group,
 )
@@ -36,6 +34,7 @@ from servertools.cardreserve import command_release, command_reserve
 from servertools.cardservices import command_services, parse_service
 from servertools.cardstate import Folder, whose_turn
 from servertools.cardstatus import command_status, command_usage, command_wait, job_line
+from servertools.cardstopafter import command_cancel_stop, command_stop_after
 from servertools.cardwindow import command_window
 
 # Names reached through `card` as before the split; card's parts live in the card*.py modules beside this one.

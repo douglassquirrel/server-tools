@@ -6,7 +6,6 @@ import time
 from pathlib import Path
 
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
-from servertools.cardjobs import plan_line
 from servertools.cardservices import services_part
 from servertools.cardstate import (
     active_reservation,
@@ -20,6 +19,7 @@ from servertools.cardstate import (
     run_code,
     turn_key,
 )
+from servertools.cardstopafter import plan_line
 from servertools.cardwindow import held as held_why
 from servertools.cardwindow import window_facts, window_line
 
