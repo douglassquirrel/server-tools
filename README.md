@@ -1859,7 +1859,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 13 December 2026: `server-setup log status|on|off [--dry-run]`: a command log kept on the server itself, tlog for
   people at a terminal and auditd for every program started, with an OK in a dialog for `log on`; every tool here
   runs through it unchanged, and Ubuntu's message of the day is turned off for ssh sessions while it is on. New codes
-  219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then two rounds, the
+  219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then three rounds, the
   second tidied here, then one round). Tried with throwaway versions on a test machine; not yet on aws.
 
 ## Contributing
