@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stand-in for /usr/bin/rsync in after-job's tests, which copy for real: the server's disk is a folder here. It takes
+# copyhome's arguments (OPTIONS... -e SSH USER@HOST:QUOTED_PATH LOCAL/) and runs, through the stand-in ssh (so every
+# call is recorded, and a lost connection is made as the stand-in ssh makes it), the Mac's own rsync on this machine:
+# SSH USER@HOST "/usr/bin/rsync --rsync-path=/usr/bin/rsync OPTIONS... QUOTED_PATH LOCAL/" (the Mac's rsync starts a second
+# rsync for a local copy, by name: the stand-in rsync is first on PATH). QUOTED_PATH is already quoted for a shell, as the
+# server's shell reads it; the rest are quoted here.
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+options=""
+while [ $# -gt 0 ] && [ "$1" != "-e" ]; do options="$options $(q "$1")"; shift; done
+ssh=$2
+remote=$3
+local=$4
+host=${remote%%:*}
+path=${remote#*:}
+# shellcheck disable=SC2086  # SSH is split at its spaces, as rsync splits it
+exec $ssh "$host" "/usr/bin/rsync --rsync-path=/usr/bin/rsync$options $path $(q "$local")"

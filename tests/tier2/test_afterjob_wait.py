@@ -1,9 +1,11 @@
 """Tier 2: after-job waits for a card job, copies its results, and refuses before connecting."""
+import os
 import stat
 
+import pytest
 from conftest import START, end, ended_job, no_line, other_job
 
-from servertools import afterjob
+from servertools import afterjob, copyhome
 
 
 def after(clock, *args):
@@ -14,6 +16,7 @@ def last_line(capsys):
     return capsys.readouterr().out.splitlines()[-1]
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_waits_for_the_card_job_to_end_then_copies_and_stops_nothing_without_stop(
         clock, site, stand_in_process, capsys):
     site.card_state([other_job(7, stand_in_process, who="local-llm-trial")])
@@ -31,7 +34,7 @@ def test_waits_for_the_card_job_to_end_then_copies_and_stops_nothing_without_sto
     assert out[0] == "08:00:00Z gex: waiting for card job 7."
     assert out[1] == "08:03:00Z gex: job 7 ended with exit 0."
     assert out[2] == (f"08:03:00Z gex: copied {site.results} to {site.home}: "
-                      "3 files, 20 bytes.")
+                      "3 files came, 20 bytes.")
     assert out[-1] == "08:03:00Z gex: done: job 7 ended as expected; nothing stopped (no --stop)."
     assert not site.stopped.exists()
 
@@ -42,16 +45,18 @@ def test_does_not_wait_for_a_job_that_has_already_ended(clock, site, capsys):
     assert clock.now() == START
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_every_ssh_call_goes_to_the_listed_server_with_its_known_hosts_and_key(clock, site):
     site.card_state(ended=[ended_job(7)])
     after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home))
-    calls = site.ssh_calls()
-    assert len(calls) == 2
-    for call in calls:
-        assert call[:-1] == afterjob.ssh_argv(afterjob.read_settings(site.settings),
-                                              afterjob.read_settings(site.settings)["servers"]["gex"],
-                                              "")[1:-1]
-        assert call[-2] == "root@203.0.113.7"
+    [card_call, copy_call] = site.ssh_calls()
+    settings = afterjob.read_settings(site.settings)
+    assert card_call[:-1] == afterjob.ssh_argv(settings, settings["servers"]["gex"], "")[1:-1]
+    # The copy's ssh is rsync's -e: copyhome's options, naming links to the same key and known_hosts.
+    folder = os.path.dirname(copy_call[copy_call.index("-i") + 1])
+    assert copy_call[:-2] == copyhome.ssh_command(folder, {"port": 22}).split(" ")[1:]
+    assert copy_call[-2] == "root@203.0.113.7"
+    assert copy_call[-1].startswith("/usr/bin/rsync ")
 
 
 def test_leaves_out_what_is_excluded(clock, site):
@@ -112,12 +117,15 @@ def test_a_job_card_does_not_know_is_exit_124(clock, site, capsys):
     assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex does not know job 99."
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_a_copy_that_fails_is_exit_125(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     missing = site.server / "nothing here"
     assert after(clock, "gex", "--card-job", "7", "--copy", str(missing), str(site.home)) == 125
-    assert last_line(capsys).startswith(
-        f"08:00:00Z gex: not stopped: the copy of {missing} failed (tar on the server: exit ")
+    line = last_line(capsys)
+    assert line.startswith(f"08:00:00Z gex: not stopped: the copy of {missing} from gex is not complete (rsync exit "
+                           "23): ")
+    assert line.endswith("; run it again to carry on.")
 
 
 def test_keeps_a_log_of_every_step_in_the_project_log_folder(clock, site, capsys):

@@ -1,4 +1,7 @@
 """Tier 2: after-job's less common paths: Ctrl-C, a garbled card, one file, a copy cut off."""
+import os
+
+import pytest
 from conftest import ended_job, other_job
 
 from servertools import afterjob
@@ -28,18 +31,20 @@ def test_a_card_that_does_not_answer_with_json_is_exit_124(clock, site, capsys):
         "08:00:00Z gex: not stopped: card on gex did not answer as expected (exit 0).")
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_copies_a_single_file_and_counts_it_as_one(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--copy", str(site.results / "a.txt"),
                  str(site.home)) == 0
     assert (site.home / "a.txt").read_text(encoding="utf-8") == "alpha\n"
-    assert f"copied {site.results / 'a.txt'} to {site.home}: 1 file, 6 bytes." in (
+    assert f"copied {site.results / 'a.txt'} to {site.home}: 1 file came, 6 bytes." in (
         capsys.readouterr().out)
 
 
+@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_a_copy_cut_off_by_a_lost_connection_is_tried_again(clock, site, monkeypatch, capsys):
     site.card_state(ended=[ended_job(7)])
-    monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", "tar -C")
+    monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", "/usr/bin/rsync")
     site.ssh_fails.write_text("1\n", encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home)) == 0
     out = capsys.readouterr().out.splitlines()

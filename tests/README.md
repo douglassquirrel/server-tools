@@ -87,6 +87,14 @@ after every chunk (a step of 10 s) or never (0.001 s). `tier1/test_tar_count.py`
 unpacking tar that ends while its last bytes wait in the pipe's buffer (its `close` then fails, and is let pass) and
 one branch of a chunk that ends exactly where a header does (in `copyprogress.py`).
 
+`server-copy home`'s tests (`test_copy_home.py`, `test_copy_home_bring.py`) use the stand-in `rsync`, which copies
+nothing: call N writes its arguments to `N.args` and where the two links its `-e` names lead, and answers from
+`N.out`, `N.err` and `N.code`, in the folder `COPY_TEST_RSYNC` names. `test_server_copy_home.py` puts a recorder in
+`copyhome.home`'s place. after-job's copies are real: the `site` sets `copyhome.RSYNC` to the stand-in
+`rsync-over-ssh`, which sends the call through the stand-in `ssh` (recorded, and failing as it is told to) to the Mac's
+own `/usr/bin/rsync` on the folder that stands for the server's disk (`--rsync-path` names it, since the Mac's rsync
+starts a second one by name, and the stand-in `rsync` is first on PATH).
+
 `test_card_view.py` (in `tier2/`) uses the same `site` for `card-view`: each look's command goes through the stand-in
 `ssh`, so the real `card` answers it (`/proc/uptime` is not on the Mac, so the up time is left unknown here; reading it is
 tested in `tier1/test_cardview_page.py`). Two more stand-ins: `card-processes`, for a server's `processes` line, prints

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from servertools import card
+from servertools import card, copyhome
 
 STUBS = Path(__file__).resolve().parent.parent / "stubs"
 START = 1_800_000_000.0  # 2027-01-15T08:00:00Z
@@ -172,6 +172,9 @@ class Site:
         monkeypatch.setenv("AFTER_TEST_TMUX", str(self.tmux))
         self.caffeinate = root / "caffeinate args"
         monkeypatch.setenv("AFTER_TEST_CAFFEINATE", str(self.caffeinate))
+        # copyhome's rsync (after-job copies through it) goes through the stand-in ssh to the Mac's own rsync here,
+        # so a copy is real and a lost connection is made as for every other call.
+        monkeypatch.setattr(copyhome, "RSYNC", str(STUBS / "rsync-over-ssh"))
         monkeypatch.chdir(self.project)
 
     def write_settings(self, card=True, stop=True, state=True, projects=True):
