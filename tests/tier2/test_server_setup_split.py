@@ -1,13 +1,9 @@
 """Tier 2: serversetup.py hands its read-only phase's commands, reading and judging to serverfacts and keeps no copy of
 them (Miao task 76b; Settled 113: a module given to Miao is kept under about 400 lines). What the verbs do and say is
 unchanged, and pinned in test_server_setup.py; here only that serversetup uses serverfacts' own definitions."""
-import os
 from pathlib import Path
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverfacts, serversetup
 
