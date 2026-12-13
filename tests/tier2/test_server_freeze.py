@@ -3,15 +3,11 @@ kit"): a record, read only, of the system, the card and driver, every Debian pac
 server's projects folder and the model files under each --models path, written on the Mac. The stand-in ssh answers
 from a folder (AFTER_TEST_SSH_ANSWERS). FREEZE is the server's side, proved on a test machine and read on a real server
 (13 December 2026); the answers below are invented in the shape it gave there."""
-import os
 import shlex
 
 import pytest
 from conftest import PROJECTS
 from test_server_log import NOT_ANSWERING, Answers, as_user, said
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverfreeze, servers
 
