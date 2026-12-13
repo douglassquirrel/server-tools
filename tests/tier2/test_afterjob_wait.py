@@ -2,7 +2,6 @@
 import os
 import stat
 
-import pytest
 from conftest import START, end, ended_job, no_line, other_job
 
 from servertools import afterjob, copyhome
@@ -16,7 +15,6 @@ def last_line(capsys):
     return capsys.readouterr().out.splitlines()[-1]
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_waits_for_the_card_job_to_end_then_copies_and_stops_nothing_without_stop(
         clock, site, stand_in_process, capsys):
     site.card_state([other_job(7, stand_in_process, who="local-llm-trial")])
@@ -45,7 +43,6 @@ def test_does_not_wait_for_a_job_that_has_already_ended(clock, site, capsys):
     assert clock.now() == START
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_every_ssh_call_goes_to_the_listed_server_with_its_known_hosts_and_key(clock, site):
     site.card_state(ended=[ended_job(7)])
     after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home))
@@ -117,7 +114,6 @@ def test_a_job_card_does_not_know_is_exit_124(clock, site, capsys):
     assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex does not know job 99."
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_a_copy_that_fails_is_exit_125(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     missing = site.server / "nothing here"

@@ -6,9 +6,6 @@ import os
 import pytest
 from conftest import ended_job
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import afterjob, copyhome
 
 

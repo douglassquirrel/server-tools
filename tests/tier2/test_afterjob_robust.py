@@ -2,7 +2,6 @@
 import os
 import time
 
-import pytest
 from conftest import START, end, ended_job, other_job
 
 from servertools import afterjob
@@ -74,7 +73,6 @@ def test_the_job_ending_while_the_link_is_down_is_seen_when_it_returns(clock, si
     assert (site.home / "results it's" / "a.txt").exists()
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_a_copy_cut_off_by_a_lost_connection_is_done_again_and_only_then_the_server_stopped(
         clock, site, monkeypatch, capsys):
     site.card_state(ended=[ended_job(7)])

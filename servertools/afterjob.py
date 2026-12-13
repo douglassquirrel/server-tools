@@ -11,10 +11,11 @@ import shutil
 import subprocess
 import sys
 import time
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from servertools import servers
+from servertools import copyhome, servers
 from servertools.cardbase import CardError, format_duration, parse_duration
+from servertools.copybase import Refused
 from servertools.servers import ServerError as AfterJobError
 from servertools.servers import remote, ssh_argv
 
@@ -192,31 +193,22 @@ class Run:
                 f"lines of {log}")
 
     def copy(self, server_path, local):
-        """Copy a folder or file from the server into the local folder, by tar over ssh."""
-        source = PurePosixPath(server_path)
-        parts = (["tar", "-C", str(source.parent), "-cf", "-"]
-                 + [f"--exclude={pattern}" for pattern in self.args.exclude] + [source.name])
-        local = Path(local)
+        """Copy a folder or file from the server into the local folder, by rsync."""
         while True:
-            local.mkdir(parents=True, exist_ok=True)
-            ssh = subprocess.Popen(ssh_argv(self.settings, self.server, remote(parts)),
-                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-            here = subprocess.Popen(["tar", "-C", str(local), "-xf", "-"], stdin=ssh.stdout)
-            ssh.stdout.close()
-            here_code, ssh_code = here.wait(), ssh.wait()
-            if ssh_code != 255:
+            Path(local).mkdir(parents=True, exist_ok=True)
+            try:
+                found = copyhome.bring(self.settings, self.server, self.name, server_path,
+                                       str(local), self.args.exclude)
                 break
-            self.connection_lost()
+            except Refused as refused:
+                if refused.code == 153:
+                    self.connection_lost()
+                    continue
+                text = refused.message[13:]
+                raise Finished(f"not stopped: {text}.", 125)
         self.tried(answered=True)
-        if ssh_code or here_code:
-            where = f"tar on the server: exit {ssh_code}" if ssh_code else f"tar here: exit {here_code}"
-            raise Finished(f"not stopped: the copy of {server_path} failed ({where}).", 125)
-        files = [path for path in (local / source.name).rglob("*") if path.is_file()]
-        if (local / source.name).is_file():
-            files = [local / source.name]
-        size = sum(path.stat().st_size for path in files)
-        count = "1 file" if len(files) == 1 else f"{len(files)} files"
-        self.note(f"copied {server_path} to {local}: {count}, {size} bytes.")
+        count = "1 file" if len(found["came"]) == 1 else f"{len(found['came'])} files"
+        self.note(f"copied {server_path} to {local}: {count} came, {found['bytes']} bytes.")
 
 
 def outcome_problem(args, ending):
@@ -373,7 +365,7 @@ EXIT_CODES = """exit codes:
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog="after-job",
+        prog="after-job", allow_abbrev=False,
         description="Wait for a job on a server to end, copy its results home, and stop the "
                     "server only when it is safe. The server must be in the settings file "
                     "(servers.conf here, unless --settings names another) and in its known_hosts.",
@@ -416,6 +408,12 @@ def parse(argv):
         args.give_up = parse_duration(args.give_up)
     except CardError as error:
         raise AfterJobError(f"after-job: --give-up: {error.message[len('card: '):]}", 2) from None
+    for server_path, local in args.copy:
+        if not server_path.startswith("/"):
+            raise AfterJobError(f"after-job: --copy: {server_path} is not an absolute server "
+                                "path: give it from /", 2)
+        if os.path.exists(local) and not os.path.isdir(local):
+            raise AfterJobError(f"after-job: --copy: {local} is not a folder", 2)
     return args
 
 
