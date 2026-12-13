@@ -49,6 +49,7 @@ def test_lists_each_service_in_name_order(clock, folder, services, capsys):
     assert capsys.readouterr().out == LISTED
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_lists_them_as_json(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--json") == 0
     assert json.loads(capsys.readouterr().out) == {
@@ -59,7 +60,7 @@ def test_lists_them_as_json(clock, folder, services, capsys):
             {"name": "beta", "maintainer": "local-model-tools", "needs": None, "start": ["sh", "-c", "echo up"],
              "stop": ["/bin/echo", "down"], "health": ["/bin/echo", "ok"], "wait": 600, "endpoint": None,
              "model": None, "context": None}],
-        "unusable": []}
+        "unusable": [], "loaded": None}
 
 
 def test_takes_a_whole_path_for_the_folder(clock, folder, services, capsys):
