@@ -2,14 +2,9 @@
 "server-setup: the offline kit"). The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS) and
 keeps what each was sent; the OK's dialog is the stand-in osascript, which opens nothing. The four scripts below are the
 server's side, proved on a test machine (13 December 2026) before they were written here."""
-import os
-
 import pytest
 from test_server_log import NOT_ANSWERING, Answers, as_user, said
 from test_server_log_change import Dialog
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverblock, servers
 
