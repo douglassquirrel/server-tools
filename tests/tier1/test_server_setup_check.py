@@ -3,12 +3,7 @@ and judging it, and the commands it sends
 (Miao tasks 61 and 62; Settled 93, 102; PLAN.md "server-setup", "Phase 1, read only"). The answers are invented, in
 the form seen on aws on 12 December 2026."""
 
-import os
-
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverfacts
 
