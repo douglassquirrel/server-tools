@@ -2,14 +2,9 @@
 "server-setup log (planned)", "How it is built", 67b). The stand-in ssh answers each call in turn from a folder
 (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent; the OK's dialog is the stand-in osascript, which opens nothing.
 Call 1 is the read, call 2 the change, call 3 (on) the proof over a new ssh call, and the last the read again."""
-import os
 import shlex
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from test_server_log import (  # the invented server's answers, shared with 67a's tests
     COMPLETE,
     COMPLETE_LINES,
