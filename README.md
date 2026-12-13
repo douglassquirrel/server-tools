@@ -523,11 +523,13 @@ commands are split into words as a shell would, and run without one.
    minute, and it says when the connection is back. After `--give-up` (default 1h) of failed tries
    it gives up, stops nothing, and says the server may still be running and costing. Time the Mac
    spends asleep does not count towards `--give-up`.
-2. **Copies** each `--copy SERVER_PATH LOCAL_FOLDER`, whatever the job's outcome, by tar over the
-   same ssh, leaving out `--exclude` patterns, into LOCAL_FOLDER (made if missing). Files of the
-   same name there are replaced; nothing is deleted. A copy cut off by a lost connection is done
-   again whole once the connection is back (part of it may be in the folder meanwhile), and the
-   server is never stopped on a copy that did not finish.
+2. **Copies** each `--copy SERVER_PATH LOCAL_FOLDER`, whatever the job's outcome, by rsync as `server-copy home`
+   copies (the Mac's own rsync over the same checked ssh), leaving out `--exclude` patterns (rsync's: `*.safetensors`,
+   `big dir/`), into LOCAL_FOLDER (made if missing). Only what changed comes: a file already there with the same size
+   and time is left alone, and one that differs is replaced; nothing is deleted. A copy cut off by a lost connection
+   carries on where it stopped once the connection is back, and the server is never stopped on a copy that did not
+   finish. SERVER_PATH must be given from `/`, and LOCAL_FOLDER must not be a file: both are refused at the start,
+   before anything connects (exit 2).
 3. **Checks the outcome:** a card job must have ended by itself with exit `--expect-exit` (default
    0); a tmux job must have `--marker` in the last five lines of `--log`.
 4. **Stops**, only with `--stop`, only if the outcome is right, every copy worked, card has nothing
@@ -541,7 +543,7 @@ temporary paths shortened here):
 ```
 08:00:00Z gex: waiting for card job 7.
 08:03:00Z gex: job 7 ended with exit 0.
-08:03:00Z gex: copied /srv/results to /Users/me/results: 3 files, 20 bytes.
+08:03:00Z gex: copied /srv/results to /Users/me/results: 3 files came, 20 bytes.
 08:03:00Z gex: safe to stop: card is idle and nobody is logged in.
 08:03:00Z gex: stop: stopping the server
 08:03:00Z gex: state: stopped
@@ -1934,6 +1936,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   finishing a cut file, with `--exclude` and `--check`; new codes 160 to 162. `get` is unchanged. **server-copy no
   longer takes a flag from its first letters** (`--dry` for `--dry-run` is refused, exit 2), and its flags may now come
   after the verb. Written by Miao through `lmt-code` (two tasks: two rounds, one of them mending, then one round).
+- 13 December 2026: **after-job copies by rsync** (`--copy`), as `server-copy home` does: a copy run again brings only
+  what changed, and one cut by a lost connection carries on; the server needs rsync (Ubuntu has it). Its line is now
+  `copied PATH to LOCAL: 3 files came, 20 bytes.` (what came, not all that is there), and a failed copy gives rsync's
+  words, still exit 125. `--exclude` takes rsync's patterns (`*.safetensors` as before). A `--copy` server path not
+  given from `/`, or a LOCAL_FOLDER that is a file, is refused at the start (exit 2); **no flag is taken from its first
+  letters** (`--card` for `--card-job` is refused). Written by Miao through `lmt-code` (two tasks, one round each).
 
 ## Contributing
 
