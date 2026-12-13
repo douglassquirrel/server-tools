@@ -1,14 +1,10 @@
 """Tier 2: server-setup log status against an invented server, and the texts it judges by (Miao task 67a; Settled
 107; PLAN.md "server-setup log (planned)", "How it is built", 67a). The stand-in ssh answers each call in turn from a
 folder (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent; the wrapper itself is run here under sh."""
-import os
 import subprocess
 
 import pytest
 from conftest import STUBS
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverlog, servers
 
