@@ -2123,7 +2123,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   tasks, two or three rounds each).
 - 13 December 2026: **card refuses a START whose NEEDS, with the loaded services', pass the card's whole memory**
   (130, each service named with its NEEDS), besides its check of the memory free; `card services` ends with the
-  loaded services' NEEDS and their sum, and `--json` has `loaded`. **Not installed on aws yet.** Two of its three
+  loaded services' NEEDS and their sum, and `--json` has `loaded`. Installed on aws at 23:10Z. Two of its three
   parts were written here, not by Miao, while the card was in use.
 
 ## Contributing
