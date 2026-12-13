@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import serverdriver, serverhold, servers
+from servertools import serverdriver, serverhold, servers, serverupdate
 
 TIME_LIMIT = 120
 OWN_CODES = {120: 200, 121: 201, 122: 202}
@@ -29,9 +29,13 @@ EXIT_CODES = """exit codes: server-setup's own:
   209  driver install: the hold is on (hold off first)
   210  driver install: no driver to choose, or the one named is not offered or not open
   211  driver: ubuntu-drivers is not on the server
-  212  driver install: the card is in use
-  213  driver install: not approved in the dialog
-  214  driver install: the install failed, or did not take"""
+  212  driver install or update: the card is in use
+  213  driver install or update: not approved in the dialog
+  214  driver install: the install failed, or did not take
+  215  update: the upgrade failed (the hold put back)
+  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted, the hold put back)
+  217  update: the server did not come back within 10 minutes of the reboot
+  218  update: back, but not as expected"""
 
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
@@ -75,6 +79,27 @@ class Refused(Exception):
         self.code = code
 
 
+def add_verbs(subparsers):
+    """Add the verbs' subparsers."""
+    subparsers.add_parser("inspect", help="print the machine's facts", allow_abbrev=False)
+    p_check = subparsers.add_parser("check", help="check the graphics card and driver", allow_abbrev=False)
+    p_check.add_argument("--card", metavar="TEXT", help="the expected card name")
+    p_base = subparsers.add_parser("baseline", help="record a baseline", allow_abbrev=False)
+    p_base.add_argument("--out", metavar="FOLDER", required=True, help="where to write the record")
+    p_hold = subparsers.add_parser("hold", help="hold the NVIDIA driver and its kernel, or let them go",
+                                   allow_abbrev=False)
+    p_hold.add_argument("action", choices=["status", "on", "off"])
+    p_hold.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+    p_driver = subparsers.add_parser("driver", help="list the NVIDIA drivers offered, or install one",
+                                     allow_abbrev=False)
+    p_driver.add_argument("action", choices=["list", "install"])
+    p_driver.add_argument("--driver", metavar="NAME", help="the driver to install (default: see --help)")
+    p_driver.add_argument("--dry-run", action="store_true", help="say what would be installed, and install nothing")
+    p_update = subparsers.add_parser("update", help="update the server deliberately, and reboot it",
+                                     allow_abbrev=False)
+    p_update.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-setup",
@@ -84,27 +109,17 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] hold status\n"
               "server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] driver list\n"
-              "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]",
+              "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
+              "server-setup [--settings FILE] [--server NAME] update [--dry-run]",
         description=("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, "
-                     "hold its driver and kernel, and install the driver."),
-        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
+                     "hold its driver and kernel, install the driver, and update it all deliberately."),
+        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
     parser.add_argument("--server", metavar="NAME",
                         help="the server (default: the only one in the settings file)")
     subparsers = parser.add_subparsers(dest="verb", required=True)
-    subparsers.add_parser("inspect", help="print the machine's facts")
-    p_check = subparsers.add_parser("check", help="check the graphics card and driver")
-    p_check.add_argument("--card", metavar="TEXT", help="the expected card name")
-    p_base = subparsers.add_parser("baseline", help="record a baseline")
-    p_base.add_argument("--out", metavar="FOLDER", required=True, help="where to write the record")
-    p_hold = subparsers.add_parser("hold", help="hold the NVIDIA driver and its kernel, or let them go")
-    p_hold.add_argument("action", choices=["status", "on", "off"])
-    p_hold.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
-    p_driver = subparsers.add_parser("driver", help="list the NVIDIA drivers offered, or install one")
-    p_driver.add_argument("action", choices=["list", "install"])
-    p_driver.add_argument("--driver", metavar="NAME", help="the driver to install (default: see --help)")
-    p_driver.add_argument("--dry-run", action="store_true", help="say what would be installed, and install nothing")
+    add_verbs(subparsers)
     return parser
 
 
@@ -366,6 +381,11 @@ def do_driver(settings, server, name, action, driver_name, dry_run):
     return serverdriver.driver(settings, server, name, action, driver_name, dry_run)
 
 
+def do_update(settings, server, name, dry_run):
+    """Run update on the server."""
+    return serverupdate.update(settings, server, name, dry_run)
+
+
 def run_command(args, now):
     """Run the chosen verb; returns the exit code."""
     if args.verb == "hold" and args.action == "status" and args.dry_run:
@@ -391,6 +411,8 @@ def run_command(args, now):
             return do_hold(settings, server, name, args.action, args.dry_run)
         elif args.verb == "driver":
             return do_driver(settings, server, name, args.action, args.driver, args.dry_run)
+        elif args.verb == "update":
+            return do_update(settings, server, name, args.dry_run)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

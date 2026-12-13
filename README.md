@@ -801,6 +801,7 @@ server-setup [--settings FILE] [--server NAME] hold status
 server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] driver list
 server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
+server-setup [--settings FILE] [--server NAME] update [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases. Each verb finds and checks the server as every tool does. `inspect`,
@@ -845,9 +846,13 @@ server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12
 | 209 | `driver install`: the hold is on (run `hold off` first) |
 | 210 | `driver install`: no driver to choose, or the one named is not offered or not open |
 | 211 | `driver`: the server has no `ubuntu-drivers` (Ubuntu's package `ubuntu-drivers-common`) |
-| 212 | `driver install`: a process is using the card |
-| 213 | `driver install`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
+| 212 | `driver install` or `update`: a process is using the card |
+| 213 | `driver install` or `update`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
 | 214 | `driver install`: the install failed on the server, or ran and the driver is not installed |
+| 215 | `update`: the upgrade failed on the server (the hold was put back) |
+| 216 | `update`: the kernel booted next has not the driver's NVIDIA module (not rebooted; the hold was put back) |
+| 217 | `update`: the server did not come back within 10 minutes of the reboot |
+| 218 | `update`: the server is back, but not as expected (another kernel, another driver, or the hold not complete) |
 
 ### hold
 
@@ -926,6 +931,37 @@ server-setup: aws: the hold is on: run server-setup hold off first, and hold on 
 
 A real install has not yet been run by this command: it waits for a GPU server where the driver may change (see
 "Known limitations").
+
+### update
+
+`update` brings the server's packages up to date deliberately, kernel and NVIDIA packages included, and reboots it,
+so that the hold never has to be broken by hand. In order, stopping at the first thing wrong:
+
+1. It reads the server once: what a full upgrade would change, the packages held that have a newer version offered,
+   the kernel booted next and its NVIDIA module, the driver installed and running, and the hold.
+2. It refuses while a process uses the card (212). With nothing to change and the newest kernel running it says so
+   and stops, changing nothing.
+3. `--dry-run` says how many packages would change (new, upgraded, removed), each held package with a newer version,
+   and that the hold would be let go and put back and the server rebooted; it opens no dialog. (It counts from the
+   package lists as last fetched; the update itself fetches them first.)
+4. It asks your OK in a dialog on the Mac, naming the server and how many packages change (213 without it).
+5. It lets the hold go, fetches the package lists and makes the full upgrade (`apt-get update`, then `apt-get -y
+   dist-upgrade`, keeping your own config files), within 30 minutes. If that fails, it puts the hold back (215).
+6. It checks that the kernel booted next has the NVIDIA module of the installed driver; if not, it puts the hold back
+   and does not reboot (216).
+7. It puts the hold back (`hold on`), reboots the server over ssh, and waits for it to come back with a new boot id,
+   for at most 10 minutes (217).
+8. It reads the server again: the kernel running must be the one it expected, the driver running the one installed,
+   and the hold complete (218 if not). Then it says to run `server-setup check`.
+
+On the throwaway Ubuntu machine, 13 December 2026, after an update the night before:
+
+```
+$ server-setup --settings lima/servers.conf update --dry-run
+server-setup: setup-test: update: nothing to update, and the server runs its newest kernel: nothing was changed
+```
+
+Not yet run on a server with a card: on aws it waits for the card to be idle and for your word.
 
 ## card-view
 
@@ -1759,6 +1795,13 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   dialog on the Mac. New codes 209 to 214. `--help` now says what server-setup does (no longer "Read a server").
   Written by Miao through `lmt-code` (two tasks: three rounds, two of them mending, then one round; one long line
   wrapped here). Tried on aws reading only, and on a throwaway Ubuntu machine; no real install yet.
+- 13 December 2026: `server-setup update [--dry-run]`: the deliberate update. With the card idle and an OK in a
+  dialog, it lets the hold go, makes the full upgrade, checks the next kernel has the driver's NVIDIA module, puts the
+  hold back, reboots and waits for the server to come back, then reads it again. New codes 215 to 218; 212 and 213 now
+  cover `update` too. Written by Miao through `lmt-code` (two tasks: three rounds, two of them mending, then two rounds,
+  one of them mending; one long line wrapped here). Tried for real on a throwaway Ubuntu machine; not yet on aws.
+- 13 December 2026: **server-setup no longer takes a flag from its first letters**: `--dry` for `--dry-run`, `--sett`
+  for `--settings` and the like are refused (exit 2). Write each flag in full.
 
 ## Contributing
 
