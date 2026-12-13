@@ -57,6 +57,16 @@ def test_update_takes_nothing_but_dry_run(site, answers, capfd, args):
     assert err.startswith("usage: server-setup") and "invalid choice: 'update'" not in err
 
 
+@pytest.mark.parametrize("args", [["--sett", "servers.conf", "update"], ["--serv", "gex", "update"],
+                                  ["update", "--dry"], ["hold", "on", "--dry"], ["check", "--ca", "RTX"],
+                                  ["driver", "install", "--driv", "x"]])
+def test_no_flag_is_taken_from_its_first_letters(site, answers, capfd, args):
+    # Shared rule 7 (12 December 2026): a shortened flag is refused, never read as the flag it begins.
+    assert setup(*args) == 2
+    assert site.ssh_calls() == []
+    assert capfd.readouterr().err.startswith("usage: server-setup")
+
+
 def test_a_server_not_in_known_hosts_is_refused_before_any_call(site, answers, capfd):
     (site.project / "known_hosts").write_text("198.51.100.9 ssh-ed25519 AAAAother\n", encoding="utf-8")
     assert setup("update") == 201
