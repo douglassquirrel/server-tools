@@ -1886,8 +1886,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   people at a terminal and auditd for every program started, with an OK in a dialog for `log on`; every tool here
   runs through it unchanged, and Ubuntu's message of the day is turned off for ssh sessions while it is on. New codes
   219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then three rounds, the
-  second tidied here, then one round). Tried for real on a test machine (on, a recorded session, the logs read, off);
-  not yet on aws.
+  second tidied here, then one round). Tried for real on a test machine (on, a recorded session, the logs read, off),
+  and turned on for aws on 13 December 2026, 09:54Z.
 
 ## Contributing
 
