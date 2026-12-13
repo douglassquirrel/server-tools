@@ -57,6 +57,7 @@ def test_lists_each_line_given_after_health(clock, folder, services, capsys):
         "  model: small\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_gives_endpoint_model_and_context_and_null_where_not_given(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--json") == 0
     common = {"maintainer": "model-manager-tools", "needs": None, "wait": 600, **COMMANDS}
@@ -66,7 +67,7 @@ def test_json_gives_endpoint_model_and_context_and_null_where_not_given(clock, f
              "model": "Qwen/Qwen-27B FP8", "context": 131072},
             {"name": "beta", **common, "endpoint": None, "model": None, "context": None},
             {"name": "gamma", **common, "endpoint": None, "model": "small", "context": None}],
-        "unusable": []}
+        "unusable": [], "loaded": None}
 
 
 def test_check_passes_a_file_with_all_three(clock, folder, services, capsys):
