@@ -3,14 +3,10 @@ The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS
 scripts below are the server's side, proved on a test machine (13 December 2026) before they were written here; the
 answers are invented in the shape they gave there."""
 import json
-import os
 import shlex
 
 import pytest
 from test_server_log import NOT_ANSWERING, Answers, as_user
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverjob, servers
 

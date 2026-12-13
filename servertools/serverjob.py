@@ -1,3 +1,340 @@
 """server-job: a long run on the server, watched and stoppable: its server side (systemd-run transient units), the
 reading of a run's state, and the verbs start, status, output, stop and list. PLAN.md, "server-job", says what it does.
 """
+
+import json
+import shlex
+import subprocess
+import sys
+from datetime import datetime
+
+from servertools import servers
+
+START = r"""set -u
+who=$1 name=$2 limit=$3 grace=$4 user=$5
+shift 5
+dir=/data/work/$who/jobs
+unit=server-job-$who-$name
+if systemctl is-active --quiet "$unit"; then
+  echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
+  exit 0
+fi
+mkdir -p "$dir" || exit 3
+chown "$user" "/data/work/$who" "$dir" || exit 3
+if [ -f "$dir/$name.started" ]; then
+  was=$(tr -d ':' < "$dir/$name.started")
+  for part in log end stopped started; do
+    [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
+  done
+fi
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cat > "$dir/$name.end.sh" <<HOOK
+#!/bin/sh
+printf '@@result@@ %s\n@@code@@ %s\n@@status@@ %s\n@@ended@@ %s\n' "\$SERVICE_RESULT" "\$EXIT_CODE" "\$EXIT_STATUS" "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/$name.end"
+HOOK
+echo "$now" > "$dir/$name.started"
+chown "$user" "$dir/$name.started"
+systemd-run --quiet --unit "$unit" --collect --expand-environment=no --uid "$user" \
+  --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
+  --property=WorkingDirectory="/data/work/$who" \
+  --property=StandardOutput="append:$dir/$name.log" --property=StandardError="append:$dir/$name.log" \
+  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" -- "$@" || { rm -f "$dir/$name.started"; exit 4; }
+echo "@@started@@ $now"
+"""
+
+STATUS = r"""set -u
+who=$1 name=$2
+dir=/data/work/$who/jobs
+echo "@@active@@ $(systemctl is-active "server-job-$who-$name" 2>/dev/null)"
+echo "@@started@@ $(cat "$dir/$name.started" 2>/dev/null)"
+echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
+echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
+[ -f "$dir/$name.end" ] && cat "$dir/$name.end"
+echo "@@end@@"
+"""
+
+STOP = r"""set -u
+who=$1 name=$2
+dir=/data/work/$who/jobs
+unit=server-job-$who-$name
+if ! systemctl is-active --quiet "$unit"; then echo "@@not-running@@"; exit 0; fi
+date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/$name.stopped"
+systemctl stop "$unit" || exit 4
+echo "@@stopped@@"
+"""
+
+OUTPUT = r"""set -u
+log=/data/work/$1/jobs/$2.log
+[ -f "$log" ] || { echo "@@no-log@@"; exit 0; }
+if [ "$3" = all ]; then cat "$log"; else tail -n "$3" "$log"; fi
+"""
+
+LIST = r"""set -u
+dir=/data/work/$1/jobs
+echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
+for f in "$dir"/*.started; do
+  [ -e "$f" ] || continue
+  name=$(basename "$f" .started)
+  case $name in *-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) continue ;; esac
+  echo "@@run@@ $name"
+  echo "@@active@@ $(systemctl is-active "server-job-$1-$name" 2>/dev/null)"
+  echo "@@started@@ $(cat "$f")"
+  echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
+  [ -f "$dir/$name.end" ] && cat "$dir/$name.end"
+done
+echo "@@end@@"
+"""
+
+TIME_LIMIT = 60
+STOP_TIME_LIMIT = 900
+
+
+class JobError(Exception):
+    def __init__(self, message, code):
+        self.message = message
+        self.code = code
+
+
+def _ask(settings, server, script, args, as_root=False, limit=None, name="", verb_name=""):
+    if limit is None:
+        limit = TIME_LIMIT
+
+    command = servers.remote(["sh", "-s"] + args)
+    if as_root and server["user"] != "root":
+        command = "sudo -n " + command
+
+    argv = servers.ssh_argv(settings, server, command)
+
+    try:
+        result = subprocess.run(argv, input=script, capture_output=True, text=True, timeout=limit, check=False)
+    except subprocess.TimeoutExpired:
+        raise JobError(f"server-job: {name} did not answer within {limit:g} seconds: see server-job status", 203)
+
+    if result.returncode == 255:
+        raise JobError(f"server-job: {name} is not answering over ssh: it may be stopped, starting, or unreachable "
+                       "from here: see server-job status", 203)
+
+    last_line = "it said nothing"
+    if result.stderr:
+        lines = [line for line in result.stderr.splitlines() if line.strip()]
+        if lines:
+            last_line = lines[-1].strip()
+    return result.returncode, result.stdout, last_line
+
+
+def read_status(text):
+    facts = {key: "" for key in ("active", "started", "stopped", "boot", "result", "code", "status", "ended")}
+    for line in text.splitlines():
+        if line.startswith("@@") and "@@" in line[2:]:
+            key_part, _, value = line.partition(" ")
+            key = key_part[2:-2]
+            if key in facts:
+                facts[key] = value.strip()
+    return facts
+
+
+def read_list(text):
+    boot = ""
+    runs = []
+    current_run_name = None
+    current_facts_lines = []
+
+    for line in text.splitlines():
+        if line.startswith("@@boot@@"):
+            boot = line.split(None, 1)[1].strip() if len(line.split()) > 1 else ""
+        elif line.startswith("@@run@@"):
+            if current_run_name is not None:
+                facts = read_status("\n".join(current_facts_lines))
+                facts["boot"] = boot
+                runs.append((current_run_name, facts))
+            parts = line.split(None, 1)
+            current_run_name = parts[1].strip() if len(parts) > 1 else ""
+            current_facts_lines = []
+        elif current_run_name is not None:
+            current_facts_lines.append(line)
+
+    if current_run_name is not None:
+        facts = read_status("\n".join(current_facts_lines))
+        facts["boot"] = boot
+        runs.append((current_run_name, facts))
+
+    return boot, runs
+
+
+def _describe_end(facts):
+    E = facts["ended"]
+    S = facts["started"]
+    code = facts["code"]
+    status = facts["status"]
+    result = facts["result"]
+    stopped = facts["stopped"]
+    boot = facts["boot"]
+    if code == "exited":
+        return ("ended", f"ended {E} with exit {status} (started {S})")
+    if stopped:
+        return ("stopped", f"ended {E} by stop (started {S})")
+    if result == "timeout":
+        return ("limit", f"ended {E} at its limit (started {S})")
+    if status == "TERM" and boot:
+        try:
+            fmt = "%Y-%m-%dT%H:%M:%SZ"
+            dt_ended = datetime.strptime(E, fmt)
+            dt_boot = datetime.strptime(boot, fmt)
+            delta = (dt_boot - dt_ended).total_seconds()
+            if 0 <= delta <= 60:
+                return ("restarted", f"ended {E} when the server restarted (started {S})")
+        except ValueError:
+            pass
+    return ("signal", f"ended {E} by signal {status} (started {S})")
+
+
+def describe(facts):
+    S = facts.get("started", "")
+    active = facts.get("active", "")
+    result = facts.get("result", "")
+    if not S:
+        return ("none", "no run of that name")
+    if active in ("active", "activating", "deactivating", "reloading"):
+        return ("running", f"running since {S}")
+    if not result:
+        return ("gone", f"gone: the server restarted while it ran, and nothing recorded its end (started {S})")
+    return _describe_end(facts)
+
+
+def read_run(settings, server, name, who, job):
+    rc, out, last = _ask(settings, server, STATUS, [who, job], as_root=False, name=name)
+    if rc != 0 and rc != 255:
+        raise JobError(f"server-job: {name}: {who}/{job}: the read failed on the server (exit {rc}): {last}", 241)
+    return read_status(out)
+
+
+def _parse_start_answer(out):
+    for line in out.splitlines():
+        if line.startswith("@@already@@"):
+            val = line.split(None, 1)[1].strip() if len(line.split()) > 1 else ""
+            return "already", val
+        if line.startswith("@@started@@"):
+            val = line.split(None, 1)[1].strip() if len(line.split()) > 1 else ""
+            return "started", val
+    return "error", ""
+
+
+def start(settings, server, name, who, job, limit, grace, argv, dry_run=False):
+    program = shlex.join(argv)
+    prefix = f"server-job: {name}: {who}/{job}: "
+    if dry_run:
+        msg = f"would start, limit {limit:g}s, grace {grace:g}s: {program}; nothing was started"
+        print(prefix + msg)
+        return 0
+    args = [who, job, str(int(limit)), str(int(grace)), server["user"]] + argv
+    try:
+        rc, out, last = _ask(settings, server, START, args, as_root=True, name=name)
+    except JobError as e:
+        print(e.message, file=sys.stderr)
+        return e.code
+    if rc != 0:
+        print(prefix + f"the start failed on the server (exit {rc}): {last}", file=sys.stderr)
+        return 241
+    kind, val = _parse_start_answer(out)
+    if kind == "already":
+        print(prefix + f"a run of it is going since {val}: nothing was started", file=sys.stderr)
+        return 240
+    if kind == "started":
+        print(prefix + f"started {val}, limit {limit:g}s: {program}")
+        return 0
+    print(prefix + "start failed unexpectedly", file=sys.stderr)
+    return 241
+
+
+def status(settings, server, name, who, job, as_json=False):
+    prefix = f"server-job: {name}: {who}/{job}: "
+    try:
+        facts = read_run(settings, server, name, who, job)
+    except JobError as e:
+        print(e.message, file=sys.stderr)
+        return e.code
+    state, words = describe(facts)
+    if as_json:
+        exit_val = int(facts["status"]) if facts["code"] == "exited" else None
+        signal_val = facts["status"] if facts["code"] in ("killed", "dumped") else None
+        obj = {"who": who, "name": job, "state": state, "started": facts["started"] or None,
+               "ended": facts["ended"] or None, "exit": exit_val, "signal": signal_val,
+               "stopped": facts["stopped"] or None}
+        print(json.dumps(obj))
+        return 242 if state == "none" else 0
+    if state == "none":
+        print(prefix + words, file=sys.stderr)
+        return 242
+    print(prefix + words)
+    return 0
+
+
+def output(settings, server, name, who, job, lines):
+    prefix = f"server-job: {name}: {who}/{job}: "
+    try:
+        rc, out, last = _ask(settings, server, OUTPUT, [who, job, str(lines)], as_root=False, name=name)
+    except JobError as e:
+        print(e.message, file=sys.stderr)
+        return e.code
+
+    if rc != 0:
+        print(prefix + f"the read failed on the server (exit {rc}): {last}", file=sys.stderr)
+        return 241
+
+    if out.strip() == "@@no-log@@":
+        print(prefix + "no run of that name", file=sys.stderr)
+        return 242
+
+    sys.stdout.write(out)
+    return 0
+
+
+def stop(settings, server, name, who, job, dry_run=False):
+    prefix = f"server-job: {name}: {who}/{job}: "
+    if dry_run:
+        try:
+            facts = read_run(settings, server, name, who, job)
+        except JobError as e:
+            print(e.message, file=sys.stderr)
+            return e.code
+        state, words = describe(facts)
+        if state == "running":
+            print(prefix + f"would stop it ({words}); nothing was stopped")
+        else:
+            print(prefix + "not running: nothing to stop")
+        return 0
+    try:
+        rc, out, last = _ask(settings, server, STOP, [who, job], as_root=True, limit=STOP_TIME_LIMIT, name=name)
+    except JobError as e:
+        print(e.message, file=sys.stderr)
+        return e.code
+    if rc != 0:
+        print(prefix + f"the stop failed on the server (exit {rc}): {last}", file=sys.stderr)
+        return 241
+    if "@@not-running@@" in out:
+        print(prefix + "not running: nothing to stop")
+        return 0
+    print(prefix + "stopped")
+    return 0
+
+
+def list_runs(settings, server, name, who):
+    prefix = f"server-job: {name}: {who}: "
+    try:
+        rc, out, last = _ask(settings, server, LIST, [who], as_root=False, name=name)
+    except JobError as e:
+        print(e.message, file=sys.stderr)
+        return e.code
+
+    if rc != 0:
+        print(prefix + f"the read failed on the server (exit {rc}): {last}", file=sys.stderr)
+        return 241
+
+    _, runs = read_list(out)
+    if not runs:
+        print(prefix + "no runs")
+        return 0
+    for job_name, facts in runs:
+        _, words = describe(facts)
+        print(f"server-job: {name}: {who}/{job_name}: {words}")
+    return 0
