@@ -1,16 +1,12 @@
 """Tier 2: copyhome, server-copy home's copying by rsync (Miao task 72a; Settled 110; PLAN.md "server-copy home",
 "How it is built"). The stand-in rsync (tests/stubs/rsync) copies nothing: it records its arguments and the targets of
 the links its -e names, and answers each call in turn from a folder."""
-import os
 import shlex
 import tempfile
 from pathlib import Path
 
 import pytest
 from conftest import STUBS
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import copyhome, servers
 from servertools.copybase import Refused
