@@ -3,13 +3,6 @@ rsync is openrsync (`Total transferred file size: 5 B`); GNU rsync, Ubuntu's and
 puts commas in its numbers (`Number of files: 32,860 (reg: 25,558, dir: 2,427, link: 4,875)`, `Total transferred file
 size: 258,434,913 bytes`), as GNU rsync 3.5.2 gave on a test machine, 13 December 2026. The answers below are invented
 in that shape."""
-import os
-
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import copyhome
 
 GNU = (">f+++++++++ results/a.txt\n>f+++++++++ results/sub/b.txt\n\n"

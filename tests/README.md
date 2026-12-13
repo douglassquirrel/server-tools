@@ -93,9 +93,9 @@ nothing: call N writes its arguments to `N.args` and where the two links its `-e
 `copyhome.home`'s place. after-job's copies are real: the `site` sets `copyhome.RSYNC` to the stand-in
 `rsync-over-ssh`, which sends the call through the stand-in `ssh` (recorded, and failing as it is told to) to the Mac's
 own `/usr/bin/rsync` on the folder that stands for the server's disk (`--rsync-path` names it, since the Mac's rsync
-starts a second one by name, and the stand-in `rsync` is first on PATH). So these tests count on macOS's rsync
-(openrsync): run on Linux, as `lmt-code check` runs them on the server, GNU rsync's totals read `20 bytes` where
-openrsync's read `20 B`, and five after-job tests fail on the byte count alone (13 December 2026).
+starts a second one by name, and the stand-in `rsync` is first on PATH). They pass with GNU rsync too, as `lmt-code check`
+runs them on the server: copyhome reads both rsyncs' totals (`20 B`, `20 bytes`, with commas) since task 75
+(13 December 2026; `test_copy_home_gnu.py`).
 
 `test_card_view.py` (in `tier2/`) uses the same `site` for `card-view`: each look's command goes through the stand-in
 `ssh`, so the real `card` answers it (`/proc/uptime` is not on the Mac, so the up time is left unknown here; reading it is

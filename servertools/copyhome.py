@@ -55,13 +55,13 @@ def read_output(text):
             if len(parts) > 1:
                 result["came"].append(parts[1])
         else:
-            m_files = re.match(r"^Number of files: (\d+)", line)
+            m_files = re.match(r"^Number of files: ([\d,]+)", line)
             if m_files:
-                result["files"] = int(m_files.group(1))
+                result["files"] = int(m_files.group(1).replace(",", ""))
                 continue
-            m_bytes = re.match(r"^Total transferred file size: (\d+) B", line)
+            m_bytes = re.match(r"^Total transferred file size: ([\d,]+) (?:B|bytes)\b", line)
             if m_bytes:
-                result["bytes"] = int(m_bytes.group(1))
+                result["bytes"] = int(m_bytes.group(1).replace(",", ""))
     return result
 
 
