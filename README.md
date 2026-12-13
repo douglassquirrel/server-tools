@@ -802,6 +802,7 @@ server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] driver list
 server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
 server-setup [--settings FILE] [--server NAME] update [--dry-run]
+server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases. Each verb finds and checks the server as every tool does. `inspect`,
@@ -853,6 +854,11 @@ server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12
 | 216 | `update`: the kernel booted next has not the driver's NVIDIA module (not rebooted; the hold was put back) |
 | 217 | `update`: the server did not come back within 10 minutes of the reboot |
 | 218 | `update`: the server is back, but not as expected (another kernel, another driver, or the hold not complete) |
+| 219 | `log status`: the command log is not complete (what is not is said) |
+| 220 | `log`: the read failed on the server (for a user not root, sudo refused, say) |
+| 221 | `log on` or `off`: the change failed on the server, or left the log not as asked |
+| 222 | `log on`: a new ssh call did not come through our wrapper; our ssh setting goes again by itself within two minutes |
+| 223 | `log on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
 
 ### hold
 
@@ -983,6 +989,32 @@ server-setup: aws: update: done: the new kernel runs and the hold is on; now run
 
 From the start, the dialog included, to `done`: 76 seconds. The card must be empty: a service card left loaded after a job
 counts as in use (212). A short card job that uses no service makes card stop it.
+
+### log
+
+`log` keeps a record on the server itself of what is done there, beside server-run's log on the Mac, with two tools
+from Ubuntu's archive: **tlog** records what a person at a terminal sees (typed input is not kept, so no password is),
+and **auditd** records every program started, by anyone, with its whole command line, its time, the account it ran as
+and the account that logged in behind it, through sudo too.
+
+- `log status` reads only, and says nine things: tlog and auditd installed; our four files there as `log on` writes
+  them (the session wrapper `/usr/local/sbin/server-tools-session`, the ssh setting
+  `/etc/ssh/sshd_config.d/60-server-tools-log.conf`, the line that makes `/run/utmp` at every boot
+  `/etc/tmpfiles.d/server-tools-utmp.conf`, and the audit rule `/etc/audit/rules.d/60-server-tools.rules`); tlog able
+  to record; auditd running with our rule; the audit log's ceiling ours; and Ubuntu's message of the day off for ssh
+  sessions. Exit 0 when all nine are, else 219.
+- `log on` asks your OK in a dialog on the Mac, then installs what is missing and sets up the rest in one go. Every ssh
+  session of the settings file's user then goes through our wrapper: a session that sends a command (every tool here)
+  runs it exactly as before, its output, errors and exit code unchanged; a person at a terminal is recorded by tlog, or,
+  if tlog cannot record, still gets a shell, told the session is not recorded. The audit log is kept to 10 files of
+  200 MB (about a day on aws), the oldest dropped. Ubuntu's message of the day is turned off for every ssh session:
+  it ran about 50 programs at every tool call; people lose its banner (`run-parts /etc/update-motd.d` shows it).
+- **The ssh setting is made safely**: before sshd is reloaded, a timer is set to take the setting out again in two
+  minutes, and only a new ssh call that comes through the wrapper stops it. If that call fails, `log on` says so (222)
+  and the setting goes by itself, so nobody is shut out.
+- `log off` takes away exactly what `log on` set up, with no dialog: our four files, the setuid, the audit log's
+  ceiling (back to the values `log on` found) and the message of the day (back on). tlog and auditd stay installed.
+- `--dry-run`, with `on` or `off`, says what it would change, and changes nothing.
 
 ## card-view
 
@@ -1824,6 +1856,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   December, 02:02Z: 12 packages, back on 7.0.0-1021-aws with driver 595.112.07, `check passed (5 of 5)`).
 - 13 December 2026: **server-setup no longer takes a flag from its first letters**: `--dry` for `--dry-run`, `--sett`
   for `--settings` and the like are refused (exit 2). Write each flag in full.
+- 13 December 2026: `server-setup log status|on|off [--dry-run]`: a command log kept on the server itself, tlog for
+  people at a terminal and auditd for every program started, with an OK in a dialog for `log on`; every tool here
+  runs through it unchanged, and Ubuntu's message of the day is turned off for ssh sessions while it is on. New codes
+  219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then two rounds, the
+  second tidied here, then one round). Tried with throwaway versions on a test machine; not yet on aws.
 
 ## Contributing
 
