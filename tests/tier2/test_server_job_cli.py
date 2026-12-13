@@ -1,14 +1,10 @@
 """Tier 2: server-job's command line (Miao task 77c; Settled 115; PLAN.md "server-job"): its flags and their refusals,
 the settings and the server checked first, each verb handed to serverjob or serverjobwait (here replaced by recorders),
 and the help. What the verbs do is in test_server_job.py and test_server_job_wait.py."""
-import os
 import subprocess
 
 import pytest
 from conftest import STUBS
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverjob, serverjobcli, serverjobwait
 
