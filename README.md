@@ -2026,6 +2026,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 13 December 2026: **server-setup's offline kit** is new: `block on|keep|off|status|report`, `names
   start|stop|report` and `freeze`, for offline tests (see "The offline kit"); new codes 224 to 230. The other verbs are
   unchanged. Written by Miao through `lmt-code` (six tasks, two or three rounds each).
+- 13 December 2026: `server-copy home` and after-job's `--copy` read **GNU rsync's** count of what came (`bytes`, and
+  numbers with commas) as well as the Mac's own rsync's, so the count stays right if GNU rsync (Homebrew's) is ever the
+  one on PATH. Nothing else changes. server-setup's code is split in two (`serverfacts.py` holds its read-only phase's
+  commands and judging); what it does and says is unchanged. Written by Miao through `lmt-code`.
 
 ## Contributing
 
