@@ -7,7 +7,7 @@ import time
 import pytest
 from conftest import STUBS
 
-from servertools import serversetup
+from servertools import serverfacts, serversetup
 
 SERVER_SETUP = str(STUBS.parent.parent / "server-setup")
 START = 1_800_000_000.0   # 2027-01-15T08:00:00Z
@@ -43,7 +43,7 @@ def test_each_verb_makes_one_ssh_call_with_its_own_command_over_the_checked_ssh(
     answer.write_text(WHOLE, encoding="utf-8")
     setup(verb)
     [call] = site.ssh_calls()
-    assert call[-1] == serversetup.COMMANDS[verb]
+    assert call[-1] == serverfacts.COMMANDS[verb]
     assert call[-2] == "root@203.0.113.7"
     assert "StrictHostKeyChecking=yes" in call and "BatchMode=yes" in call
 
@@ -104,7 +104,7 @@ def test_baseline_writes_the_record_on_the_mac_and_says_where(site, answer, capf
     written = out_folder / "baseline-gex-2027-01-15T0800Z.txt"
     assert written.read_text(encoding="utf-8") == "== system\nUbuntu 26.04.1 LTS\n== kernel\nLinux gex 7.0.0\n"
     assert capfd.readouterr().out == f"server-setup: gex: baseline written to {written} (4 lines)\n"
-    assert site.ssh_calls()[0][-1] == serversetup.COMMANDS["baseline"]
+    assert site.ssh_calls()[0][-1] == serverfacts.COMMANDS["baseline"]
 
 
 def test_baseline_into_a_folder_whose_name_is_awkward(site, answer, capfd, tmp_path):
