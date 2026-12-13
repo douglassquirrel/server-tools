@@ -8,11 +8,13 @@ import stat
 import sys
 from pathlib import Path
 
+from servertools import cardroom
 from servertools.cardbase import (
     CardError,
     format_name_list,
     not_a_duration,
     parse_duration,
+    run_setting,
     unquote,
 )
 
@@ -231,6 +233,29 @@ def print_service(service):
         print(f"  context: {service['context']} tokens")
 
 
+def card_total(conf):
+    """The card's whole memory in MiB, as card.conf's MEMORY says it; None without MEMORY, or if it cannot be read."""
+    if not conf.get("MEMORY"):
+        return None
+    try:
+        code, lines = run_setting(conf["MEMORY"], "MEMORY")
+    except CardError:
+        return None
+    match = re.fullmatch(r"([0-9]+) MiB, ([0-9]+) MiB", lines[0].strip()) if lines and not code else None
+    return int(match.group(2)) if match else None
+
+
+def loaded_room(folder, usable):
+    """(the usable services on card's record of those loaded, as (name, NEEDS), in name order; the card's whole MiB),
+    or None when the card's memory cannot be known. Asks no HEALTH."""
+    total = card_total(folder.conf)
+    if total is None:
+        return None
+    record = folder.load().get("loaded", {})
+    loaded = [(s["name"], s.get("needs")) for s in sorted(usable, key=lambda s: s["name"]) if s["name"] in record]
+    return loaded, total
+
+
 def command_services(folder, args, clock):
     """card services: list services or check one."""
     if args.check:
@@ -246,14 +271,18 @@ def command_services(folder, args, clock):
         print("No services: card.conf names no SERVICES folder.")
         return 0
 
+    room = loaded_room(folder, usable)
     if args.json:
-        print(json.dumps({"services": usable, "unusable": unusable}))
+        loaded = cardroom.loaded_json(*room) if room else None
+        print(json.dumps({"services": usable, "unusable": unusable, "loaded": loaded}))
         return 129 if unusable else 0
 
     for service in usable:
         print_service(service)
     for bad in unusable:
         print(f"{bad['name']}: cannot be used: {bad['why']}")
+    if room:
+        print(cardroom.loaded_line(*room))
 
     return 129 if unusable else 0
 

@@ -57,7 +57,6 @@ def test_lists_each_line_given_after_health(clock, folder, services, capsys):
         "  model: small\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_json_gives_endpoint_model_and_context_and_null_where_not_given(clock, folder, services, capsys):
     assert card(clock, folder, "services", "--json") == 0
     common = {"maintainer": "model-manager-tools", "needs": None, "wait": 600, **COMMANDS}

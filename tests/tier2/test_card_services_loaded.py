@@ -48,7 +48,6 @@ def card(clock, folder, *args):
     return card_main(clock, "--dir", str(folder), *args)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_list_ends_with_the_loaded_services_their_sum_and_the_card(clock, folder, services, memory, capsys):
     on_record(folder, "beta", "alpha")
     assert card(clock, folder, "services") == 0
@@ -57,21 +56,18 @@ def test_the_list_ends_with_the_loaded_services_their_sum_and_the_card(clock, fo
     assert out.count("loaded:") == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_loaded_service_with_no_needs_is_named_and_counts_as_nothing(clock, folder, services, memory, capsys):
     on_record(folder, "gamma", "alpha")
     card(clock, folder, "services")
     assert capsys.readouterr().out.endswith("loaded: alpha (38G), gamma (no NEEDS): 38.0G of the card's 95.6G\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_none_loaded_it_says_none(clock, folder, services, memory, capsys):
     on_record(folder)
     card(clock, folder, "services")
     assert capsys.readouterr().out.endswith("loaded: none: 0.0G of the card's 95.6G\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_on_the_record_that_is_no_usable_service_is_passed_over(clock, folder, services, memory, capsys):
     on_record(folder, "alpha", "gone-away")
     card(clock, folder, "services")
@@ -91,7 +87,6 @@ def test_with_memory_unreadable_there_is_no_line(clock, folder, services, memory
     assert "loaded:" not in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_json_has_the_loaded_services_and_the_sums(clock, folder, services, memory, capsys):
     on_record(folder, "beta", "alpha", "gamma")
     assert card(clock, folder, "services", "--json") == 0
@@ -101,7 +96,6 @@ def test_the_json_has_the_loaded_services_and_the_sums(clock, folder, services, 
         "needs_mib": 98304, "total_mib": 97887}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_json_loaded_is_null_without_memory(clock, folder, services, capsys):
     on_record(folder, "alpha")
     card(clock, folder, "services", "--json")
