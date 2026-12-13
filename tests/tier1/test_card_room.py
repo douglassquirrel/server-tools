@@ -1,12 +1,7 @@
 """Tier 1: cardroom, the sum of the NEEDS of the services loaded on the card against its whole memory (Miao task 78a;
 Request 04 from model-manager-tools, Settled 116; PLAN.md "card: the NEEDS of the loaded services"). Pure functions:
 cardload calls over_card before a START (task 78b), cardservices the line and the JSON (task 78c)."""
-import os
-
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import cardroom
 
