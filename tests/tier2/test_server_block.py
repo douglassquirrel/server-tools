@@ -349,3 +349,20 @@ def test_keep_and_off_not_answering_are_203(site, answers, capfd, verb):
     assert run(site, verb) == 203
     assert capfd.readouterr().err == said(
         f"{verb.replace('_', ' ')}: the server did not answer: see server-setup block status")
+
+
+# ---- the server's own name, never the tests' (found in round 1: "gex" written into the messages) ----
+
+@pytest.mark.parametrize("verb, flags, answer", [
+    ("status", {}, ON_NOW), ("status", {}, None), ("block_on", {"dry_run": True}, NEVER),
+    ("block_keep", {}, "@@not-on@@\n"), ("block_off", {}, "@@was-on@@\n@@off@@\n")])
+def test_messages_name_the_server_they_are_given(site, answers, capfd, verb, flags, answer):
+    if answer is None:
+        answers.call(1, code=255)
+    else:
+        answers.call(1, answer)
+    settings, server = server_of(site)
+    getattr(serverblock, verb)(settings, server, "lab", **flags)
+    out, err = capfd.readouterr()
+    assert "gex" not in out + err
+    assert (out + err).startswith("server-setup: lab")

@@ -233,3 +233,18 @@ def test_report_whose_read_fails_is_225(site, answers, capfd):
     assert run(site) == 225
     assert capfd.readouterr().err == said("block report: the read failed on the server (exit 1): sudo: a password is "
                                           "required")
+
+
+# ---- the server's own name, never the tests' (found in 74a's and 74c's round 1: "gex" written into messages) ----
+
+@pytest.mark.parametrize("answer", ["REPORT", "NONE", None])
+def test_messages_name_the_server_they_are_given(site, answers, capfd, answer):
+    if answer is None:
+        answers.call(1, code=255)
+    else:
+        answers.call(1, globals()["answer"]() if answer == "REPORT" else "@@since@@ \n@@ended@@ \n")
+    settings, server = server_of(site)
+    serverblockreport.report(settings, server, "lab")
+    out, err = capfd.readouterr()
+    assert "gex" not in out + err
+    assert (out + err).startswith("server-setup: lab")

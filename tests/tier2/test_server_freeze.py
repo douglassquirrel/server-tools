@@ -217,3 +217,21 @@ def test_a_read_cut_short_is_229_and_writes_nothing(site, answers, tmp_path, cap
     assert run(site, tmp_path / "out") == 229
     assert capfd.readouterr().err == said("freeze: the read on the server ended before its end: nothing was written")
     assert not (tmp_path / "out").exists()
+
+
+# ---- the server's own name, never the tests' (found in 74a's and 74c's round 1: "gex" written into messages) ----
+
+@pytest.mark.parametrize("answer", [ANSWER, None])
+def test_messages_name_the_server_they_are_given(site, answers, tmp_path, capfd, answer):
+    if answer is None:
+        answers.call(1, code=255)
+    else:
+        answers.call(1, answer)
+    settings = servers.read_settings(site.settings, "server-setup")
+    server = servers.check_server(settings, "gex", "server-setup")
+    serverfreeze.freeze(settings, server, "lab", str(tmp_path / "out"), models=["/data/hf"], now=lambda: NOW)
+    out, err = capfd.readouterr()
+    assert "gex" not in out + err
+    assert out.startswith("server-setup: lab") if answer else err.startswith("server-setup: lab")
+    if answer:
+        assert "from lab\n" in (tmp_path / "out" / "freeze-2026-12-13T1230Z.txt").read_text(encoding="utf-8")
