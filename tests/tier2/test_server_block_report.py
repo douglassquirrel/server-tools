@@ -2,13 +2,8 @@
 offline kit"). The stand-in ssh answers from a folder (AFTER_TEST_SSH_ANSWERS). REPORT is the server's side, proved on a
 test machine (13 December 2026) before it was written here; the answers below are invented in the shape it gave there:
 the kernel's log lines of the block, ausearch's interpreted connect records, and the users."""
-import os
-
 import pytest
 from test_server_log import NOT_ANSWERING, Answers, as_user, said
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverblockreport, servers
 
