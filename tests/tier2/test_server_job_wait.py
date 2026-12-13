@@ -1,12 +1,7 @@
 """Tier 2: serverjobwait, server-job wait (Miao task 77b; Settled 115; PLAN.md "server-job"): asks a run's status every
 so often until it is no longer running, waits through a lost connection, and exits with the run's own code. serverjob's
 read_run is replaced by a recorder that gives each read in turn; describe is serverjob's own; the sleep is a recorder."""
-import os
-
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverjob, serverjobwait
 
