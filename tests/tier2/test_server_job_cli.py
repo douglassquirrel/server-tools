@@ -151,3 +151,37 @@ def test_as_a_program_help_is_0(site):
     done = subprocess.run([SERVER_JOB, "--help"], capture_output=True, text=True, cwd=site.project, timeout=60,
                           check=False)
     assert done.returncode == 0 and "server-job [--settings FILE]" in done.stdout
+
+
+# ---- the settings and the server, further ----
+
+def test_with_several_servers_one_must_be_named(site, calls, capfd):
+    text = site.settings.read_text(encoding="utf-8")
+    site.settings.write_text(text + "\n[server desk]\naddress = 198.51.100.9\nuser = ana\nkey = keys/id_example\n"
+                             "card = card\nprojects = /data/work\n", encoding="utf-8")
+    assert job("status", *WHO) == 200
+    assert capfd.readouterr().err == (
+        "server-job: the settings file has more than one server: name one with --server (desk, gex)\n")
+    assert job("--server", "gex", "status", *WHO) == 7
+    assert calls == [("status", "gex", ("in-house-tools", "ctl"), {"as_json": False})]
+
+
+def test_a_key_that_cannot_be_read_is_202(site, calls):
+    (site.project / "keys" / "id_example").unlink()
+    assert job("status", *WHO) == 202
+    assert calls == [] and site.ssh_calls() == []
+
+
+def test_no_settings_file_is_200(site, calls, capfd, tmp_path):
+    assert job("--settings", tmp_path / "nowhere.conf", "status", *WHO) == 200
+    assert capfd.readouterr().err.startswith("server-job: there is no settings file ")
+
+
+def test_a_duration_with_a_fraction_is_passed_as_such(site, calls):
+    job("wait", *WHO, "--every", "1.5s")
+    assert calls == [("wait", "gex", ("in-house-tools", "ctl"), {"every": 1.5})]
+
+
+def test_a_program_given_without_the_double_dash_is_passed_as_it_is(site, calls):
+    job("start", *WHO, "--limit", "1m", "/bin/true")
+    assert calls[0][2][4] == ["/bin/true"]
