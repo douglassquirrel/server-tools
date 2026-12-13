@@ -961,7 +961,28 @@ $ server-setup --settings lima/servers.conf update --dry-run
 server-setup: setup-test: update: nothing to update, and the server runs its newest kernel: nothing was changed
 ```
 
-Not yet run on a server with a card: on aws it waits for the card to be idle and for your word.
+On aws, 13 December 2026, with the card emptied first (the list of packages held cut short here):
+
+```
+$ server-setup update --dry-run
+server-setup: aws: update: would change 12 packages (2 new, 10 upgraded, 0 removed)
+server-setup: aws: update: then the hold put back, and a reboot (running kernel 7.0.0-1018-aws now)
+server-setup: aws: update: from the package lists as last fetched; the update fetches them first
+server-setup: aws: --dry-run: nothing was changed
+$ server-setup update
+server-setup: aws: update: upgraded
+server-setup: aws: update: the kernel booted next, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, as the driver
+server-setup: aws: hold on: held 14: libnvidia-cfg1-595-server, libnvidia-compute-595-server, linux-aws, …
+server-setup: aws: hold on: wrote our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: aws: hold complete (14 of 14 held, and our file)
+server-setup: aws: update: rebooting aws (boot 8f0b40c2-b7e7-4344-a077-f84b6949a72a)
+server-setup: aws: update: waiting for aws to come back (at most 10 minutes)
+server-setup: aws: update: back: running kernel 7.0.0-1021-aws, driver 595.112.07
+server-setup: aws: update: done: the new kernel runs and the hold is on; now run server-setup check
+```
+
+From the start, the dialog included, to `done`: 76 seconds. The card must be empty: a service card left loaded after a job
+counts as in use (212). A short card job that uses no service makes card stop it.
 
 ## card-view
 
@@ -1799,7 +1820,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   dialog, it lets the hold go, makes the full upgrade, checks the next kernel has the driver's NVIDIA module, puts the
   hold back, reboots and waits for the server to come back, then reads it again. New codes 215 to 218; 212 and 213 now
   cover `update` too. Written by Miao through `lmt-code` (two tasks: three rounds, two of them mending, then two rounds,
-  one of them mending; one long line wrapped here). Tried for real on a throwaway Ubuntu machine; not yet on aws.
+  one of them mending; one long line wrapped here). Tried for real on a throwaway Ubuntu machine, and on aws (13
+  December, 02:02Z: 12 packages, back on 7.0.0-1021-aws with driver 595.112.07, `check passed (5 of 5)`).
 - 13 December 2026: **server-setup no longer takes a flag from its first letters**: `--dry` for `--dry-run`, `--sett`
   for `--settings` and the like are refused (exit 2). Write each flag in full.
 
