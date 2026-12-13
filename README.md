@@ -1016,6 +1016,32 @@ and the account that logged in behind it, through sudo too.
   ceiling (back to the values `log on` found) and the message of the day (back on). tlog and auditd stay installed.
 - `--dry-run`, with `on` or `off`, says what it would change, and changes nothing.
 
+**Reading the logs**, on the server, through `server-run SERVER 'COMMAND'` or at a terminal there:
+
+```
+journalctl -t tlog-rec-session -o cat -n 5                    # the newest recorded pieces, one JSON line each
+sudo ausearch --input-logs -k server-tools-exec -i -ts today   # every program started today, by whom
+sudo aureport --input-logs -x --summary -ts today              # the programs started today, counted
+```
+
+Each recorded piece names its session (`rec`), the user, and what was shown (`out_txt`); what was typed is not kept.
+Give `ausearch` and `aureport` `--input-logs`: through server-run they would otherwise read their standard input and
+find nothing. Playing a session back with `tlog-play` needs a terminal of its own and has not yet been tried here.
+
+On the throwaway Ubuntu machine, 13 December 2026, with the OK given in the dialog (`log status`'s nine lines, which
+follow, cut short here):
+
+```
+$ server-setup --settings lima/servers.conf log on
+server-setup: setup-test: log on: the change was made; our ssh setting is taken out again by itself in two minutes unless a new ssh call proves it
+server-setup: setup-test: log on: a new ssh call came through our wrapper: our ssh setting is kept
+…
+server-setup: setup-test: log complete (9 of 9)
+$ server-setup --settings lima/servers.conf log off
+server-setup: setup-test: log off: the change was made
+server-setup: setup-test: log off: done: none of our files, Ubuntu's message of the day on again; tlog and auditd stay installed
+```
+
 ## card-view
 
 ```
@@ -1860,7 +1886,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   people at a terminal and auditd for every program started, with an OK in a dialog for `log on`; every tool here
   runs through it unchanged, and Ubuntu's message of the day is turned off for ssh sessions while it is on. New codes
   219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then three rounds, the
-  second tidied here, then one round). Tried with throwaway versions on a test machine; not yet on aws.
+  second tidied here, then one round). Tried for real on a test machine (on, a recorded session, the logs read, off);
+  not yet on aws.
 
 ## Contributing
 
