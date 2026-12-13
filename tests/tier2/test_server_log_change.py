@@ -113,7 +113,8 @@ def on_script(missing=("tlog", "auditd"), user="root"):
         "/etc/pam.d/sshd"),
         "systemctl stop server-tools-log-revert.timer 2>/dev/null || true",
         "systemctl reset-failed server-tools-log-revert.service server-tools-log-revert.timer 2>/dev/null || true",
-        f"systemd-run --quiet --unit server-tools-log-revert --on-active=120 sh -c 'rm -f {SSHD}; systemctl reload ssh'"]
+        ("systemd-run --quiet --unit server-tools-log-revert --on-active=120 --timer-property=AccuracySec=1s "
+         f"sh -c 'rm -f {SSHD}; systemctl reload ssh'")]
     lines += write_lines(SSHD, SSHD_ROOT.replace("User root", f"User {user}"), "644")
     lines += [(f"if ! sshd -t; then rm -f {SSHD}; systemctl stop server-tools-log-revert.timer; echo 'sshd -t refused "
               "our ssh setting: it was taken out again, and nothing was reloaded' >&2; exit 3; fi"),
