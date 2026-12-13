@@ -805,9 +805,16 @@ server-setup [--settings FILE] [--server NAME] driver list
 server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
 server-setup [--settings FILE] [--server NAME] update [--dry-run]
 server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]
+server-setup [--settings FILE] [--server NAME] block on [--minutes N] [--dry-run]
+server-setup [--settings FILE] [--server NAME] block keep|status|off [--dry-run]
+server-setup [--settings FILE] [--server NAME] block report [--out FOLDER]
+server-setup [--settings FILE] [--server NAME] names start [--minutes N]
+server-setup [--settings FILE] [--server NAME] names stop|report [--out FOLDER]
+server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PATH]... [--checksums]
 ```
 
-The machine set-up, from the Mac, in phases. Each verb finds and checks the server as every tool does. `inspect`,
+The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names` and `freeze` (below, "The
+offline kit"). Each verb finds and checks the server as every tool does. `inspect`,
 `check` and `baseline` **only read**: one ssh call each, whose command (fixed, nothing of yours in it) changes nothing
 on the server. `hold` is the first that changes something, and only what is said under "hold" below.
 
@@ -861,6 +868,13 @@ server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12
 | 221 | `log on` or `off`: the change failed on the server, or left the log not as asked |
 | 222 | `log on`: a new ssh call did not come through our wrapper; our ssh setting goes again by itself within two minutes |
 | 223 | `log on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
+| 224 | `block keep`: the block is not on |
+| 225 | `block`: the read or the change failed on the server (or, for `block report`, the read) |
+| 226 | `block on`: a new ssh call did not come through; the block goes by itself at its time |
+| 227 | `block on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
+| 228 | `names`: the read or the change failed on the server |
+| 229 | `freeze`: the read failed on the server, or ended before its end (nothing is written) |
+| 230 | `freeze`: a `--models` path is not on the server (the rest is written) |
 
 ### hold
 
@@ -1043,6 +1057,73 @@ $ server-setup --settings lima/servers.conf log off
 server-setup: setup-test: log off: the change was made
 server-setup: setup-test: log off: done: none of our files, Ubuntu's message of the day on again; tlog and auditd stay installed
 ```
+
+### The offline kit: block, names and freeze
+
+For a test of a program that should need no internet (a model served offline, Open WebUI): stop the server's outgoing
+connections for a while and see what tried to get out and who asked for names, then record exactly what the server has,
+so another can be set up the same. Each verb is one or two ssh calls as the settings file's user, as root by `sudo -n`
+where it must be (as `log` is). Nothing here is kept on the server past a reboot.
+
+- **`block on [--minutes N]`** asks your OK in a dialog on the Mac (it stops every project's outgoing connections on
+  the server, the card's jobs included), then sets an nft table that drops and logs, with the user id behind it, every
+  new outgoing connection (the loopback and answers to connections made to the server, such as our ssh, still pass),
+  and two audit rules that record the program behind each connect. A timer takes all of it away by itself after N
+  minutes (default 90). Then a new ssh call proves we still get in; if it does not, `block on` says so (226) and the
+  block still goes at its time. Already on: nothing changes. `--dry-run` says what it would do, with no dialog.
+- **`block keep`** cancels the timer: the block stays until `block off` or a reboot (224 when it is not on). **`block
+  off`** takes the table, the rules and the timer away (`--dry-run` says what it would end). **`block status`**: on or
+  off, since when, and when it goes by itself.
+- **`block report [--out FOLDER]`** reads only, and works after `block off`: every attempt the last block stopped,
+  counted by place (address, port, protocol), most first, with the user behind it and the programs that called
+  connect() there. A packet sent with no connect() (systemd-resolved's own lookups do this) has its user only. Last, who
+  asked systemd-resolved for names (the connects to 127.0.0.53 port 53), which the name watch cannot tell. With
+  `--out`, the same lines go to a new file `block-report-SINCE.txt` in FOLDER (made if missing), never over another.
+- **`names start [--minutes N]`** watches every name looked up through systemd-resolved (`resolvectl monitor`, in a
+  service of its own) and stops by itself after N minutes (default 90); `names stop` stops it sooner; **`names report
+  [--out FOLDER]`** counts the names asked since it began, by name and type, and with `--out` writes them to a new file
+  `names-report-SINCE.txt`.
+- **`freeze --out FOLDER [--models PATH]... [--checksums]`** reads only and writes **on the Mac**, in FOLDER (made if
+  missing), two new files: `freeze-YYYY-MM-DDTHHMMZ.txt`, the system and kernel, the card and driver, every Debian
+  package with its version, and every Python environment under the server's `projects` folder with its packages (read by
+  its own Python, so no pip is needed); and `models-YYYY-MM-DDTHHMMZ.tsv`, each file under each `--models PATH` with its
+  size and time, and with `--checksums` its SHA-256 (slow: up to 6 hours is allowed; run it in the background). If
+  either name is taken, both take `-2`, `-3` and on. A `--models` path not on the server is said, the rest written, and
+  the exit is 230. `--models` must be given from `/`.
+
+On the throwaway Ubuntu machine, 13 December 2026, its block of 12:01Z ended; scratch paths shortened to `…`:
+
+```
+$ server-setup --settings lima/servers.conf block status
+server-setup: setup-test: block: off (the last block ran from 2026-12-13T12:01:48Z to 2026-12-13T12:02:30Z)
+$ server-setup --settings lima/servers.conf block on --minutes 15 --dry-run
+server-setup: setup-test: block on: would block and log every new outgoing connection from setup-test for 15 minutes, with the program behind it; nothing was changed
+$ server-setup --settings lima/servers.conf block keep
+server-setup: setup-test: block keep: the block is not on
+$ server-setup --settings lima/servers.conf block report
+server-setup: setup-test: block report: since 2026-12-13T12:01:48Z, until 2026-12-13T12:02:30Z: 41 packets blocked, to 3 places
+server-setup: setup-test: block report:  28  192.168.5.2 port 53 (tcp), from systemd-resolve (no connect was seen: it sent without one)
+server-setup: setup-test: block report:  11  192.168.5.2 port 53 (udp), from systemd-resolve (no connect was seen: it sent without one)
+server-setup: setup-test: block report:   2  93.184.215.14 port 443 (tcp), from claude-test: /usr/bin/python3.14
+server-setup: setup-test: block report: names were asked of systemd-resolved by: /usr/bin/getent (4)
+$ server-setup --settings lima/servers.conf names start --minutes 5
+server-setup: setup-test: names start: watching every name looked up through systemd-resolved on setup-test, for 5 minutes; then it stops by itself (names stop to stop it, names report to see them)
+$ server-setup --settings lima/servers.conf names report --out …/names
+server-setup: setup-test: names report: since 2026-12-13T13:28:52Z, still watching: 2 lookups of 2 names
+server-setup: setup-test: names report:    1  example.org AAAA
+server-setup: setup-test: names report:    1  example.net AAAA
+server-setup: setup-test: names report: written to …/names/names-report-2026-12-13T132852Z.txt
+$ server-setup --settings lima/servers.conf names stop
+server-setup: setup-test: names stop: stopped (names report to see what was looked up)
+$ server-setup --settings lima/servers.conf freeze --out …/freeze --models /usr/share/doc/adduser --models /data/nowhere
+server-setup: setup-test: freeze: written …/freeze/freeze-2026-12-13T1328Z.txt: Ubuntu 26.04.1 LTS, kernel 7.0.0-48-generic, no NVIDIA card; 687 Debian packages; no Python environment
+server-setup: setup-test: freeze: written …/freeze/models-2026-12-13T1328Z.tsv: 17 model files, 0.0 GB, without checksums
+server-setup: setup-test: freeze: /data/nowhere is not on setup-test: nothing was recorded for it
+```
+
+`block on` itself has not yet been run through server-setup (it waits for your OK in the dialog); its server side was
+tried by hand on the same machine (on, a new ssh call through, a lookup and https blocked, keep, off, and a block of one
+minute ending by itself).
 
 ## card-view
 
@@ -1608,7 +1689,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 1730 tests, about 90 to 160 seconds on a busy Mac, coverage 98%
+.venv/bin/pytest          # the whole suite: 2076 tests, about 110 to 190 seconds on a busy Mac, coverage 98%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -1942,6 +2023,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   words, still exit 125. `--exclude` takes rsync's patterns (`*.safetensors` as before). A `--copy` server path not
   given from `/`, or a LOCAL_FOLDER that is a file, is refused at the start (exit 2); **no flag is taken from its first
   letters** (`--card` for `--card-job` is refused). Written by Miao through `lmt-code` (two tasks, one round each).
+- 13 December 2026: **server-setup's offline kit** is new: `block on|keep|off|status|report`, `names
+  start|stop|report` and `freeze`, for offline tests (see "The offline kit"); new codes 224 to 230. The other verbs are
+  unchanged. Written by Miao through `lmt-code` (six tasks, two or three rounds each).
 
 ## Contributing
 
