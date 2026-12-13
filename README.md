@@ -1214,9 +1214,13 @@ lost`. Only the start of stderr is looked at (16 KB), where ssh says why it coul
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... LOCAL_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT get SERVER_PATH... LOCAL_FOLDER
+server-copy [--settings FILE] [--server NAME] [--dry-run] home [--exclude PATTERN]... [--check] SERVER_PATH... LOCAL_FOLDER
 server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...
 ```
+
+No flag is taken from its first letters: `--dry` for `--dry-run` is refused (exit 2). Flags may come before or after
+the verb, and between the paths.
 
 `put` copies each local file or folder into SERVER_FOLDER on the server; `get` copies each file or
 folder on the server into LOCAL_FOLDER here. The folder copied into is made if missing. It reads the
@@ -1282,6 +1286,41 @@ server-copy --json ls /data/clips
 - It never starts or stops a server, and does not retry. A lost connection leaves the copy
   incomplete: run it again with `--replace`.
 
+### home: results copied home again and again
+
+`home` copies each server path (a file or a folder, given from `/`) into LOCAL_FOLDER with the Mac's own rsync
+(`/usr/bin/rsync`, which comes with macOS; the server needs rsync too, which Ubuntu has), over ssh with the same checked
+options every tool here uses: the settings' server only, its known_hosts, its key. So:
+
+- **A second copy brings only what changed**: a file of the same size and time here is left alone.
+- **A cut copy is finished**: a file left part-copied (`--partial`) is completed, the part already here matched.
+- `--exclude PATTERN` leaves out what matches (rsync's own patterns: `*.safetensors`, `big dir/`); give it again for
+  more. `--check` compares every file's sum, not only its size and time: it catches a file changed with the same size
+  and time, and is slow on large files, so it is not the default.
+- **It never removes anything**, here or on the server, and writes nothing outside LOCAL_FOLDER, which it makes if
+  missing. A named folder comes whole into LOCAL_FOLDER (a trailing `/` makes no difference), as with `get`.
+- **It says, for each path**, what came: `server-copy: home from gex: 3 files came (20000011 B) of 5 files and folders
+  in /data/work/trial/results, into /Users/me/results` (the bytes are those of the files that came; an excluded file
+  is not counted among the files and folders). `--dry-run` says `would bring home from gex: 4 files of 6 files and
+  folders in ...; nothing was copied`, and makes nothing here.
+- Paths are copied one rsync each, in order, and the first that fails stops it: the rest are not tried.
+- It takes a server lacking a line only other steps need, as a plain `get` does.
+
+`get` stays as it was, for a checked one-off copy and for `get --remove`; `home` is for results copied home again and
+again. Tried for real against a test machine (13 December 2026), with the commands below:
+
+```
+server-copy home --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results      # 3 files came, 20000011 B
+server-copy home --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results      # 0 files came (0 B)
+server-copy home --check --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results  # the changed a.txt came
+server-copy home /tmp/home-try/nowhere ~/results                                     # exit 161
+```
+
+Its own codes: a server path not given from `/` is 2; LOCAL_FOLDER that is a file 155; no rsync on this Mac 160; rsync
+exit 23 or 24 (a path missing on the server, or a file that vanished there while copying) 161; rsync exit 12 or ssh's
+255 (not reached, or the connection lost) 153; any other rsync failure 162, with the last line it said. A copy
+stopped part way is carried on by running the same command again.
+
 Its own refusals, run against an invented settings file:
 
 ```
@@ -1303,6 +1342,9 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 157 | the copy is not complete: a file is missing or of another size at the far end |
 | 158 | `rm`: not this project's to remove (outside its own folder, the folder itself, a link leading out, a `--who` that is not a project's name, or no `projects` line for the server) |
 | 159 | `rm`: a removal failed part way (the message names what was removed and what was not) |
+| 160 | `home`: there is no rsync on this Mac (`/usr/bin/rsync`) |
+| 161 | `home`: the copy is not complete (rsync exit 23 or 24: a path missing on the server, or a file vanished there): run it again to carry on |
+| 162 | `home`: rsync failed in another way (the message gives its last line) |
 
 ## aws-server
 
@@ -1888,6 +1930,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then three rounds, the
   second tidied here, then one round). Tried for real on a test machine (on, a recorded session, the logs read, off),
   and turned on for aws on 13 December 2026, 09:54Z.
+- 13 December 2026: **`server-copy home`** is new: copies results home with rsync, bringing only what changed and
+  finishing a cut file, with `--exclude` and `--check`; new codes 160 to 162. `get` is unchanged. **server-copy no
+  longer takes a flag from its first letters** (`--dry` for `--dry-run` is refused, exit 2), and its flags may now come
+  after the verb. Written by Miao through `lmt-code` (two tasks: two rounds, one of them mending, then one round).
 
 ## Contributing
 
