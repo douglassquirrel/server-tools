@@ -3,13 +3,9 @@ servercopy hands home's paths and flags to copyhome.home (task 72a), here replac
 only the command line: the verb, its flags, its refusals, the server found leniently as for get, the help, and no flag
 taken from its first letters (shared rule 7)."""
 import inspect
-import os
 
 import pytest
 from conftest import remove_setting
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import copyhome, servercopy
 from servertools.copybase import Refused

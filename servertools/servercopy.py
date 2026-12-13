@@ -13,11 +13,11 @@ import sys
 import time
 from pathlib import Path, PurePosixPath
 
-from servertools import copyremove, servers
+from servertools import copyhome, copyremove, servers
 from servertools.copybase import Refused, unreachable
 from servertools.copyprogress import ProgressTracker
 
-DIRECTIONS = ("put", "get", "ls", "rm")
+DIRECTIONS = ("put", "get", "home", "ls", "rm")
 EXIT_CODES = """exit codes:
   0    copied, and every file checked at both ends; or listed; or removed
   2    bad arguments
@@ -31,15 +31,21 @@ EXIT_CODES = """exit codes:
   157  the copy is not complete: a file is missing or of another size at the far end
   158  rm: not this project's to remove (outside its folders in [owners SERVER], the folder itself,
        or a link leading out)
-  159  rm: a removal failed part way (the message says what was removed)"""
+  159  rm: a removal failed part way (the message says what was removed)
+  160  home: there is no rsync on this Mac (/usr/bin/rsync)
+  161  home: the copy is not complete (rsync exit 23 or 24): run it again to carry on
+  162  home: rsync failed in another way (the message gives its words)"""
 
 
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-copy",
+        allow_abbrev=False,
         usage="server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT "
               "get SERVER_PATH... LOCAL_FOLDER\n"
+              "       server-copy [--settings FILE] [--server NAME] [--dry-run] home [--exclude PATTERN]... [--check] "
+              "SERVER_PATH... LOCAL_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...",
         description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
@@ -63,7 +69,11 @@ def build_parser():
                         help="the project whose files these are (for rm and get --remove)")
     parser.add_argument("--remove", action="store_true",
                         help="with get: remove the copied paths from the server after a successful copy")
-    parser.add_argument("direction", metavar="put|get|ls|rm")
+    parser.add_argument("--exclude", action="append", default=[], metavar="PATTERN",
+                        help="with home: leave out files and folders matching this (rsync's pattern); again for more")
+    parser.add_argument("--check", action="store_true",
+                        help="with home: compare every file's sum, not only its size and time (slow on large files)")
+    parser.add_argument("direction", metavar="put|get|home|ls|rm")
     parser.add_argument("paths", nargs="*", metavar="PATH",
                         help="the files or folders to copy, then the folder to copy them into; for ls, the "
                              "server folder; for rm, the server paths to remove")
@@ -73,10 +83,21 @@ def build_parser():
 def check_arguments(args):
     """Refuse a direction or a list of paths that cannot be a copy."""
     if args.direction not in DIRECTIONS:
-        raise Refused(f"server-copy: '{args.direction}' is not put, get, ls or rm", 2)
+        raise Refused(f"server-copy: '{args.direction}' is not put, get, home, ls or rm", 2)
 
     if args.remove and args.direction != "get":
         raise Refused("server-copy: --remove is for get", 2)
+
+    if args.direction != "home":
+        if args.exclude:
+            raise Refused("server-copy: --exclude is for home", 2)
+        if args.check:
+            raise Refused("server-copy: --check is for home", 2)
+    else:
+        if args.replace:
+            raise Refused("server-copy: --replace is for put and get", 2)
+        if args.who:
+            raise Refused("server-copy: --who is for rm and get --remove", 2)
 
     if args.direction == "rm":
         if not args.who:
@@ -95,7 +116,7 @@ def check_arguments(args):
         if args.replace:
             raise Refused("server-copy: --replace is for put and get", 2)
         if args.dry_run:
-            raise Refused("server-copy: --dry-run is for put, get and rm", 2)
+            raise Refused("server-copy: --dry-run is for put, get, home and rm", 2)
     else:
         if args.direction == "get" and args.remove:
             if not args.who:
@@ -128,7 +149,7 @@ def server_for(args):
     try:
         settings = servers.read_settings(path, "server-copy")
         name = choose_server(settings, args.server, path)
-        lenient = args.direction == "get" and not args.remove
+        lenient = (args.direction == "get" and not args.remove) or args.direction == "home"
         need_all = not lenient
         server = servers.check_server(settings, name, "server-copy", need_all=need_all)
         if lenient:
@@ -409,7 +430,7 @@ def report(where, copied):
 def main(argv, clock=time.monotonic):
     """Run server-copy with these arguments; returns the exit code."""
     try:
-        args = build_parser().parse_args(argv)
+        args = build_parser().parse_intermixed_args(argv)
     except SystemExit as stop:
         return 0 if stop.code == 0 else 2
     try:
@@ -420,6 +441,10 @@ def main(argv, clock=time.monotonic):
             return 0
         if args.direction == "rm":
             copyremove.remove(settings, server, args.who, args.paths, args.dry_run)
+            return 0
+        if args.direction == "home":
+            copyhome.home(settings, server, name, args.paths[:-1], args.paths[-1], args.exclude, args.check,
+                          args.dry_run)
             return 0
 
         if args.direction == "get" and args.remove:
