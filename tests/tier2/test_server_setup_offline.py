@@ -2,14 +2,10 @@
 PLAN.md "server-setup: the offline kit"): the verbs reach their modules (here replaced by recorders) with the server
 checked first, their early refusals come before any connection, and the help gives their forms and codes. What the verbs
 do is in test_server_offline.py and the four modules' tests (tasks 74a to 74e)."""
-import os
 import subprocess
 
 import pytest
 from conftest import STUBS
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import (
     serverblock,

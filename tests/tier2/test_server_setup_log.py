@@ -88,7 +88,6 @@ def test_a_server_not_in_known_hosts_is_refused_before_any_call(site, answers, c
     assert site.ssh_calls() == []
 
 
-@pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 def test_help_gives_the_log_form_and_its_codes(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out

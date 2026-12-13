@@ -10,7 +10,15 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import serverdriver, serverhold, serverlog, serverlogchange, servers, serverupdate
+from servertools import (
+    serverdriver,
+    serverhold,
+    serverlog,
+    serverlogchange,
+    serveroffline,
+    servers,
+    serverupdate,
+)
 
 TIME_LIMIT = 120
 OWN_CODES = {120: 200, 121: 201, 122: 202}
@@ -40,7 +48,8 @@ EXIT_CODES = """exit codes: server-setup's own:
   220  log: the read failed on the server (sudo refused, say)
   221  log on or off: the change failed, or left the log not as asked
   222  log on: a new ssh call did not come through our wrapper (our ssh setting goes again by itself)
-  223  log on: not approved in the dialog"""
+  223  log on: not approved in the dialog
+""" + serveroffline.EXIT_CODES
 
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
@@ -108,6 +117,8 @@ def add_verbs(subparsers):
     p_log.add_argument("action", choices=["status", "on", "off"])
     p_log.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
 
+    serveroffline.add_verbs(subparsers)
+
 
 def build_parser():
     parser = argparse.ArgumentParser(
@@ -120,10 +131,12 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] driver list\n"
               "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] update [--dry-run]\n"
-              "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]",
+              "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]\n"
+              + serveroffline.USAGE,
         description=("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, "
-                     "hold its driver and kernel, install the driver, update it all deliberately, and keep a log "
-                     "there of what is run."),
+                     "hold its driver and kernel, install the driver, update it all deliberately, keep a log there of "
+                     "what is run, and, for offline tests, block its outgoing connections, watch the names it looks "
+                     "up and record what it has."),
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -417,7 +430,25 @@ def refuse_early(args):
     if args.verb == "log" and args.action == "status" and args.dry_run:
         print("server-setup: --dry-run is for log on and log off", file=sys.stderr)
         return 2
-    return None
+    return serveroffline.refuse_early(args)
+
+
+def _run_other_verbs(args, settings, server, name, now):
+    """Run the verbs other than the offline kit's."""
+    if args.verb == "inspect":
+        return do_inspect(settings, server, name)
+    if args.verb == "check":
+        return do_check(settings, server, name, args.card)
+    if args.verb == "baseline":
+        return do_baseline(settings, server, name, args.out, now)
+    if args.verb == "hold":
+        return do_hold(settings, server, name, args.action, args.dry_run)
+    if args.verb == "driver":
+        return do_driver(settings, server, name, args.action, args.driver, args.dry_run)
+    if args.verb == "update":
+        return do_update(settings, server, name, args.dry_run)
+    if args.verb == "log":
+        return do_log(settings, server, name, args.action, args.dry_run)
 
 
 def run_command(args, now):
@@ -430,22 +461,10 @@ def run_command(args, now):
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
-        
     try:
-        if args.verb == "inspect":
-            return do_inspect(settings, server, name)
-        elif args.verb == "check":
-            return do_check(settings, server, name, args.card)
-        elif args.verb == "baseline":
-            return do_baseline(settings, server, name, args.out, now)
-        elif args.verb == "hold":
-            return do_hold(settings, server, name, args.action, args.dry_run)
-        elif args.verb == "driver":
-            return do_driver(settings, server, name, args.action, args.driver, args.dry_run)
-        elif args.verb == "update":
-            return do_update(settings, server, name, args.dry_run)
-        elif args.verb == "log":
-            return do_log(settings, server, name, args.action, args.dry_run)
+        if args.verb in serveroffline.VERBS:
+            return serveroffline.run(args, settings, server, name)
+        return _run_other_verbs(args, settings, server, name, now)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
