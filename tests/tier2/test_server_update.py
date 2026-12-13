@@ -2,16 +2,10 @@
 stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent; the dialog
 is the stand-in osascript; hold itself (tested on its own) is replaced by a stand-in that records how it was asked;
 the clock and the sleep are the test's own, so the waits take no time."""
-import os
 
 import pytest
 
-from servertools import serverhold, servers
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
-from servertools import serverupdate
+from servertools import serverhold, servers, serverupdate
 
 OLD, NEW = "8f0b40c2-b7e7-4344-a077-f84b6949a72a", "aaba20ef-f7ce-4725-8916-2332a46cdadc"
 SIM = ["Inst libapt-pkg7.0 [3.2.1ubuntu0.1] (3.2.2ubuntu0.1 Ubuntu:26.04/resolute-updates [amd64])",

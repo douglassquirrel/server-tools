@@ -1,12 +1,8 @@
 """Tier 1: server-setup update's pure parts: reading the server's answer and the fixed commands (Miao task 66a;
 PLAN.md "server-setup", "Phase 2", 2c). The answers are invented, in the form seen on aws and on the Lima machine on
 12 December 2026."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverupdate
 
