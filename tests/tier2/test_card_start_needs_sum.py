@@ -9,9 +9,6 @@ import shlex
 import pytest
 from conftest import START, write_state
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import card, cardload
 
 ROOMY = "1000 MiB, 97887 MiB\n"      # 95.6G in all, nearly all of it free

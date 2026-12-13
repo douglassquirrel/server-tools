@@ -5,6 +5,7 @@ import re
 import signal
 import subprocess
 
+from servertools import cardroom
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
 from servertools.cardservices import get_services_list
 from servertools.cardwindow import gives_way_to
@@ -202,9 +203,21 @@ def _check_memory(folder, job, service, name, clock):
         whole_gib = total / 1024
         msg = f"card: job {job['id']}: {name} needs {needs_str}, more than the card's whole {whole_gib:.1f}G: the job is not run."
         raise CardError(msg, 130)
+    _check_needs_sum(folder, job, name, needs_str, total)
     free = total - used
     if free < needs_mib:
         _wait_for_room(job["id"], name, needs_str, needs_mib, mem_cmd, clock)
+
+
+def _check_needs_sum(folder, job, name, needs_str, total):
+    """Refuse the job if the NEEDS of the services loaded, with this one's, pass the card's whole memory."""
+    usable, _, _ = get_services_list(folder)
+    record = folder.load().get("loaded", {})
+    loaded = [(other["name"], other.get("needs")) for other in sorted(usable, key=lambda s: s["name"])
+              if other["name"] != name and is_loaded(other["name"], record, other)]
+    message = cardroom.over_card(job["id"], name, needs_str, loaded, total)
+    if message:
+        raise CardError(message, 130)
 
 def _read_memory(cmd):
     """Run MEMORY command; return (used_mib, total_mib) or (None, None)."""
