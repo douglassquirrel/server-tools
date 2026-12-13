@@ -2118,7 +2118,6 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   numbers with commas) as well as the Mac's own rsync's, so the count stays right if GNU rsync (Homebrew's) is ever the
   one on PATH. Nothing else changes. server-setup's code is split in two (`serverfacts.py` holds its read-only phase's
   commands and judging); what it does and says is unchanged. Written by Miao through `lmt-code`.
-
 - 13 December 2026: **`server-job`** is new: a long run on a server that holds no card, started as a systemd unit
   of its own, watched, waited for and stopped from the Mac (see "server-job"). Written by Miao through `lmt-code` (three
   tasks, two or three rounds each).
@@ -2126,6 +2125,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   (130, each service named with its NEEDS), besides its check of the memory free; `card services` ends with the
   loaded services' NEEDS and their sum, and `--json` has `loaded`. **Not installed on aws yet.** Two of its three
   parts were written here, not by Miao, while the card was in use.
+
 ## Contributing
 
 Dev tools (pytest, pytest-cov, ruff, pylint, radon, vulture) go in a `.venv/` here:
