@@ -3,12 +3,8 @@ the offline kit"): block, names and freeze, their flags, their refusals and thei
 serverblockreport, servernames and serverfreeze (here replaced by recorders). serversetup.py hands them over in task
 74f; these tests build a parser of their own with serveroffline.add_verbs."""
 import argparse
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverblock, serverblockreport, serverfreeze, servernames, serveroffline
 
