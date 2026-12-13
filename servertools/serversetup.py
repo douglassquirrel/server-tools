@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import serverdriver, serverhold, servers, serverupdate
+from servertools import serverdriver, serverhold, serverlog, serverlogchange, servers, serverupdate
 
 TIME_LIMIT = 120
 OWN_CODES = {120: 200, 121: 201, 122: 202}
@@ -35,7 +35,12 @@ EXIT_CODES = """exit codes: server-setup's own:
   215  update: the upgrade failed (the hold put back)
   216  update: the next kernel's NVIDIA module is not the driver's (not rebooted, the hold put back)
   217  update: the server did not come back within 10 minutes of the reboot
-  218  update: back, but not as expected"""
+  218  update: back, but not as expected
+  219  log status: the command log is not complete
+  220  log: the read failed on the server (sudo refused, say)
+  221  log on or off: the change failed, or left the log not as asked
+  222  log on: a new ssh call did not come through our wrapper (our ssh setting goes again by itself)
+  223  log on: not approved in the dialog"""
 
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
@@ -98,6 +103,10 @@ def add_verbs(subparsers):
     p_update = subparsers.add_parser("update", help="update the server deliberately, and reboot it",
                                      allow_abbrev=False)
     p_update.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+    p_log = subparsers.add_parser("log", help="keep a log on the server of what is run, or stop keeping it",
+                                  allow_abbrev=False)
+    p_log.add_argument("action", choices=["status", "on", "off"])
+    p_log.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
 
 
 def build_parser():
@@ -110,9 +119,11 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] driver list\n"
               "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
-              "server-setup [--settings FILE] [--server NAME] update [--dry-run]",
+              "server-setup [--settings FILE] [--server NAME] update [--dry-run]\n"
+              "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]",
         description=("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, "
-                     "hold its driver and kernel, install the driver, and update it all deliberately."),
+                     "hold its driver and kernel, install the driver, update it all deliberately, and keep a log "
+                     "there of what is run."),
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
@@ -386,14 +397,34 @@ def do_update(settings, server, name, dry_run):
     return serverupdate.update(settings, server, name, dry_run)
 
 
-def run_command(args, now):
-    """Run the chosen verb; returns the exit code."""
+def do_log(settings, server, name, action, dry_run):
+    """Run log on the server."""
+    if action == "status":
+        return serverlog.status(settings, server, name)
+    if action == "on":
+        return serverlogchange.log_on(settings, server, name, dry_run)
+    return serverlogchange.log_off(settings, server, name, dry_run)
+
+
+def refuse_early(args):
+    """Refuse bad arguments before checking the server. Returns 2 or None."""
     if args.verb == "hold" and args.action == "status" and args.dry_run:
         print("server-setup: --dry-run is for hold on and hold off", file=sys.stderr)
         return 2
     if args.verb == "driver" and args.action == "list" and (args.driver or args.dry_run):
         print("server-setup: --driver and --dry-run are for driver install", file=sys.stderr)
         return 2
+    if args.verb == "log" and args.action == "status" and args.dry_run:
+        print("server-setup: --dry-run is for log on and log off", file=sys.stderr)
+        return 2
+    return None
+
+
+def run_command(args, now):
+    """Run the chosen verb; returns the exit code."""
+    early = refuse_early(args)
+    if early is not None:
+        return early
     try:
         settings, name, server = get_server(args)
     except Refused as refused:
@@ -413,6 +444,8 @@ def run_command(args, now):
             return do_driver(settings, server, name, args.action, args.driver, args.dry_run)
         elif args.verb == "update":
             return do_update(settings, server, name, args.dry_run)
+        elif args.verb == "log":
+            return do_log(settings, server, name, args.action, args.dry_run)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

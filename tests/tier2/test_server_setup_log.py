@@ -6,10 +6,6 @@ import subprocess
 
 import pytest
 from conftest import STUBS
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from test_server_log import COMPLETE, COMPLETE_LINES, FRESH, Answers, said
 
 from servertools import serversetup
