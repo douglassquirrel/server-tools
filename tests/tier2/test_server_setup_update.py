@@ -81,8 +81,7 @@ def test_help_gives_the_update_form_and_its_codes(capfd):
                  "  217  update: the server did not come back within 10 minutes of the reboot\n",
                  "  218  update: back, but not as expected\n"):
         assert line in out
-    assert ("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, hold its "
-            "driver and kernel, install the driver, and update it all deliberately.") in out
+    # The one-line description grows with each verb: test_server_setup_log.py pins it as it is now.
 
 
 def test_update_runs_as_a_program_from_a_project_folder(site, answers):
