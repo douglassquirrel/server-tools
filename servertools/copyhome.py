@@ -65,16 +65,24 @@ def read_output(text):
     return result
 
 
-def _refuse_early(sources, local_folder):
-    for source in sources:
-        if not source.startswith("/"):
-            raise Refused(f"server-copy: {source} is not an absolute server path: give it from /", 2)
-    if os.path.exists(local_folder) and not os.path.isdir(local_folder):
-        raise Refused(f"server-copy: {local_folder} is not a folder", 155)
+def _check_source(source):
+    if not source.startswith("/"):
+        raise Refused(f"server-copy: {source} is not an absolute server path: give it from /", 2)
+
+
+def _check_rsync():
     if not os.access(RSYNC, os.X_OK):
         msg = (f"server-copy: there is no rsync at {RSYNC} on this Mac: it comes with macOS;"
                " nothing was copied")
         raise Refused(msg, 160)
+
+
+def _refuse_early(sources, local_folder):
+    for source in sources:
+        _check_source(source)
+    if os.path.exists(local_folder) and not os.path.isdir(local_folder):
+        raise Refused(f"server-copy: {local_folder} is not a folder", 155)
+    _check_rsync()
 
 
 def _last_line(stderr):
@@ -113,11 +121,10 @@ def _say(name, source, local_folder, found, dry_run):
     print(msg)
 
 
-def home(settings, server, name, sources, local_folder, excludes=(), check=False, dry_run=False):
-    """Copy files/folders home using rsync."""
-    _refuse_early(sources, local_folder)
-    if not dry_run:
-        os.makedirs(local_folder, exist_ok=True)
+def bring(settings, server, name, source, local_folder, excludes=(), check=False, dry_run=False):
+    """Copy one server path home using rsync. Returns the parsed output dict. Prints nothing."""
+    _check_source(source)
+    _check_rsync()
 
     temp_dir = tempfile.mkdtemp(prefix="server-copy-home-")
     try:
@@ -127,11 +134,20 @@ def home(settings, server, name, sources, local_folder, excludes=(), check=False
         os.symlink(known_hosts_path, os.path.join(temp_dir, "known_hosts"))
 
         ssh_str = ssh_command(temp_dir, server)
-        for source in sources:
-            argv = rsync_argv(ssh_str, server, source, local_folder, excludes, check, dry_run)
-            proc = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-            _judge(proc, name, source)
-            found = read_output(proc.stdout)
-            _say(name, source, local_folder, found, dry_run)
+        argv = rsync_argv(ssh_str, server, source, local_folder, excludes, check, dry_run)
+        proc = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        _judge(proc, name, source)
+        return read_output(proc.stdout)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def home(settings, server, name, sources, local_folder, excludes=(), check=False, dry_run=False):
+    """Copy files/folders home using rsync."""
+    _refuse_early(sources, local_folder)
+    if not dry_run:
+        os.makedirs(local_folder, exist_ok=True)
+
+    for source in sources:
+        found = bring(settings, server, name, source, local_folder, excludes, check, dry_run)
+        _say(name, source, local_folder, found, dry_run)

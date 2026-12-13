@@ -6,9 +6,6 @@ import os
 import pytest
 from conftest import STUBS
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import copyhome, servers
 from servertools.copybase import Refused
 
