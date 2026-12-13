@@ -2,13 +2,8 @@
 "server-setup: the offline kit"): a watch of every name looked up through systemd-resolved (resolvectl monitor). The
 stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS). The three scripts below are the server's
 side, proved on a test machine (13 December 2026); the watch's lines are invented in the shape it gave there."""
-import os
-
 import pytest
 from test_server_log import NOT_ANSWERING, Answers, as_user, said
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import servernames, servers
 
