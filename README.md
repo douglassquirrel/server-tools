@@ -55,6 +55,10 @@ The eleventh is **`server-setup`**, run on the Mac: a server's set-up, in phases
 open module, the hold) and `baseline`, which only read; and `hold status|on|off`, which keeps the NVIDIA driver and
 its kernel from being replaced unasked; and `driver list|install`, the NVIDIA driver Ubuntu offers it.
 
+The twelfth is **`server-job`**, run on the Mac: a long run on a server that holds no card (a controller that queues
+its own card jobs, say), started as a systemd unit of its own so it outlives the connection, and watched, waited for
+and stopped from the Mac.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -202,7 +206,12 @@ card: job 1 ended with exit 0 after 0s.
   answers (`card: job N: NAME answers, after 42s.`) or its WAIT runs out, or HEALTH exits 3, meaning down (`NAME's HEALTH
   says it is down`: no more waiting); one that will not start or answer is stopped
   again and refuses the job (130). The job's `--limit` counts from its own command, after the loading. A job naming
-  neither needs no services folder.
+  neither needs no services folder. **Before each START, with MEMORY in card.conf, card checks the service's NEEDS
+  twice:** against the memory really free (waiting up to 30 seconds for it), and, added to the NEEDS of every service it
+  counts as loaded, against the card's whole memory, so that a service that starts small and grows (ComfyUI) is not
+  started beside another whose share leaves it no room. Over the card: the job is refused at once, 130, `card: job 5:
+  beta needs 58G, and the services loaded need alpha (38G): together 96.0G, more than the card's whole 95.6G: the job
+  is not run.` A service with no NEEDS counts as nothing.
 - `--dry-run`: say what would be queued and what it would wait for; change nothing.
 
 When it waits, it says why, once each time the reason changes: `job 1 (voices) is running, since
@@ -470,6 +479,14 @@ card: there is no service 'paint': the services are broken and painter
 
 Without `SERVICES` in `card.conf`, `services` says `No services: card.conf names no SERVICES
 folder.` and exits 0.
+
+With `MEMORY` in `card.conf`, the list ends with the services on card's record of those loaded (those it started,
+whose HEALTH it is not asked here), their NEEDS, the sum and the card's whole memory, and `--json` gives the same as
+`"loaded": {"services": [{"name", "needs"}], "needs_mib", "total_mib"}` (null without MEMORY, or when it cannot be
+read). From an invented folder:
+```
+loaded: alpha (38G), beta (58G): 96.0G of the card's 95.6G
+```
 
 ## after-job
 
@@ -1125,6 +1142,77 @@ server-setup: setup-test: freeze: /data/nowhere is not on setup-test: nothing wa
 tried by hand on the same machine (on, a new ssh call through, a lookup and https blocked, keep, off, and a block of one
 minute ending by itself).
 
+## server-job
+
+```
+server-job [--settings FILE] [--server NAME] start --who WHO --name NAME --limit DURATION [--grace DURATION] [--dry-run] -- PROGRAM [ARG...]
+server-job [--settings FILE] [--server NAME] status --who WHO --name NAME [--json]
+server-job [--settings FILE] [--server NAME] output --who WHO --name NAME [--lines N | --all]
+server-job [--settings FILE] [--server NAME] wait --who WHO --name NAME [--every DURATION]
+server-job [--settings FILE] [--server NAME] stop --who WHO --name NAME [--dry-run]
+server-job [--settings FILE] [--server NAME] list --who WHO
+```
+
+For a program that runs for hours on the server and holds no card: a controller that queues its own work as card jobs
+cannot itself be a card job, since card runs one job at a time. Each run is a systemd transient unit,
+`server-job-WHO-NAME`, made by `systemd-run` (as root, through `sudo -n` for a user who is not):
+
+- **start** runs PROGRAM with its arguments exactly as given (never through a shell, and systemd's own expansion of
+  `$VAR` turned off), as the settings file's user, in `/data/work/WHO`, and returns at once. It outlives the ssh
+  connection. Its output (stdout and stderr) goes to `/data/work/WHO/jobs/NAME.log`. At `--limit` (needed; at most
+  24h) it is stopped as `stop` does. A name already running is refused (240). A new run of an ended name keeps the old
+  run's files, renamed `NAME-STARTTIME.*`. `--dry-run` says what it would start.
+- **stop** sends SIGTERM to the run and to everything it started, and SIGKILL after `--grace` (default 30s; at most 10m).
+  A run not running is said, exit 0.
+- **status** says `running since T`, `ended T with exit N`, `ended T by stop`, `ended T at its limit`, `ended T when the
+  server restarted`, `ended T by signal S`, or `gone` (the server went down hard while it ran, and nothing recorded its
+  end). `--json` gives it as one object. **output** gives the last `--lines` (20) or `--all` of its log. **list** gives
+  each of WHO's runs in a line.
+- **wait** asks its status every `--every` (30s) until it ends, waiting through a lost connection, and exits with the
+  run's own code: 124 if it ended by stop, its limit or a signal, as `card wait` does, and 243 if the server restarted.
+  Run it in the background on the Mac.
+- WHO and NAME are 1 to 40 of `a-z`, `0-9` and `-`, beginning with a letter or digit. On the server, the log and the
+  end record are plain files, and `systemctl status server-job-WHO-NAME` shows a running one.
+
+On the throwaway Ubuntu machine, 13 December 2026 (its settings file named with `--settings`):
+
+```
+$ server-job start --who it-test --name nap --limit 10m -- /bin/sleep 300
+server-job: setup-test: it-test/nap: started 2026-12-13T20:06:16Z, limit 600s: /bin/sleep 300
+$ server-job start --who it-test --name nap --limit 10m -- /bin/sleep 300
+server-job: setup-test: it-test/nap: a run of it is going since 2026-12-13T20:06:16Z: nothing was started
+$ server-job start --who it-test --name lines --limit 1m -- /bin/sh -c 'for i in 1 2 3; do echo "line $i: it'"'"'s \$HOME"; sleep 1; done; exit 3'
+server-job: setup-test: it-test/lines: started 2026-12-13T20:06:16Z, limit 60s: /bin/sh -c 'for i in 1 2 3; do echo "line $i: it'"'"'s \$HOME"; sleep 1; done; exit 3'
+$ server-job wait --who it-test --name lines --every 2s
+server-job: setup-test: it-test/lines: running since 2026-12-13T20:06:16Z: waiting for it to end
+server-job: setup-test: it-test/lines: ended 2026-12-13T20:06:19Z with exit 3 (started 2026-12-13T20:06:16Z)
+$ server-job output --who it-test --name lines --all
+line 1: it's $HOME
+line 2: it's $HOME
+line 3: it's $HOME
+$ server-job list --who it-test
+server-job: setup-test: it-test/lines: ended 2026-12-13T20:06:19Z with exit 3 (started 2026-12-13T20:06:16Z)
+server-job: setup-test: it-test/nap: running since 2026-12-13T20:06:16Z
+$ server-job stop --who it-test --name nap
+server-job: setup-test: it-test/nap: stopped
+$ server-job status --who it-test --name nap --json
+{"who": "it-test", "name": "nap", "state": "stopped", "started": "2026-12-13T20:06:16Z", "ended": "2026-12-13T20:06:21Z", "exit": null, "signal": "TERM", "stopped": "2026-12-13T20:06:21Z"}
+```
+
+| Code | Meaning |
+|---|---|
+| 0 | done; for `wait`, the run's own exit code (whatever it is) |
+| 2 | bad arguments |
+| 124 | `wait`: the run ended by stop, its limit or a signal |
+| 200 | the settings file is missing or wrong, or names several servers and `--server` names none |
+| 201 | the server is not in the settings file, or not in known_hosts |
+| 202 | the server's key cannot be read |
+| 203 | the server does not answer over ssh, or not within a minute (15 for stop): see `server-job status` |
+| 240 | `start`: a run of that name is going |
+| 241 | the read or the change failed on the server (systemd-run or systemctl refused, say) |
+| 242 | no run of that name |
+| 243 | `wait`: the server restarted while the run went, so its end is not its own |
+
 ## card-view
 
 ```
@@ -1689,7 +1777,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 2076 tests, about 110 to 190 seconds on a busy Mac, coverage 98%
+.venv/bin/pytest          # the whole suite: 2240 tests, about 110 to 190 seconds on a busy Mac, coverage 98%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -2031,6 +2119,13 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   one on PATH. Nothing else changes. server-setup's code is split in two (`serverfacts.py` holds its read-only phase's
   commands and judging); what it does and says is unchanged. Written by Miao through `lmt-code`.
 
+- 13 December 2026: **`server-job`** is new: a long run on a server that holds no card, started as a systemd unit
+  of its own, watched, waited for and stopped from the Mac (see "server-job"). Written by Miao through `lmt-code` (three
+  tasks, two or three rounds each).
+- 13 December 2026: **card refuses a START whose NEEDS, with the loaded services', pass the card's whole memory**
+  (130, each service named with its NEEDS), besides its check of the memory free; `card services` ends with the
+  loaded services' NEEDS and their sum, and `--json` has `loaded`. **Not installed on aws yet.** Two of its three
+  parts were written here, not by Miao, while the card was in use.
 ## Contributing
 
 Dev tools (pytest, pytest-cov, ruff, pylint, radon, vulture) go in a `.venv/` here:
