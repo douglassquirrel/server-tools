@@ -31,7 +31,7 @@ def test_help_names_both_forms_every_flag_and_the_exit_codes(capfd):
 
 def test_refuses_a_verb_that_is_not_put_get_or_ls(site, capfd):
     assert server_copy("send", "a", "b") == 2
-    assert "server-copy: 'send' is not put, get, ls or rm" in capfd.readouterr().err
+    assert "server-copy: 'send' is not put, get, " in capfd.readouterr().err  # the whole list: test_server_copy_home.py
     assert site.ssh_calls() == []
 
 

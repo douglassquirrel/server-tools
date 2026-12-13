@@ -87,7 +87,7 @@ def test_refuses_what_ls_does_not_take_and_connects_to_nothing(site, capfd, tmp_
     for args, said in ((["ls"], "ls needs one server folder"),
                        (["ls", "/a", "/b"], "ls needs one server folder"),
                        (["--replace", "ls", "/a"], "--replace is for put and get"),
-                       (["--dry-run", "ls", "/a"], "--dry-run is for put, get and rm"),
+                       (["--dry-run", "ls", "/a"], "--dry-run is for put, get"),  # the whole list: test_server_copy_home.py
                        (["--json", "put", tmp_path, "/a"], "--json is for ls")):
         assert server_copy(*args) == 2, args
         assert f"server-copy: {said}" in capfd.readouterr().err, args
