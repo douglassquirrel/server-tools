@@ -57,7 +57,8 @@ EXIT_CODES = """exit codes:
        SHUTDOWN_CANCEL (cancel-stop)
   127  the job's card process had gone (wait)
   128  the job was stopped with card stop
-  129  a service file is wrong, unsafe, or names a program that is not there (services)"""
+  129  a service file is wrong, unsafe, or names a program that is not there (services)
+  131  the queue's folder, or a file in it, cannot be read or written by card's user"""
 
 
 def build_parser():

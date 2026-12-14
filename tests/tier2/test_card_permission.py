@@ -6,13 +6,7 @@ handling, and a user who could not write the folder got a Python traceback. Each
 The tests run as root on the server too, where file modes stop nothing: so the denial is made by patching the file
 operations to raise PermissionError for the one file, not by changing its mode."""
 import builtins
-import os
 import pathlib
-
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from conftest import card_main, read_state, write_state
 

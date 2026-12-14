@@ -1811,6 +1811,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
 | 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; the job was not run | the message names the service; stop it by hand, or mend its STOP, and run the job again |
+| 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`) | run card as the user that owns the queue folder, or ask that user |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
@@ -2169,6 +2170,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   for a program there that starts and watches runs with no Mac (see "server-job --here"). The same units and files as
   from the Mac. Without `--here` nothing changes. `server-card install` now sends `server-job` too; installed on aws
   at 02:27Z (9f191ab581f5). Written by Miao through `lmt-code` (three tasks, one round each).
+- 14 December 2026: **card says so when its user may not read or write the queue folder** (131: `cannot write the
+  queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner`), in place of a Python
+  traceback; a `state.json` it may not read is no longer met with the advice to move it aside. Not yet installed on
+  aws. Written by Miao through `lmt-code` (two tasks).
 
 ## Contributing
 
