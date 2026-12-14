@@ -1,4 +1,4 @@
-"""Tier 2: card in a queue folder its user may not read or write (Miao task 72; open question 72; PLAN.md "card: a
+"""Tier 2: card in a queue folder its user may not read or write (Miao tasks 83a and 83b; open question 72, Settled 121; PLAN.md "card: a
 queue it may not use"). Found trying after-job on a test machine (13 December 2026): card opened `lock` with no
 handling, and a user who could not write the folder got a Python traceback. Each refusal is now a plain message and exit
 131, and says what to do.
