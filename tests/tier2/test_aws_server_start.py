@@ -322,6 +322,20 @@ def test_retries_every_three_minutes_while_aws_has_no_capacity_with_one_ok(aws_s
         "asked AWS to start aws\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_retries_too_when_aws_says_how_often_it_retried(aws_site, clock, capfd):
+    aws_site.describe("stopped", ("running", NEW_ADDRESS))
+    aws_site.answer("start-instances", 1, exit=254, err=(
+        "\naws: [ERROR]: An error occurred (InsufficientInstanceCapacity) when calling the StartInstances operation "
+        "(reached max retries: 2): Insufficient capacity.\n"))
+    aws_site.answer("start-instances", 2)
+    aws_site.keyscan(KEYSCAN)
+    aws_site.dialog()
+    assert aws_server(clock, "start", "--retry-minutes", "10") == 0
+    assert aws_site.aws_verbs().count("start-instances") == 2
+    assert capfd.readouterr().out.startswith("08:00Z AWS has no capacity for aws yet: asking again in 3 minutes\n")
+
+
 def test_stops_retrying_when_the_minutes_are_up(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "InsufficientInstanceCapacity", "Not enough capacity.")

@@ -149,3 +149,11 @@ def test_reads_the_keys_ssh_keyscan_prints_past_its_comment_lines():
            "[198.51.100.4]:2222 ssh-rsa AAAAB3Nza\n\n")
     assert awsserver.scanned_keys(out) == [("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIOld"), ("ssh-rsa", "AAAAB3Nza")]
     assert awsserver.scanned_keys("# only a comment\n") == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_reads_aws_s_error_when_it_says_how_often_it_retried():
+    # AWS's own words, from aws on 14 December 2026, 08:36Z (open question 83)
+    err = ("aws: [ERROR]: An error occurred (InsufficientInstanceCapacity) when calling the StartInstances operation "
+           "(reached max retries: 2): Insufficient capacity.\n")
+    assert awsserver.aws_error(err) == ("InsufficientInstanceCapacity", "Insufficient capacity.")
