@@ -841,9 +841,10 @@ GROUPS_QUERY = "Reservations[0].Instances[0].SecurityGroups[].GroupId"
 
 
 def mac_address():
-    """This Mac's public address, as AWS's checkip page sees it; a refusal if it cannot be found."""
+    """This Mac's public address over IPv4, as AWS's checkip page sees it (ssh to the server goes out over IPv4, and a
+    mobile network can give IPv6 another address); a refusal if it cannot be found."""
     try:
-        done = subprocess.run(["curl", "-sS", "-m", "20", CHECKIP], capture_output=True, text=True,
+        done = subprocess.run(["curl", "-4", "-sS", "-m", "20", CHECKIP], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, check=False, timeout=60)
         if done.returncode != 0:
             why = f"curl exit {done.returncode}"

@@ -1,7 +1,6 @@
 """Tier 2: aws-server firewall: whether the server's firewall lets this Mac in on its ssh port. Reads only."""
 import json
 
-import pytest
 from conftest import STUBS
 
 from servertools import awsserver
@@ -21,7 +20,6 @@ def set_up(site, mac="198.51.100.4", permissions=PERMISSIONS):
     site.answer("describe-security-groups", 1, out=permissions + "\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_the_firewall_lets_this_mac_in_and_lists_the_ssh_rules(aws_site, clock, capfd):
     # the lookup asks over IPv4 only (-4): ssh to the server's address goes out over IPv4, and on a mobile network IPv4 and
     # IPv6 can leave by different addresses (14 December 2026: .46 over IPv4, .47 by default), so a rule for the
