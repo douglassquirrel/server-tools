@@ -657,10 +657,10 @@ server-card [--settings FILE] [--server NAME] install --who PROJECT --checkout F
 The first form puts this checkout's card onto the server; the second, another project's checkout into that project's
 own folder there (see "Another project's checkout", below).
 
-Puts this checkout's `card` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
+Puts this checkout's `card`, `server-job` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
 `card`'s. Its folder on the server is this project's own by the projects convention, `PROJECTS/server-tools`, PROJECTS
 being the server's `projects` setting (`/data/work/server-tools` on aws; without one, 140). install takes the
-checkout's latest commit (refusing if `card` or `servertools/` has changes not committed, so what goes is exactly
+checkout's latest commit (refusing if `card`, `server-job` or `servertools/` has changes not committed, so what goes is exactly
 that commit), makes the archive with `git archive` on the Mac, sends it in one
 ssh call, unpacks it into `FOLDER/releases/ID` (ID: the commit's first 12 characters; a copy cut short is left as
 `ID.partial` and never used), writes `INSTALLED` there (the commit and the time), takes away the group's and

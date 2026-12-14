@@ -18,7 +18,6 @@ def server_card(*args):
     return servercard.main(list(args))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_commit_installs_that_commit_with_no_look_at_changes_not_committed(site, install, tmp_path, capfd):
     assert server_card("install", "--commit", "HEAD~1") == 0
     assert os.readlink(install / "current") == f"releases/{FIRST[:12]}"
