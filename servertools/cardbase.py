@@ -68,15 +68,17 @@ def parse_conf(text):
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
         if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES",
-                       "LONG_WINDOW"):
+                       "LONG_WINDOW", "SCOPE"):
             raise CardError(
                 f"card: card.conf line {number}: unknown setting '{key}': the settings are OWNER, SHORT, GRACE, "
-                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES and LONG_WINDOW"
+                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW and SCOPE"
             )
         if key in ("OWNER", "SERVICES"):
             conf[key] = value
         elif key == "LONG_WINDOW":
             conf[key] = parse_window(value, number)
+        elif key == "SCOPE":
+            conf[key] = parse_scope(value, number)
         elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
             conf[key] = split_setting(raw.strip(), number, key)
         else:
@@ -112,6 +114,15 @@ def format_name_list(names):
     if len(names) == 2:
         return f"{names[0]} and {names[1]}"
     return ", ".join(names[:-1]) + f" and {names[-1]}"
+
+
+def parse_scope(value, number):
+    """SCOPE's value: yes gives True, no gives False; anything else is refused naming its line."""
+    if value == "yes":
+        return True
+    if value == "no":
+        return False
+    raise CardError(f"card: card.conf line {number}: SCOPE: '{value}' is not yes or no")
 
 
 def split_setting(value, number, key):

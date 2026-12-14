@@ -40,7 +40,6 @@ def test_refuses_a_conf_with_no_owner():
     )
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_unknown_setting_naming_its_line():
     with pytest.raises(card.CardError) as caught:
         card.parse_conf("OWNER=ana\nOWENR=bo\n")

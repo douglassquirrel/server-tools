@@ -5,7 +5,6 @@ On 12 December 2026 SHORT went from 35m to 10m while a job's card run, started b
 30m job for a short one and waited for it, while every newer card run waited for it. START is 08:00Z."""
 import json
 
-import pytest
 from conftest import START, card_main, other_job, read_state, write_state
 
 from servertools.cardstate import Folder
@@ -61,7 +60,6 @@ def test_each_look_at_the_state_reads_card_conf_again(folder, capsys):
     assert capsys.readouterr().err == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_conf_made_wrong_keeps_the_settings_read_last_and_says_so_once(folder, capsys):
     set_conf(folder, CONF)
     seen = Folder(folder)
