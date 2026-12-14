@@ -1213,6 +1213,28 @@ $ server-job status --who it-test --name nap --json
 | 242 | no run of that name |
 | 243 | `wait`: the server restarted while the run went, so its end is not its own |
 
+### server-job --here: on the server itself
+
+```
+server-job --here VERB ...     (each verb and its flags as above)
+```
+
+For a program on the server that must start, watch or stop a run with no Mac: run server-job there, from
+server-tools' install (`/data/work/server-tools/current/server-job` on aws, put there by `server-card install`). With
+`--here` it reads no settings file and uses no ssh: each verb's script is the very one it would send through ssh,
+given to the server's own `sh`, with `sudo -n` in front for `start` and `stop` when the account is not root. The units
+and files are the same, so a run started from the Mac is seen, waited for and stopped with `--here`, and the other way
+round. A run uses the account that runs server-job (root on aws). Messages say `this server` where they would name
+the server.
+
+- `--here` with `--settings` or `--server`: 2, `server-job: --here runs on this server itself and reads no settings:
+  leave out --settings and --server`.
+- No answer within the time limit, `sh` or `sudo` not to be found, or sudo asking for a password (`run it as root, or
+  give ACCOUNT sudo without a password`): 241. `wait` stops at such a failure rather than waiting through it, since
+  there is no connection to lose. 200 to 203 never come with `--here`.
+
+It needs the server's `python3` (3.9 or later), systemd, and root or sudo without a password; no setting.
+
 ## card-view
 
 ```
@@ -2125,6 +2147,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   (130, each service named with its NEEDS), besides its check of the memory free; `card services` ends with the
   loaded services' NEEDS and their sum, and `--json` has `loaded`. Installed on aws at 23:10Z. Two of its three
   parts were written here, not by Miao, while the card was in use.
+- 14 December 2026: **`server-job --here`** runs server-job on the server itself, with no ssh and no settings file,
+  for a program there that starts and watches runs with no Mac (see "server-job --here"). The same units and files as
+  from the Mac. Without `--here` nothing changes. Written by Miao through `lmt-code` (two tasks, one round each).
 
 ## Contributing
 
