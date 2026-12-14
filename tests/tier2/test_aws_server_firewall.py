@@ -1,6 +1,7 @@
 """Tier 2: aws-server firewall: whether the server's firewall lets this Mac in on its ssh port. Reads only."""
 import json
 
+import pytest
 from conftest import STUBS
 
 from servertools import awsserver
@@ -20,7 +21,11 @@ def set_up(site, mac="198.51.100.4", permissions=PERMISSIONS):
     site.answer("describe-security-groups", 1, out=permissions + "\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_the_firewall_lets_this_mac_in_and_lists_the_ssh_rules(aws_site, clock, capfd):
+    # the lookup asks over IPv4 only (-4): ssh to the server's address goes out over IPv4, and on a mobile network IPv4 and
+    # IPv6 can leave by different addresses (14 December 2026: .46 over IPv4, .47 by default), so a rule for the
+    # default one let nothing in
     set_up(aws_site)
     assert aws_server(clock, "firewall") == 0
     assert capfd.readouterr().out == (
@@ -30,7 +35,7 @@ def test_says_the_firewall_lets_this_mac_in_and_lists_the_ssh_rules(aws_site, cl
         "  198.51.100.0/24  home\n"
         "  203.0.113.5/32  hotel wifi\n")
     assert (aws_site.test_dir / "calls" / "curl").read_bytes().split(b"\0")[:-1] == [
-        b"-sS", b"-m", b"20", b"https://checkip.amazonaws.com"]
+        b"-4", b"-sS", b"-m", b"20", b"https://checkip.amazonaws.com"]
     [describe, groups] = aws_site.calls("aws")
     assert describe[-2:] == ["--query", "Reservations[0].Instances[0].SecurityGroups[].GroupId"]
     assert groups == ["ec2", "describe-security-groups", "--region", "eu-north-1", "--group-ids",
