@@ -3,6 +3,8 @@ serverjob or serverjobwait. PLAN.md, "server-job", says what it does.
 """
 
 import argparse
+import os
+import pwd
 import re
 import sys
 import time
@@ -30,6 +32,7 @@ USAGE_LINES = [
     "server-job [--settings FILE] [--server NAME] wait --who WHO --name NAME [--every DURATION]",
     "server-job [--settings FILE] [--server NAME] stop --who WHO --name NAME [--dry-run]",
     "server-job [--settings FILE] [--server NAME] list --who WHO",
+    "server-job --here VERB ... (each verb as above, run on this server itself: no ssh, no settings)",
 ]
 
 
@@ -125,6 +128,7 @@ def build_parser():
                                      epilog=EXIT_CODES, usage=usage)
     parser.add_argument("--settings", metavar="FILE")
     parser.add_argument("--server", metavar="NAME")
+    parser.add_argument("--here", action="store_true")
     subparsers = parser.add_subparsers(dest="verb", required=True)
     p_start = _add_verb(subparsers, "start")
     p_start.add_argument("--limit")
@@ -212,6 +216,16 @@ def dispatch(args, settings, server, name, sleep):
     return 2
 
 
+def _handle_here(args, sleep):
+    if args.settings is not None or args.server is not None:
+        print("server-job: --here runs on this server itself and reads no settings: leave out --settings and --server",
+              file=sys.stderr)
+        return 2
+    user = pwd.getpwuid(os.geteuid()).pw_name
+    server = {"here": True, "user": user}
+    return dispatch(args, None, server, "this server", sleep)
+
+
 def main(argv, sleep=None):
     parser = build_parser()
     try:
@@ -221,6 +235,9 @@ def main(argv, sleep=None):
 
     if not _validate_args(args):
         return 2
+
+    if args.here:
+        return _handle_here(args, sleep)
 
     settings, name, server, code = get_server(args)
     if code != 0:
