@@ -11,6 +11,7 @@ it records its arguments and runs what follows its `--`."""
 import json
 import os
 import shlex
+import shutil
 
 import pytest
 
@@ -112,9 +113,13 @@ def test_with_scope_no_start_runs_as_before(clock, folder, marks, memory, scope_
 def test_a_scope_that_cannot_be_made_is_a_start_that_failed(clock, folder, marks, memory, tmp_path, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "yes")
-    nothing = tmp_path / "no programs"
-    nothing.mkdir()
-    monkeypatch.setenv("PATH", f"{nothing}:/bin")   # sh and the rest, but no systemd-run
+    # Only the programs the invented services use, linked in one folder, so systemd-run is found nowhere: on Ubuntu
+    # /bin is /usr/bin and holds the real one (found by the check on aws, 14 December 2026).
+    programs = tmp_path / "some programs"
+    programs.mkdir()
+    for program in ("sh", "cat", "test", "touch", "rm"):
+        (programs / program).symlink_to(shutil.which(program))
+    monkeypatch.setenv("PATH", str(programs))
     with pytest.raises(card.CardError) as caught:
         start_used(clock, folder, ["alpha"])
     assert caught.value.code == 130
