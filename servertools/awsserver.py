@@ -51,7 +51,8 @@ SECRET_SET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 COST = re.compile(r"([0-9]+(?:\.[0-9]+)?) ([A-Z]{3})")
 ADDRESS = re.compile(r"[0-9a-fA-F][0-9a-fA-F.:]*")
 ADDRESS_LINE = re.compile(r"(\s*address\s*[=:]\s*)(\S*)(\s*)$")
-AWS_ERROR = re.compile(r"An error occurred \(([^)]+)\)(?: when calling the \S+ operation)?: (.*)")
+AWS_ERROR = re.compile(r"An error occurred \(([^)]+)\)(?: when calling the \S+ operation)?"
+                       r"(?: \(reached max retries: [0-9]+\))?: (.*)")
 STATES = ("pending", "running", "stopping", "stopped", "shutting-down", "terminated")
 AWS_FORMS = {
     "aws_instance": (INSTANCE, "an instance id: it is i- and hex digits, such as i-0123456789abcdef0"),

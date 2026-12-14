@@ -151,7 +151,6 @@ def test_reads_the_keys_ssh_keyscan_prints_past_its_comment_lines():
     assert awsserver.scanned_keys("# only a comment\n") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_reads_aws_s_error_when_it_says_how_often_it_retried():
     # AWS's own words, from aws on 14 December 2026, 08:36Z (open question 83)
     err = ("aws: [ERROR]: An error occurred (InsufficientInstanceCapacity) when calling the StartInstances operation "

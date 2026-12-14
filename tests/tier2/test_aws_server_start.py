@@ -322,7 +322,6 @@ def test_retries_every_three_minutes_while_aws_has_no_capacity_with_one_ok(aws_s
         "asked AWS to start aws\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_retries_too_when_aws_says_how_often_it_retried(aws_site, clock, capfd):
     aws_site.describe("stopped", ("running", NEW_ADDRESS))
     aws_site.answer("start-instances", 1, exit=254, err=(
