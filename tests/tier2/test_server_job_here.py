@@ -11,10 +11,6 @@ import pwd
 import subprocess
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import STUBS
 from test_server_job import EXITED_3, RUNNING, T0
 from test_server_log import Answers

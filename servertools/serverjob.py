@@ -95,9 +95,38 @@ class JobError(Exception):
         self.code = code
 
 
+def _ask_here(server, script, args, as_root, limit, name):
+    program = ["sh", "-s"] + args
+    used_sudo = False
+    if as_root and server["user"] != "root":
+        program = ["sudo", "-n"] + program
+        used_sudo = True
+
+    try:
+        result = subprocess.run(program, input=script, capture_output=True, text=True, timeout=limit, check=False)
+    except subprocess.TimeoutExpired:
+        raise JobError(f"server-job: {name} did not answer within {limit:g} seconds: see server-job --here status", 241)
+    except OSError as e:
+        raise JobError(f"server-job: {name}: {program[0]} could not be started: {e.strerror}", 241)
+
+    if used_sudo and result.returncode == 1 and "password" in result.stderr:
+        raise JobError(f"server-job: {name}: this needs root, and sudo asks for a password: run it as root, or give "
+                       f"{server['user']} sudo without a password", 241)
+
+    last_line = "it said nothing"
+    if result.stderr:
+        lines = [line for line in result.stderr.splitlines() if line.strip()]
+        if lines:
+            last_line = lines[-1].strip()
+    return result.returncode, result.stdout, last_line
+
+
 def _ask(settings, server, script, args, as_root=False, limit=None, name="", verb_name=""):
     if limit is None:
         limit = TIME_LIMIT
+
+    if server.get("here"):
+        return _ask_here(server, script, args, as_root, limit, name)
 
     command = servers.remote(["sh", "-s"] + args)
     if as_root and server["user"] != "root":
