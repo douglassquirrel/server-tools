@@ -7,6 +7,7 @@ the server's disk; its name has a space and an apostrophe in it."""
 import os
 import re
 
+import pytest
 from conftest import FIRST, SECOND, STUBS, git_calls
 
 from servertools import servercard
@@ -16,12 +17,14 @@ def server_card(*args):
     return servercard.main(list(args))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_first_install_makes_a_release_and_points_current_at_it(site, install, tmp_path, capfd):
     assert server_card("install") == 0
     release = install / "releases" / FIRST[:12]
     assert os.readlink(install / "current") == f"releases/{FIRST[:12]}"
     assert (release / "card").read_text(encoding="utf-8") == "#!/bin/sh\necho the card\n"
     assert (release / "servertools" / "card.py").read_text(encoding="utf-8") == "VERSION = 1\n"
+    assert (release / "server-job").read_text(encoding="utf-8") == "#!/bin/sh\necho the job\n"
     first, when = (release / "INSTALLED").read_text(encoding="utf-8").splitlines()
     assert first == f"server-tools {FIRST[:12]}"
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", when)
@@ -31,8 +34,8 @@ def test_the_first_install_makes_a_release_and_points_current_at_it(site, instal
     checkout = str(tmp_path / "the checkout")
     assert git_calls(tmp_path) == [
         ["-C", checkout, "rev-parse", "--verify", "HEAD^{commit}"],
-        ["-C", checkout, "status", "--porcelain", "--", "card", "servertools"],
-        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "servertools"]]
+        ["-C", checkout, "status", "--porcelain", "--", "card", "server-job", "servertools"],
+        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "servertools"]]
 
 
 def test_a_second_install_keeps_the_first_release_and_switches_to_the_new_one(site, install, capfd, monkeypatch):
@@ -64,14 +67,15 @@ def test_the_queue_folder_and_card_conf_are_not_touched(site, install):
     assert {path.name: path.read_bytes() for path in site.queue.iterdir()} == before
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_changes_not_committed_refuse_the_install_before_anything_is_sent(site, install, tmp_path, capfd, monkeypatch):
     status = tmp_path / "status"
     status.write_text(" M servertools/card.py\n", encoding="utf-8")
     monkeypatch.setenv("AFTER_TEST_GIT_STATUS", str(status))
     assert server_card("install") == 144
     assert capfd.readouterr().err == (
-        f"server-card: card or servertools/ has changes not committed in {tmp_path / 'the checkout'}: commit them "
-        "first; nothing was installed\n")
+        f"server-card: card, server-job or servertools/ has changes not committed in {tmp_path / 'the checkout'}: "
+        "commit them first; nothing was installed\n")
     assert site.ssh_calls() == []
 
 

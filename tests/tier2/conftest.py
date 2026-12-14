@@ -328,6 +328,7 @@ def install(site, tmp_path, monkeypatch):
     tree = tmp_path / "tree"
     (tree / "servertools").mkdir(parents=True)
     (tree / "card").write_text("#!/bin/sh\necho the card\n", encoding="utf-8")
+    (tree / "server-job").write_text("#!/bin/sh\necho the job\n", encoding="utf-8")
     (tree / "servertools" / "__init__.py").write_text("", encoding="utf-8")
     (tree / "servertools" / "card.py").write_text("VERSION = 1\n", encoding="utf-8")
     monkeypatch.setenv("AFTER_TEST_GIT_LOG", str(tmp_path / "git calls"))

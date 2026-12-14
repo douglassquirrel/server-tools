@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stand-in for the server's own sh, for server-job --here's tests: it is on PATH only in those tests (its folder,
+# tests/stubs/here, put first), so nothing else is given it. Records each call's arguments, each ended by a NUL and the
+# call by a record separator (octal 036), in $HERE_TEST_SH_LOG. Answers as the stand-in ssh does from a folder: call N
+# (counted in $HERE_TEST_ANSWERS/count) keeps what it is sent on standard input in N.in, hangs if N.hang is there,
+# prints N to stdout and N.err to stderr if there, and exits N.code (default 0).
+for a in "$@"; do printf '%s\0' "$a"; done >> "$HERE_TEST_SH_LOG"
+printf '\036' >> "$HERE_TEST_SH_LOG"
+d=$HERE_TEST_ANSWERS
+n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$d/count"
+cat > "$d/$n.in"
+if [ -e "$d/$n.hang" ]; then exec sleep 30; fi
+if [ -e "$d/$n" ]; then cat "$d/$n"; fi
+if [ -e "$d/$n.err" ]; then cat "$d/$n.err" >&2; fi
+exit "$(cat "$d/$n.code" 2>/dev/null || echo 0)"
