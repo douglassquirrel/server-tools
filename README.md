@@ -1235,6 +1235,24 @@ the server.
 
 It needs the server's `python3` (3.9 or later), systemd, and root or sudo without a password; no setting.
 
+On aws, 14 December 2026, from a shell there (run `here-b` started from the Mac):
+
+```
+$ /data/work/server-tools/current/server-job --here start --who server-tools --name here-a --limit 1m -- /bin/sleep 20
+server-job: this server: server-tools/here-a: started 2026-12-14T02:28:05Z, limit 60s: /bin/sleep 20
+$ /data/work/server-tools/current/server-job --here stop --who server-tools --name here-b
+server-job: this server: server-tools/here-b: stopped
+$ /data/work/server-tools/current/server-job --here wait --who server-tools --name here-a --every 5s
+server-job: this server: server-tools/here-a: running since 2026-12-14T02:28:05Z: waiting for it to end
+server-job: this server: server-tools/here-a: ended 2026-12-14T02:28:25Z with exit 0 (started 2026-12-14T02:28:05Z)
+$ /data/work/server-tools/current/server-job --here list --who server-tools
+server-job: this server: server-tools/here-a: ended 2026-12-14T02:28:25Z with exit 0 (started 2026-12-14T02:28:05Z)
+server-job: this server: server-tools/here-b: ended 2026-12-14T02:28:08Z by stop (started 2026-12-14T02:28:07Z)
+```
+
+and from the Mac, `server-job status --who server-tools --name here-b` said `server-job: aws: server-tools/here-b: ended
+2026-12-14T02:28:08Z by stop (started 2026-12-14T02:28:07Z)`.
+
 ## card-view
 
 ```
@@ -2149,7 +2167,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   parts were written here, not by Miao, while the card was in use.
 - 14 December 2026: **`server-job --here`** runs server-job on the server itself, with no ssh and no settings file,
   for a program there that starts and watches runs with no Mac (see "server-job --here"). The same units and files as
-  from the Mac. Without `--here` nothing changes. Written by Miao through `lmt-code` (two tasks, one round each).
+  from the Mac. Without `--here` nothing changes. `server-card install` now sends `server-job` too; installed on aws
+  at 02:27Z (9f191ab581f5). Written by Miao through `lmt-code` (three tasks, one round each).
 
 ## Contributing
 
