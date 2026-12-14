@@ -143,11 +143,13 @@ def test_a_service_on_the_record_that_does_not_answer_is_started_again(clock, fo
     assert read_state(folder)["loaded"] == {"alpha": {"since": START, "job": 5}}
 
 
-def test_only_what_the_job_uses_is_started_in_name_order(clock, folder, services, marks):
-    up_at(clock, marks, 2, "alpha")
-    up_at(clock, marks, 4, "gamma")   # after alpha answers at 2, so gamma does not answer when its turn comes
-    assert start_used(clock, folder, job(uses=["gamma", "alpha"], keeps=["beta"])) == ["alpha", "gamma"]
-    assert logged(marks, "started") == ["alpha", "gamma"]
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_only_what_the_job_uses_is_started_in_the_order_given(clock, folder, services, marks):
+    # film-director-tools' Request 22 (Settled 128): ComfyUI must start before the text model, whatever their names sort as
+    up_at(clock, marks, 2, "gamma")
+    up_at(clock, marks, 4, "alpha")   # after gamma answers at 2, so alpha does not answer when its turn comes
+    assert start_used(clock, folder, job(uses=["gamma", "alpha"], keeps=["beta"])) == ["gamma", "alpha"]
+    assert logged(marks, "started") == ["gamma", "alpha"]
     assert set(read_state(folder)["loaded"]) == {"alpha", "gamma"}
 
 
