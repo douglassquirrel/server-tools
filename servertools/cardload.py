@@ -116,7 +116,7 @@ def keep_on_record(folder, name, clock):
 
 
 def start_used(folder, job, clock):
-    """Start services used by the job that are not up. Returns names started, sorted."""
+    """Start services used by the job that are not up. Returns names started, in the order the job gives them."""
     uses = job.get("uses", [])
     if not uses or not folder.conf.get("SERVICES"):
         return []
@@ -130,7 +130,7 @@ def start_used(folder, job, clock):
     unusable_map = {u["name"]: u for u in unusable}
 
     started = []
-    for name in sorted(uses):
+    for name in uses:
         if name not in usable_names:
             reason = unusable_map.get(name, {}).get("why", "it is not there")
             raise CardError(f"card: job {job['id']}: service {name} cannot be used: {reason}: the job is not run.", 130)

@@ -143,7 +143,6 @@ def test_a_service_on_the_record_that_does_not_answer_is_started_again(clock, fo
     assert read_state(folder)["loaded"] == {"alpha": {"since": START, "job": 5}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_what_the_job_uses_is_started_in_the_order_given(clock, folder, services, marks):
     # film-director-tools' Request 22 (Settled 128): ComfyUI must start before the text model, whatever their names sort as
     up_at(clock, marks, 2, "gamma")
