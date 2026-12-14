@@ -147,6 +147,9 @@ SHUTDOWN_CANCEL=shutdown -c
 SERVICES=services
 # Optional: the long-jobs window, in UTC (it may cross midnight): see "card window and the long-jobs window".
 LONG_WINDOW=00:00-06:30
+# Optional: yes runs each service's START in a systemd scope of its own (systemd-run --scope), so that only its STOP
+# ends it, not the end of the unit or ssh session of whatever card run started it; no, or no line: as before.
+SCOPE=yes
 ```
 
 ### card run
@@ -207,8 +210,9 @@ card: job 1 ended with exit 0 after 0s.
   says it is down`: no more waiting); one that will not start or answer is stopped
   again and refuses the job (130). The job's `--limit` counts from its own command, after the loading. A job naming
   neither needs no services folder. **Before each START, with MEMORY in card.conf, card checks the service's NEEDS
-  twice:** against the memory really free (waiting up to 30 seconds for it), and, added to the NEEDS of every service it
-  counts as loaded, against the card's whole memory, so that a service that starts small and grows (ComfyUI) is not
+  twice:** against the memory really free (waiting up to 30 seconds for it), and, added to the NEEDS of every other
+  service whose HEALTH answers now (one on card's record that does not answer is not counted: it may have died
+  unseen), against the card's whole memory, so that a service that starts small and grows (ComfyUI) is not
   started beside another whose share leaves it no room. Over the card: the job is refused at once, 130, `card: job 5:
   beta needs 58G, and the services loaded need alpha (38G): together 96.0G, more than the card's whole 95.6G: the job
   is not run.` A service with no NEEDS counts as nothing.
@@ -2174,6 +2178,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner`), in place of a Python
   traceback; a `state.json` it may not read is no longer met with the advice to move it aside. Not yet installed on
   aws. Written by Miao through `lmt-code` (two tasks).
+- 14 December 2026: **`SCOPE=yes` in card.conf** runs each service's START in a systemd scope of its own
+  (`systemd-run --scope --unit=card-service-NAME`), so a service is ended only by its STOP, never by the end of the
+  unit or ssh session of the card run that started it (two shared services died so on aws that morning). Without the
+  line, nothing changes. And the check of the loaded services' NEEDS counts only services whose HEALTH answers, so one
+  that died unseen no longer refuses a START. Service files need no change. Written by Miao through `lmt-code` (two
+  tasks, one round each).
 
 ## Contributing
 

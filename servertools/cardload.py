@@ -210,11 +210,11 @@ def _check_memory(folder, job, service, name, clock):
 
 
 def _check_needs_sum(folder, job, name, needs_str, total):
-    """Refuse the job if the NEEDS of the services loaded, with this one's, pass the card's whole memory."""
+    """Refuse the job if the NEEDS of the services that answer now, with this one's, pass the card's whole memory.
+    A service on card's record that does not answer is not counted (Request 05: it may have died unseen)."""
     usable, _, _ = get_services_list(folder)
-    record = folder.load().get("loaded", {})
     loaded = [(other["name"], other.get("needs")) for other in sorted(usable, key=lambda s: s["name"])
-              if other["name"] != name and is_loaded(other["name"], record, other)]
+              if other["name"] != name and ask_health(other)]
     message = cardroom.over_card(job["id"], name, needs_str, loaded, total)
     if message:
         raise CardError(message, 130)
@@ -246,17 +246,22 @@ def _start_one_service(folder, job, service, name, clock):
     say(f"job {job['id']}: starting {name}.")
     start_time = clock.now()
 
-    why = _run_start(service, name)
+    if folder.conf.get("SCOPE"):
+        cmd = ["systemd-run", "--scope", "--quiet", "--collect", f"--unit=card-service-{name}", "--"] + service["start"]
+    else:
+        cmd = service["start"]
+
+    why = _run_start(cmd, name)
     if why:
         _handle_start_failure(folder, job, service, name, clock, why)
 
     _wait_for_health(folder, job, service, name, clock, start_time)
 
 
-def _run_start(service, name):
-    """Run START; return why it failed, or None."""
+def _run_start(cmd, name):
+    """Run START cmd; return why it failed, or None."""
     try:
-        rc = _run_limited(service["start"], START_LIMIT)
+        rc = _run_limited(cmd, START_LIMIT)
     except subprocess.TimeoutExpired:
         return f"{name}'s START did not end within {format_duration(START_LIMIT)}"
     except OSError as exc:

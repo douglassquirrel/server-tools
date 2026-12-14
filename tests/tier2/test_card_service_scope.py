@@ -14,10 +14,6 @@ import shlex
 import shutil
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from conftest import START, STUBS
 from test_card_start_needs_sum import install, loaded, start_used, started
 
