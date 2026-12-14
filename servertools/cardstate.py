@@ -20,6 +20,8 @@ from servertools.cardbase import (
 )
 from servertools.cardwindow import held, size_of
 
+PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
+
 
 def pending_words(reservation):
     """The words for a pending reservation's end: 'for ana for 15m once job 1 ends'."""
@@ -78,7 +80,14 @@ class Folder:
             raise CardError(
                 f"card: there is no card.conf in {self.path}: write one with a line OWNER=NAME"
             )
-        self.conf = parse_conf(conf_path.read_text(encoding="utf-8"))
+        try:
+            conf_text = conf_path.read_text(encoding="utf-8")
+        except PermissionError:
+            raise CardError(
+                f"card: cannot read {conf_path} (permission denied): {PERMISSION_HOW}",
+                131,
+            ) from None
+        self.conf = parse_conf(conf_text)
         self.conf_path, self.conf_fault = conf_path, None
         self.state_path = self.path / "state.json"
 
@@ -106,10 +115,16 @@ class Folder:
         if not self.state_path.exists():
             return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
         try:
-            state = json.loads(self.state_path.read_text(encoding="utf-8"))
+            text = self.state_path.read_text(encoding="utf-8")
+            state = json.loads(text)
             state.setdefault("reserve_queue", [])
             return state
-        except (ValueError, OSError):
+        except PermissionError:
+            raise CardError(
+                f"card: cannot read the queue in {self.path} (permission denied): {PERMISSION_HOW}",
+                131,
+            ) from None
+        except (OSError, ValueError):
             raise CardError(
                 f"card: {self.state_path} cannot be read: move it aside, and card will start a "
                 "fresh one (the queue and its record are lost)"
@@ -118,8 +133,15 @@ class Folder:
     @contextlib.contextmanager
     def changing(self, now):
         """The state, locked against every other card process, written back when the block ends."""
-        with open(self.path / "lock", "a", encoding="utf-8") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with contextlib.ExitStack() as stack:
+            try:
+                lock_file = stack.enter_context(open(self.path / "lock", "a", encoding="utf-8"))
+            except PermissionError:
+                raise CardError(
+                    f"card: cannot write the queue in {self.path} (permission denied): {PERMISSION_HOW}",
+                    131,
+                ) from None
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
             state = self.load()
             clear_gone(state, now)
             expire_reservation(state, now)
@@ -127,15 +149,25 @@ class Folder:
             check_stop(self, state, now)
             uses = state.pop("_uses", [])
             forgotten = state.pop("_forgotten", [])
-            temporary = self.state_path.with_name("state.json.new")
-            temporary.write_text(json.dumps(state, indent=1), encoding="utf-8")
-            os.replace(temporary, self.state_path)
+            self._write_state(state)
             if uses:
                 with open(self.path / "usage.log", "a", encoding="utf-8") as log:
                     log.write("".join(json.dumps(use) + "\n" for use in uses))
             for number in forgotten:
                 with contextlib.suppress(FileNotFoundError):
                     self.output_path(number).unlink()
+
+    def _write_state(self, state):
+        """Write the new state to state.json atomically."""
+        temporary = self.state_path.with_name("state.json.new")
+        try:
+            temporary.write_text(json.dumps(state, indent=1), encoding="utf-8")
+            os.replace(temporary, self.state_path)
+        except PermissionError:
+            raise CardError(
+                f"card: cannot write the queue in {self.path} (permission denied): {PERMISSION_HOW}",
+                131,
+            ) from None
 
     def output_path(self, number):
         """The file that keeps job number's output."""
