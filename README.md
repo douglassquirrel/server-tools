@@ -205,7 +205,7 @@ card: job 1 ended with exit 0 after 0s.
   `status --json` (`uses`, `keeps`). **Before the job starts, card stops every loaded service it neither uses nor keeps**
   (loaded: card started it, or its HEALTH answers), saying `card: job N: stopping NAME (not used by this job).`; a
   STOP that fails refuses the job (exit 130, its command never run). **Then it starts each service the job uses that
-  does not answer** (`card: job N: starting NAME.`), in a session of its own, and asks its HEALTH every 2 s until it
+  does not answer, in the order the job names them (`--uses` first to last)** (`card: job N: starting NAME.`), in a session of its own, and asks its HEALTH every 2 s until it
   answers (`card: job N: NAME answers, after 42s.`) or its WAIT runs out, or HEALTH exits 3, meaning down (`NAME's HEALTH
   says it is down`: no more waiting); one that will not start or answer is stopped
   again and refuses the job (130). The job's `--limit` counts from its own command, after the loading. A job naming
@@ -2184,6 +2184,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   line, nothing changes. And the check of the loaded services' NEEDS counts only services whose HEALTH answers, so one
   that died unseen no longer refuses a START. Service files need no change. Written by Miao through `lmt-code` (two
   tasks, one round each).
+- 14 December 2026: `card run` starts a job's services in the order the job names them (`--uses A --uses B` starts A, then
+  B), not in name order as before, so one job can name a service that must be up before another starts. A job naming one
+  service, or services already answering, sees no change. Written by Miao through `lmt-code` (task 86, one round).
 
 ## Contributing
 
