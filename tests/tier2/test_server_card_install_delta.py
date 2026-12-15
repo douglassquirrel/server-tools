@@ -262,3 +262,23 @@ def test_a_dry_run_still_asks_the_server_once_and_sends_nothing(site, install, b
     assert server_card("install", "--dry-run") == 0
     assert len(site.ssh_calls()) == 1
     assert size(stdin_log) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_files_git_archive_gives_664_and_775_are_the_same_once_the_server_has_taken_the_write_bits_off(
+        install, tmp_path, big, monkeypatch, capfd):
+    tree = tree_of(tmp_path)
+    for path in tree.rglob("*"):
+        if path.is_file():
+            os.chmod(path, 0o775 if path.name == "card" else 0o664)
+    first_install(capfd)
+    old = install / "releases" / OLD
+    assert os.stat(old / "card").st_mode & 0o777 == 0o755 and os.stat(old / "servertools" / "big.bin").st_mode & 0o777 == 0o644
+    (tree / "servertools" / "card.py").write_text("VERSION = 2\n", encoding="utf-8")
+    os.chmod(tree / "servertools" / "card.py", 0o664)
+    second_commit(monkeypatch)
+    assert server_card("install") == 0
+    assert "sent 1 of 5 files" in capfd.readouterr().out
+    new = install / "releases" / NEW
+    assert os.stat(new / "servertools" / "big.bin").st_ino == os.stat(old / "servertools" / "big.bin").st_ino
+    assert os.stat(new / "card").st_mode & 0o777 == 0o755
