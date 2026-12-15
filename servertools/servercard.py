@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servers
+from servertools import servercarddelta, servers
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
@@ -207,6 +207,16 @@ echo "$before"
 """
 
 
+def _print_installed_line(project, id_, name, base, before):
+    """Print the usual 'installed' line."""
+    if before:
+        pointed = f"(it pointed to {before})."
+    else:
+        pointed = "(it pointed nowhere)."
+    print(f"server-card: installed {project} {id_} on {name}: {base}/current now points to "
+          f"releases/{id_} {pointed}")
+
+
 def run_install_script(settings, server, name, base, id_, when, archive_bytes, project):
     """Run the install script on the server, or raise Refused."""
     script = install_script(base, id_, when, project)
@@ -218,12 +228,40 @@ def run_install_script(settings, server, name, base, id_, when, archive_bytes, p
         raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
                       "the server's words above); current was not changed", 144)
     before = proc.stdout.decode("utf-8", errors="replace").strip()
-    if before:
-        pointed = f"(it pointed to {before})."
-    else:
-        pointed = "(it pointed nowhere)."
-    print(f"server-card: installed {project} {id_} on {name}: {base}/current now points to "
-          f"releases/{id_} {pointed}")
+    _print_installed_line(project, id_, name, base, before)
+    return 0
+
+
+def get_manifest(settings, server, name, base):
+    """Ask the server what it holds; return manifest dict or None."""
+    script = servercarddelta.manifest_script(base)
+    cmd = servers.ssh_argv(settings, server, script)
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.returncode == 255:
+        raise cannot_reach(name)
+    if proc.returncode != 0:
+        return None
+    return servercarddelta.parse_manifest(proc.stdout)
+
+
+def run_delta_install(settings, server, name, base, id_, when, delta, current, project):
+    """Run the delta install script on the server, or raise Refused."""
+    script = servercarddelta.delta_install_script(base, id_, when, project, current)
+    cmd = servers.ssh_argv(settings, server, script)
+    proc = subprocess.run(cmd, input=delta["tar"], stdout=subprocess.PIPE, stderr=None, check=False)
+    if proc.returncode == 255:
+        raise cannot_reach(name)
+    if proc.returncode == 3:
+        raise Refused(f"server-card: current on {name} changed while the install was prepared: "
+                      "run it again; nothing was changed", 144)
+    if proc.returncode != 0:
+        raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
+                      "the server's words above); current was not changed", 144)
+    before = proc.stdout.decode("utf-8", errors="replace").strip()
+    sf, tf = delta["sent_files"], delta["total_files"]
+    sb, tb = delta["sent_bytes"], delta["total_bytes"]
+    print(f"server-card: sent {sf} of {tf} files ({sb} of {tb} bytes); the rest are linked from {current}.")
+    _print_installed_line(project, id_, name, base, before)
     return 0
 
 
@@ -283,7 +321,28 @@ def install(settings, name, server, args):
         return do_dry_run(settings, server, name, base, id_, project)
     archive = make_archive(checkout, commit, paths)
     when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return run_install_script(settings, server, name, base, id_, when, archive, project)
+    return send_install(settings, server, name, base, id_, when, archive, project)
+
+
+def _usable(manifest, project):
+    """Return True if manifest can be used for a delta install of project."""
+    if manifest is None:
+        return False
+    return manifest["current"] is not None and manifest["project"] == project
+
+
+def send_install(settings, server, name, base, id_, when, archive, project):
+    """Send the install to the server, using a delta if possible; return exit code."""
+    manifest = get_manifest(settings, server, name, base)
+    if manifest is None:
+        print("server-card: sending the whole commit: the release now live could not be read.")
+        return run_install_script(settings, server, name, base, id_, when, archive, project)
+    if not _usable(manifest, project):
+        return run_install_script(settings, server, name, base, id_, when, archive, project)
+    delta = servercarddelta.plan_delta(archive, manifest["files"])
+    if delta is None:
+        return run_install_script(settings, server, name, base, id_, when, archive, project)
+    return run_delta_install(settings, server, name, base, id_, when, delta, manifest["current"], project)
 
 
 def main(argv):

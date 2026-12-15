@@ -674,6 +674,16 @@ switched to as it is, unpacked and changed no further. A job already running kee
 card's queue folder and `card.conf` are not touched. It never starts the server. The settings' `card` line then names
 `FOLDER/current/card`.
 
+**Only what changed is sent** (15 December 2026, Request 23). Before sending, install asks the server, in one ssh call, what the
+release now live (`current`) holds: each file's SHA-256 and mode. It then sends only the files that are new or differ, in the same
+archive form, with a list of the others, and the server makes each of those a hard link to the same file of that release: so the new
+release is still a whole, separate folder (`ID.partial` until done; nothing old is deleted), its unchanged files sharing their bytes
+with the old release's on the disk. It says `server-card: sent 1 of 5 files (12 of 300059 bytes); the rest are linked from
+releases/1eb23c3a1b2c.` before the usual line. A damaged file in the live release (its hash or mode differs) is sent again. Nothing
+is shared with a release that is missing, has no `INSTALLED` file, or belongs to another project, and then the whole commit goes as
+before; if the answer cannot be read it says `server-card: sending the whole commit: the release now live could not be read.` If
+`current` is switched by someone else while install prepares, install stops with exit 144 and changes nothing (run it again).
+
 ```
 $ server-card install
 server-card: installed server-tools 1eb23c3a1b2c on gex: /data/work/server-tools/current now points to releases/1eb23c3a1b2c (it pointed to releases/90934e6a7b8c).
@@ -2193,6 +2203,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   until a job loads something again. A service that began at the boot itself or later stays; a machine whose uptime cannot
   be read changes nothing; no HEALTH is asked. A service that dies while the machine stays up is not caught by this.
   Written by Miao through `lmt-code` (task 87, one mending round).
+- 15 December 2026: **`server-card install` sends only the files that changed** since the release now live (Request 23 from
+  film-director-tools: a 23 MB release took three minutes over a slow link, whatever the change). The server hard-links the unchanged
+  files from the live release, so each release is still a whole folder and nothing old is deleted; a one-line change now sends one
+  small file. The usual `installed` line is the same, with one line before it saying how many files were sent. No new flag; the
+  full send happens when nothing usable is live (none, no `INSTALLED`, another project's) or the answer cannot be read. Written by
+  Miao through `lmt-code` (tasks 88a and 88b, two mending rounds and one).
 
 ## Contributing
 
