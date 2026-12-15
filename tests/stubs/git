@@ -7,6 +7,7 @@
 #   archive:   writes to stdout a tar of the paths given after the commit (all of it if none) from the folder
 #              $AFTER_TEST_GIT_TREE, or, if $AFTER_TEST_GIT_GARBAGE is set, a few bytes that are no tar.
 # With $AFTER_TEST_GIT_FAIL naming a verb, that verb says "fatal: ..." on stderr and exits 128.
+export COPYFILE_DISABLE=1   # macOS tar would add ._ files (AppleDouble) beside each file of the invented tree
 for a in "$@"; do printf '%s\0' "$a"; done >> "$AFTER_TEST_GIT_LOG"
 printf '\036' >> "$AFTER_TEST_GIT_LOG"
 verb="$3"
