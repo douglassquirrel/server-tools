@@ -65,20 +65,17 @@ def manifest_text(current="releases/abc", project="server-tools", files=None):
     return json.dumps({"current": current, "project": project, "files": files if files is not None else SAME})
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_parse_manifest_reads_the_current_release_the_project_and_each_file():
     manifest = servercarddelta.parse_manifest(manifest_text())
     assert manifest == {"current": "releases/abc", "project": "server-tools",
                         "files": {"card": (sha(b"#!/bin/sh\necho card\n"), 0o755), "big.bin": (sha(BIG), 0o644)}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_parse_manifest_of_a_server_with_no_release_has_no_current():
     manifest = servercarddelta.parse_manifest(manifest_text(current=None, project=None, files={}))
     assert manifest == {"current": None, "project": None, "files": {}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("text", [
     "", "garbage", "[]", "{}", '{"current": 3, "project": null, "files": {}}',
     '{"current": null, "project": null}', '{"current": "x", "project": "p", "files": []}',
@@ -89,7 +86,6 @@ def test_parse_manifest_is_none_for_text_that_is_not_a_manifest(text):
     assert servercarddelta.parse_manifest(text) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_parse_manifest_keeps_file_names_with_quotes_newlines_and_unicode():
     files = {"it's \"a\" $x `y`\nz.txt": [sha(b"1"), 0o644], "é ü.txt": [sha(b"2"), 0o755]}
     manifest = servercarddelta.parse_manifest(manifest_text(files=files))
@@ -98,7 +94,6 @@ def test_parse_manifest_keeps_file_names_with_quotes_newlines_and_unicode():
 
 # ---- plan_delta
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_leaves_out_the_files_that_are_the_same_and_sends_the_rest():
     delta = servercarddelta.plan_delta(ARCHIVE, {name: tuple(value) for name, value in SAME.items()})
     assert delta["unchanged"] == ["card", "big.bin"]
@@ -110,7 +105,6 @@ def test_plan_delta_leaves_out_the_files_that_are_the_same_and_sends_the_rest():
     assert (delta["total_bytes"], delta["sent_bytes"]) == (len(b"#!/bin/sh\necho card\n") + 1000 + 12, 12)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_keeps_the_symlink_and_the_directory_as_they_were():
     delta = servercarddelta.plan_delta(ARCHIVE, {name: tuple(value) for name, value in SAME.items()})
     with tarfile.open(fileobj=io.BytesIO(delta["tar"])) as tar:
@@ -122,7 +116,6 @@ def test_plan_delta_keeps_the_symlink_and_the_directory_as_they_were():
     assert script.mode == 0o644
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_sends_a_file_whose_mode_differs():
     files = {"card": (sha(b"#!/bin/sh\necho card\n"), 0o700), "big.bin": (sha(BIG), 0o644)}
     delta = servercarddelta.plan_delta(ARCHIVE, files)
@@ -130,7 +123,6 @@ def test_plan_delta_sends_a_file_whose_mode_differs():
     assert content(delta["tar"], "card") == b"#!/bin/sh\necho card\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_sends_a_file_whose_bytes_differ_and_one_the_server_has_not():
     files = {"card": (sha(b"something else"), 0o755)}
     delta = servercarddelta.plan_delta(ARCHIVE, files)
@@ -140,7 +132,6 @@ def test_plan_delta_sends_a_file_whose_bytes_differ_and_one_the_server_has_not()
     assert content(delta["tar"], NAME) == b""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_says_nothing_of_a_file_only_the_server_has():
     files = {**{name: tuple(value) for name, value in SAME.items()}, "gone.txt": (sha(b"x"), 0o644)}
     delta = servercarddelta.plan_delta(ARCHIVE, files)
@@ -148,7 +139,6 @@ def test_plan_delta_says_nothing_of_a_file_only_the_server_has():
     assert "gone.txt" not in names(delta["tar"])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_of_everything_the_same_sends_no_file():
     files = {"card": (sha(b"#!/bin/sh\necho card\n"), 0o755), "big.bin": (sha(BIG), 0o644),
              "servertools/card.py": (sha(b"VERSION = 2\n"), 0o644)}
@@ -158,7 +148,6 @@ def test_plan_delta_of_everything_the_same_sends_no_file():
     assert names(delta["tar"]) == ["servertools", "link", NAME]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_names_with_quotes_newlines_and_unicode_go_into_the_list_whole():
     odd = ["it's \"a\" $x `y`\nz.txt", "é ü.txt", "é x.txt", "-rf", "up.txt"]
     archive = make_tar([(name, "file", name.encode("utf-8"), 0o644) for name in odd])
@@ -168,12 +157,10 @@ def test_plan_delta_names_with_quotes_newlines_and_unicode_go_into_the_list_whol
     assert delta["sent_files"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_is_none_for_bytes_that_are_no_tar():
     assert servercarddelta.plan_delta(b"not a tar at all\n", dict(SAME)) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_is_none_when_the_archive_already_holds_the_list_name():
     archive = make_tar([(NAME, "file", b"x", 0o644), ("card", "file", b"c", 0o644)])
     assert servercarddelta.plan_delta(archive, {}) is None
@@ -203,7 +190,6 @@ def run_script(base):
     return subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_manifest_script_lists_each_regular_file_of_the_current_release(tmp_path):
     base = release(tmp_path)
     done = run_script(base)
@@ -216,7 +202,6 @@ def test_the_manifest_script_lists_each_regular_file_of_the_current_release(tmp_
         "it's \"a\".txt": (sha(b"quote\n"), 0o644)}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_manifest_script_of_a_server_with_no_current_says_so(tmp_path):
     base = tmp_path / "empty base"
     base.mkdir()
@@ -225,20 +210,17 @@ def test_the_manifest_script_of_a_server_with_no_current_says_so(tmp_path):
     assert servercarddelta.parse_manifest(done.stdout) == {"current": None, "project": None, "files": {}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_manifest_script_of_a_release_with_no_installed_file_names_no_project(tmp_path):
     base = release(tmp_path, with_installed=False)
     manifest = servercarddelta.parse_manifest(run_script(base).stdout)
     assert (manifest["current"], manifest["project"]) == ("releases/aaa", None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_manifest_script_names_the_project_another_claw_installed(tmp_path):
     base = release(tmp_path, project="bench-tools")
     assert servercarddelta.parse_manifest(run_script(base).stdout)["project"] == "bench-tools"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_manifest_script_holds_the_base_as_data_not_as_code(tmp_path):
     base = release(tmp_path)
     assert servercarddelta.parse_manifest(run_script(base).stdout)["current"] == "releases/aaa"
@@ -271,7 +253,6 @@ def delta_tar(listed, extra=()):
     return make_tar(members)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_delta_script_unpacks_the_new_files_links_the_listed_ones_and_switches_current(tmp_path):
     base = server_with_release(tmp_path)
     tar_bytes = delta_tar(["card", "servertools/big.bin"], [("servertools/card.py", "file", b"VERSION = 2\n", 0o644)])
@@ -288,7 +269,6 @@ def test_the_delta_script_unpacks_the_new_files_links_the_listed_ones_and_switch
     assert not (base / "releases" / "bbb.partial").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_delta_script_refuses_when_current_is_not_the_release_the_manifest_came_from(tmp_path):
     base = server_with_release(tmp_path)
     done = run_install(base, delta_tar(["card"]), current="releases/zzz")
@@ -299,7 +279,6 @@ def test_the_delta_script_refuses_when_current_is_not_the_release_the_manifest_c
     assert os.readlink(base / "current") == "releases/aaa"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_delta_script_with_a_listed_file_the_release_does_not_hold_fails_and_changes_nothing(tmp_path):
     base = server_with_release(tmp_path)
     done = run_install(base, delta_tar(["card", "no such file"]))
@@ -309,7 +288,6 @@ def test_the_delta_script_with_a_listed_file_the_release_does_not_hold_fails_and
     assert os.readlink(base / "current") == "releases/aaa"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_delta_script_of_a_release_already_there_switches_to_it_and_unpacks_nothing(tmp_path):
     base = server_with_release(tmp_path)
     (base / "releases" / "bbb").mkdir()
@@ -321,7 +299,6 @@ def test_the_delta_script_of_a_release_already_there_switches_to_it_and_unpacks_
     assert not (base / "releases" / "bbb" / "card").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_delta_script_links_names_with_quotes_newlines_and_accents_whole(tmp_path):
     base = server_with_release(tmp_path)
     odd = ["servertools/it's \"q\" $HOME `x`.txt", "servertools/é ü.txt", "servertools/line\nbreak.txt"]
