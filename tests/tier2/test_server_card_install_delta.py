@@ -251,6 +251,7 @@ def test_current_switched_by_another_install_in_the_meantime_refuses_and_changes
     monkeypatch.setattr(servercarddelta, "plan_delta", switching)
     assert server_card("install") == 144
     assert capfd.readouterr().err == (
+        "server-card: current changed while the install was prepared\n"   # the server's words, passed through
         "server-card: current on gex changed while the install was prepared: run it again; nothing was changed\n")
     assert os.readlink(install / "current") == "releases/other"
     assert not (install / "releases" / NEW).exists()
