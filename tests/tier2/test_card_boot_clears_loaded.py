@@ -42,7 +42,6 @@ def up_600s(monkeypatch):
     uptime(monkeypatch, 600.0)    # the machine started at START - 600
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_leaves_out_a_service_loaded_before_the_last_boot(clock, folder, capsys, up_600s):
     configure(folder)
     loaded(folder, {"alpha": OLD, "beta": NEW})
@@ -50,7 +49,6 @@ def test_status_leaves_out_a_service_loaded_before_the_last_boot(clock, folder, 
     assert capsys.readouterr().out.splitlines()[0] == "Loaded: beta since 07:55Z (job 6)."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_loaded_nothing_when_every_entry_is_from_before_the_boot(clock, folder, capsys, up_600s):
     configure(folder)
     loaded(folder, {"alpha": OLD, "gamma": {"since": START - 900, "job": None}})
@@ -58,7 +56,6 @@ def test_status_says_loaded_nothing_when_every_entry_is_from_before_the_boot(clo
     assert capsys.readouterr().out.splitlines()[0] == "Loaded: nothing."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_json_leaves_out_a_service_loaded_before_the_last_boot(clock, folder, capsys, up_600s):
     configure(folder)
     loaded(folder, {"alpha": OLD, "beta": NEW})
@@ -89,7 +86,6 @@ def test_status_changes_nothing_in_the_file(clock, folder, capsys, up_600s):
     assert (folder / "state.json").read_bytes() == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_takes_a_service_from_before_the_boot_off_the_record(clock, folder, up_600s):
     (folder / "card.conf").write_text("OWNER=ana\nGRACE=5s\n", encoding="utf-8")
     loaded(folder, {"alpha": OLD, "beta": NEW})

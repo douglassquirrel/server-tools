@@ -2187,6 +2187,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 14 December 2026: `card run` starts a job's services in the order the job names them (`--uses A --uses B` starts A, then
   B), not in name order as before, so one job can name a service that must be up before another starts. A job naming one
   service, or services already answering, sees no change. Written by Miao through `lmt-code` (task 86, one round).
+- 15 December 2026: **card's record of loaded services no longer outlives the machine.** A service whose `since` is before
+  the machine's last boot (now minus `/proc/uptime`) cannot be running, so `card status` (also `--json`) leaves it out, and
+  the next command that changes card's state takes it off the record. After a stop and a start, `Loaded:` says `nothing`
+  until a job loads something again. A service that began at the boot itself or later stays; a machine whose uptime cannot
+  be read changes nothing; no HEALTH is asked. A service that dies while the machine stays up is not caught by this.
+  Written by Miao through `lmt-code` (task 87, one mending round).
 
 ## Contributing
 

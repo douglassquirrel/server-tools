@@ -3,6 +3,7 @@ speaks of a job."""
 import contextlib
 import fcntl
 import json
+import math
 import os
 import shlex
 from pathlib import Path
@@ -144,6 +145,7 @@ class Folder:
             fcntl.flock(lock_file, fcntl.LOCK_EX)
             state = self.load()
             clear_gone(state, now)
+            clear_unbooted(state, now)
             expire_reservation(state, now)
             yield state
             check_stop(self, state, now)
@@ -279,6 +281,38 @@ def clear_gone(state, now):
     state["reserve_queue"] = [entry for entry in state["reserve_queue"] if is_alive(entry["pid"])]
 
 
+def machine_uptime(path="/proc/uptime"):
+    """The seconds since the machine booted, or None if it cannot be read."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    fields = text.split()
+    if not fields:
+        return None
+    try:
+        value = float(fields[0])
+    except ValueError:
+        return None
+    if math.isnan(value) or math.isinf(value) or value < 0:
+        return None
+    return value
+
+
+def clear_unbooted(state, now):
+    """Remove services loaded before the last boot from the state's loaded record."""
+    uptime = machine_uptime()
+    if uptime is None:
+        return
+    boot_time = now - uptime
+    loaded = state.get("loaded")
+    if loaded is None:
+        return
+    keys_to_remove = [name for name, info in loaded.items() if info.get("since") < boot_time]
+    for name in keys_to_remove:
+        del loaded[name]
+
+
 def why_waiting(state, conf, job, now):
     """Why the job may not start now, in words; None when it is its turn."""
     if whose_turn(state, conf, now) == job["id"]:
@@ -318,6 +352,7 @@ def looking(folder, now):
     """The state as it is now, gone jobs counted as gone, for reading only: nothing is written."""
     state = folder.load()
     clear_gone(state, now)
+    clear_unbooted(state, now)
     return state
 
 
