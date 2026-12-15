@@ -242,3 +242,92 @@ def test_the_manifest_script_names_the_project_another_claw_installed(tmp_path):
 def test_the_manifest_script_holds_the_base_as_data_not_as_code(tmp_path):
     base = release(tmp_path)
     assert servercarddelta.parse_manifest(run_script(base).stdout)["current"] == "releases/aaa"
+
+
+# ---- the delta install script, run here with the real sh, tar and python3 on an invented server folder
+
+WHEN = "2026-12-15T11:00:00Z"
+
+
+def server_with_release(tmp_path):
+    base = tmp_path / "base it's $x"
+    one = base / "releases" / "aaa"
+    (one / "servertools").mkdir(parents=True)
+    (one / "card").write_text("#!/bin/sh\n", encoding="utf-8")
+    (one / "servertools" / "big.bin").write_bytes(BIG)
+    (one / "INSTALLED").write_text("server-tools aaa\n2026-12-14T10:00:00Z\n", encoding="utf-8")
+    os.symlink("releases/aaa", base / "current")
+    return base
+
+
+def run_install(base, tar_bytes, current="releases/aaa", id_="bbb"):
+    script = servercarddelta.delta_install_script(str(base), id_, WHEN, "server-tools", current)
+    return subprocess.run(["sh", "-c", script], input=tar_bytes, capture_output=True, check=False)
+
+
+def delta_tar(listed, extra=()):
+    members = [("servertools", "dir", None, 0o755), *extra,
+               (NAME, "file", "".join(name + "\0" for name in listed).encode("utf-8"), 0o644)]
+    return make_tar(members)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_delta_script_unpacks_the_new_files_links_the_listed_ones_and_switches_current(tmp_path):
+    base = server_with_release(tmp_path)
+    tar_bytes = delta_tar(["card", "servertools/big.bin"], [("servertools/card.py", "file", b"VERSION = 2\n", 0o644)])
+    done = run_install(base, tar_bytes)
+    assert (done.returncode, done.stdout.decode().strip()) == (0, "releases/aaa")
+    old, new = base / "releases" / "aaa", base / "releases" / "bbb"
+    assert (new / "servertools" / "card.py").read_bytes() == b"VERSION = 2\n"
+    for name in ("card", "servertools/big.bin"):
+        assert os.stat(new / name).st_ino == os.stat(old / name).st_ino
+        assert os.stat(new / name).st_nlink == 2
+    assert not (new / NAME).exists()
+    assert (new / "INSTALLED").read_text(encoding="utf-8") == f"server-tools bbb\n{WHEN}\n"
+    assert os.readlink(base / "current") == "releases/bbb"
+    assert not (base / "releases" / "bbb.partial").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_delta_script_refuses_when_current_is_not_the_release_the_manifest_came_from(tmp_path):
+    base = server_with_release(tmp_path)
+    done = run_install(base, delta_tar(["card"]), current="releases/zzz")
+    assert done.returncode == 3
+    assert b"current changed" in done.stderr
+    assert not (base / "releases" / "bbb").exists()
+    assert not (base / "releases" / "bbb.partial").exists()
+    assert os.readlink(base / "current") == "releases/aaa"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_delta_script_with_a_listed_file_the_release_does_not_hold_fails_and_changes_nothing(tmp_path):
+    base = server_with_release(tmp_path)
+    done = run_install(base, delta_tar(["card", "no such file"]))
+    assert done.returncode != 0
+    assert not (base / "releases" / "bbb").exists()
+    assert not (base / "releases" / "bbb.partial").exists()
+    assert os.readlink(base / "current") == "releases/aaa"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_delta_script_of_a_release_already_there_switches_to_it_and_unpacks_nothing(tmp_path):
+    base = server_with_release(tmp_path)
+    (base / "releases" / "bbb").mkdir()
+    (base / "releases" / "bbb" / "left as it was").write_text("", encoding="utf-8")
+    done = run_install(base, delta_tar(["card"]))
+    assert (done.returncode, done.stdout.decode().strip()) == (0, "releases/aaa")
+    assert os.readlink(base / "current") == "releases/bbb"
+    assert (base / "releases" / "bbb" / "left as it was").exists()
+    assert not (base / "releases" / "bbb" / "card").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_delta_script_links_names_with_quotes_newlines_and_accents_whole(tmp_path):
+    base = server_with_release(tmp_path)
+    odd = ["servertools/it's \"q\" $HOME `x`.txt", "servertools/é ü.txt", "servertools/line\nbreak.txt"]
+    for name in odd:
+        (base / "releases" / "aaa" / name).write_text(f"content of {name}\n", encoding="utf-8")
+    done = run_install(base, delta_tar(odd))
+    assert done.returncode == 0
+    for name in odd:
+        assert (base / "releases" / "bbb" / name).read_text(encoding="utf-8") == f"content of {name}\n"
