@@ -137,7 +137,8 @@ def _unchanged(member, content, files):
     if member.name not in files:
         return False
     digest = hashlib.sha256(content).hexdigest()
-    mode = member.mode & 0o777
+    # The server runs chmod -R go-w on the release, so it holds 0o755/0o644.
+    mode = member.mode & 0o755
     return files[member.name] == (digest, mode)
 
 

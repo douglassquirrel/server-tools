@@ -312,7 +312,6 @@ def test_the_delta_script_links_names_with_quotes_newlines_and_accents_whole(tmp
 
 # ---- the server takes the group's and others' write bits off every release (chmod -R go-w), and git archive carries 664 and 775
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_takes_a_file_as_the_same_when_the_server_took_the_group_and_others_write_bits_off():
     archive = make_tar([("card", "file", b"x", 0o775), ("big.bin", "file", BIG, 0o664), ("open", "file", b"o", 0o666),
                         ("all", "file", b"a", 0o777)])
@@ -323,7 +322,6 @@ def test_plan_delta_takes_a_file_as_the_same_when_the_server_took_the_group_and_
     assert delta["sent_files"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plan_delta_sends_a_file_whose_group_write_bit_was_put_back_on_the_server():
     archive = make_tar([("card", "file", b"x", 0o664)])
     delta = servercarddelta.plan_delta(archive, {"card": (sha(b"x"), 0o664)})
