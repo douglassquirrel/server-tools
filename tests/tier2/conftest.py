@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from servertools import card, copyhome
+from servertools import card, cardstate, copyhome
 
 STUBS = Path(__file__).resolve().parent.parent / "stubs"
 START = 1_800_000_000.0  # 2027-01-15T08:00:00Z
@@ -46,6 +46,13 @@ class FakeClock:
 @pytest.fixture
 def clock():
     return FakeClock()
+
+
+@pytest.fixture(autouse=True)
+def no_real_uptime(monkeypatch):
+    """No test reads the real machine's uptime: it would make a record's `since` times (fake ones) depend on how long
+    the machine running the tests has been up (Miao task 87b). A test that wants an uptime gives one."""
+    monkeypatch.setattr(cardstate, "machine_uptime", lambda path=None: None, raising=False)
 
 
 @pytest.fixture
