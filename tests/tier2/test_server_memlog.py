@@ -2,14 +2,8 @@
 "server-setup memlog"): a record, every 5 seconds, of main memory in use, swap in use and the card's memory in use, with the peaks and
 what the kernel killed for lack of memory. The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS). The three
 scripts below are the server's side, tried on virtual Miao on 16 December 2026 (kept-scripts/memlog-try.sh); the samples are invented in
-the shape it gave there. Skipped until the module is written (README "Giving Miao a task")."""
-import os
-
+the shape it gave there."""
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from test_server_log import NOT_ANSWERING, Answers, as_user, said
 
 from servertools import servermemlog, servers
