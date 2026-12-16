@@ -2244,7 +2244,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   about ten seconds after the last ssh session of its user unless that user lingers (`loginctl enable-linger`; it was how ComfyUI died).
   Before a service's START card asks `loginctl show-user UID --property=Linger --value`; if it is not `yes`, card turns it on and says so
   (`loginctl disable-linger UID` undoes it); if it cannot, it says so and starts the service all the same. No loginctl: nothing is done
-  or said. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
+  or said. Tried on virtual Miao on 16 December 2026 with linger switched off for root: card said `linger was off for 0: turned it on,
+  so a service's tmux panes outlive the ssh sessions`, started a test service, and its tmux session was still there 20 seconds after the
+  last ssh session ended. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
 
 ## Contributing
 
