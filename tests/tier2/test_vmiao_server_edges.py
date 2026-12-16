@@ -1,9 +1,10 @@
-"""Tier 2: aws-server's rarer failures: AWS or ssh-keyscan not answering, no osascript, files it cannot read or
+"""Tier 2: vmiao-server's rarer failures: AWS or ssh-keyscan not answering, no osascript, files it cannot read or
 write, and the real clock."""
 import os
 import shutil
 import subprocess
 
+import pytest
 from conftest import KNOWN_KEY, NEW_ADDRESS, OLD_ADDRESS, STUBS
 
 from servertools import awsserver
@@ -33,11 +34,12 @@ def times_out(program, monkeypatch):
     monkeypatch.setattr(awsserver.subprocess, "run", run)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_aws_does_not_answer_in_five_minutes(aws_site, clock, capfd, monkeypatch):
     times_out("aws", monkeypatch)
     assert aws_server(clock, "state") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS did not answer describe-instances in 5 minutes: try again later\n")
+        "vmiao-server: AWS did not answer describe-instances in 5 minutes: try again later\n")
 
 
 def test_ssh_keyscan_that_hangs_counts_as_no_answer(aws_site, clock, capfd, monkeypatch):
@@ -47,6 +49,7 @@ def test_ssh_keyscan_that_hangs_counts_as_no_answer(aws_site, clock, capfd, monk
     assert "does not answer on its ssh port after 20 tries" in capfd.readouterr().err
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_osascript_the_dialog_cannot_be_shown(aws_site, clock, capfd, monkeypatch, tmp_path):
     bin_folder = tmp_path / "bin"
     bin_folder.mkdir()
@@ -55,20 +58,22 @@ def test_with_no_osascript_the_dialog_cannot_be_shown(aws_site, clock, capfd, mo
     aws_site.describe("stopped")
     assert aws_server(clock, "start") == 173
     err = capfd.readouterr().err
-    assert err.startswith("aws-server: not approved: the dialog could not be shown (")
+    assert err.startswith("vmiao-server: not approved: the dialog could not be shown (")
     assert err.endswith("): give --code with the code the phone shows; nothing was done\n")
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_code_file_that_is_a_folder_takes_no_code(aws_site, clock, capfd):
     aws_site.describe("stopped")
     (aws_site.log / "aws-server-last-code").mkdir(parents=True)
     assert aws_server(clock, "start", "--code", "123456") == 179
     assert capfd.readouterr().err == (
-        f"aws-server: {aws_site.log / 'aws-server-last-code'} cannot be read (Is a directory); nothing was done\n")
+        f"vmiao-server: {aws_site.log / 'aws-server-last-code'} cannot be read (Is a directory); nothing was done\n")
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_known_hosts_cannot_be_written_and_leaves_no_new_file(aws_site, clock, capfd):
     aws_site.describe(("running", NEW_ADDRESS))
     aws_site.keyscan(KEYSCAN)
@@ -80,9 +85,9 @@ def test_says_when_known_hosts_cannot_be_written_and_leaves_no_new_file(aws_site
     finally:
         os.chmod(aws_site.project, 0o755)
     assert capfd.readouterr().err == (
-        f"aws-server: the state file {aws_site.project / 'aws-server-state-aws.json'} cannot be written (Permission "
+        f"vmiao-server: the state file {aws_site.project / 'aws-server-state-aws.json'} cannot be written (Permission "
         "denied): going on without it\n"
-        f"aws-server: known_hosts {aws_site.known_hosts} cannot be written (Permission denied)\n")
+        f"vmiao-server: known_hosts {aws_site.known_hosts} cannot be written (Permission denied)\n")
     assert aws_site.settings.read_text() == settings_before
     assert sorted(path.name for path in aws_site.project.iterdir()) == [
         "keys", "known_hosts", "server log", "servers.conf"]
@@ -161,6 +166,7 @@ def test_an_ok_file_that_cannot_be_read_stops_nothing(aws_site, clock, capfd):
     assert "stop-instances" not in aws_site.aws_verbs()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_used_meanwhile_by_another_stop_stops_nothing(aws_site, clock, capfd, monkeypatch):
     allow(aws_site, clock)
     aws_site.describe(("running", OLD_ADDRESS))
@@ -170,7 +176,7 @@ def test_an_ok_used_meanwhile_by_another_stop_stops_nothing(aws_site, clock, cap
     monkeypatch.setattr(awsserver.os, "replace", gone)
     assert aws_server(clock, "stop", "--unattended") == 173
     assert capfd.readouterr().err.endswith(
-        "aws-server: not approved: the OK given ahead for aws was used meanwhile; nothing was done\n")
+        "vmiao-server: not approved: the OK given ahead for aws was used meanwhile; nothing was done\n")
     assert "stop-instances" not in aws_site.aws_verbs()
 
 
@@ -193,12 +199,13 @@ def stop_after_ready(site, monkeypatch):
     site.dialog(out="button returned:Allow, gave up:false\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_after_whose_card_does_not_answer_plans_nothing(aws_site, clock, capfd, monkeypatch):
     stop_after_ready(aws_site, monkeypatch)
     times_out("ssh", monkeypatch)
     assert aws_server(clock, "stop-after", "257") == 180
     assert capfd.readouterr().err.endswith(
-        "aws-server: card on the server could not be asked (no answer in 2 minutes): nothing is planned\n")
+        "vmiao-server: card on the server could not be asked (no answer in 2 minutes): nothing is planned\n")
 
 
 def test_stop_after_without_ssh_plans_nothing(aws_site, clock, capfd, monkeypatch, tmp_path):
@@ -231,29 +238,32 @@ def firewall_ready(site):
     (site.test_dir / "answers" / "curl.out").write_text("198.51.100.4\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_firewall_when_aws_will_not_describe_the_server(aws_site, clock, capfd):
     firewall_ready(aws_site)
     aws_site.aws_fails("describe-instances", 1, "UnauthorizedOperation", "Not you.")
     assert aws_server(clock, "firewall") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS refused to describe the server (UnauthorizedOperation): Not you.\n")
+        "vmiao-server: AWS refused to describe the server (UnauthorizedOperation): Not you.\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_firewall_when_aws_names_no_security_group(aws_site, clock, capfd):
     firewall_ready(aws_site)
     aws_site.answer("describe-instances", 1, out="[]\n")
     assert aws_server(clock, "firewall") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS's answer about the server's security groups is not in the form aws-server knows: '[]'\n")
+        "vmiao-server: AWS's answer about the server's security groups is not in the form vmiao-server knows: '[]'\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_firewall_when_aws_refuses_for_another_reason_adds_no_hint(aws_site, clock, capfd):
     firewall_ready(aws_site)
     aws_site.answer("describe-instances", 1, out='["sg-0123456789abcdef0"]\n')
     aws_site.aws_fails("describe-security-groups", 1, "RequestLimitExceeded", "Slow down.")
     assert aws_server(clock, "firewall") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS refused to read the server's firewall (RequestLimitExceeded): Slow down.\n")
+        "vmiao-server: AWS refused to read the server's firewall (RequestLimitExceeded): Slow down.\n")
 
 
 def test_firewall_says_an_ipv6_address_to_add_whole(aws_site, clock, capfd):

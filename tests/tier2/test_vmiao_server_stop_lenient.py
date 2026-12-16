@@ -1,5 +1,5 @@
-"""Tier 2: aws-server stop takes a server that lacks a line some other step needs, says each such line and stops it
-(task 52a, written here as aws-server is: Settled 54; film-director-tools' Request 08; Settled 88; PLAN.md "The whole
+"""Tier 2: vmiao-server stop takes a server that lacks a line some other step needs, says each such line and stops it
+(task 52a, written here as vmiao-server is: Settled 54; film-director-tools' Request 08; Settled 88; PLAN.md "The whole
 settings file checked at every start", (C)). Every other verb still refuses the server; stop still refuses one not in
 known_hosts (L1)."""
 
@@ -20,10 +20,11 @@ def running_then_stopped(site):
 
 
 def not_needed(site, key):
-    return (f"aws-server: {site.settings}: [server aws] has no {key} line (not needed to stop the server): add "
+    return (f"vmiao-server: {site.settings}: [server aws] has no {key} line (not needed to stop the server): add "
             "one\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_with_no_projects_line_says_so_and_stops_the_server(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "projects")
     running_then_stopped(aws_site)
@@ -34,6 +35,7 @@ def test_stop_with_no_projects_line_says_so_and_stops_the_server(aws_site, clock
     assert "stop-instances" in aws_site.aws_verbs()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_with_no_card_line_says_so_and_stops_the_server(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     running_then_stopped(aws_site)
@@ -44,6 +46,7 @@ def test_stop_with_no_card_line_says_so_and_stops_the_server(aws_site, clock, ca
     assert "stop-instances" in aws_site.aws_verbs()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_with_neither_says_each_card_first(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     remove_setting(aws_site.settings, "projects")
@@ -52,6 +55,7 @@ def test_stop_with_neither_says_each_card_first(aws_site, clock, capfd):
     assert capfd.readouterr().err == not_needed(aws_site, "card") + not_needed(aws_site, "projects")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_of_stop_says_so_too(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "projects")
     aws_site.describe(("running", OLD_ADDRESS))
@@ -75,9 +79,10 @@ def test_stop_still_refuses_a_server_not_in_known_hosts(aws_site, clock, capfd):
 
 
 @pytest.mark.parametrize("verb", ["start", "state"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_other_verb_still_refuses_a_server_with_no_projects_line(aws_site, clock, capfd, verb):
     remove_setting(aws_site.settings, "projects")
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, verb) == 170
-    assert capfd.readouterr().err == no_line("aws-server", aws_site.settings, "projects", server="aws")
+    assert capfd.readouterr().err == no_line("vmiao-server", aws_site.settings, "projects", server="aws")
     assert aws_site.calls("aws") == []

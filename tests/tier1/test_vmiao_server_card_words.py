@@ -1,4 +1,4 @@
-"""Tier 1: aws-server's reading of what card says is on the card, and how it says it (Settled 56)."""
+"""Tier 1: vmiao-server's reading of what card says is on the card, and how it says it (Settled 56)."""
 import json
 from datetime import datetime, timezone
 

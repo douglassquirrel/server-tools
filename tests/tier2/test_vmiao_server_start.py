@@ -1,4 +1,4 @@
-"""Tier 2: aws-server start, and the OK it needs for that one start (a dialog, or a code from the phone)."""
+"""Tier 2: vmiao-server start, and the OK it needs for that one start (a dialog, or a code from the phone)."""
 import os
 import stat
 
@@ -8,7 +8,7 @@ from conftest import KNOWN_KEY, NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START
 from servertools import awsserver
 
 KEYSCAN = f"# {NEW_ADDRESS}:22 SSH-2.0-OpenSSH_9.6\n{NEW_ADDRESS} {' '.join(KNOWN_KEY)}\n"
-DIALOG_TEXT = "Start the AWS server aws? It costs about 6.94 EUR an hour while it runs."
+DIALOG_TEXT = "Start virtual Miao aws? It costs about 6.94 EUR an hour while it runs."
 
 
 def aws_server(clock, *args):
@@ -55,6 +55,7 @@ def test_starts_a_stopped_server_on_the_dialogs_start_and_writes_its_new_address
     assert aws_site.calls("ssh-keyscan") == [["-T", "8", "-p", "22", NEW_ADDRESS]]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_names_the_action_and_the_cost_and_passes_its_words_as_data(aws_site, clock):
     stopped_then_started(aws_site)
     aws_site.dialog()
@@ -86,33 +87,36 @@ def test_records_the_asking_the_answer_and_each_aws_call(aws_site, clock):
     assert "AKIDEXAMPLE" not in log and "not-a-real-secret" not in log
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_starts_nothing_and_is_recorded(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog(out="", exit=1, err="0:12: execution error: User cancelled. (-128)\n")
     settings, known = aws_site.settings.read_bytes(), aws_site.known_hosts.read_bytes()
     assert aws_server(clock, "start") == 173
-    assert capfd.readouterr().err == "aws-server: not approved: the dialog was cancelled; nothing was done\n"
+    assert capfd.readouterr().err == "vmiao-server: not approved: the dialog was cancelled; nothing was done\n"
     assert aws_site.aws_verbs() == ["describe-instances"]
     assert unchanged(aws_site, settings, known)
     assert "aws start: the dialog's answer: Cancel\n" in aws_site.log_text()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dialog_that_gives_up_starts_nothing(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog(out="button returned:, gave up:true\n")
     assert aws_server(clock, "start") == 173
     assert capfd.readouterr().err == (
-        "aws-server: not approved: nobody answered the dialog in 5 minutes; nothing was done\n")
+        "vmiao-server: not approved: nobody answered the dialog in 5 minutes; nothing was done\n")
     assert aws_site.aws_verbs() == ["describe-instances"]
     assert "aws start: the dialog's answer: none (it gave up)\n" in aws_site.log_text()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dialog_that_cannot_be_shown_starts_nothing_and_says_to_give_a_code(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog(out="", exit=1, err="execution error: No user interaction allowed. (-1713)\n")
     assert aws_server(clock, "start") == 173
     assert capfd.readouterr().err == (
-        "aws-server: not approved: the dialog could not be shown (execution error: No user interaction allowed. "
+        "vmiao-server: not approved: the dialog could not be shown (execution error: No user interaction allowed. "
         "(-1713)): give --code with the code the phone shows; nothing was done\n")
     assert aws_site.aws_verbs() == ["describe-instances"]
 
@@ -125,12 +129,13 @@ def test_any_answer_but_start_starts_nothing(aws_site, clock, out):
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asks_nothing_when_the_record_cannot_be_written(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog()
     aws_site.log.write_text("a file where the log folder should be\n")
     assert aws_server(clock, "start") == 179
-    assert capfd.readouterr().err.startswith(f"aws-server: the record {aws_site.log / 'aws-server-2027-01-15.log'} "
+    assert capfd.readouterr().err.startswith(f"vmiao-server: the record {aws_site.log / 'aws-server-2027-01-15.log'} "
                                              "cannot be written (")
     assert aws_site.calls("osascript") == []
     assert aws_site.aws_verbs() == []
@@ -150,6 +155,7 @@ def test_starts_on_the_phones_current_code_without_a_dialog(aws_site, clock, cap
     assert code_now() not in log
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_never_takes_a_code_twice(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     code = code_now()
@@ -157,7 +163,7 @@ def test_never_takes_a_code_twice(aws_site, clock, capfd):
     aws_site.describe("stopped")
     assert aws_server(clock, "start", "--code", code) == 173
     assert capfd.readouterr().err.endswith(
-        "aws-server: that code has been taken already: send the next one the phone shows; nothing was done\n")
+        "vmiao-server: that code has been taken already: send the next one the phone shows; nothing was done\n")
     assert aws_site.aws_verbs().count("start-instances") == 1
     assert "aws start: the code was refused: taken already\n" in aws_site.log_text()
 
@@ -171,29 +177,32 @@ def test_a_wrong_code_starts_nothing(aws_site, clock, capfd):
     assert "aws start: the code was refused: not the current one\n" in aws_site.log_text()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_code_needs_the_seed_in_the_environment(aws_site, clock, capfd, monkeypatch):
     stopped_then_started(aws_site)
     monkeypatch.delenv("TOTP_SEED")
     assert aws_server(clock, "start", "--code", code_now()) == 172
     assert capfd.readouterr().err == (
-        "aws-server: TOTP_SEED is not set: run aws-server through its secret set, as  "
-        "secrets run aws-example -- aws-server start\n")
+        "vmiao-server: TOTP_SEED is not set: run vmiao-server through its secret set, as  "
+        "secrets run aws-example -- vmiao-server start\n")
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_code_file_that_cannot_be_read_takes_no_code(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.log.mkdir()
     (aws_site.log / "aws-server-last-code").write_text("garbled\n")
     assert aws_server(clock, "start", "--code", code_now()) == 179
     assert capfd.readouterr().err == (
-        f"aws-server: {aws_site.log / 'aws-server-last-code'} does not hold a step number: look at it, and remove it "
+        f"vmiao-server: {aws_site.log / 'aws-server-last-code'} does not hold a step number: look at it, and remove it "
         "only if no code has been taken in the last two minutes; nothing was done\n")
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
 # What a start does after the OK
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_host_key_that_is_not_the_known_one_and_writes_nothing(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.keyscan(f"{NEW_ADDRESS} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnImpostor\n")
@@ -201,12 +210,13 @@ def test_refuses_a_host_key_that_is_not_the_known_one_and_writes_nothing(aws_sit
     settings, known = aws_site.settings.read_bytes(), aws_site.known_hosts.read_bytes()
     assert aws_server(clock, "start") == 177
     assert capfd.readouterr().err == (
-        f"aws-server: THE HOST KEY AT {NEW_ADDRESS} IS NOT THE ONE KNOWN FOR aws: do not connect to it, and tell "
+        f"vmiao-server: THE HOST KEY AT {NEW_ADDRESS} IS NOT THE ONE KNOWN FOR aws: do not connect to it, and tell "
         "Squirrel. The server is running (it costs money); nothing was written.\n")
     assert unchanged(aws_site, settings, known)
     assert f"aws start: THE HOST KEY AT {NEW_ADDRESS} IS NOT THE ONE KNOWN\n" in aws_site.log_text()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_the_started_server_does_not_answer_on_ssh(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.keyscan("")
@@ -214,8 +224,8 @@ def test_says_when_the_started_server_does_not_answer_on_ssh(aws_site, clock, ca
     settings, known = aws_site.settings.read_bytes(), aws_site.known_hosts.read_bytes()
     assert aws_server(clock, "start") == 178
     assert capfd.readouterr().err == (
-        f"aws-server: aws is running at {NEW_ADDRESS} but does not answer on its ssh port after 20 tries: try "
-        "aws-server start again in a few minutes (it asks no OK for a running server). It costs money while it "
+        f"vmiao-server: aws is running at {NEW_ADDRESS} but does not answer on its ssh port after 20 tries: try "
+        "vmiao-server start again in a few minutes (it asks no OK for a running server). It costs money while it "
         "runs; nothing was written.\n")
     assert len(aws_site.calls("ssh-keyscan")) == 20
     assert unchanged(aws_site, settings, known)
@@ -261,46 +271,50 @@ def test_waits_for_aws_to_say_running_with_an_address(aws_site, clock, capfd):
     assert clock.now() >= START + 24
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_gives_up_waiting_after_ten_minutes(aws_site, clock, capfd):
     aws_site.describe("stopped", "pending")
     aws_site.answer("start-instances", 1)
     aws_site.dialog()
     assert aws_server(clock, "start") == 176
     assert capfd.readouterr().err == (
-        "aws-server: aws is still pending (starting) after 10 minutes: look with  aws-server state; it may cost "
+        "vmiao-server: aws is still pending (starting) after 10 minutes: look with  vmiao-server state; it may cost "
         "money once it runs\n")
     assert START + 600 <= clock.now() < START + 620
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_goes_to_terminated_while_waiting_is_reported(aws_site, clock, capfd):
     aws_site.describe("stopped", "shutting-down")
     aws_site.answer("start-instances", 1)
     aws_site.dialog()
     assert aws_server(clock, "start") == 176
     assert capfd.readouterr().err == (
-        "aws-server: aws is shutting-down, which was not expected: nothing further was done; tell Squirrel\n")
+        "vmiao-server: aws is shutting-down, which was not expected: nothing further was done; tell Squirrel\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refused_start_is_reported_in_aws_s_words(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "UnauthorizedOperation", "You are not authorized.")
     aws_site.dialog()
     assert aws_server(clock, "start") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS refused to start the server (UnauthorizedOperation): You are not authorized.\n")
+        "vmiao-server: AWS refused to start the server (UnauthorizedOperation): You are not authorized.\n")
     assert "aws start: asked AWS to start it: refused (UnauthorizedOperation): You are not authorized.\n" in (
         aws_site.log_text())
 
 
 # Capacity
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_capacity_and_no_retry_it_says_so(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "InsufficientInstanceCapacity", "Not enough m5.large capacity.")
     aws_site.dialog()
     assert aws_server(clock, "start") == 175
     assert capfd.readouterr().err == (
-        "aws-server: AWS has no capacity for aws now (Not enough m5.large capacity.): try again later, or give "
+        "vmiao-server: AWS has no capacity for aws now (Not enough m5.large capacity.): try again later, or give "
         "--retry-minutes N to keep asking every 3 minutes\n")
     assert aws_site.aws_verbs().count("start-instances") == 1
 
@@ -376,11 +390,12 @@ def test_a_pending_server_is_waited_for_without_an_ok(aws_site, clock):
 
 
 @pytest.mark.parametrize("state", ["stopping", "terminated", "shutting-down"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_to_start_a_server_that_is_stopping_or_gone(aws_site, clock, capfd, state):
     aws_site.describe(state)
     assert aws_server(clock, "start") == 176
     assert capfd.readouterr().err == (
-        f"aws-server: aws is {state}: it cannot be started now"
+        f"vmiao-server: aws is {state}: it cannot be started now"
         + (": start it once it has stopped\n" if state == "stopping" else "; tell Squirrel\n"))
     assert aws_site.calls("osascript") == [] and aws_site.aws_verbs() == ["describe-instances"]
 
@@ -418,12 +433,13 @@ def test_a_dry_run_with_a_wrong_code_is_refused(aws_site, clock):
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_that_aws_would_refuse_says_so(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "UnauthorizedOperation", "You are not authorized.")
     assert aws_server(clock, "start", "--dry-run") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS refused to start the server (UnauthorizedOperation): You are not authorized.\n")
+        "vmiao-server: AWS refused to start the server (UnauthorizedOperation): You are not authorized.\n")
 
 
 def test_a_dry_run_of_a_running_server_writes_nothing(aws_site, clock, capfd):
@@ -437,11 +453,12 @@ def test_a_dry_run_of_a_running_server_writes_nothing(aws_site, clock, capfd):
     assert aws_site.calls("ssh-keyscan") == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_seed_that_is_not_base32_is_refused_naming_the_settings_secret_set(aws_site, clock, capfd, monkeypatch):
     stopped_then_started(aws_site)
     monkeypatch.setenv("TOTP_SEED", "not a seed")
     assert aws_server(clock, "start", "--code", code_now()) == 172
     assert capfd.readouterr().err == (
-        "aws-server: TOTP_SEED in the environment is not a base32 seed: put the seed shown when it was made into the "
+        "vmiao-server: TOTP_SEED in the environment is not a base32 seed: put the seed shown when it was made into the "
         "secret set again with  secrets set aws-example TOTP_SEED\n")
     assert aws_site.aws_verbs() == ["describe-instances"]

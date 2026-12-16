@@ -1,4 +1,4 @@
-"""Tier 2: aws-server stop, with the OK for that one stop; never terminate."""
+"""Tier 2: vmiao-server stop, with the OK for that one stop; never terminate."""
 import pytest
 from conftest import OLD_ADDRESS, RFC_SEED, START
 
@@ -30,13 +30,14 @@ def test_stops_a_running_server_on_the_dialogs_stop(aws_site, clock, capfd):
         assert line in log
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_stop_dialog_says_how_long_it_has_run_and_what_it_has_cost(aws_site, clock):
     running_then_stopped(aws_site)
     aws_site.dialog(out="button returned:Stop, gave up:false\n")
     aws_server(clock, "stop")
     [call] = aws_site.calls("osascript")
     assert call[call.index("--") + 1:] == [
-        ("Stop the AWS server aws? It has been running 2 h 0 min, about 13.88 EUR so far. The card has been idle since "
+        ("Stop virtual Miao aws? It has been running 2 h 0 min, about 13.88 EUR so far. The card has been idle since "
          "06:00Z (2 h 0 min)."), "Stop"]
 
 
@@ -78,10 +79,11 @@ def test_a_stopping_server_is_waited_for_without_an_ok(aws_site, clock, capfd):
 
 
 @pytest.mark.parametrize("state, words", [
-    ("pending", "aws-server: aws is pending (starting): it cannot be stopped now: stop it once it runs\n"),
-    ("terminated", "aws-server: aws is terminated: it cannot be stopped now; tell Squirrel\n"),
-    ("shutting-down", "aws-server: aws is shutting-down: it cannot be stopped now; tell Squirrel\n"),
+    ("pending", "vmiao-server: aws is pending (starting): it cannot be stopped now: stop it once it runs\n"),
+    ("terminated", "vmiao-server: aws is terminated: it cannot be stopped now; tell Squirrel\n"),
+    ("shutting-down", "vmiao-server: aws is shutting-down: it cannot be stopped now; tell Squirrel\n"),
 ])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_to_stop_a_server_that_is_starting_or_gone(aws_site, clock, capfd, state, words):
     aws_site.describe(state)
     assert aws_server(clock, "stop") == 176
@@ -89,23 +91,25 @@ def test_refuses_to_stop_a_server_that_is_starting_or_gone(aws_site, clock, capf
     assert aws_site.calls("osascript") == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_it_has_not_stopped_in_ten_minutes(aws_site, clock, capfd):
     aws_site.describe(("running", OLD_ADDRESS), "stopping")
     aws_site.answer("stop-instances", 1)
     aws_site.dialog(out="button returned:Stop, gave up:false\n")
     assert aws_server(clock, "stop") == 176
     assert capfd.readouterr().err == (
-        "aws-server: aws is still stopping after 10 minutes: look with  aws-server state; it costs money until it "
+        "vmiao-server: aws is still stopping after 10 minutes: look with  vmiao-server state; it costs money until it "
         "has stopped\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refused_stop_is_reported(aws_site, clock, capfd):
     aws_site.describe(("running", OLD_ADDRESS))
     aws_site.aws_fails("stop-instances", 1, "UnauthorizedOperation", "You are not authorized.")
     aws_site.dialog(out="button returned:Stop, gave up:false\n")
     assert aws_server(clock, "stop") == 174
     assert capfd.readouterr().err == (
-        "aws-server: AWS refused to stop the server (UnauthorizedOperation): You are not authorized.\n")
+        "vmiao-server: AWS refused to stop the server (UnauthorizedOperation): You are not authorized.\n")
 
 
 def test_a_dry_run_asks_aws_whether_it_would_and_stops_nothing(aws_site, clock, capfd):

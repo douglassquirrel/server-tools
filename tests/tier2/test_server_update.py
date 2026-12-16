@@ -177,11 +177,12 @@ def test_waiting_polls_every_15_seconds_until_the_boot_id_changes(site, answers,
     assert clock.slept == [15, 15, 15, 15]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_not_back_within_10_minutes_is_217(site, answers, dialog, holds, capfd):
     answers.happy(polls=[OLD] * 40 + [NEW])
     assert update(site) == 217
     _out, err = capfd.readouterr()
-    assert err == ("server-setup: gex: update: gex did not come back within 10 minutes of the reboot: see aws-server "
+    assert err == ("server-setup: gex: update: gex did not come back within 10 minutes of the reboot: see vmiao-server "
                    "state, or the server's console\n")
     assert len(site.ssh_calls()) == 4 + 40
 

@@ -1,4 +1,4 @@
-"""Tier 2: aws-server stop-after JOB: the OK asked on the Mac, then card on the server told to plan the stop."""
+"""Tier 2: vmiao-server stop-after JOB: the OK asked on the Mac, then card on the server told to plan the stop."""
 
 import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
@@ -22,13 +22,14 @@ def ready(site, monkeypatch, out=PLANNED, exit=0):
     site.describe(("running", OLD_ADDRESS))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asks_the_ok_then_has_card_plan_the_stop(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
     assert aws_server(clock, "stop-after", "257") == 0
     [call] = aws_site.calls("osascript")
     assert call[call.index("--") + 1:] == [
-        "Let the AWS server aws stop itself after job 257 ends and the card is empty, until 20:00Z?", "Allow"]
+        "Let virtual Miao aws stop itself after job 257 ends and the card is empty, until 20:00Z?", "Allow"]
     assert card_args(aws_site) == ["--dir", "/srv/card queue", "stop-after", "257", "--within", "720m", "--who",
                                    "project folder"]
     assert capfd.readouterr().out == PLANNED
@@ -53,16 +54,18 @@ def test_cancelled_tells_card_nothing(aws_site, clock, monkeypatch):
     assert card_args(aws_site) is None
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cards_refusal_is_passed_on(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch, out="card: job 257 has already ended: name a job that waits or runs\n", exit=121)
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
     assert aws_server(clock, "stop-after", "257") == 180
     captured = capfd.readouterr()
     assert captured.out == "card: job 257 has already ended: name a job that waits or runs\n"
-    assert captured.err == "aws-server: card on the server refused the stop-after (exit 121): nothing is planned\n"
+    assert captured.err == "vmiao-server: card on the server refused the stop-after (exit 121): nothing is planned\n"
     assert "aws stop-after: card refused the stop-after (exit 121)\n" in aws_site.log_text()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_cannot_be_reached_plans_nothing(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     fails = aws_site.root / "ssh fails"
@@ -71,32 +74,35 @@ def test_a_server_that_cannot_be_reached_plans_nothing(aws_site, clock, capfd, m
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
     assert aws_server(clock, "stop-after", "257") == 180
     assert capfd.readouterr().err.endswith(
-        "aws-server: card on the server could not be asked (cannot reach the server: ssh exit 255): nothing is "
+        "vmiao-server: card on the server could not be asked (cannot reach the server: ssh exit 255): nothing is "
         "planned\n")
 
 
 @pytest.mark.parametrize("state", ["stopped", "pending", "stopping"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_needs_a_running_server(aws_site, clock, capfd, monkeypatch, state):
     with_card(aws_site, PLANNED, monkeypatch=monkeypatch)
     aws_site.describe(state)
     assert aws_server(clock, "stop-after", "257") == 176
-    assert capfd.readouterr().err.startswith(f"aws-server: aws is {state}")
+    assert capfd.readouterr().err.startswith(f"vmiao-server: aws is {state}")
     assert aws_site.calls("osascript") == [] and card_args(aws_site) is None
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_needs_the_settings_to_have_the_servers_address(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, PLANNED, monkeypatch=monkeypatch)
     aws_site.describe(("running", NEW_ADDRESS))
     assert aws_server(clock, "stop-after", "257") == 176
     assert capfd.readouterr().err == (
-        "aws-server: the settings do not have the server's address yet: aws-server start brings them up to it\n")
+        "vmiao-server: the settings do not have the server's address yet: vmiao-server start brings them up to it\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_needs_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "stop-after", "257") == 170
-    assert capfd.readouterr().err == no_line("aws-server", aws_site.settings, "card", server="aws")
+    assert capfd.readouterr().err == no_line("vmiao-server", aws_site.settings, "card", server="aws")
 
 
 def test_a_dry_run_asks_no_ok_and_has_card_say_what_it_would_do(aws_site, clock, capfd, monkeypatch):

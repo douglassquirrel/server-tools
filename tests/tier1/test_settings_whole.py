@@ -50,8 +50,8 @@ def test_refuses_a_server_with_no_projects_line_naming_the_file_and_the_line(tmp
 
 def test_refuses_a_server_with_no_card_line_naming_the_file_and_the_line(tmp_path):
     path = settings_with(tmp_path, "projects = /data/work\n")
-    assert refusal(path, program="aws-server") == (
-        120, (f"aws-server: {path}: [server gex] has no card line: add one, such as card = "
+    assert refusal(path, program="vmiao-server") == (
+        120, (f"vmiao-server: {path}: [server gex] has no card line: add one, such as card = "
              "/data/work/server-tools/current/card --dir /data/card-queue (every step of server-tools needs it)"))
 
 
@@ -93,7 +93,7 @@ def test_need_all_false_checks_only_address_user_key_and_known_hosts(tmp_path):
 
 def test_missing_lines_says_each_line_missing_in_turn(tmp_path):
     path = settings_with(tmp_path, "aws_instance = i-0123456789abcdef0\n", name="aws")
-    server = servers.read_settings(path, "aws-server")["servers"]["aws"]
+    server = servers.read_settings(path, "vmiao-server")["servers"]["aws"]
     assert servers.missing_lines(server) == ["card", "projects", "aws_region", "aws_secret", "hourly_cost"]
 
 

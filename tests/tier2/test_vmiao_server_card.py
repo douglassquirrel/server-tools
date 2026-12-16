@@ -1,6 +1,7 @@
-"""Tier 2: aws-server says what is on the card, in state and in the stop dialog (Settled 56)."""
+"""Tier 2: vmiao-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
 
+import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
 
 from servertools import awsserver
@@ -45,11 +46,12 @@ def test_state_json_gives_the_card(aws_site, clock, capfd, monkeypatch):
         "running": None, "waiting": 0, "reserved": None, "idle_since": "2027-01-15T07:35:00Z", "idle_minutes": 25}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_state_refuses_a_server_without_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "state", "--json") == 170
-    assert capfd.readouterr().err == no_line("aws-server", aws_site.settings, "card", server="aws")
+    assert capfd.readouterr().err == no_line("vmiao-server", aws_site.settings, "card", server="aws")
     assert aws_site.calls("aws") == []
 
 
@@ -63,6 +65,7 @@ def test_a_card_that_cannot_be_reached_is_said_and_state_still_succeeds(aws_site
     assert capfd.readouterr().out == STATE + "card: could not be asked (cannot reach the server: ssh exit 255)\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_fails_or_answers_oddly_is_said(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, "card: no such folder\n", exit=120, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS))
@@ -71,15 +74,16 @@ def test_a_card_that_fails_or_answers_oddly_is_said(aws_site, clock, capfd, monk
     (aws_site.test_dir / "answers" / "card.exit").write_text("0")
     assert aws_server(clock, "state") == 0
     assert capfd.readouterr().out.endswith(
-        "card: could not be asked (card's answer is not in the form aws-server knows)\n")
+        "card: could not be asked (card's answer is not in the form vmiao-server knows)\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_is_not_asked_at_an_address_the_settings_do_not_have(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY, monkeypatch=monkeypatch)
     aws_site.describe(("running", NEW_ADDRESS))
     assert aws_server(clock, "state") == 0
     assert capfd.readouterr().out.endswith(
-        "card: could not be asked (the settings do not have the server's address yet: aws-server start brings them "
+        "card: could not be asked (the settings do not have the server's address yet: vmiao-server start brings them "
         "up to it)\n")
     assert not aws_site.ssh_log.exists()
 
@@ -92,6 +96,7 @@ def test_card_is_not_asked_when_the_server_is_not_running(aws_site, clock, capfd
     assert not aws_site.ssh_log.exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_stop_dialog_says_what_a_stop_would_cut_off(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS), "stopped")
@@ -100,7 +105,7 @@ def test_the_stop_dialog_says_what_a_stop_would_cut_off(aws_site, clock, capfd, 
     assert aws_server(clock, "stop") == 0
     [call] = aws_site.calls("osascript")
     assert call[call.index("--") + 1] == (
-        "Stop the AWS server aws? It has been running 2 h 0 min, about 13.88 EUR so far. On the card: job 7 running "
+        "Stop virtual Miao aws? It has been running 2 h 0 min, about 13.88 EUR so far. On the card: job 7 running "
         "for film-director; 2 waiting; reserved for ana until 09:00Z. A stop cuts that off.")
     assert capfd.readouterr().out == (
         "card: job 7 running for film-director; 2 waiting; reserved for ana until 09:00Z\n"

@@ -1,4 +1,4 @@
-"""Tier 1: an OK given ahead for one stop: its time window, and the signature that proves aws-server wrote it."""
+"""Tier 1: an OK given ahead for one stop: its time window, and the signature that proves vmiao-server wrote it."""
 import argparse
 import json
 
@@ -36,26 +36,29 @@ def test_an_ok_signed_with_the_seed_is_taken():
 
 @pytest.mark.parametrize("change", [{"until": NOW + 7200}, {"server": "other"}, {"reason": "day"},
                                     {"given": NOW - 1}])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_changed_after_it_was_signed_is_refused(change):
     record = awsserver.signed(allowance(), KEY)
     record.update(change)
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.check_allowance(json.dumps(record), KEY, "aws", NOW + 60)
-    assert (caught.value.code, caught.value.reason) == (173, "not signed by aws-server")
+    assert (caught.value.code, caught.value.reason) == (173, "not signed by vmiao-server")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_signed_with_another_seed_is_refused():
     text = json.dumps(awsserver.signed(allowance(), b"another seed, not ours"))
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.check_allowance(text, KEY, "aws", NOW + 60)
-    assert caught.value.reason == "not signed by aws-server"
+    assert caught.value.reason == "not signed by vmiao-server"
 
 
 @pytest.mark.parametrize("text", ["", "not json", "[]", "{}", json.dumps(allowance())])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_not_in_its_form_is_refused(text):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.check_allowance(text, KEY, "aws", NOW + 60)
-    assert caught.value.reason == "not signed by aws-server"
+    assert caught.value.reason == "not signed by vmiao-server"
 
 
 def test_an_ok_for_another_server_is_refused():

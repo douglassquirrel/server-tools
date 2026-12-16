@@ -1,4 +1,4 @@
-"""Tier 2: aws-server allow-stop (an OK given ahead for one stop) and stop --unattended, which uses it up."""
+"""Tier 2: vmiao-server allow-stop (an OK given ahead for one stop) and stop --unattended, which uses it up."""
 import json
 
 import pytest
@@ -31,11 +31,12 @@ def allow(site, clock, *args):
 
 # allow-stop
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_allow_stop_asks_in_a_dialog_and_keeps_a_signed_ok(aws_site, clock, capfd):
     allow(aws_site, clock, "--reason", "night queue")
     [call] = aws_site.calls("osascript")
     assert call[call.index("--") + 1:] == [
-        "Allow the AWS server aws to be stopped once, without asking, until 20:00Z? (night queue)", "Allow"]
+        "Allow virtual Miao aws to be stopped once, without asking, until 20:00Z? (night queue)", "Allow"]
     kept = json.loads(ok_file(aws_site).read_text())
     assert {key: kept[key] for key in ("server", "given", "until", "reason", "how")} == {
         "server": "aws", "given": START, "until": START + 12 * 3600, "reason": "night queue", "how": "dialog"}
@@ -106,6 +107,7 @@ def test_an_unattended_stop_uses_the_ok_given_ahead(aws_site, clock, capfd):
     assert "aws stop: used the OK given ahead (dialog, until 2027-01-15T20:00Z: night queue)\n" in aws_site.log_text()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_ok_never_covers_two_stops(aws_site, clock, capfd):
     allow(aws_site, clock)
     running_then_stopped(aws_site)
@@ -113,7 +115,7 @@ def test_one_ok_never_covers_two_stops(aws_site, clock, capfd):
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "stop", "--unattended") == 173
     assert capfd.readouterr().err.endswith(
-        "aws-server: not approved: no OK has been given ahead for an unattended stop of aws (aws-server allow-stop "
+        "vmiao-server: not approved: no OK has been given ahead for an unattended stop of aws (vmiao-server allow-stop "
         "gives one); nothing was done\n")
     assert aws_site.aws_verbs().count("stop-instances") == 1
 
@@ -125,18 +127,20 @@ def test_an_unattended_stop_without_an_ok_is_refused(aws_site, clock, capfd):
     assert aws_site.calls("osascript") == [] and "stop-instances" not in aws_site.aws_verbs()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_past_its_time_is_refused_and_recorded(aws_site, clock, capfd):
     allow(aws_site, clock, "--within", "1h")
     clock.sleep(3600)
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "stop", "--unattended") == 173
     assert capfd.readouterr().err.endswith(
-        "aws-server: not approved: the OK given ahead cannot be used: past its time, 2027-01-15T09:00Z; nothing was "
+        "vmiao-server: not approved: the OK given ahead cannot be used: past its time, 2027-01-15T09:00Z; nothing was "
         "done\n")
     assert "aws stop: the OK given ahead was refused: past its time, 2027-01-15T09:00Z\n" in aws_site.log_text()
     assert "stop-instances" not in aws_site.aws_verbs()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_edited_by_hand_is_refused(aws_site, clock, capfd):
     allow(aws_site, clock, "--within", "1h")
     kept = json.loads(ok_file(aws_site).read_text())
@@ -145,7 +149,7 @@ def test_an_ok_edited_by_hand_is_refused(aws_site, clock, capfd):
     clock.sleep(7200)
     aws_site.describe(("running", OLD_ADDRESS))
     assert aws_server(clock, "stop", "--unattended") == 173
-    assert "cannot be used: not signed by aws-server" in capfd.readouterr().err
+    assert "cannot be used: not signed by vmiao-server" in capfd.readouterr().err
 
 
 def test_an_unattended_stop_needs_the_seed(aws_site, clock, capfd, monkeypatch):
@@ -156,13 +160,14 @@ def test_an_unattended_stop_needs_the_seed(aws_site, clock, capfd, monkeypatch):
     assert ok_file(aws_site).exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unattended_stop_refuses_while_card_has_work_and_keeps_the_ok(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY, monkeypatch=monkeypatch)
     allow(aws_site, clock)
     running_then_stopped(aws_site)
     assert aws_server(clock, "stop", "--unattended") == 181
     assert capfd.readouterr().err.endswith(
-        "aws-server: an unattended stop would cut off work on the card (job 7 running for film): not stopped; the OK "
+        "vmiao-server: an unattended stop would cut off work on the card (job 7 running for film): not stopped; the OK "
         "given ahead is kept\n")
     assert ok_file(aws_site).exists() and "stop-instances" not in aws_site.aws_verbs()
 

@@ -104,7 +104,7 @@ one process, the one numbered `$CARD_VIEW_TEST_PID`, with 34000 MiB; `open`, for
 `$CARD_VIEW_TEST_OPENED` and fails when `$CARD_VIEW_TEST_OPEN_FAILS` is set. The page is asked over the loopback
 (127.0.0.1) while `main` serves it in a thread; one test starts `card-view` as a program and stops it with SIGINT.
 
-For `aws-server` (`test_aws_server_*.py`), `conftest.py`'s `aws_site` fixture makes an invented project (a
+For `vmiao-server` (`test_aws_server_*.py`), `conftest.py`'s `aws_site` fixture makes an invented project (a
 `servers.conf` whose server has the four aws lines, a known_hosts line for its old address, a key that is not one), puts
 invented AWS keys and RFC 6238's test seed in the environment, and sets PATH to `tests/stubs/` and `/bin` only, so the
 real `aws` (Homebrew's) and `osascript` (`/usr/bin`) cannot be reached. Four more stand-ins, each finding its canned
@@ -120,14 +120,14 @@ answers and writing its calls in `$AWS_SERVER_TEST_DIR`:
   stand-in `ssh`, which runs it here: writes its arguments, prints `answers/card.out`, exits with `card.exit`.
 
 `main` is called in the test's own process with the fake clock, so the ten-minute waits and the three-minute capacity
-retries take no real time; one test starts the `aws-server` file as a program (with `/usr/bin` on PATH for `python3`;
+retries take no real time; one test starts the `vmiao-server` file as a program (with `/usr/bin` on PATH for `python3`;
 `state` opens no dialog). The fixture checks after every test that `terminate-instances` was never asked for.
 `test_aws_server_edges.py` was written after the code, for the paths coverage showed unreached, and each of its tests was
 seen to fail on a copy with that path broken (`kept-scripts/break-awsserver-edges.sh`, outside the checkout).
 `awsserver.py` stands at 99%: not reached are known_hosts or the settings file becoming unreadable between the start-up
 check, which reads both, and the writing of the new address.
 
-`curl`, a stand-in for aws-server's `firewall`: writes its arguments, prints `answers/curl.out`, exits with
+`curl`, a stand-in for vmiao-server's `firewall`: writes its arguments, prints `answers/curl.out`, exits with
 `curl.exit`; it reaches nothing. `test_card_stop_after.py` (in `tier2/`) gives `card.conf` a `SHUTDOWN` and
 `SHUTDOWN_CANCEL` that are the stand-in `stop-server`, which records each call in `$AFTER_TEST_STOPPED`; one test runs
 a real `card run` whose job plans the stop on itself, on the real clock. `test_aws_server_allow.py`,
@@ -146,7 +146,7 @@ change (the same path as `on`'s, which is tested), the after-change words for a 
 are tested) and an action argparse cannot give; `serversetup.py` at 96%, its rarer failures of the operating system.
 
 `server-setup driver`'s tests (`tier1/test_server_driver_parts.py`, `tier2/test_server_driver.py`,
-`tier2/test_server_setup_driver.py`) answer from the same folder of ssh answers, and the OK's dialog is aws-server's
+`tier2/test_server_setup_driver.py`) answer from the same folder of ssh answers, and the OK's dialog is vmiao-server's
 stand-in `osascript` (`AWS_SERVER_TEST_DIR`), which opens nothing. `serverdriver.py` stands at 97%: not reached are a
 `-server-open` driver whose name has no branch number, a dialog that cannot be started at all (an OSError, not a
 non-zero exit), the read after an install passing its time limit (its lost connection is tested), and an action

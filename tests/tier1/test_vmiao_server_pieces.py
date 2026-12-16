@@ -1,4 +1,4 @@
-"""Tier 1: aws-server's reading of AWS's answers, its state line, and its writing of the address and host key."""
+"""Tier 1: vmiao-server's reading of AWS's answers, its state line, and its writing of the address and host key."""
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -29,12 +29,13 @@ def test_reads_a_stopped_instance_with_no_address():
     '"LaunchTime": "2026-12-08T20:01:02Z"}'), ('{"State": "running", "PublicIpAddress": "-oProxy", '
     '"LaunchTime": "2026-12-08T20:01:02Z"}'), '{"State": "running", "PublicIpAddress": null, "LaunchTime": "yesterday"}',
 ])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_answer_it_does_not_know(text):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.read_instance(text)
     assert caught.value.code == 174
-    assert caught.value.message.startswith("aws-server: AWS's answer about the server is not in the form "
-                                           "aws-server knows: ")
+    assert caught.value.message.startswith("vmiao-server: AWS's answer about the server is not in the form "
+                                           "vmiao-server knows: ")
 
 
 def test_says_a_running_server_s_address_time_and_cost():
@@ -118,12 +119,13 @@ def test_keeps_the_form_of_the_address_line():
         "  address:203.0.113.9   \nuser", "  address:198.51.100.4   \nuser")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_to_write_when_the_section_has_no_single_address_line():
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.with_address(SETTINGS.replace("[server aws]\naddress = 203.0.113.9\n", "[server aws]\n"), "aws",
                                "198.51.100.4")
     assert (caught.value.code, caught.value.message) == (
-        179, ("aws-server: the settings file has no one address line in [server aws] to write the new address in: "
+        179, ("vmiao-server: the settings file has no one address line in [server aws] to write the new address in: "
              "write it there by hand, address = 198.51.100.4"))
 
 

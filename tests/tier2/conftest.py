@@ -217,7 +217,7 @@ def site(tmp_path, monkeypatch):
     return Site(tmp_path, monkeypatch)
 
 
-# aws-server: a site of its own, with stand-ins for aws, osascript and ssh-keyscan (tests/stubs) and nothing else on PATH
+# vmiao-server: a site of its own, with stand-ins for aws, osascript and ssh-keyscan (tests/stubs) and nothing else on PATH
 # but /bin, so that neither the real aws (in Homebrew's folder) nor the real osascript (in /usr/bin) can be reached.
 
 KNOWN_KEY = ("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIKnownServerKey")

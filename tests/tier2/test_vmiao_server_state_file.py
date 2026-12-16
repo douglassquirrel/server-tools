@@ -1,9 +1,10 @@
-"""Tier 2: aws-server keeps its last known state in a file anyone may read (bernstein-tools' Request 01; PLAN.md,
-"aws-server: the last known state")."""
+"""Tier 2: vmiao-server keeps its last known state in a file anyone may read (bernstein-tools' Request 01; PLAN.md,
+"vmiao-server: the last known state")."""
 import json
 import os
 import stat
 
+import pytest
 from conftest import OLD_ADDRESS
 
 from servertools import awsserver
@@ -45,6 +46,7 @@ def test_start_of_a_running_server_keeps_it_running(aws_site, clock):
     assert kept(aws_site)["state"] == "running"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_state_file_that_cannot_be_written_is_said_and_the_command_goes_on(aws_site, clock, capfd):
     path = aws_site.project / "aws-server-state-aws.json"
     path.mkdir()
@@ -52,7 +54,7 @@ def test_a_state_file_that_cannot_be_written_is_said_and_the_command_goes_on(aws
     assert aws_server(clock, "state") == 0
     out, err = capfd.readouterr()
     assert out == "aws: stopped\n"
-    assert err == f"aws-server: the state file {path} cannot be written (Is a directory): going on without it\n"
+    assert err == f"vmiao-server: the state file {path} cannot be written (Is a directory): going on without it\n"
 
 
 def test_a_dry_run_keeps_no_state(aws_site, clock):

@@ -1,4 +1,4 @@
-"""Tier 1: aws-server's check of a code from the phone's authenticator app (TOTP, RFC 6238)."""
+"""Tier 1: vmiao-server's check of a code from the phone's authenticator app (TOTP, RFC 6238)."""
 import pytest
 
 from servertools import awsserver
@@ -23,12 +23,13 @@ def test_reads_a_base32_seed_in_either_case_with_spaces(text):
 
 
 @pytest.mark.parametrize("text", ["", "   ", "GEZDGNBV1", "not base32!", "GEZDGNBVGY3TQOJ"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_seed_that_is_not_base32_without_showing_it(text):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.read_seed(text, secret_set="aws-example")
     assert caught.value.code == 172
     assert caught.value.message == (
-        "aws-server: TOTP_SEED in the environment is not a base32 seed: put the seed shown when it was made "
+        "vmiao-server: TOTP_SEED in the environment is not a base32 seed: put the seed shown when it was made "
         "into the secret set again with  secrets set aws-example TOTP_SEED")
     assert text.strip() == "" or text.strip() not in caught.value.message
 
@@ -52,20 +53,22 @@ def test_takes_the_next_steps_code_for_a_phone_a_little_ahead():
 
 
 @pytest.mark.parametrize("step_offset", [-3, 2])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_code_from_outside_the_window(step_offset):
     code = awsserver.totp(RFC_KEY, NOW // 30 + step_offset)
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.accept_code(code, RFC_KEY, NOW, last_step=0)
     assert (caught.value.code, caught.value.message) == (
-        173, ("aws-server: that code is not the phone's current one: send the code the phone shows now "
+        173, ("vmiao-server: that code is not the phone's current one: send the code the phone shows now "
              "(if it keeps happening, check the phone's clock); nothing was done"))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_code_already_taken():
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.accept_code("050471", RFC_KEY, NOW, last_step=37037037)
     assert (caught.value.code, caught.value.message) == (
-        173, "aws-server: that code has been taken already: send the next one the phone shows; nothing was done")
+        173, "vmiao-server: that code has been taken already: send the next one the phone shows; nothing was done")
 
 
 def test_refuses_an_older_code_once_a_later_one_was_taken():
@@ -77,9 +80,10 @@ def test_refuses_an_older_code_once_a_later_one_was_taken():
 
 
 @pytest.mark.parametrize("code", ["", "05047", "0504711", "05o471", "050 471", "-50471", "０５０４７１"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_code_that_is_not_six_digits(code):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.accept_code(code, RFC_KEY, NOW, last_step=0)
     assert (caught.value.code, caught.value.message) == (
-        173, ("aws-server: a code is the 6 digits the phone's authenticator app shows for aws-server; "
+        173, ("vmiao-server: a code is the 6 digits the phone's authenticator app shows for vmiao-server; "
              "nothing was done"))
