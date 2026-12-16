@@ -918,10 +918,14 @@ in the kernel the server boots next (on aws `linux-aws`, `linux-image-aws`, `lin
 machine `linux-virtual` and the like).
 
 - `hold status` reads only: each package held or not, and whether our own apt file is there as it should be. Exit 0
-  when all are held and the file is right, else 206.
+  when all are held, the file is right and (on a server with `snap`) snapd's automatic refreshes are held, else 206.
 - `hold on` holds what is not yet held (`apt-mark hold`) and writes **our own** apt file,
   `/etc/apt/apt.conf.d/52server-tools-hold`, whose `Unattended-Upgrade::Package-Blacklist` keeps unattended-upgrades
   off the same packages. Ubuntu's own `50unattended-upgrades` is never touched: apt adds the two lists together.
+- On a server with `snap`, `hold on` also runs `snap refresh --hold=forever` (snapd's automatic refreshes, which look up the Snap
+  Store every 4 hours, stop; a refresh you ask for by name still works), `hold off` runs `snap refresh --unhold` (there is one such
+  hold on a machine, so `off` lifts it whoever set it), and `hold status` says `snap refreshes: held` or `NOT held`. With no
+  snapd nothing is said or run. Tried on virtual Miao on 16 December 2026: `snap refresh --time` then said `hold: forever`.
 - `hold off` lets go only of what `hold on` holds, and removes only our file. It is how a deliberate update starts.
 - `--dry-run` says what `on` or `off` would change, and changes nothing. With nothing to change, neither changes
   anything.
@@ -2229,8 +2233,18 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 16 December 2026: **`server-setup memlog start|stop|report`** (new): records main memory, swap and the card's memory every
   5 seconds through a test window, with the peaks and what the kernel killed for lack of memory (see "The offline kit").
   The refusals of `--minutes` and `--out` now name memlog as well (`--minutes is for block on, names start and memlog
-  start`; `--out is for block report, names report and memlog report`). Exit 228 now also covers `memlog`. Its server side
-  was tried by hand on virtual Miao; a real run through `server-setup` is still to be recorded here.
+  start`; `--out is for block report, names report and memlog report`). Exit 228 now also covers `memlog`. Its first real run
+  was through a 2 h 50 min window on virtual Miao (16 December 2026): 2019 samples, main memory in use peaked at 80,237 MiB
+  (of 124 GiB), no swap, the card's memory at 96,972 MiB, nothing killed.
+- 16 December 2026: **`server-setup hold` also holds snapd's automatic refreshes** (Squirrel: "yes it should"), on a server that has
+  `snap`: `hold on` runs `snap refresh --hold=forever`, `hold off` runs `snap refresh --unhold`, and "hold complete" now needs the
+  refreshes held: its words become `hold complete (7 of 7 held, our file, and the snap refresh hold)`. A server with no snapd is as
+  before. Exit codes unchanged. Run `server-setup hold on` again on a server you set up earlier to add it.
+- 16 December 2026: **card turns linger on before it starts a service in a scope** (`SCOPE=yes`): a service started by tmux ended
+  about ten seconds after the last ssh session of its user unless that user lingers (`loginctl enable-linger`; it was how ComfyUI died).
+  Before a service's START card asks `loginctl show-user UID --property=Linger --value`; if it is not `yes`, card turns it on and says so
+  (`loginctl disable-linger UID` undoes it); if it cannot, it says so and starts the service all the same. No loginctl: nothing is done
+  or said. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
 
 ## Contributing
 
