@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stand-in for loginctl, for card's linger tests (tests/tier2/test_card_linger.py), on PATH with the SCOPE tests' systemd-run only.
+# Records each call's arguments, each ended by a NUL and the call by a record separator (octal 036), in $CARD_TEST_LOGINCTL_LOG
+# (nowhere if it is not set). With no $CARD_TEST_LINGER_FILE set, `show-user UID --property=Linger --value` says yes. With it set,
+# the file's text is the answer, and with no such file the user is "not logged in or lingering" (exit 1); `enable-linger UID` writes
+# yes into the file, unless $CARD_TEST_LINGER_ENABLE_EXIT is a number other than 0: then it fails with that exit and says why.
+log="${CARD_TEST_LOGINCTL_LOG:-/dev/null}"
+for a in "$@"; do printf '%s\0' "$a"; done >> "$log"
+printf '\036' >> "$log"
+state="${CARD_TEST_LINGER_FILE:-}"
+case "$1" in
+show-user)
+  if [ -z "$state" ]; then echo yes
+  elif [ -f "$state" ]; then cat "$state"
+  else echo "Failed to get user: User ID $2 is not logged in or lingering" >&2; exit 1
+  fi ;;
+enable-linger)
+  if [ "${CARD_TEST_LINGER_ENABLE_EXIT:-0}" != 0 ]; then
+    echo "Failed to enable linger: access denied" >&2; exit "$CARD_TEST_LINGER_ENABLE_EXIT"
+  fi
+  echo yes > "$state" ;;
+esac
