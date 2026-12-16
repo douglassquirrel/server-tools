@@ -13,3 +13,7 @@ inbox/*
 backlog/.locks/
 # Dreams are proposals for Squirrel, not part of the record
 dreams/
+# Logs stay out of git (shared rule, 16 December 2026)
+*.log
+logs/
+server-log/
