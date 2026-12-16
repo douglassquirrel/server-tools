@@ -18,6 +18,8 @@ READ = ("k=$(readlink /boot/vmlinuz 2>/dev/null | sed 's|.*vmlinuz-||'); echo \"
         "echo @@packages@@; dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null; "
         "echo @@kernel@@; if [ -n \"$k\" ]; then apt-cache rdepends --installed --recurse \"linux-image-$k\" "
         "\"linux-headers-$k\" 2>/dev/null; fi; echo @@held@@; apt-mark showhold; "
+        "if command -v snap >/dev/null 2>&1; then if snap refresh --time 2>/dev/null | grep -q '^hold:'; then "
+        "echo '@@snap@@ held'; else echo '@@snap@@ not-held'; fi; else echo '@@snap@@ none'; fi; "
         f"if [ -e {HOLD_FILE} ]; then echo '@@file@@ there'; cat {HOLD_FILE}; else echo '@@file@@ none'; fi; true")
 
 
@@ -41,7 +43,7 @@ def _parse_held(parts, line):
 
 def read_hold(text):
     """Read the server's answer into facts."""
-    parts = {"next": "", "packages": [], "kernel": [], "held": [], "file": None}
+    parts = {"next": "", "packages": [], "kernel": [], "held": [], "file": None, "snap": None}
     current = None
     file_lines = []
     for line in text.splitlines():
@@ -54,6 +56,9 @@ def read_hold(text):
             current = "kernel"
         elif line.startswith("@@held@@"):
             current = "held"
+        elif line.startswith("@@snap@@"):
+            _parse_snap(parts, line[len("@@snap@@"):])
+            current = None
         elif line.startswith("@@file@@"):
             parts["file"] = None if "none" in line else ""
             current = "file"
@@ -103,7 +108,7 @@ def blacklist_text(names):
     return "".join(l + "\n" for l in lines)
 
 
-def change_script(action, names, lines, path):
+def change_script(action, names, lines, path, snap_action=None):
     """The shell script for the change."""
     parts = []
     if action == "on":
@@ -122,6 +127,10 @@ def change_script(action, names, lines, path):
             parts.append(f"apt-mark unhold -- {quoted_names} >/dev/null")
         if lines:
             parts.append(f"rm -f -- {shlex.quote(path)}")
+    if snap_action == "hold":
+        parts.append("snap refresh --hold=forever >/dev/null")
+    elif snap_action == "unhold":
+        parts.append("snap refresh --unhold >/dev/null")
     return " && ".join(parts) + "\n"
 
 
@@ -145,6 +154,16 @@ def run_read(settings, server, name, quiet=False):
     return done.stdout, 0
 
 
+def _parse_snap(parts, line):
+    s = line.strip()
+    if s == "held":
+        parts["snap"] = "held"
+    elif s == "not-held":
+        parts["snap"] = "not-held"
+    else:
+        parts["snap"] = None
+
+
 def _print_file_status(name, facts, target_set):
     expected_file = blacklist_text(target_set)
     file_is_right = False
@@ -159,6 +178,18 @@ def _print_file_status(name, facts, target_set):
     return file_is_right
 
 
+def _status_reason(h_count, total, file_is_right, facts):
+    if facts["file"] is None:
+        reason = "; our file not there"
+    elif not file_is_right:
+        reason = "; our file not as it should be"
+    else:
+        reason = ", and our file"
+    if facts.get("snap") == "not-held":
+        reason += "; snap refreshes not held"
+    return reason
+
+
 def do_status(name, facts, target_set):
     """Print status and return exit code."""
     held_list = facts["held"]
@@ -166,17 +197,20 @@ def do_status(name, facts, target_set):
         prefix = "held" if n in held_list else "NOT held"
         print(f"server-setup: {name}: {prefix}: {n}")
     file_is_right = _print_file_status(name, facts, target_set)
+    snap = facts.get("snap")
+    if snap is not None:
+        print(f"server-setup: {name}: snap refreshes: {'held' if snap == 'held' else 'NOT held'}")
     h_count = sum(1 for n in target_set if n in held_list)
     total = len(target_set)
-    if h_count == total and file_is_right:
-        print(f"server-setup: {name}: hold complete ({total} of {total} held, and our file)")
+    snap_ok = (snap == "held") or (snap is None)
+    if h_count == total and file_is_right and snap_ok:
+        if snap is not None:
+            msg = f"hold complete ({total} of {total} held, our file, and the snap refresh hold)"
+        else:
+            msg = f"hold complete ({total} of {total} held, and our file)"
+        print(f"server-setup: {name}: {msg}")
         return 0
-    if facts["file"] is None:
-        reason = "; our file not there"
-    elif not file_is_right:
-        reason = "; our file not as it should be"
-    else:
-        reason = ", and our file"
+    reason = _status_reason(h_count, total, file_is_right, facts)
     print(f"server-setup: {name}: hold not complete ({h_count} of {total} held{reason})")
     return 206
 
@@ -230,10 +264,11 @@ def _plan_on(name, facts, target_set):
     expected_file = blacklist_text(target_set)
     file_is_right = (facts["file"] is not None and facts["file"].splitlines() == expected_file.splitlines())
     file_to_write = not file_is_right
-    return to_hold, expected_file, file_to_write
+    snap_to_hold = facts.get("snap") == "not-held"
+    return to_hold, expected_file, file_to_write, snap_to_hold
 
 
-def _say_dry_run_on(name, to_hold, target_set, file_to_write):
+def _say_dry_run_on(name, to_hold, target_set, file_to_write, snap_to_hold):
     if to_hold:
         print(f"server-setup: {name}: hold on: would hold {len(to_hold)}: {', '.join(to_hold)}")
     else:
@@ -242,6 +277,8 @@ def _say_dry_run_on(name, to_hold, target_set, file_to_write):
         print(f"server-setup: {name}: hold on: would write our file {HOLD_FILE}")
     else:
         print(f"server-setup: {name}: hold on: our file {HOLD_FILE} is there already, as it should be")
+    if snap_to_hold:
+        print(f"server-setup: {name}: hold on: would hold the snap refreshes")
     print(f"server-setup: {name}: --dry-run: nothing was changed")
 
 
@@ -251,19 +288,22 @@ def _report_after_change_on(name, facts, target_set):
     file_is_right = (facts["file"] is not None and facts["file"].splitlines() == expected_file.splitlines())
     h_count = sum(1 for n in target_set if n in held_list)
     total = len(target_set)
-    if h_count == total and file_is_right:
-        print(f"server-setup: {name}: hold complete ({total} of {total} held, and our file)")
+    snap = facts.get("snap")
+    snap_ok = (snap == "held") or (snap is None)
+    if h_count == total and file_is_right and snap_ok:
+        if snap is not None:
+            msg = f"hold complete ({total} of {total} held, our file, and the snap refresh hold)"
+        else:
+            msg = f"hold complete ({total} of {total} held, and our file)"
+        print(f"server-setup: {name}: {msg}")
         return 0
     for n in target_set:
         if n not in held_list:
             print(f"server-setup: {name}: NOT held: {n}")
     _print_file_status(name, facts, target_set)
-    if facts["file"] is None:
-        reason = "; our file not there"
-    elif not file_is_right:
-        reason = "; our file not as it should be"
-    else:
-        reason = ", and our file"
+    if snap is not None:
+        print(f"server-setup: {name}: snap refreshes: {'held' if snap == 'held' else 'NOT held'}")
+    reason = _status_reason(h_count, total, file_is_right, facts)
     print(f"server-setup: {name}: hold not complete ({h_count} of {total} held{reason})")
     return 207
 
@@ -279,16 +319,22 @@ def _finish_action(settings, server, name, action, report_fn, target_set):
 
 
 def _do_on(settings, server, name, facts, target_set, dry_run):
-    to_hold, expected_file, file_to_write = _plan_on(name, facts, target_set)
-    if not to_hold and not file_to_write:
-        print(f"server-setup: {name}: hold on: already complete ({len(target_set)} of {len(target_set)} held, and "
-              "our file): nothing changed")
+    to_hold, expected_file, file_to_write, snap_to_hold = _plan_on(name, facts, target_set)
+    if not to_hold and not file_to_write and not snap_to_hold:
+        if facts.get("snap") is not None:
+            msg = (f"hold on: already complete ({len(target_set)} of {len(target_set)} held, our file, and the snap "
+                   "refresh hold): nothing changed")
+        else:
+            msg = (f"hold on: already complete ({len(target_set)} of {len(target_set)} held, and our file): "
+                   "nothing changed")
+        print(f"server-setup: {name}: {msg}")
         return 0
     if dry_run:
-        _say_dry_run_on(name, to_hold, target_set, file_to_write)
+        _say_dry_run_on(name, to_hold, target_set, file_to_write, snap_to_hold)
         return 0
     lines = expected_file.splitlines() if file_to_write else None
-    script = change_script("on", to_hold, lines, HOLD_FILE)
+    snap_act = "hold" if snap_to_hold else None
+    script = change_script("on", to_hold, lines, HOLD_FILE, snap_act)
     _done, code = _run_change(settings, server, name, "on", script)
     if code == 203:
         return 203
@@ -303,6 +349,8 @@ def _do_on(settings, server, name, facts, target_set, dry_run):
         print(f"server-setup: {name}: hold on: held {len(to_hold)}: {', '.join(to_hold)}")
     if file_to_write:
         print(f"server-setup: {name}: hold on: wrote our file {HOLD_FILE}")
+    if snap_to_hold:
+        print(f"server-setup: {name}: hold on: held the snap refreshes")
     return _finish_action(settings, server, name, "on", _report_after_change_on, target_set)
 
 
@@ -310,10 +358,11 @@ def _plan_off(name, facts, target_set):
     held_set = set(facts["held"])
     to_unhold = [n for n in target_set if n in held_set]
     file_exists = facts["file"] is not None
-    return to_unhold, file_exists
+    snap_to_release = facts.get("snap") == "held"
+    return to_unhold, file_exists, snap_to_release
 
 
-def _say_dry_run_off(name, to_unhold, target_set, file_exists):
+def _say_dry_run_off(name, to_unhold, target_set, file_exists, snap_to_release):
     if to_unhold:
         print(f"server-setup: {name}: hold off: would unhold {len(to_unhold)}: {', '.join(to_unhold)}")
     else:
@@ -322,6 +371,8 @@ def _say_dry_run_off(name, to_unhold, target_set, file_exists):
         print(f"server-setup: {name}: hold off: would remove our file {HOLD_FILE}")
     else:
         print(f"server-setup: {name}: hold off: no file of ours to remove")
+    if snap_to_release:
+        print(f"server-setup: {name}: hold off: would release the snap refreshes")
     print(f"server-setup: {name}: --dry-run: nothing was changed")
 
 
@@ -329,30 +380,49 @@ def _report_after_change_off(name, facts, target_set):
     held_list = facts["held"]
     still_held = [n for n in target_set if n in held_list]
     file_still_there = facts["file"] is not None
-    if not still_held and not file_still_there:
-        print(f"server-setup: {name}: hold off (none of {len(target_set)} held, no file of ours)")
+    snap = facts.get("snap")
+    snap_still_held = (snap == "held")
+    if not still_held and not file_still_there and not snap_still_held:
+        if snap is not None:
+            msg = f"hold off (none of {len(target_set)} held, no file of ours, and the snap refreshes free)"
+        else:
+            msg = f"hold off (none of {len(target_set)} held, no file of ours)"
+        print(f"server-setup: {name}: {msg}")
         return 0
     for n in still_held:
         print(f"server-setup: {name}: held: {n}")
     if file_still_there:
         print(f"server-setup: {name}: our file {HOLD_FILE} is still there")
+    if snap_still_held:
+        print(f"server-setup: {name}: snap refreshes: still held")
     h_count = len(still_held)
     total = len(target_set)
-    suffix = "; our file still there)" if file_still_there else ")"
+    suffix = ""
+    if file_still_there:
+        suffix += "; our file still there"
+    if snap_still_held:
+        suffix += "; snap refreshes still held"
+    suffix += ")"
     print(f"server-setup: {name}: hold off not complete ({h_count} of {total} still held{suffix}")
     return 207
 
 
 def _do_off(settings, server, name, facts, target_set, dry_run):
-    to_unhold, file_exists = _plan_off(name, facts, target_set)
-    if not to_unhold and not file_exists:
-        print(f"server-setup: {name}: hold off: already off (none of {len(target_set)} held, no file of ours): "
-              "nothing changed")
+    to_unhold, file_exists, snap_to_release = _plan_off(name, facts, target_set)
+    if not to_unhold and not file_exists and not snap_to_release:
+        if facts.get("snap") is not None:
+            msg = (f"hold off: already off (none of {len(target_set)} held, no file of ours, and the snap refreshes "
+                   "free): nothing changed")
+        else:
+            msg = (f"hold off: already off (none of {len(target_set)} held, no file of ours): "
+                   "nothing changed")
+        print(f"server-setup: {name}: {msg}")
         return 0
     if dry_run:
-        _say_dry_run_off(name, to_unhold, target_set, file_exists)
+        _say_dry_run_off(name, to_unhold, target_set, file_exists, snap_to_release)
         return 0
-    script = change_script("off", to_unhold, file_exists, HOLD_FILE)
+    snap_act = "unhold" if snap_to_release else None
+    script = change_script("off", to_unhold, file_exists, HOLD_FILE, snap_act)
     _done, code = _run_change(settings, server, name, "off", script)
     if code == 203:
         return 203
@@ -367,6 +437,8 @@ def _do_off(settings, server, name, facts, target_set, dry_run):
         print(f"server-setup: {name}: hold off: unheld {len(to_unhold)}: {', '.join(to_unhold)}")
     if file_exists:
         print(f"server-setup: {name}: hold off: removed our file {HOLD_FILE}")
+    if snap_to_release:
+        print(f"server-setup: {name}: hold off: released the snap refreshes")
     return _finish_action(settings, server, name, "off", _report_after_change_off, target_set)
 
 

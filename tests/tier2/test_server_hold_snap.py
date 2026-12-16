@@ -43,14 +43,12 @@ def mark(text, snap):
     return text.replace("@@file@@", snap + "@@file@@", 1)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_read_asks_whether_snap_refreshes_are_held():
     assert "@@snap@@" in serverhold.READ
     assert "snap refresh --time" in serverhold.READ
     assert serverhold.READ.index("@@snap@@") < serverhold.READ.index("@@file@@")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_hold_takes_the_snap_line_and_an_answer_without_one_is_none():
     assert serverhold.read_hold(mark(COMPLETE, HELD))["snap"] == "held"
     assert serverhold.read_hold(mark(COMPLETE, FREE))["snap"] == "not-held"
@@ -60,7 +58,6 @@ def test_read_hold_takes_the_snap_line_and_an_answer_without_one_is_none():
 
 # status
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_with_the_snap_refreshes_held_says_so_and_is_complete(site, answers, capfd):
     answers.call(1, mark(COMPLETE, HELD))
     assert hold(site, "status") == 0
@@ -68,7 +65,6 @@ def test_status_with_the_snap_refreshes_held_says_so_and_is_complete(site, answe
                                        "snap refreshes: held", WORD_COMPLETE), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_with_the_snap_refreshes_free_is_206_saying_so(site, answers, capfd):
     answers.call(1, mark(COMPLETE, FREE))
     assert hold(site, "status") == 206
@@ -77,7 +73,6 @@ def test_status_with_the_snap_refreshes_free_is_206_saying_so(site, answers, cap
                                        "hold not complete (7 of 7 held, and our file; snap refreshes not held)"), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_with_part_held_no_file_and_snap_free_says_all_three(site, answers, capfd):
     answers.call(1, mark(PARTLY, FREE))
     assert hold(site, "status") == 206
@@ -95,7 +90,6 @@ def test_status_with_no_snapd_says_nothing_of_snap_and_is_as_before(site, answer
 
 # hold on
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_with_everything_else_complete_only_holds_the_snap_refreshes(site, answers, capfd):
     answers.call(1, mark(COMPLETE, FREE))
     answers.call(3, mark(COMPLETE, HELD))
@@ -104,7 +98,6 @@ def test_on_with_everything_else_complete_only_holds_the_snap_refreshes(site, an
     assert answers.sent(2) == SNAP_ON + "\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_puts_the_snap_command_last_in_the_change_script(site, answers, capfd):
     answers.call(1, mark(PARTLY, FREE))
     answers.call(3, mark(COMPLETE, HELD))
@@ -114,7 +107,6 @@ def test_on_puts_the_snap_command_last_in_the_change_script(site, answers, capfd
     assert answers.sent(2) == on_script(NOT_PART).rstrip("\n") + f" && {SNAP_ON}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_when_all_complete_with_snap_held_changes_nothing_in_one_call(site, answers, capfd):
     answers.call(1, mark(COMPLETE, HELD))
     assert hold(site, "on") == 0
@@ -123,7 +115,6 @@ def test_on_when_all_complete_with_snap_held_changes_nothing_in_one_call(site, a
     assert len(site.ssh_calls()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_dry_run_says_it_would_hold_the_snap_refreshes_and_changes_nothing(site, answers, capfd):
     answers.call(1, mark(COMPLETE, FREE))
     assert hold(site, "on", dry_run=True) == 0
@@ -133,7 +124,6 @@ def test_on_dry_run_says_it_would_hold_the_snap_refreshes_and_changes_nothing(si
     assert len(site.ssh_calls()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_that_leaves_the_snap_refreshes_free_is_207_saying_so(site, answers, capfd):
     answers.call(1, mark(COMPLETE, FREE))
     answers.call(3, mark(COMPLETE, FREE))
@@ -152,7 +142,6 @@ def test_on_with_no_snapd_runs_no_snap_command_and_says_nothing_of_it(site, answ
 
 # hold off
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_puts_the_snap_unhold_last_and_says_the_refreshes_are_free(site, answers, capfd):
     answers.call(1, mark(COMPLETE, HELD))
     answers.call(3, mark(NONE_HELD, FREE))
@@ -163,7 +152,6 @@ def test_off_puts_the_snap_unhold_last_and_says_the_refreshes_are_free(site, ans
     assert answers.sent(2) == f"apt-mark unhold -- {' '.join(SET)} >/dev/null && rm -f -- {PATH} && {SNAP_OFF}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_with_only_the_snap_refreshes_held_releases_only_those(site, answers, capfd):
     answers.call(1, mark(NONE_HELD, HELD))
     answers.call(3, mark(NONE_HELD, FREE))
@@ -173,7 +161,6 @@ def test_off_with_only_the_snap_refreshes_held_releases_only_those(site, answers
                                           "hold off (none of 7 held, no file of ours, and the snap refreshes free)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_when_already_off_with_the_snap_refreshes_free_changes_nothing(site, answers, capfd):
     answers.call(1, mark(NONE_HELD, FREE))
     assert hold(site, "off") == 0
@@ -182,7 +169,6 @@ def test_off_when_already_off_with_the_snap_refreshes_free_changes_nothing(site,
     assert len(site.ssh_calls()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_dry_run_says_it_would_release_the_snap_refreshes(site, answers, capfd):
     answers.call(1, mark(read_answer(held=PART, file=FILE), HELD))
     assert hold(site, "off", dry_run=True) == 0
@@ -193,7 +179,6 @@ def test_off_dry_run_says_it_would_release_the_snap_refreshes(site, answers, cap
     assert len(site.ssh_calls()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_that_leaves_the_snap_refreshes_held_is_207_saying_so(site, answers, capfd):
     answers.call(1, mark(NONE_HELD, HELD))
     answers.call(3, mark(NONE_HELD, HELD))

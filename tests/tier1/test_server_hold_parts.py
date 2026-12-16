@@ -47,6 +47,7 @@ def test_reads_each_part_of_the_answer():
                    "linux-modules-7.0.0-1021-aws", "linux-image-aws", "linux-aws", "linux-aws", "linux-aws",
                    "linux-headers-7.0.0-1021-aws", "linux-headers-aws", "linux-headers-aws", "linux-aws"],
         "held": HELD,
+        "snap": None,
         "file": "line one\nline two"}
 
 
