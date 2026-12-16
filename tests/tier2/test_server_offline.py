@@ -63,16 +63,11 @@ def run(*argv):
     (("names", "start", "--minutes", "1440"), ("servernames.names_start", {"minutes": 1440})),
     (("names", "stop"), ("servernames.names_stop", {})),
     (("names", "report", "--out", "o"), ("servernames.names_report", {"out": "o"})),
-    pytest.param(("memlog", "start"), ("servermemlog.memlog_start", {"minutes": 90}),
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "start", "--minutes", "1440"), ("servermemlog.memlog_start", {"minutes": 1440}),
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "stop"), ("servermemlog.memlog_stop", {}),
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "report"), ("servermemlog.memlog_report", {"out": None}),
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "report", "--out", "o"), ("servermemlog.memlog_report", {"out": "o"}),
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    (("memlog", "start"), ("servermemlog.memlog_start", {"minutes": 90})),
+    (("memlog", "start", "--minutes", "1440"), ("servermemlog.memlog_start", {"minutes": 1440})),
+    (("memlog", "stop"), ("servermemlog.memlog_stop", {})),
+    (("memlog", "report"), ("servermemlog.memlog_report", {"out": None})),
+    (("memlog", "report", "--out", "o"), ("servermemlog.memlog_report", {"out": "o"})),
     (("freeze", "--out", "o"), ("serverfreeze.freeze", {"out": "o", "models": [], "checksums": False})),
     (("freeze", "--out", "o", "--models", "/data/hf", "--models", "/data/a b", "--checksums"),
      ("serverfreeze.freeze", {"out": "o", "models": ["/data/hf", "/data/a b"], "checksums": True})),
@@ -83,35 +78,25 @@ def test_each_verb_is_handed_to_its_module_and_its_code_returned(calls, argv, ca
     assert calls == [call]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_verbs_are_these():
     assert serveroffline.VERBS == ("block", "names", "memlog", "freeze")
 
 
 @pytest.mark.parametrize("argv, said", [
-    pytest.param(("block", "status", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("block", "off", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("names", "stop", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    (("block", "status", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start"),
+    (("block", "off", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start"),
+    (("names", "stop", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start"),
     (("block", "on", "--minutes", "0"), "server-setup: --minutes must be from 1 to 1440"),
     (("names", "start", "--minutes", "1441"), "server-setup: --minutes must be from 1 to 1440"),
     (("block", "status", "--dry-run"), "server-setup: --dry-run is for block on and block off"),
     (("block", "keep", "--dry-run"), "server-setup: --dry-run is for block on and block off"),
     (("block", "report", "--dry-run"), "server-setup: --dry-run is for block on and block off"),
-    pytest.param(("block", "on", "--out", "o"), "server-setup: --out is for block report, names report and memlog report",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("names", "start", "--out", "o"), "server-setup: --out is for block report, names report and memlog report",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "stop", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "start", "--minutes", "0"), "server-setup: --minutes must be from 1 to 1440",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "start", "--out", "o"), "server-setup: --out is for block report, names report and memlog report",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
-    pytest.param(("memlog", "report", "--dry-run"), "server-setup: --dry-run is for block on and block off",
-                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    (("block", "on", "--out", "o"), "server-setup: --out is for block report, names report and memlog report"),
+    (("names", "start", "--out", "o"), "server-setup: --out is for block report, names report and memlog report"),
+    (("memlog", "stop", "--minutes", "5"), "server-setup: --minutes is for block on, names start and memlog start"),
+    (("memlog", "start", "--minutes", "0"), "server-setup: --minutes must be from 1 to 1440"),
+    (("memlog", "start", "--out", "o"), "server-setup: --out is for block report, names report and memlog report"),
+    (("memlog", "report", "--dry-run"), "server-setup: --dry-run is for block on and block off"),
 ])
 def test_flags_given_where_they_mean_nothing_are_refused_early(calls, capfd, argv, said):
     assert serveroffline.refuse_early(parse(*argv)) == 2
@@ -132,7 +117,6 @@ def test_bad_actions_missing_out_and_shortened_flags_are_argparse_refusals(argv)
     assert stopped.value.code == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_and_exit_codes_are_given_for_server_setup_to_show():
     assert serveroffline.USAGE == (
         "server-setup [--settings FILE] [--server NAME] block on [--minutes N] [--dry-run]\n"
@@ -153,7 +137,6 @@ def test_usage_and_exit_codes_are_given_for_server_setup_to_show():
         "  230  freeze: a --models path is not on the server (the rest written)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_verb_has_a_help_line(monkeypatch):
     monkeypatch.setenv("COLUMNS", "300")   # so that argparse does not wrap a help line
     parser = argparse.ArgumentParser(prog="server-setup")
