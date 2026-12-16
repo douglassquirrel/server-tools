@@ -30,7 +30,6 @@ def linger(tmp_path, monkeypatch):
     return type("Linger", (), {"log": log, "state": state})
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_linger_on_nothing_is_done_or_said(clock, folder, marks, memory, scope_log, linger, capfd):  # noqa: F811
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "yes")
@@ -41,7 +40,6 @@ def test_with_linger_on_nothing_is_done_or_said(clock, folder, marks, memory, sc
 
 
 @pytest.mark.parametrize("answer", ["no\n", "unknown\n", None])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_linger_off_or_no_user_manager_card_turns_it_on_and_says_so_before_the_start(
         clock, folder, marks, memory, scope_log, linger, capfd, answer):  # noqa: F811
     install(folder, marks, {"alpha": "38G"})
@@ -57,7 +55,6 @@ def test_with_linger_off_or_no_user_manager_card_turns_it_on_and_says_so_before_
     assert started(marks) == ["alpha"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_turned_on_once_for_two_services_of_one_job(clock, folder, marks, memory, scope_log, linger, capfd):  # noqa: F811
     install(folder, marks, {"alpha": "38G", "beta": "20G"})
     set_scope(folder, "yes")
@@ -67,7 +64,6 @@ def test_it_is_turned_on_once_for_two_services_of_one_job(clock, folder, marks, 
     assert capfd.readouterr().err.count(TURNED_ON) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_it_cannot_be_turned_on_card_says_so_and_starts_the_service_all_the_same(
         clock, folder, marks, memory, scope_log, linger, capfd, monkeypatch):  # noqa: F811
     install(folder, marks, {"alpha": "38G"})

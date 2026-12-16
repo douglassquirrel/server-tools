@@ -234,6 +234,37 @@ def _read_memory(cmd):
     return int(match.group(1)), int(match.group(2))
 
 
+def _ensure_linger(job_id):
+    uid = str(os.getuid())
+    try:
+        proc = subprocess.run(
+            ["loginctl", "show-user", uid, "--property=Linger", "--value"],
+            capture_output=True, text=True, timeout=10, check=False
+        )
+        if proc.returncode == 0 and proc.stdout.strip() == "yes":
+            return
+    except (subprocess.TimeoutExpired, OSError):
+        return
+
+    try:
+        proc = subprocess.run(
+            ["loginctl", "enable-linger", uid],
+            capture_output=True, text=True, timeout=10, check=False
+        )
+        if proc.returncode == 0:
+            msg = (f"job {job_id}: linger was off for {uid}: turned it on, so a service's tmux panes outlive the ssh sessions "
+                   f"(loginctl disable-linger {uid} undoes it).")
+            say(msg)
+        else:
+            stderr_lines = [line for line in proc.stderr.splitlines() if line.strip()]
+            last_err = stderr_lines[-1] if stderr_lines else "it said nothing"
+            msg = (f"job {job_id}: could not turn linger on for {uid} ({last_err}): a service started with tmux may end "
+                   f"with the last ssh session")
+            say(msg)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+
+
 def _start_one_service(folder, job, service, name, clock):
     """Start one service and wait for it to answer. Raises CardError on failure."""
     _check_memory(folder, job, service, name, clock)
@@ -242,6 +273,9 @@ def _start_one_service(folder, job, service, name, clock):
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})
         loaded[name] = {"since": now, "job": job["id"]}
+
+    if folder.conf.get("SCOPE"):
+        _ensure_linger(job["id"])
 
     say(f"job {job['id']}: starting {name}.")
     start_time = clock.now()
