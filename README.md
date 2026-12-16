@@ -36,7 +36,7 @@ server, in your browser, served on this Mac only while the command runs. It show
 waits, who holds the card, the card's memory and the processes using it, and what ended lately, and
 looks again by itself. It reads only.
 
-The seventh is **`aws-server`**, run on the Mac: it says whether a server on AWS (virtual Miao) is running, where,
+The seventh is **`vmiao-server`**, run on the Mac: it says whether a server on AWS (virtual Miao) is running, where,
 since when and at what cost, and starts or stops it, each start or stop only with an OK for that
 one action (a dialog on the Mac, or the code a phone's authenticator app shows). After a start it
 checks the server's host key and writes the new address into the settings file.
@@ -66,8 +66,8 @@ and stopped from the Mac.
   `--tmux`, `tmux`, which any Linux server has. For `server-copy`, `tar` and `python3`.
 - On the Mac, for `after-job`, `server-card`, `server-run` and `server-copy`: `ssh` and `tar`, which macOS has. On the server, for `--card-job` or
   `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
-- On the Mac, for `aws-server`: the AWS command-line tool (`brew install awscli`), an AWS key that
-  may describe, start and stop the one instance, and a secret set holding it (see "aws-server").
+- On the Mac, for `vmiao-server`: the AWS command-line tool (`brew install awscli`), an AWS key that
+  may describe, start and stop the one instance, and a secret set holding it (see "vmiao-server").
 - For development: macOS or Linux with Python 3.9 or later.
 
 ## Installation
@@ -91,7 +91,7 @@ export CARD_DIR=~/card-queue
 Every user of the card must use the same folder (give it with `--dir DIR` or `CARD_DIR`).
 
 On the Mac, the tools that reach a server (`server-card`, `card-pause`, `after-job`, `server-run`, `server-copy`,
-`server-up`, `card-view`, `aws-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
+`server-up`, `card-view`, `vmiao-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
 it in `--settings FILE`, then in `SERVER_TOOLS_SETTINGS`, then as `servers.conf` in the folder you run them from. To
 run them from any folder, name it once in your shell's startup file (`~/.zshrc` for Terminal's zsh), then open a new
 Terminal window:
@@ -384,7 +384,7 @@ state, and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own
 time; JOB must be waiting or running. `cancel-stop` ends the plan, and if `SHUTDOWN` has already
 run, calls it off with `SHUTDOWN_CANCEL`. `status` shows the plan.
 
-`card` does not check anyone's OK for the stop: on the Mac, `aws-server stop-after` asks for it
+`card` does not check anyone's OK for the stop: on the Mac, `vmiao-server stop-after` asks for it
 and then runs this. It is bookkeeping, not a lock. Without `SHUTDOWN` in `card.conf`, it is
 refused.
 
@@ -778,7 +778,7 @@ server-up: there is no server 'nosuch' in the settings file: it has aws
 
 "Up" promises only that the server answers over ssh with your key: nothing of the card or a
 service, which may still be starting. When it does not answer: `server-up: aws is not answering
-over ssh: it may be stopped, starting, or unreachable from here. aws-server state, with the AWS
+over ssh: it may be stopped, starting, or unreachable from here. vmiao-server state, with the AWS
 key, gives the fuller answer.` (`--json`: `"state": "not answering"`). When the server is not set
 up, the settings' own message on stderr (`--json`: `{"server", "state": "not set up", "why"}` on
 stdout as well).
@@ -1571,23 +1571,23 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 161 | `home`: the copy is not complete (rsync exit 23 or 24: a path missing on the server, or a file vanished there): run it again to carry on |
 | 162 | `home`: rsync failed in another way (the message gives its last line) |
 
-## aws-server
+## vmiao-server
 
 ```
-aws-server [--settings FILE] [--server NAME] state [--json]
-aws-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] [--dry-run]
-aws-server [--settings FILE] [--server NAME] stop [--code CODE | --unattended] [--dry-run]
-aws-server [--settings FILE] [--server NAME] allow-stop [--within DURATION] [--reason TEXT] [--code CODE]
-aws-server [--settings FILE] [--server NAME] stop-after JOB [--within DURATION] [--code CODE] [--dry-run]
-aws-server [--settings FILE] [--server NAME] firewall [--json]
-aws-server [--settings FILE] [--server NAME] let-me-in [--keep RANGE]... [--code CODE] [--dry-run]
+vmiao-server [--settings FILE] [--server NAME] state [--json]
+vmiao-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] [--dry-run]
+vmiao-server [--settings FILE] [--server NAME] stop [--code CODE | --unattended] [--dry-run]
+vmiao-server [--settings FILE] [--server NAME] allow-stop [--within DURATION] [--reason TEXT] [--code CODE]
+vmiao-server [--settings FILE] [--server NAME] stop-after JOB [--within DURATION] [--code CODE] [--dry-run]
+vmiao-server [--settings FILE] [--server NAME] firewall [--json]
+vmiao-server [--settings FILE] [--server NAME] let-me-in [--keep RANGE]... [--code CODE] [--dry-run]
 ```
 
 Run on the Mac, through the secret set that holds the AWS key, so the key is in the environment
 and nowhere else:
 
 ```
-secrets run aws-example -- aws-server state
+secrets run aws-example -- vmiao-server state
 aws: running at 203.0.113.7 since 2026-12-09T06:35Z (7 h 53 min, about 54.71 EUR at 6.94 EUR an hour)
 ```
 
@@ -1616,12 +1616,12 @@ hourly_cost = 6.94 EUR
 The server must be in known_hosts, as for every tool here: its key there is the one a started server
 is checked against.
 
-Like every command here, aws-server refuses a server whose section lacks a line some step of server-tools needs
+Like every command here, vmiao-server refuses a server whose section lacks a line some step of server-tools needs
 (`card`, `projects`), before it asks AWS anything. `stop` is the one exception: stopping needs neither, and a server
 that costs money must always be stoppable. It says each missing line on stderr and stops the server as usual:
 
 ```
-aws-server: /Users/ana/servers.conf: [server aws] has no projects line (not needed to stop the server): add one
+vmiao-server: /Users/ana/servers.conf: [server aws] has no projects line (not needed to stop the server): add one
 ```
 
 ### state
@@ -1644,7 +1644,7 @@ never makes `state` fail. `--json` gives the same as `{"server", "state", "addre
 
 ### The last known state, for anyone to read
 
-Each time `aws-server` has AWS's answer about the server (`state`, `start`, `stop`, and each look
+Each time `vmiao-server` has AWS's answer about the server (`state`, `start`, `stop`, and each look
 while it waits for a start or a stop, but never under `--dry-run`), it writes it to
 `aws-server-state-NAME.json` beside the settings file (NAME the server's name there), mode 644, so
 that a program with no AWS key can say "running since 06:00Z" and the cost:
@@ -1654,8 +1654,8 @@ that a program with no AWS key can say "running since 06:00Z" and the cost:
 ```
 
 It is `state --json`'s answer without the address and the card, with `read`, when AWS was asked.
-It is aws-server's last look, not a watch: a missing file, or an old `read`, means "not known". A
-file that cannot be written is said on stderr (`aws-server: the state file PATH cannot be written
+It is vmiao-server's last look, not a watch: a missing file, or an old `read`, means "not known". A
+file that cannot be written is said on stderr (`vmiao-server: the state file PATH cannot be written
 (WHY): going on without it`) and the command goes on, its exit code unchanged.
 
 ### start and stop, and the OK
@@ -1668,7 +1668,7 @@ A stopped server is started, and a running one stopped, only with an OK for that
   the default. A stop prints the card line before it asks, with `--code` too.
   Anything but Start (or Stop) changes nothing; a dialog nobody answers gives up after 5 minutes.
 - **Away from the Mac, `--code`**: the 6 digits the phone's authenticator app shows for
-  aws-server. A code is taken for about a minute after it is shown, and only once. No dialog
+  vmiao-server. A code is taken for about a minute after it is shown, and only once. No dialog
   is opened.
 
 To set up the phone: in Terminal (not where anyone can read it), make a seed with
@@ -1691,7 +1691,7 @@ to 10 minutes. A server already stopped is left as it is.
 own dry run, which checks the key may start or stop the server and changes nothing:
 
 ```
-$ secrets run aws-example -- aws-server start --dry-run
+$ secrets run aws-example -- vmiao-server start --dry-run
 aws is running at 203.0.113.7
 the settings already have that address
 ```
@@ -1715,13 +1715,13 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 173 | not approved: cancelled, the dialog gave up or could not be shown, a wrong or used code | ask again; away from the Mac, `--code` |
 | 174 | AWS refused (its words are shown), did not answer, or `aws` is not installed | |
 | 175 | AWS has no capacity for the server now | try later, or `--retry-minutes N` |
-| 176 | the server is in a state this cannot act on (stopping, starting, gone), or did not get there in 10 minutes | `aws-server state` |
+| 176 | the server is in a state this cannot act on (stopping, starting, gone), or did not get there in 10 minutes | `vmiao-server state` |
 | 177 | **the server's host key is not the one known**: nothing was written | do not connect; tell the server's owner |
-| 178 | the started server does not answer on its ssh port | `aws-server start` again in a few minutes |
+| 178 | the started server does not answer on its ssh port | `vmiao-server start` again in a few minutes |
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
 | 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked | |
 | 181 | `stop --unattended`: card has work on the server, or cannot be asked; the OK given ahead is kept | try later |
-| 182 | `firewall`: the server's firewall keeps this Mac out | `aws-server let-me-in`, or add the address it names in AWS's console |
+| 182 | `firewall`: the server's firewall keeps this Mac out | `vmiao-server let-me-in`, or add the address it names in AWS's console |
 | 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
 
 ### An OK given ahead: allow-stop and stop --unattended
@@ -1730,7 +1730,7 @@ For a stop nobody will be there to answer (after-job stopping the server when a 
 done), the OK is given beforehand, for one stop:
 
 ```
-secrets run aws-example -- aws-server allow-stop --within 12h --reason "night queue"
+secrets run aws-example -- vmiao-server allow-stop --within 12h --reason "night queue"
 ```
 
 asks in the dialog ("Allow the AWS server aws to be stopped once, without asking, until
@@ -1738,7 +1738,7 @@ asks in the dialog ("Allow the AWS server aws to be stopped once, without asking
 the log folder, signed with `TOTP_SEED`, so no OK written by hand is taken. `--within` is a
 number and `m` or `h`, at most `24h`. A new one replaces one not used.
 
-`aws-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
+`vmiao-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
 for this server, not past its time, and uses it up first, so one OK never covers two stops. It
 refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, or
 cannot be asked. It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
@@ -1747,7 +1747,7 @@ checks the OK without using it.
 ### stop-after: the server stops itself after a job
 
 ```
-secrets run aws-example -- aws-server stop-after 257 --within 12h
+secrets run aws-example -- vmiao-server stop-after 257 --within 12h
 ```
 
 asks for the OK ("Let the AWS server aws stop itself after job 257 ends and the card is empty,
@@ -1780,17 +1780,17 @@ security groups (`ec2:DescribeSecurityGroups`); without it, AWS's refusal is 174
 
 For a Mac on a new network (a café, the phone in a taxi), which the server's firewall keeps out. It looks as
 `firewall` does, then, with an OK (the dialog, or `--code`), adds one rule: TCP on the server's ssh port only, from
-the Mac's address now as a `/32`, to the first security group the server lists, described `aws-server let-me-in`
-and the time. In the same OK it removes the rules it added before (their description starts `aws-server
+the Mac's address now as a `/32`, to the first security group the server lists, described `vmiao-server let-me-in`
+and the time. In the same OK it removes the rules it added before (their description starts `vmiao-server
 let-me-in `), except the one for the address now and any range given with `--keep`. Rules it did not add (a home
 address added by hand in AWS's console, say) are never touched. The rule is added first and the old ones removed
 after, so a failure never shuts the Mac out:
 
 ```
-$ secrets run aws-llm-trial -- aws-server let-me-in
+$ secrets run aws-llm-trial -- vmiao-server let-me-in
 the Mac's address now: 192.0.2.9
 to add: 192.0.2.9/32 to sg-0123456789abcdef0, for ssh (port 22)
-to remove: 203.0.113.5/32 from sg-0fedcba9876543210 (aws-server let-me-in 2027-01-14T19:30Z)
+to remove: 203.0.113.5/32 from sg-0fedcba9876543210 (vmiao-server let-me-in 2027-01-14T19:30Z)
 added 192.0.2.9/32 to sg-0123456789abcdef0
 removed 203.0.113.5/32 from sg-0fedcba9876543210
 aws: this Mac (192.0.2.9) is let in on ssh (port 22)
@@ -1837,8 +1837,8 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ```
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
-for most tools; `server-run` and `server-setup` (with `hold` and `driver`) are at 96% to 97%, and `aws-server`,
-`card` and `card-pause` at 99% (`tests/README.md` says which lines and why). `aws-server`'s tests run with only the
+for most tools; `server-run` and `server-setup` (with `hold` and `driver`) are at 96% to 97%, and `vmiao-server`,
+`card` and `card-pause` at 99% (`tests/README.md` says which lines and why). `vmiao-server`'s tests run with only the
 stand-ins and `/bin` on PATH, so the real `aws` and `osascript` cannot be reached: no test asks AWS anything or opens a
 dialog; `server-setup driver`'s dialog is the same stand-in.
 `tests/server_run/` holds the suite `server-run` was written against and this project's own tests of
@@ -1856,7 +1856,7 @@ me --name check --limit 1m --dry-run -- true`, then without `--dry-run`, then `.
 from the project's folder on the Mac: `after-job NAME --card-job N --stop --dry-run` against the real
 server, which connects once and changes nothing. For `server-up`: run it, and `--json`, against the real server
 (it asks only the uptime). For `card-view`: run `card-view` against the real
-server and look at the page (it reads only), then Ctrl-C. For `aws-server`, on a copy of the
+server and look at the page (it reads only), then Ctrl-C. For `vmiao-server`, on a copy of the
 settings: `state` (then read `aws-server-state-NAME.json` beside the settings), `state --json` and `start --dry-run`
 while the server runs, which ask AWS only to
 describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry run) and a
@@ -1867,7 +1867,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - `server-setup driver install` has not yet installed a driver for real: its every refusal and its dry run were tried
   on aws and on a throwaway Ubuntu machine, but an install needs a GPU server whose driver may change (a second
   instance, or aws in a deliberate window with the card empty), each on the owner's word. The approval is a dialog on
-  the Mac only: there is no `--code` for it, as aws-server has.
+  the Mac only: there is no `--code` for it, as vmiao-server has.
 - `card` does not see or reserve the card from another machine by itself: run it over SSH.
 - It cannot pause a job in place: freezing a job keeps its card memory, so a stoppable job is
   stopped and started again instead.
@@ -1879,7 +1879,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - `server-run` does not copy files (use `server-copy`), and takes no time limit yet.
 - `server-copy` is temporary: it shows no progress, does not list a folder, and copies a whole
   folder each time, with no skipping of files already there.
-- `aws-server` knows one instance per server section, reads only what AWS and `card` say, and
+- `vmiao-server` knows one instance per server section, reads only what AWS and `card` say, and
   is no guard against someone starting or stopping the server elsewhere
   (AWS's console, another key). Unattended stops (after-job's `--stop`, a server's own shutdown)
   do not go through it.
@@ -1958,9 +1958,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 9 December 2026: `card` ends what a job leaves running in its process group when the job ends, and says so (see
   "A job leaves nothing behind"). The server's `card` must be brought up to date for it. Written by Miao through
   `lmt-code` (two mending rounds).
-- 9 December 2026: `aws-server` is new. Every tool's settings reader now takes a server's `aws_instance`,
+- 9 December 2026: `vmiao-server` is new. Every tool's settings reader now takes a server's `aws_instance`,
   `aws_region`, `aws_secret` and `hourly_cost` lines, and names them among the keys a server may have.
-- 9 December 2026: `aws-server` adds `allow-stop` and `stop --unattended` (an OK given ahead for one stop),
+- 9 December 2026: `vmiao-server` adds `allow-stop` and `stop --unattended` (an OK given ahead for one stop),
   `stop-after JOB` (the server stops itself after a job on its card, with the OK) and `firewall` (reads only). `card`
   adds `stop-after` and `cancel-stop`, and two optional settings, `SHUTDOWN` and `SHUTDOWN_CANCEL`; `card status
   --json` gains `stop_after`, and an unknown setting's message names the two new ones. Nothing changes for a
@@ -1969,7 +1969,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   `services` (and `services --check NAME`), which lists and checks them and starts nothing; exit code 129 is new. An
   unknown setting's message names SERVICES too. Nothing changes for a `card.conf` without it. Written by Miao through
   `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
-- 10 December 2026: `aws-server` keeps its last known state in `aws-server-state-NAME.json` beside the settings file,
+- 10 December 2026: `vmiao-server` keeps its last known state in `aws-server-state-NAME.json` beside the settings file,
   for anyone to read with no AWS key (see "The last known state"). Nothing else changes; a file that cannot be
   written is said and passed over.
 - 10 December 2026: `server-card` passes on two more of card's verbs, `services` (and `services --check NAME`) and
@@ -1988,7 +1988,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: with a SERVICES folder in card.conf, `card status` gains a line saying what is loaded on the card
   (`Loaded: alpha since 07:52Z (job 5).`, or `Loaded: nothing.`), and `--json` gains `loaded`. Nothing changes
   without SERVICES. Written by Miao through `lmt-code` (first round, as written).
-- 10 December 2026: `aws-server let-me-in` is new: with an OK, it lets the Mac in on the server's ssh port from the
+- 10 December 2026: `vmiao-server let-me-in` is new: with an OK, it lets the Mac in on the server's ssh port from the
   network it is on, and takes off the rules it added before (see "let-me-in"); exit code 183 is new. `firewall`'s
   line for a Mac kept out now names it. The AWS key needs leave to change security groups for it. Not yet run
   against AWS.
@@ -2018,7 +2018,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 10 December 2026: `server-card install --commit REF` installs an older (or any) commit of the checkout, the way
   back when a new card misbehaves. install's other refusal now reads `install takes only --dry-run and --commit REF`.
   Written by Miao through `lmt-code` (one mending round). Not yet run against the real server.
-- 10 December 2026: `aws-server let-me-in`'s dialog says "Remove" and names each old rule by its address and when it
+- 10 December 2026: `vmiao-server let-me-in`'s dialog says "Remove" and names each old rule by its address and when it
   was added ("... that lets in 203.0.113.5, added yesterday at 19:30 UTC?"); its lines say "to remove" and "removed"
   where they said "to take off" and "took off".
 - 10 December 2026: the settings file may have `[owners SERVER]` sections, naming each project's own folders on that
@@ -2096,10 +2096,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 12 December 2026: every command but server-run checks, before it contacts the server, that the server in the
   settings file has a `card` line, a `projects` line, and the four AWS lines all or none, and refuses with one line
   naming the file, the server and the line to add (each command's own exit code for wrong settings: server-copy 150,
-  server-card and card-pause 140, card-view 160, aws-server 170, after-job 120). So a line missing for a task's last
+  server-card and card-pause 140, card-view 160, vmiao-server 170, after-job 120). So a line missing for a task's last
   step stops it at its first. server-run checks only its own lines, as before. Written by Miao through `lmt-code`
   (one mending round). (film-director-tools' Request 08; a check-only command, `server-settings check`, is to come.)
-- 12 December 2026: `aws-server stop` takes a server with no `card` or `projects` line: it says each such line on
+- 12 December 2026: `vmiao-server stop` takes a server with no `card` or `projects` line: it says each such line on
   stderr (`... has no projects line (not needed to stop the server): add one`) and stops the server as usual, so a
   server can always be stopped. Every other verb still refuses it.
 - 12 December 2026: card reads card.conf each time it looks at the queue, so a change to SHORT or LONG_WINDOW counts
@@ -2209,6 +2209,13 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   small file. The usual `installed` line is the same, with one line before it saying how many files were sent. No new flag; the
   full send happens when nothing usable is live (none, no `INSTALLED`, another project's) or the answer cannot be read. Written by
   Miao through `lmt-code` (tasks 88a and 88b, two mending rounds and one).
+- 16 December 2026: **`aws-server` is now `vmiao-server`** (the factory's word for the rented server is "virtual Miao"). The
+  verbs, flags, exit codes and settings are unchanged; the command's messages begin `vmiao-server:`, and its dialogs say
+  "virtual Miao" where they said "the AWS server". The files it writes keep their names (`aws-server-state-NAME.json`,
+  `aws-server-DATE.log`, `aws-server-stop-allowed.json`, `aws-server-last-code`) so that what reads them keeps working, and a
+  firewall rule whose description starts `aws-server let-me-in` is still taken as the command's own (new rules start
+  `vmiao-server let-me-in`). The server's name in the settings file is not changed. Words written by Miao through `lmt-code`
+  (tasks 90a, 90b, 90c, 91 and 92).
 
 ## Contributing
 

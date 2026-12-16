@@ -137,7 +137,6 @@ def test_an_ok_past_its_time_is_refused_and_recorded(aws_site, clock, capfd):
     assert "stop-instances" not in aws_site.aws_verbs()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_edited_by_hand_is_refused(aws_site, clock, capfd):
     allow(aws_site, clock, "--within", "1h")
     kept = json.loads(ok_file(aws_site).read_text())

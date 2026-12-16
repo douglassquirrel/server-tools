@@ -439,7 +439,7 @@ def state(run):
 
 
 class Record:
-    """The day's record of what aws-server asked and did: appended only, a UTC time on each line."""
+    """The day's record of what vmiao-server asked and did: appended only, a UTC time on each line."""
 
     def __init__(self, run):
         self.run = run
@@ -1075,7 +1075,7 @@ VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop,
 
 
 def main(argv, clock=None):
-    """Run aws-server with these arguments; returns the exit code."""
+    """Run vmiao-server with these arguments; returns the exit code."""
     try:
         args = build_parser().parse_args(argv)
     except SystemExit as stop_here:
@@ -1098,7 +1098,7 @@ def read_card(text, started):
                 "waiting": len(waiting),
                 "reserved": None if held is None else {"who": str(held["who"]), "until": float(held["until"])}}
     except (ValueError, TypeError, KeyError, AttributeError):
-        raise ValueError("card's answer is not in the form aws-server knows") from None
+        raise ValueError("card's answer is not in the form vmiao-server knows") from None
     idle = card["running"] is None and not card["waiting"] and card["reserved"] is None
     card["idle_since"] = max([started, *ended]) if idle else None
     return card
@@ -1174,8 +1174,8 @@ def signed(allowance, key):
 
 
 def check_allowance(text, key, name, now):
-    """The OK given ahead in `text`, if aws-server signed it, for this server, and it is not past its time."""
-    unsigned = Refused("", 173, "not signed by aws-server")
+    """The OK given ahead in `text`, if vmiao-server signed it, for this server, and it is not past its time."""
+    unsigned = Refused("", 173, "not signed by vmiao-server")
     try:
         record = json.loads(text)
         allowance = {field: record[field] for field in ALLOWANCE_FIELDS}
@@ -1208,7 +1208,7 @@ def firewall_rules(text, port):
         for cidr, _description in rules:
             ipaddress.ip_network(cidr, strict=False)
     except (ValueError, TypeError, KeyError, AttributeError):
-        raise Refused("aws-server: AWS's answer about the firewall is not in the form aws-server knows: "
+        raise Refused("vmiao-server: AWS's answer about the firewall is not in the form vmiao-server knows: "
                       f"{text.strip()[:200]!r}", 174) from None
     return rules
 

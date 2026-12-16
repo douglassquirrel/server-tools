@@ -33,7 +33,6 @@ def test_finds_the_rule_that_lets_an_address_in(address, rule):
 
 
 @pytest.mark.parametrize("text", ["", "null", "{}", '[{"IpProtocol": "tcp"}]', "not json"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_answer_not_in_awss_form(text):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.firewall_rules(text, 22)

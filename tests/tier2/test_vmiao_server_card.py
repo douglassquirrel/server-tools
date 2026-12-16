@@ -1,7 +1,6 @@
 """Tier 2: vmiao-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
 
-import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
 
 from servertools import awsserver
@@ -64,7 +63,6 @@ def test_a_card_that_cannot_be_reached_is_said_and_state_still_succeeds(aws_site
     assert capfd.readouterr().out == STATE + "card: could not be asked (cannot reach the server: ssh exit 255)\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_fails_or_answers_oddly_is_said(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, "card: no such folder\n", exit=120, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS))
