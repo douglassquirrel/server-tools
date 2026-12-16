@@ -11,6 +11,7 @@ from servertools import (
     serverblock,
     serverblockreport,
     serverfreeze,
+    servermemlog,
     servernames,
     serveroffline,
     serversetup,
@@ -34,6 +35,7 @@ def calls(monkeypatch):
     for module, names in ((serverblock, ("status", "block_on", "block_keep", "block_off")),
                           (serverblockreport, ("report",)),
                           (servernames, ("names_start", "names_stop", "names_report")),
+                          (servermemlog, ("memlog_start", "memlog_stop", "memlog_report")),
                           (serverfreeze, ("freeze",))):
         for name in names:
             monkeypatch.setattr(module, name, recorder(name), raising=False)
@@ -50,6 +52,12 @@ def setup(*args):
     (("block", "report", "--out", "o"), ("report", {"out": "o"})),
     (("names", "start"), ("names_start", {"minutes": 90})),
     (("names", "stop"), ("names_stop", {})),
+    pytest.param(("memlog", "start"), ("memlog_start", {"minutes": 90}),
+                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    pytest.param(("memlog", "stop"), ("memlog_stop", {}),
+                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+    pytest.param(("memlog", "report", "--out", "o"), ("memlog_report", {"out": "o"}),
+                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
     (("freeze", "--out", "o", "--models", "/data/hf"), ("freeze", {"out": "o", "models": ["/data/hf"],
                                                                      "checksums": False})),
 ])
@@ -63,10 +71,11 @@ def test_the_server_is_named_by_server_when_given(site, calls):
     assert calls == [("block_keep", "gex", {})]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_early_refusal_comes_before_the_server_is_looked_at(site, calls, capfd):
     site.settings.write_text("not a settings file\n", encoding="utf-8")
     assert setup("block", "status", "--minutes", "5") == 2
-    assert capfd.readouterr() == ("", "server-setup: --minutes is for block on and names start\n")
+    assert capfd.readouterr() == ("", "server-setup: --minutes is for block on, names start and memlog start\n")
     assert calls == [] and site.ssh_calls() == []
 
 
@@ -103,8 +112,9 @@ def test_the_kits_verbs_are_among_server_setups_and_the_others_still_work(site, 
     assert capfd.readouterr().err == "server-setup: --dry-run is for log on and log off\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_as_a_program_a_kit_verb_is_refused_early_with_exit_2(site):
     done = subprocess.run([SERVER_SETUP, "names", "stop", "--minutes", "5"], capture_output=True, text=True,
                           cwd=site.project, timeout=60, check=False)
     assert (done.returncode, done.stdout, done.stderr) == (
-        2, "", "server-setup: --minutes is for block on and names start\n")
+        2, "", "server-setup: --minutes is for block on, names start and memlog start\n")
