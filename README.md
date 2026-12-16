@@ -36,7 +36,7 @@ server, in your browser, served on this Mac only while the command runs. It show
 waits, who holds the card, the card's memory and the processes using it, and what ended lately, and
 looks again by itself. It reads only.
 
-The seventh is **`aws-server`**, run on the Mac: it says whether a server on AWS is running, where,
+The seventh is **`aws-server`**, run on the Mac: it says whether a server on AWS (virtual Miao) is running, where,
 since when and at what cost, and starts or stops it, each start or stop only with an OK for that
 one action (a dialog on the Mac, or the code a phone's authenticator app shows). After a start it
 checks the server's host key and writes the new address into the settings file.
@@ -663,7 +663,7 @@ own folder there (see "Another project's checkout", below).
 
 Puts this checkout's `card`, `server-job` and `servertools/` onto the server, from the Mac. It is server-card's own verb, not
 `card`'s. Its folder on the server is this project's own by the projects convention, `PROJECTS/server-tools`, PROJECTS
-being the server's `projects` setting (`/data/work/server-tools` on aws; without one, 140). install takes the
+being the server's `projects` setting (`/data/work/server-tools` on virtual Miao; without one, 140). install takes the
 checkout's latest commit (refusing if `card`, `server-job` or `servertools/` has changes not committed, so what goes is exactly
 that commit), makes the archive with `git archive` on the Mac, sends it in one
 ssh call, unpacks it into `FOLDER/releases/ID` (ID: the commit's first 12 characters; a copy cut short is left as
@@ -943,7 +943,7 @@ server-setup: setup-test: hold off: removed our file /etc/apt/apt.conf.d/52serve
 server-setup: setup-test: hold off (none of 4 held, no file of ours)
 ```
 
-And on aws, where the packages were held by hand, reading only:
+And on virtual Miao (host name aws), where the packages were held by hand, reading only:
 
 ```
 $ server-setup hold on --dry-run
@@ -968,7 +968,7 @@ install -y nvidia-utils-BRANCH-server` (or `nvidia-utils-BRANCH`).
 - It never reboots and never holds: when it is done it says so, and what to do next (reboot, `server-setup check`,
   `server-setup hold on`). The install is given 30 minutes.
 
-On aws, 12 December 2026 (reading only; the hold is on there):
+On virtual Miao, 12 December 2026 (reading only; the hold is on there):
 
 ```
 $ server-setup driver list
@@ -1014,7 +1014,7 @@ $ server-setup --settings lima/servers.conf update --dry-run
 server-setup: setup-test: update: nothing to update, and the server runs its newest kernel: nothing was changed
 ```
 
-On aws, 13 December 2026, with the card emptied first (the list of packages held cut short here):
+On virtual Miao, 13 December 2026, with the card emptied first (the list of packages held cut short here):
 
 ```
 $ server-setup update --dry-run
