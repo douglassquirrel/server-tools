@@ -10,8 +10,8 @@ from servertools import awsserver
 
 FIRST, SECOND = "sg-0123456789abcdef0", "sg-0fedcba9876543210"
 HOME = {"CidrIp": "198.51.100.0/24", "Description": "home"}
-OLD = {"CidrIp": "203.0.113.5/32", "Description": "vmiao-server let-me-in 2027-01-14T19:30Z"}
-OLDER = {"CidrIp": "203.0.113.77/32", "Description": "vmiao-server let-me-in 2027-01-13T09:00Z"}
+OLD = {"CidrIp": "203.0.113.5/32", "Description": "aws-server let-me-in 2027-01-14T19:30Z"}
+OLDER = {"CidrIp": "203.0.113.77/32", "Description": "aws-server let-me-in 2027-01-13T09:00Z"}
 MARK = "vmiao-server let-me-in 2027-01-15T08:00Z"
 ALLOW = "button returned:Allow, gave up:false\n"
 
@@ -111,8 +111,8 @@ def test_takes_off_its_own_old_rules_after_adding_the_new_one(aws_site, clock, c
     assert capfd.readouterr().out == (
         "the Mac's address now: 192.0.2.9\n"
         f"to add: 192.0.2.9/32 to {FIRST}, for ssh (port 22)\n"
-        f"to remove: 203.0.113.77/32 from {FIRST} (vmiao-server let-me-in 2027-01-13T09:00Z)\n"
-        f"to remove: 203.0.113.5/32 from {SECOND} (vmiao-server let-me-in 2027-01-14T19:30Z)\n"
+        f"to remove: 203.0.113.77/32 from {FIRST} (aws-server let-me-in 2027-01-13T09:00Z)\n"
+        f"to remove: 203.0.113.5/32 from {SECOND} (aws-server let-me-in 2027-01-14T19:30Z)\n"
         f"added 192.0.2.9/32 to {FIRST}\n"
         f"removed 203.0.113.77/32 from {FIRST}\n"
         f"removed 203.0.113.5/32 from {SECOND}\n"
@@ -132,6 +132,19 @@ def test_takes_off_its_own_old_rules_after_adding_the_new_one(aws_site, clock, c
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_takes_off_a_rule_the_command_made_under_its_new_name_too(aws_site, clock, capfd):
+    renamed = {"CidrIp": "203.0.113.77/32", "Description": "vmiao-server let-me-in 2027-01-13T09:00Z"}
+    set_up(aws_site, first=(HOME, renamed), second=(OLD,))
+    aws_site.dialog(out=ALLOW)
+    assert aws_server(clock, "let-me-in") == 0
+    out = capfd.readouterr().out
+    assert "to remove: 203.0.113.77/32 from " + FIRST + " (vmiao-server let-me-in 2027-01-13T09:00Z)\n" in out
+    assert "to remove: 203.0.113.5/32 from " + SECOND + " (aws-server let-me-in 2027-01-14T19:30Z)\n" in out
+    assert aws_site.aws_verbs()[2:] == ["authorize-security-group-ingress", "revoke-security-group-ingress",
+                                        "revoke-security-group-ingress"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_let_in_it_still_offers_to_remove_old_rules(aws_site, clock, capfd):
     set_up(aws_site, mac="198.51.100.4", second=(OLD,))
     aws_site.dialog(out=ALLOW)
@@ -146,13 +159,15 @@ def test_when_let_in_it_still_offers_to_remove_old_rules(aws_site, clock, capfd)
 
 # The clock stands at 2027-01-15T08:00Z.
 @pytest.mark.parametrize("words, said", [
-    ("vmiao-server let-me-in 2027-01-15T07:10Z", "203.0.113.5, added by let-me-in today at 07:10 UTC"),
+    ("aws-server let-me-in 2027-01-15T07:10Z", "203.0.113.5, added by let-me-in today at 07:10 UTC"),
+    ("aws-server let-me-in 2027-01-14T00:00Z", "203.0.113.5, added by let-me-in yesterday at 00:00 UTC"),
+    ("aws-server let-me-in 2027-01-08T23:59Z", "203.0.113.5, added by let-me-in 8 January at 23:59 UTC"),
+    ("aws-server let-me-in 2026-12-31T09:05Z", "203.0.113.5, added by let-me-in 31 December 2026 at 09:05 UTC"),
+    ("aws-server let-me-in by hand", "203.0.113.5, added by let-me-in, when not known"),
+    ("aws-server let-me-in 2027-02-30T09:00Z", "203.0.113.5, added by let-me-in, when not known"),
+    ("aws-server let-me-in ", "203.0.113.5, added by let-me-in, when not known"),
     ("vmiao-server let-me-in 2027-01-14T00:00Z", "203.0.113.5, added by let-me-in yesterday at 00:00 UTC"),
-    ("vmiao-server let-me-in 2027-01-08T23:59Z", "203.0.113.5, added by let-me-in 8 January at 23:59 UTC"),
-    ("vmiao-server let-me-in 2026-12-31T09:05Z", "203.0.113.5, added by let-me-in 31 December 2026 at 09:05 UTC"),
     ("vmiao-server let-me-in by hand", "203.0.113.5, added by let-me-in, when not known"),
-    ("vmiao-server let-me-in 2027-02-30T09:00Z", "203.0.113.5, added by let-me-in, when not known"),
-    ("vmiao-server let-me-in ", "203.0.113.5, added by let-me-in, when not known"),
 ])
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_says_when_the_old_rule_was_added(aws_site, clock, words, said):
@@ -164,7 +179,7 @@ def test_the_dialog_says_when_the_old_rule_was_added(aws_site, clock, words, sai
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_removing_several_old_rules_names_each_and_when(aws_site, clock):
-    wide = {"CidrIp": "203.0.113.0/28", "Description": "vmiao-server let-me-in 2027-01-15T06:00Z"}
+    wide = {"CidrIp": "203.0.113.0/28", "Description": "aws-server let-me-in 2027-01-15T06:00Z"}
     set_up(aws_site, mac="198.51.100.4", first=(HOME, OLDER, wide), second=(OLD,))
     aws_site.dialog(out=ALLOW)
     assert aws_server(clock, "let-me-in") == 0
@@ -183,9 +198,8 @@ def test_letting_in_and_removing_one_old_rule(aws_site, clock):
         "lets in 203.0.113.5, added yesterday at 19:30 UTC?")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_keeps_its_own_rule_for_the_address_now_and_ranges_given_with_keep(aws_site, clock):
-    here = {"CidrIp": "192.0.2.9/32", "Description": "vmiao-server let-me-in 2027-01-15T07:10Z"}
+    here = {"CidrIp": "192.0.2.9/32", "Description": "aws-server let-me-in 2027-01-15T07:10Z"}
     set_up(aws_site, first=(here, OLDER), second=(OLD,))
     aws_site.dialog(out=ALLOW)
     assert aws_server(clock, "let-me-in", "--keep", "203.0.113.5/32") == 0
@@ -194,7 +208,7 @@ def test_keeps_its_own_rule_for_the_address_now_and_ranges_given_with_keep(aws_s
 
 
 def test_never_touches_a_rule_it_did_not_add(aws_site, clock, capfd):
-    odd = {"CidrIp": "203.0.113.9/32", "Description": "cafe \"$HOME\" \\ </script> café vmiao-server let-me-in"}
+    odd = {"CidrIp": "203.0.113.9/32", "Description": "cafe \"$HOME\" \\ </script> café aws-server let-me-in"}
     set_up(aws_site, mac="198.51.100.4", first=(HOME, odd))
     assert aws_server(clock, "let-me-in") == 0
     assert aws_site.aws_verbs() == ["describe-instances", "describe-security-groups"]
@@ -202,13 +216,12 @@ def test_never_touches_a_rule_it_did_not_add(aws_site, clock, capfd):
 
 
 def test_rules_for_other_ports_are_left_alone(aws_site, clock):
-    web = ssh_rules({"CidrIp": "203.0.113.5/32", "Description": "vmiao-server let-me-in 2027-01-14T19:30Z"}, port=443)
+    web = ssh_rules({"CidrIp": "203.0.113.5/32", "Description": "aws-server let-me-in 2027-01-14T19:30Z"}, port=443)
     set_up(aws_site, mac="198.51.100.4", other=web)
     assert aws_server(clock, "let-me-in") == 0
     assert aws_site.aws_verbs() == ["describe-instances", "describe-security-groups"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_asks_no_ok_and_changes_nothing(aws_site, clock, capfd):
     set_up(aws_site, second=(OLD,))
     aws_site.aws_fails("authorize-security-group-ingress", 1, "DryRunOperation",
@@ -218,7 +231,7 @@ def test_a_dry_run_asks_no_ok_and_changes_nothing(aws_site, clock, capfd):
     assert aws_server(clock, "let-me-in", "--dry-run") == 0
     out = capfd.readouterr().out
     assert out.endswith(
-        f"to remove: 203.0.113.5/32 from {SECOND} (vmiao-server let-me-in 2027-01-14T19:30Z)\n"
+        f"to remove: 203.0.113.5/32 from {SECOND} (aws-server let-me-in 2027-01-14T19:30Z)\n"
         "dry run: AWS says it would add 192.0.2.9/32 and remove 203.0.113.5/32; nothing was changed\n")
     assert aws_site.calls("osascript") == []
     add, take = aws_site.calls("aws")[2:]
