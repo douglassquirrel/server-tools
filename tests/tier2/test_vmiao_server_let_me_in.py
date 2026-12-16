@@ -55,7 +55,6 @@ def test_nothing_to_do_when_the_mac_is_let_in_and_no_old_rule_of_its_own(aws_sit
     assert aws_site.calls("osascript") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_adds_a_rule_for_the_macs_address_on_the_dialogs_allow(aws_site, clock, capfd):
     set_up(aws_site)
     aws_site.dialog(out=ALLOW)
@@ -80,7 +79,6 @@ def test_adds_a_rule_for_the_macs_address_on_the_dialogs_allow(aws_site, clock, 
         assert line in log
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_changes_nothing(aws_site, clock, capfd):
     set_up(aws_site, second=(OLD,))
     aws_site.dialog(out="", exit=1, err="execution error: User cancelled. (-128)\n")
@@ -103,7 +101,6 @@ def test_a_wrong_code_changes_nothing(aws_site, clock):
     assert aws_site.aws_verbs() == ["describe-instances", "describe-security-groups"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_takes_off_its_own_old_rules_after_adding_the_new_one(aws_site, clock, capfd):
     set_up(aws_site, first=(HOME, OLDER), second=(OLD,))
     aws_site.dialog(out=ALLOW)
@@ -131,7 +128,6 @@ def test_takes_off_its_own_old_rules_after_adding_the_new_one(aws_site, clock, c
     assert f"aws let-me-in: removed 203.0.113.5/32 from {SECOND}\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_takes_off_a_rule_the_command_made_under_its_new_name_too(aws_site, clock, capfd):
     renamed = {"CidrIp": "203.0.113.77/32", "Description": "vmiao-server let-me-in 2027-01-13T09:00Z"}
     set_up(aws_site, first=(HOME, renamed), second=(OLD,))
@@ -144,7 +140,6 @@ def test_takes_off_a_rule_the_command_made_under_its_new_name_too(aws_site, cloc
                                         "revoke-security-group-ingress"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_let_in_it_still_offers_to_remove_old_rules(aws_site, clock, capfd):
     set_up(aws_site, mac="198.51.100.4", second=(OLD,))
     aws_site.dialog(out=ALLOW)
@@ -169,7 +164,6 @@ def test_when_let_in_it_still_offers_to_remove_old_rules(aws_site, clock, capfd)
     ("vmiao-server let-me-in 2027-01-14T00:00Z", "203.0.113.5, added by let-me-in yesterday at 00:00 UTC"),
     ("vmiao-server let-me-in by hand", "203.0.113.5, added by let-me-in, when not known"),
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_says_when_the_old_rule_was_added(aws_site, clock, words, said):
     set_up(aws_site, mac="198.51.100.4", second=({"CidrIp": "203.0.113.5/32", "Description": words},))
     aws_site.dialog(out=ALLOW)
@@ -177,7 +171,6 @@ def test_the_dialog_says_when_the_old_rule_was_added(aws_site, clock, words, sai
     assert dialog_words(aws_site)[0] == f"Remove the firewall rule on virtual Miao aws that lets in {said}?"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_removing_several_old_rules_names_each_and_when(aws_site, clock):
     wide = {"CidrIp": "203.0.113.0/28", "Description": "aws-server let-me-in 2027-01-15T06:00Z"}
     set_up(aws_site, mac="198.51.100.4", first=(HOME, OLDER, wide), second=(OLD,))
@@ -188,7 +181,6 @@ def test_removing_several_old_rules_names_each_and_when(aws_site, clock):
         "203.0.113.0/28, added today at 06:00 UTC, and 203.0.113.5, added yesterday at 19:30 UTC?")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_letting_in_and_removing_one_old_rule(aws_site, clock):
     set_up(aws_site, second=(OLD,))
     aws_site.dialog(out=ALLOW)
@@ -238,7 +230,6 @@ def test_a_dry_run_asks_no_ok_and_changes_nothing(aws_site, clock, capfd):
     assert "--dry-run" in add and "--dry-run" in take
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_what_aws_refused(aws_site, clock, capfd):
     set_up(aws_site)
     aws_site.aws_fails("authorize-security-group-ingress", 1, "UnauthorizedOperation",
@@ -251,7 +242,6 @@ def test_a_dry_run_says_what_aws_refused(aws_site, clock, capfd):
 
 
 @pytest.mark.parametrize("mac", ["10.1.2.3", "192.168.0.7", "2001:db8::5", "100.64.0.1"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_address_that_is_not_one_public_ipv4_address(aws_site, clock, capfd, mac):
     set_up(aws_site, mac=mac)
     assert aws_server(clock, "let-me-in") == 183
@@ -269,7 +259,6 @@ def test_refuses_a_keep_that_is_not_an_address_range(aws_site, clock, capfd, kee
     assert aws_site.calls("aws") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refused_add_takes_nothing_off(aws_site, clock, capfd):
     set_up(aws_site, second=(OLD,))
     aws_site.dialog(out=ALLOW)
@@ -284,7 +273,6 @@ def test_a_refused_add_takes_nothing_off(aws_site, clock, capfd):
     assert "aws let-me-in: AWS refused to add 192.0.2.9/32 (UnauthorizedOperation)" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refused_removal_after_the_add_says_the_rule_was_left(aws_site, clock, capfd):
     set_up(aws_site, second=(OLD,))
     aws_site.dialog(out=ALLOW)
@@ -308,7 +296,6 @@ def test_says_when_the_key_may_not_read_the_firewall(aws_site, clock, capfd):
 
 
 @pytest.mark.parametrize("answer", ['[{"GroupId": 7}]', '[{"GroupId": 7, "IpPermissions": []}]', '{"a": 1}'])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_answer_about_the_groups_it_does_not_know(aws_site, clock, capfd, answer):
     set_up(aws_site)
     aws_site.answer("describe-security-groups", 1, out=answer + "\n")
@@ -317,14 +304,12 @@ def test_refuses_an_answer_about_the_groups_it_does_not_know(aws_site, clock, ca
         "vmiao-server: AWS's answer about the firewall is not in the form vmiao-server knows: ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_that_aws_does_not_answer_as_a_dry_run_is_refused(aws_site, clock, capfd):
     set_up(aws_site)
     assert aws_server(clock, "let-me-in", "--dry-run") == 174
     assert capfd.readouterr().err == "vmiao-server: AWS refused to add the rule: (no DryRunOperation)\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_names_let_me_in_and_its_exit_code(clock, capfd):
     assert aws_server(clock, "--help") == 0
     out = capfd.readouterr().out
@@ -333,7 +318,6 @@ def test_help_names_let_me_in_and_its_exit_code(clock, capfd):
     assert "and remove the rules let-me-in added before" in " ".join(out.split())
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_firewall_names_let_me_in_for_a_mac_kept_out(aws_site, clock, capfd):
     (aws_site.test_dir / "answers" / "curl.out").write_text("192.0.2.9\n")
     aws_site.answer("describe-instances", 1, out=json.dumps([FIRST]) + "\n")

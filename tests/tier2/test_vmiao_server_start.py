@@ -55,7 +55,6 @@ def test_starts_a_stopped_server_on_the_dialogs_start_and_writes_its_new_address
     assert aws_site.calls("ssh-keyscan") == [["-T", "8", "-p", "22", NEW_ADDRESS]]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_names_the_action_and_the_cost_and_passes_its_words_as_data(aws_site, clock):
     stopped_then_started(aws_site)
     aws_site.dialog()
@@ -87,7 +86,6 @@ def test_records_the_asking_the_answer_and_each_aws_call(aws_site, clock):
     assert "AKIDEXAMPLE" not in log and "not-a-real-secret" not in log
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_starts_nothing_and_is_recorded(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog(out="", exit=1, err="0:12: execution error: User cancelled. (-128)\n")
@@ -99,7 +97,6 @@ def test_cancel_starts_nothing_and_is_recorded(aws_site, clock, capfd):
     assert "aws start: the dialog's answer: Cancel\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dialog_that_gives_up_starts_nothing(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog(out="button returned:, gave up:true\n")
@@ -110,7 +107,6 @@ def test_a_dialog_that_gives_up_starts_nothing(aws_site, clock, capfd):
     assert "aws start: the dialog's answer: none (it gave up)\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dialog_that_cannot_be_shown_starts_nothing_and_says_to_give_a_code(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog(out="", exit=1, err="execution error: No user interaction allowed. (-1713)\n")
@@ -129,7 +125,6 @@ def test_any_answer_but_start_starts_nothing(aws_site, clock, out):
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asks_nothing_when_the_record_cannot_be_written(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.dialog()
@@ -155,7 +150,6 @@ def test_starts_on_the_phones_current_code_without_a_dialog(aws_site, clock, cap
     assert code_now() not in log
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_never_takes_a_code_twice(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     code = code_now()
@@ -177,7 +171,6 @@ def test_a_wrong_code_starts_nothing(aws_site, clock, capfd):
     assert "aws start: the code was refused: not the current one\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_code_needs_the_seed_in_the_environment(aws_site, clock, capfd, monkeypatch):
     stopped_then_started(aws_site)
     monkeypatch.delenv("TOTP_SEED")
@@ -188,7 +181,6 @@ def test_a_code_needs_the_seed_in_the_environment(aws_site, clock, capfd, monkey
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_code_file_that_cannot_be_read_takes_no_code(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.log.mkdir()
@@ -202,7 +194,6 @@ def test_a_code_file_that_cannot_be_read_takes_no_code(aws_site, clock, capfd):
 
 # What a start does after the OK
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_host_key_that_is_not_the_known_one_and_writes_nothing(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.keyscan(f"{NEW_ADDRESS} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnImpostor\n")
@@ -216,7 +207,6 @@ def test_refuses_a_host_key_that_is_not_the_known_one_and_writes_nothing(aws_sit
     assert f"aws start: THE HOST KEY AT {NEW_ADDRESS} IS NOT THE ONE KNOWN\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_the_started_server_does_not_answer_on_ssh(aws_site, clock, capfd):
     stopped_then_started(aws_site)
     aws_site.keyscan("")
@@ -271,7 +261,6 @@ def test_waits_for_aws_to_say_running_with_an_address(aws_site, clock, capfd):
     assert clock.now() >= START + 24
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_gives_up_waiting_after_ten_minutes(aws_site, clock, capfd):
     aws_site.describe("stopped", "pending")
     aws_site.answer("start-instances", 1)
@@ -283,7 +272,6 @@ def test_gives_up_waiting_after_ten_minutes(aws_site, clock, capfd):
     assert START + 600 <= clock.now() < START + 620
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_goes_to_terminated_while_waiting_is_reported(aws_site, clock, capfd):
     aws_site.describe("stopped", "shutting-down")
     aws_site.answer("start-instances", 1)
@@ -293,7 +281,6 @@ def test_a_server_that_goes_to_terminated_while_waiting_is_reported(aws_site, cl
         "vmiao-server: aws is shutting-down, which was not expected: nothing further was done; tell Squirrel\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_refused_start_is_reported_in_aws_s_words(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "UnauthorizedOperation", "You are not authorized.")
@@ -307,7 +294,6 @@ def test_a_refused_start_is_reported_in_aws_s_words(aws_site, clock, capfd):
 
 # Capacity
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_capacity_and_no_retry_it_says_so(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "InsufficientInstanceCapacity", "Not enough m5.large capacity.")
@@ -390,7 +376,6 @@ def test_a_pending_server_is_waited_for_without_an_ok(aws_site, clock):
 
 
 @pytest.mark.parametrize("state", ["stopping", "terminated", "shutting-down"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_to_start_a_server_that_is_stopping_or_gone(aws_site, clock, capfd, state):
     aws_site.describe(state)
     assert aws_server(clock, "start") == 176
@@ -433,7 +418,6 @@ def test_a_dry_run_with_a_wrong_code_is_refused(aws_site, clock):
     assert aws_site.aws_verbs() == ["describe-instances"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_that_aws_would_refuse_says_so(aws_site, clock, capfd):
     aws_site.describe("stopped")
     aws_site.aws_fails("start-instances", 1, "UnauthorizedOperation", "You are not authorized.")
@@ -453,7 +437,6 @@ def test_a_dry_run_of_a_running_server_writes_nothing(aws_site, clock, capfd):
     assert aws_site.calls("ssh-keyscan") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_seed_that_is_not_base32_is_refused_naming_the_settings_secret_set(aws_site, clock, capfd, monkeypatch):
     stopped_then_started(aws_site)
     monkeypatch.setenv("TOTP_SEED", "not a seed")

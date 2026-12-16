@@ -46,7 +46,6 @@ def test_state_json_gives_the_card(aws_site, clock, capfd, monkeypatch):
         "running": None, "waiting": 0, "reserved": None, "idle_since": "2027-01-15T07:35:00Z", "idle_minutes": 25}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_state_refuses_a_server_without_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))
@@ -77,7 +76,6 @@ def test_a_card_that_fails_or_answers_oddly_is_said(aws_site, clock, capfd, monk
         "card: could not be asked (card's answer is not in the form vmiao-server knows)\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_is_not_asked_at_an_address_the_settings_do_not_have(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY, monkeypatch=monkeypatch)
     aws_site.describe(("running", NEW_ADDRESS))
@@ -96,7 +94,6 @@ def test_card_is_not_asked_when_the_server_is_not_running(aws_site, clock, capfd
     assert not aws_site.ssh_log.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_stop_dialog_says_what_a_stop_would_cut_off(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS), "stopped")

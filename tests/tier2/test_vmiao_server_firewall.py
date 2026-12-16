@@ -1,7 +1,6 @@
 """Tier 2: vmiao-server firewall: whether the server's firewall lets this Mac in on its ssh port. Reads only."""
 import json
 
-import pytest
 from conftest import STUBS
 
 from servertools import awsserver
@@ -43,7 +42,6 @@ def test_says_the_firewall_lets_this_mac_in_and_lists_the_ssh_rules(aws_site, cl
     assert not aws_site.log.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_the_firewall_keeps_this_mac_out_and_what_to_add(aws_site, clock, capfd):
     set_up(aws_site, mac="192.0.2.9")
     assert aws_server(clock, "firewall") == 182
@@ -75,7 +73,6 @@ def test_gives_it_as_json(aws_site, clock, capfd):
                   {"range": "203.0.113.5/32", "description": "hotel wifi"}]}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_the_key_may_not_read_the_firewall(aws_site, clock, capfd):
     set_up(aws_site)
     aws_site.aws_fails("describe-security-groups", 1, "UnauthorizedOperation",
@@ -87,7 +84,6 @@ def test_says_when_the_key_may_not_read_the_firewall(aws_site, clock, capfd):
         "ec2:DescribeSecurityGroups.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_the_macs_address_cannot_be_found(aws_site, clock, capfd):
     set_up(aws_site)
     (aws_site.test_dir / "answers" / "curl.exit").write_text("6")
@@ -99,7 +95,6 @@ def test_says_when_the_macs_address_cannot_be_found(aws_site, clock, capfd):
     assert aws_site.calls("aws") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_that_is_not_an_address_is_refused(aws_site, clock, capfd):
     set_up(aws_site, mac="<html>")
     assert aws_server(clock, "firewall") == 174

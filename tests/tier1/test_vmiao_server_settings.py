@@ -48,7 +48,6 @@ def test_aws_server_reads_the_instance_region_secret_and_rate(tmp_path):
         "rate": Decimal("6.94"), "currency": "EUR"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_server_without_its_aws_keys(tmp_path):
     server = settings(tmp_path)["servers"]["desk"]
     with pytest.raises(awsserver.Refused) as caught:
@@ -77,7 +76,6 @@ def test_refuses_a_server_without_its_aws_keys(tmp_path):
     ("hourly_cost = -1 EUR", None),
     ("hourly_cost = 6.94 euros", None),
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_aws_key_of_the_wrong_form(tmp_path, line, message):
     key, value = line.split(" = ")
     if message is not None:   # the key given empty

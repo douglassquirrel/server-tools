@@ -60,7 +60,6 @@ def test_up_without_an_uptime_it_can_read(site, answer, capfd, monkeypatch, text
     assert capfd.readouterr().out == "server-up: gex is up (it answers over ssh).\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_not_answering_when_ssh_cannot_connect(site, capfd):
     site.ssh_fails.write_text("1\n", encoding="utf-8")
     assert server_up() == 143
@@ -68,7 +67,6 @@ def test_not_answering_when_ssh_cannot_connect(site, capfd):
     assert len(site.ssh_calls()) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_not_answering_when_ssh_hangs_past_the_time_limit(site, capfd, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_SSH_HANG", "1")
     monkeypatch.setattr(serverup, "TIME_LIMIT", 0.3)

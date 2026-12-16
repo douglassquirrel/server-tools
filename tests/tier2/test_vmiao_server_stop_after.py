@@ -22,7 +22,6 @@ def ready(site, monkeypatch, out=PLANNED, exit=0):
     site.describe(("running", OLD_ADDRESS))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asks_the_ok_then_has_card_plan_the_stop(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
@@ -54,7 +53,6 @@ def test_cancelled_tells_card_nothing(aws_site, clock, monkeypatch):
     assert card_args(aws_site) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cards_refusal_is_passed_on(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch, out="card: job 257 has already ended: name a job that waits or runs\n", exit=121)
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
@@ -65,7 +63,6 @@ def test_cards_refusal_is_passed_on(aws_site, clock, capfd, monkeypatch):
     assert "aws stop-after: card refused the stop-after (exit 121)\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_cannot_be_reached_plans_nothing(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     fails = aws_site.root / "ssh fails"
@@ -79,7 +76,6 @@ def test_a_server_that_cannot_be_reached_plans_nothing(aws_site, clock, capfd, m
 
 
 @pytest.mark.parametrize("state", ["stopped", "pending", "stopping"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_needs_a_running_server(aws_site, clock, capfd, monkeypatch, state):
     with_card(aws_site, PLANNED, monkeypatch=monkeypatch)
     aws_site.describe(state)
@@ -88,7 +84,6 @@ def test_needs_a_running_server(aws_site, clock, capfd, monkeypatch, state):
     assert aws_site.calls("osascript") == [] and card_args(aws_site) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_needs_the_settings_to_have_the_servers_address(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, PLANNED, monkeypatch=monkeypatch)
     aws_site.describe(("running", NEW_ADDRESS))
@@ -97,7 +92,6 @@ def test_needs_the_settings_to_have_the_servers_address(aws_site, clock, capfd, 
         "vmiao-server: the settings do not have the server's address yet: vmiao-server start brings them up to it\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_needs_a_card_line(aws_site, clock, capfd):
     remove_setting(aws_site.settings, "card")
     aws_site.describe(("running", OLD_ADDRESS))

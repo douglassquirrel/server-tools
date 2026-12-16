@@ -29,7 +29,6 @@ def test_reads_a_stopped_instance_with_no_address():
     '"LaunchTime": "2026-12-08T20:01:02Z"}'), ('{"State": "running", "PublicIpAddress": "-oProxy", '
     '"LaunchTime": "2026-12-08T20:01:02Z"}'), '{"State": "running", "PublicIpAddress": null, "LaunchTime": "yesterday"}',
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_answer_it_does_not_know(text):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.read_instance(text)
@@ -119,7 +118,6 @@ def test_keeps_the_form_of_the_address_line():
         "  address:203.0.113.9   \nuser", "  address:198.51.100.4   \nuser")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_to_write_when_the_section_has_no_single_address_line():
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.with_address(SETTINGS.replace("[server aws]\naddress = 203.0.113.9\n", "[server aws]\n"), "aws",

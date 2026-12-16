@@ -23,7 +23,6 @@ def test_reads_a_base32_seed_in_either_case_with_spaces(text):
 
 
 @pytest.mark.parametrize("text", ["", "   ", "GEZDGNBV1", "not base32!", "GEZDGNBVGY3TQOJ"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_seed_that_is_not_base32_without_showing_it(text):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.read_seed(text, secret_set="aws-example")
@@ -53,7 +52,6 @@ def test_takes_the_next_steps_code_for_a_phone_a_little_ahead():
 
 
 @pytest.mark.parametrize("step_offset", [-3, 2])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_code_from_outside_the_window(step_offset):
     code = awsserver.totp(RFC_KEY, NOW // 30 + step_offset)
     with pytest.raises(awsserver.Refused) as caught:
@@ -63,7 +61,6 @@ def test_refuses_a_code_from_outside_the_window(step_offset):
              "(if it keeps happening, check the phone's clock); nothing was done"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_code_already_taken():
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.accept_code("050471", RFC_KEY, NOW, last_step=37037037)
@@ -80,7 +77,6 @@ def test_refuses_an_older_code_once_a_later_one_was_taken():
 
 
 @pytest.mark.parametrize("code", ["", "05047", "0504711", "05o471", "050 471", "-50471", "０５０４７１"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_code_that_is_not_six_digits(code):
     with pytest.raises(awsserver.Refused) as caught:
         awsserver.accept_code(code, RFC_KEY, NOW, last_step=0)

@@ -177,7 +177,6 @@ def test_waiting_polls_every_15_seconds_until_the_boot_id_changes(site, answers,
     assert clock.slept == [15, 15, 15, 15]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_not_back_within_10_minutes_is_217(site, answers, dialog, holds, capfd):
     answers.happy(polls=[OLD] * 40 + [NEW])
     assert update(site) == 217

@@ -57,7 +57,6 @@ def test_names_the_server_from_the_only_one_or_from_server(aws_site, clock, capf
 
 @pytest.mark.parametrize("name", ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"])
 @pytest.mark.parametrize("verb", ["state", "start", "stop"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_without_the_aws_key_in_the_environment_and_asks_nothing(aws_site, clock, capfd, monkeypatch, name,
                                                                           verb):
     monkeypatch.setenv(name, "")
@@ -68,7 +67,6 @@ def test_refuses_without_the_aws_key_in_the_environment_and_asks_nothing(aws_sit
     assert aws_site.calls("aws") == [] and aws_site.calls("osascript") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_when_aws_is_not_installed(aws_site, clock, capfd, monkeypatch, tmp_path):
     (tmp_path / "empty").mkdir()
     monkeypatch.setenv("PATH", f"{tmp_path / 'empty'}:/bin")
@@ -77,7 +75,6 @@ def test_refuses_when_aws_is_not_installed(aws_site, clock, capfd, monkeypatch, 
         "vmiao-server: the AWS command-line tool, aws, is not installed: install it with  brew install awscli\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_passes_on_aws_s_refusal_in_its_own_words(aws_site, clock, capfd):
     aws_site.aws_fails("describe-instances", 1, "UnauthorizedOperation", "You are not authorized to perform this "
                                                                          "operation.")
@@ -87,7 +84,6 @@ def test_passes_on_aws_s_refusal_in_its_own_words(aws_site, clock, capfd):
         "this operation.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_aws_cannot_reach_aws(aws_site, clock, capfd):
     aws_site.answer("describe-instances", 1, exit=255, err="\nCould not connect to the endpoint URL: "
                                                            "\"https://ec2.eu-north-1.amazonaws.com/\"\n")
@@ -97,7 +93,6 @@ def test_says_when_aws_cannot_reach_aws(aws_site, clock, capfd):
         "\"https://ec2.eu-north-1.amazonaws.com/\"\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_answer_it_cannot_read(aws_site, clock, capfd):
     aws_site.answer("describe-instances", 1, out="<html>\n")
     assert aws_server(clock, "state") == 174
@@ -105,14 +100,12 @@ def test_refuses_an_answer_it_cannot_read(aws_site, clock, capfd):
         "vmiao-server: AWS's answer about the server is not in the form vmiao-server knows: '<html>'\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_with_no_settings_file(aws_site, clock, capfd):
     aws_site.settings.unlink()
     assert aws_server(clock, "state") == 170
     assert capfd.readouterr().err.startswith(f"vmiao-server: there is no settings file {aws_site.settings}: ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_server_with_no_aws_keys(aws_site, clock, capfd):
     text = aws_site.settings.read_text()
     aws_site.settings.write_text(text.replace("aws_instance = i-0123456789abcdef0\n", ""))
@@ -122,7 +115,6 @@ def test_refuses_a_server_with_no_aws_keys(aws_site, clock, capfd):
         "aws_instance, aws_region, aws_secret and hourly_cost\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_a_server_not_in_the_settings(aws_site, clock, capfd):
     assert aws_server(clock, "--server", "gex", "state") == 171
     assert capfd.readouterr().err == "vmiao-server: there is no server 'gex' in the settings file: it has aws\n"
@@ -136,7 +128,6 @@ def test_refuses_a_server_not_in_known_hosts(aws_site, clock, capfd):
     assert aws_site.calls("aws") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_asks_which_server_when_the_settings_name_several(aws_site, clock, capfd):
     with aws_site.settings.open("a") as settings:
         settings.write("\n[server desk]\naddress = 192.0.2.1\nuser = ana\nkey = keys/id_example\n")
@@ -145,7 +136,6 @@ def test_asks_which_server_when_the_settings_name_several(aws_site, clock, capfd
         "vmiao-server: the settings file has more than one server: name one with --server (aws, desk)\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_names_every_verb_and_exit_code(capfd):
     assert awsserver.main(["--help"]) == 0
     out = capfd.readouterr().out
@@ -158,14 +148,12 @@ def test_help_names_every_verb_and_exit_code(capfd):
 
 @pytest.mark.parametrize("args", [[], ["restart"], ["state", "--code", "123456"], ["start", "--json"],
                                   ["start", "--retry-minutes", "-1"], ["start", "--retry-minutes", "x"]])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_bad_arguments_with_exit_2(aws_site, clock, capfd, args):
     assert aws_server(clock, *args) == 2
     assert capfd.readouterr().err.startswith("usage: vmiao-server ")
     assert aws_site.calls("aws") == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_runs_as_a_program(aws_site, monkeypatch):
     import subprocess
     monkeypatch.setenv("PATH", f"{STUBS}:/bin:/usr/bin")   # /usr/bin for python3; state opens no dialog

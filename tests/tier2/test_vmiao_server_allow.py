@@ -31,7 +31,6 @@ def allow(site, clock, *args):
 
 # allow-stop
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_allow_stop_asks_in_a_dialog_and_keeps_a_signed_ok(aws_site, clock, capfd):
     allow(aws_site, clock, "--reason", "night queue")
     [call] = aws_site.calls("osascript")
@@ -107,7 +106,6 @@ def test_an_unattended_stop_uses_the_ok_given_ahead(aws_site, clock, capfd):
     assert "aws stop: used the OK given ahead (dialog, until 2027-01-15T20:00Z: night queue)\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_ok_never_covers_two_stops(aws_site, clock, capfd):
     allow(aws_site, clock)
     running_then_stopped(aws_site)
@@ -127,7 +125,6 @@ def test_an_unattended_stop_without_an_ok_is_refused(aws_site, clock, capfd):
     assert aws_site.calls("osascript") == [] and "stop-instances" not in aws_site.aws_verbs()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_ok_past_its_time_is_refused_and_recorded(aws_site, clock, capfd):
     allow(aws_site, clock, "--within", "1h")
     clock.sleep(3600)
@@ -160,7 +157,6 @@ def test_an_unattended_stop_needs_the_seed(aws_site, clock, capfd, monkeypatch):
     assert ok_file(aws_site).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unattended_stop_refuses_while_card_has_work_and_keeps_the_ok(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY, monkeypatch=monkeypatch)
     allow(aws_site, clock)

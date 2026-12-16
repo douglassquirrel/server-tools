@@ -291,7 +291,7 @@ def _reboot_and_wait(settings, server, name, boot_id, clock, sleep):
         
         if clock() - start >= BACK_WITHIN:
             print(f"server-setup: {name}: update: {name} did not come back within 10 minutes of the reboot: see "
-                  "aws-server state, or the server's console", file=sys.stderr)
+                  "vmiao-server state, or the server's console", file=sys.stderr)
             return False
 
 

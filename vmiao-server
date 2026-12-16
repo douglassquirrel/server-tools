@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""aws-server: start, stop and look at a server on AWS, with an OK for each start or stop. Run with --help."""
+"""vmiao-server: start, stop and look at a server on AWS, with an OK for each start or stop. Run with --help."""
 import os
 import sys
 

@@ -122,7 +122,7 @@ def report_text(name, state, up_seconds):
             print(f"server-up: {name} is up (it answers over ssh).")
     else:
         print(f"server-up: {name} is not answering over ssh: it may be stopped, starting, or unreachable from here. "
-              "aws-server state, with the AWS key, gives the fuller answer.")
+              "vmiao-server state, with the AWS key, gives the fuller answer.")
 
 
 def run_command(args):
