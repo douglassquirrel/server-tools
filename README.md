@@ -769,15 +769,15 @@ the card, and writes nothing.
 
 ```
 $ server-up
-server-up: aws is up (it answers over ssh), up 1d02h.
+server-up: vmiao is up (it answers over ssh), up 1d02h.
 $ server-up --json
-{"server": "aws", "state": "up", "up_seconds": 97189}
+{"server": "vmiao", "state": "up", "up_seconds": 97189}
 $ server-up --server nosuch
-server-up: there is no server 'nosuch' in the settings file: it has aws
+server-up: there is no server 'nosuch' in the settings file: it has vmiao
 ```
 
 "Up" promises only that the server answers over ssh with your key: nothing of the card or a
-service, which may still be starting. When it does not answer: `server-up: aws is not answering
+service, which may still be starting. When it does not answer: `server-up: vmiao is not answering
 over ssh: it may be stopped, starting, or unreachable from here. vmiao-server state, with the AWS
 key, gives the fuller answer.` (`--json`: `"state": "not answering"`). When the server is not set
 up, the settings' own message on stderr (`--json`: `{"server", "state": "not set up", "why"}` on
@@ -806,14 +806,14 @@ start of a long task, so that a line missing for its last step is found before i
 
 ```
 $ server-settings check
-server-settings: /Users/ana/servers.conf is right: server aws has address, user, key, card, projects and the AWS lines
+server-settings: /Users/ana/servers.conf is right: server vmiao has address, user, key, card, projects and the AWS lines
 ```
 
 A server with no AWS lines is said as `has address, user, key, card and projects`. The first wrong server stops it,
 with that server's refusal, the one every tool would give, on stderr:
 
 ```
-server-settings: /Users/ana/servers.conf: [server aws] has no projects line: add one, such as projects = /data/work (every step of server-tools needs it)
+server-settings: /Users/ana/servers.conf: [server vmiao] has no projects line: add one, such as projects = /data/work (every step of server-tools needs it)
 ```
 
 | Code | Meaning |
@@ -860,15 +860,15 @@ on the server. `hold` is the first that changes something, and only what is said
 
 ```
 $ server-setup check --card "RTX PRO 6000"
-server-setup: aws: ok: the card answers: NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, driver 595.112.07
-server-setup: aws: ok: the card's name has RTX PRO 6000
-server-setup: aws: ok: the open kernel module (Dual MIT/GPL)
-server-setup: aws: ok: all 11 installed NVIDIA packages are held
-server-setup: aws: ok: the next kernel, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, as running
-server-setup: aws: note: a reboot is wanted, for dbus, linux-image-7.0.0-1021-aws, linux-base, libc6
-server-setup: aws: check passed (5 of 5)
+server-setup: vmiao: ok: the card answers: NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, driver 595.112.07
+server-setup: vmiao: ok: the card's name has RTX PRO 6000
+server-setup: vmiao: ok: the open kernel module (Dual MIT/GPL)
+server-setup: vmiao: ok: all 11 installed NVIDIA packages are held
+server-setup: vmiao: ok: the next kernel, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, as running
+server-setup: vmiao: note: a reboot is wanted, for dbus, linux-image-7.0.0-1021-aws, linux-base, libc6
+server-setup: vmiao: check passed (5 of 5)
 $ server-setup baseline --out ~/baselines
-server-setup: aws: baseline written to /Users/ana/baselines/baseline-aws-2026-12-12T1253Z.txt (153 lines)
+server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-12-12T1253Z.txt (153 lines)
 ```
 
 | Code | Meaning |
@@ -943,13 +943,13 @@ server-setup: setup-test: hold off: removed our file /etc/apt/apt.conf.d/52serve
 server-setup: setup-test: hold off (none of 4 held, no file of ours)
 ```
 
-And on virtual Miao (host name aws), where the packages were held by hand, reading only:
+And on virtual Miao (named vmiao in the settings), where the packages were held by hand, reading only:
 
 ```
 $ server-setup hold on --dry-run
-server-setup: aws: hold on: would hold 1: linux-aws
-server-setup: aws: hold on: would write our file /etc/apt/apt.conf.d/52server-tools-hold
-server-setup: aws: --dry-run: nothing was changed
+server-setup: vmiao: hold on: would hold 1: linux-aws
+server-setup: vmiao: hold on: would write our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: vmiao: --dry-run: nothing was changed
 ```
 
 ### driver
@@ -972,14 +972,14 @@ On virtual Miao, 12 December 2026 (reading only; the hold is on there):
 
 ```
 $ server-setup driver list
-server-setup: aws: driver: nvidia-driver-595-server-open (modules linux-modules-nvidia-595-server-open-aws): installed, running 595.112.07
-server-setup: aws: driver: nvidia-driver-620-server-open (modules linux-modules-nvidia-620-server-open-aws)
-server-setup: aws: driver: nvidia-driver-580-server-open (modules linux-modules-nvidia-580-server-open-aws)
-server-setup: aws: driver: nvidia-driver-595-server (modules linux-modules-nvidia-595-server-aws): not open
+server-setup: vmiao: driver: nvidia-driver-595-server-open (modules linux-modules-nvidia-595-server-open-aws): installed, running 595.112.07
+server-setup: vmiao: driver: nvidia-driver-620-server-open (modules linux-modules-nvidia-620-server-open-aws)
+server-setup: vmiao: driver: nvidia-driver-580-server-open (modules linux-modules-nvidia-580-server-open-aws)
+server-setup: vmiao: driver: nvidia-driver-595-server (modules linux-modules-nvidia-595-server-aws): not open
 …
-server-setup: aws: driver install would choose nvidia-driver-595-server-open (installed already)
+server-setup: vmiao: driver install would choose nvidia-driver-595-server-open (installed already)
 $ server-setup driver install --driver nvidia-driver-620-server-open --dry-run
-server-setup: aws: the hold is on: run server-setup hold off first, and hold on after; nothing was installed
+server-setup: vmiao: the hold is on: run server-setup hold off first, and hold on after; nothing was installed
 ```
 
 A real install has not yet been run by this command: it waits for a GPU server where the driver may change (see
@@ -1018,20 +1018,20 @@ On virtual Miao, 13 December 2026, with the card emptied first (the list of pack
 
 ```
 $ server-setup update --dry-run
-server-setup: aws: update: would change 12 packages (2 new, 10 upgraded, 0 removed)
-server-setup: aws: update: then the hold put back, and a reboot (running kernel 7.0.0-1018-aws now)
-server-setup: aws: update: from the package lists as last fetched; the update fetches them first
-server-setup: aws: --dry-run: nothing was changed
+server-setup: vmiao: update: would change 12 packages (2 new, 10 upgraded, 0 removed)
+server-setup: vmiao: update: then the hold put back, and a reboot (running kernel 7.0.0-1018-aws now)
+server-setup: vmiao: update: from the package lists as last fetched; the update fetches them first
+server-setup: vmiao: --dry-run: nothing was changed
 $ server-setup update
-server-setup: aws: update: upgraded
-server-setup: aws: update: the kernel booted next, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, as the driver
-server-setup: aws: hold on: held 14: libnvidia-cfg1-595-server, libnvidia-compute-595-server, linux-aws, …
-server-setup: aws: hold on: wrote our file /etc/apt/apt.conf.d/52server-tools-hold
-server-setup: aws: hold complete (14 of 14 held, and our file)
-server-setup: aws: update: rebooting aws (boot 8f0b40c2-b7e7-4344-a077-f84b6949a72a)
-server-setup: aws: update: waiting for aws to come back (at most 10 minutes)
-server-setup: aws: update: back: running kernel 7.0.0-1021-aws, driver 595.112.07
-server-setup: aws: update: done: the new kernel runs and the hold is on; now run server-setup check
+server-setup: vmiao: update: upgraded
+server-setup: vmiao: update: the kernel booted next, 7.0.0-1021-aws, has the NVIDIA module 595.112.07, as the driver
+server-setup: vmiao: hold on: held 14: libnvidia-cfg1-595-server, libnvidia-compute-595-server, linux-aws, …
+server-setup: vmiao: hold on: wrote our file /etc/apt/apt.conf.d/52server-tools-hold
+server-setup: vmiao: hold complete (14 of 14 held, and our file)
+server-setup: vmiao: update: rebooting vmiao (boot 8f0b40c2-b7e7-4344-a077-f84b6949a72a)
+server-setup: vmiao: update: waiting for vmiao to come back (at most 10 minutes)
+server-setup: vmiao: update: back: running kernel 7.0.0-1021-aws, driver 595.112.07
+server-setup: vmiao: update: done: the new kernel runs and the hold is on; now run server-setup check
 ```
 
 From the start, the dialog included, to `done`: 76 seconds. The card must be empty: a service card left loaded after a job
@@ -1054,7 +1054,7 @@ and the account that logged in behind it, through sudo too.
   session of the settings file's user then goes through our wrapper: a session that sends a command (every tool here)
   runs it exactly as before, its output, errors and exit code unchanged; a person at a terminal is recorded by tlog, or,
   if tlog cannot record, still gets a shell, told the session is not recorded. The audit log is kept to 10 files of
-  200 MB (about a day on aws), the oldest dropped. Ubuntu's message of the day is turned off for every ssh session:
+  200 MB (about a day on vmiao), the oldest dropped. Ubuntu's message of the day is turned off for every ssh session:
   it ran about 50 programs at every tool call; people lose its banner (`run-parts /etc/update-motd.d` shows it).
 - **The ssh setting is made safely**: before sshd is reloaded, a timer is set to take the setting out again in two
   minutes, and only a new ssh call that comes through the wrapper stops it. If that call fails, `log on` says so (222)
@@ -1234,11 +1234,11 @@ server-job --here VERB ...     (each verb and its flags as above)
 ```
 
 For a program on the server that must start, watch or stop a run with no Mac: run server-job there, from
-server-tools' install (`/data/work/server-tools/current/server-job` on aws, put there by `server-card install`). With
+server-tools' install (`/data/work/server-tools/current/server-job` on vmiao, put there by `server-card install`). With
 `--here` it reads no settings file and uses no ssh: each verb's script is the very one it would send through ssh,
 given to the server's own `sh`, with `sudo -n` in front for `start` and `stop` when the account is not root. The units
 and files are the same, so a run started from the Mac is seen, waited for and stopped with `--here`, and the other way
-round. A run uses the account that runs server-job (root on aws). Messages say `this server` where they would name
+round. A run uses the account that runs server-job (root on vmiao). Messages say `this server` where they would name
 the server.
 
 - `--here` with `--settings` or `--server`: 2, `server-job: --here runs on this server itself and reads no settings:
@@ -1264,7 +1264,7 @@ server-job: this server: server-tools/here-a: ended 2026-12-14T02:28:25Z with ex
 server-job: this server: server-tools/here-b: ended 2026-12-14T02:28:08Z by stop (started 2026-12-14T02:28:07Z)
 ```
 
-and from the Mac, `server-job status --who server-tools --name here-b` said `server-job: aws: server-tools/here-b: ended
+and from the Mac, `server-job status --who server-tools --name here-b` said `server-job: vmiao: server-tools/here-b: ended
 2026-12-14T02:28:08Z by stop (started 2026-12-14T02:28:07Z)`.
 
 ## card-view
@@ -1278,7 +1278,7 @@ page's link, opens it, and serves it until you press Ctrl-C (or close the window
 
 ```
 $ card-view
-card-view is serving aws's card at http://127.0.0.1:8418/?t=…
+card-view is serving vmiao's card at http://127.0.0.1:8418/?t=…
 It runs only while this command runs: stop it with Ctrl-C.
 ^Ccard-view stopped.
 ```
@@ -1454,7 +1454,7 @@ settings file as `server-card` does (`--settings`, else `SERVER_TOOLS_SETTINGS`,
 named there and in its known_hosts. The server needs `tar` and `python3`. Like every tool here it refuses a server
 whose section lacks a line some step needs (`card`, `projects`, the AWS lines all or none), with one exception: a
 plain `get`, which needs none of them, so that results can always be copied home. It says each missing line on stderr
-(`server-copy: FILE: [server aws] has no projects line (not needed to copy files home): add one`) and copies as usual.
+(`server-copy: FILE: [server vmiao] has no projects line (not needed to copy files home): add one`) and copies as usual.
 `get --remove` still needs `projects`, and refuses without it.
 
 ```
@@ -1588,7 +1588,7 @@ and nowhere else:
 
 ```
 secrets run aws-example -- vmiao-server state
-aws: running at 203.0.113.7 since 2026-12-09T06:35Z (7 h 53 min, about 54.71 EUR at 6.94 EUR an hour)
+vmiao: running at 203.0.113.7 since 2026-12-09T06:35Z (7 h 53 min, about 54.71 EUR at 6.94 EUR an hour)
 ```
 
 (`secrets` is lobster-tools' command; any way of putting the variables in the environment will do.)
@@ -1601,7 +1601,7 @@ The server's section of the settings file (the same file the other tools read) g
 none of them secret:
 
 ```
-[server aws]
+[server vmiao]
 address = 203.0.113.7
 user = root
 key = ~/.ssh/server-key
@@ -1621,7 +1621,7 @@ Like every command here, vmiao-server refuses a server whose section lacks a lin
 that costs money must always be stoppable. It says each missing line on stderr and stops the server as usual:
 
 ```
-vmiao-server: /Users/ana/servers.conf: [server aws] has no projects line (not needed to stop the server): add one
+vmiao-server: /Users/ana/servers.conf: [server vmiao] has no projects line (not needed to stop the server): add one
 ```
 
 ### state
@@ -1650,7 +1650,7 @@ while it waits for a start or a stop, but never under `--dry-run`), it writes it
 that a program with no AWS key can say "running since 06:00Z" and the cost:
 
 ```
-{"server": "aws", "state": "running", "since": "2027-01-15T06:00:00Z", "minutes": 120, "cost": 13.88, "currency": "EUR", "read": "2027-01-15T08:00:00Z"}
+{"server": "vmiao", "state": "running", "since": "2027-01-15T06:00:00Z", "minutes": 120, "cost": 13.88, "currency": "EUR", "read": "2027-01-15T08:00:00Z"}
 ```
 
 It is `state --json`'s answer without the address and the card, with `read`, when AWS was asked.
@@ -1662,7 +1662,7 @@ file that cannot be written is said on stderr (`vmiao-server: the state file PAT
 
 A stopped server is started, and a running one stopped, only with an OK for that one action:
 
-- **On the Mac, a dialog**: "Start the AWS server aws? It costs about 6.94 EUR an hour while it
+- **On the Mac, a dialog**: "Start the AWS server vmiao? It costs about 6.94 EUR an hour while it
   runs." (or, to stop, how long it has run, what it has cost and what is on the card, as `state`
   says it: "On the card: job 7 running for film-director. A stop cuts that off."), with Cancel as
   the default. A stop prints the card line before it asks, with `--code` too.
@@ -1692,12 +1692,12 @@ own dry run, which checks the key may start or stop the server and changes nothi
 
 ```
 $ secrets run aws-example -- vmiao-server start --dry-run
-aws is running at 203.0.113.7
+vmiao is running at 203.0.113.7
 the settings already have that address
 ```
 
 (A running server needs no start; for a stopped one the dry run says `dry run: AWS says it would
-start aws; nothing was started`.)
+start vmiao; nothing was started`.)
 
 Every start and stop is recorded in the settings' log folder, in `aws-server-YYYY-MM-DD.log`: the
 folder it was run from, each asking and its answer, each request to AWS and what came back, the
@@ -1733,7 +1733,7 @@ done), the OK is given beforehand, for one stop:
 secrets run aws-example -- vmiao-server allow-stop --within 12h --reason "night queue"
 ```
 
-asks in the dialog ("Allow the AWS server aws to be stopped once, without asking, until
+asks in the dialog ("Allow the AWS server vmiao to be stopped once, without asking, until
 20:00Z? (night queue)"), or takes `--code`, and keeps the OK in `aws-server-stop-allowed.json` in
 the log folder, signed with `TOTP_SEED`, so no OK written by hand is taken. `--within` is a
 number and `m` or `h`, at most `24h`. A new one replaces one not used.
@@ -1750,7 +1750,7 @@ checks the OK without using it.
 secrets run aws-example -- vmiao-server stop-after 257 --within 12h
 ```
 
-asks for the OK ("Let the AWS server aws stop itself after job 257 ends and the card is empty,
+asks for the OK ("Let the AWS server vmiao stop itself after job 257 ends and the card is empty,
 until 20:00Z?", or `--code`), then has `card` on the server plan it (`card stop-after`, above), so
 the Mac need not stay awake. It needs the server running, at the address in the settings, with a
 `card` line, and `SHUTDOWN` in the server's `card.conf`. `card`'s own words are passed on; a
@@ -1766,7 +1766,7 @@ removal:
 
 ```
 the Mac's address now: 198.51.100.4
-aws: the firewall lets this Mac in on ssh (port 22), by 198.51.100.0/24 (home)
+vmiao: the firewall lets this Mac in on ssh (port 22), by 198.51.100.0/24 (home)
 rules for ssh (port 22):
   198.51.100.0/24  home
   203.0.113.5/32  hotel wifi
@@ -1793,12 +1793,12 @@ to add: 192.0.2.9/32 to sg-0123456789abcdef0, for ssh (port 22)
 to remove: 203.0.113.5/32 from sg-0fedcba9876543210 (vmiao-server let-me-in 2027-01-14T19:30Z)
 added 192.0.2.9/32 to sg-0123456789abcdef0
 removed 203.0.113.5/32 from sg-0fedcba9876543210
-aws: this Mac (192.0.2.9) is let in on ssh (port 22)
+vmiao: this Mac (192.0.2.9) is let in on ssh (port 22)
 ```
 
 The dialog names each old rule by its address and when it was added (in UTC, read from its description): "Let this
-Mac (192.0.2.9) in to the AWS server aws on ssh (port 22), and remove the old firewall rule that lets in 203.0.113.5,
-added yesterday at 19:30 UTC?"; with only old rules to remove, "Remove the firewall rule on the AWS server aws that
+Mac (192.0.2.9) in to the AWS server vmiao on ssh (port 22), and remove the old firewall rule that lets in 203.0.113.5,
+added yesterday at 19:30 UTC?"; with only old rules to remove, "Remove the firewall rule on the AWS server vmiao that
 lets in 203.0.113.5, added by let-me-in yesterday at 19:30 UTC?".
 
 (from the tests' stand-ins.) With nothing to do (let in, no old rule of its
@@ -1866,7 +1866,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 
 - `server-setup driver install` has not yet installed a driver for real: its every refusal and its dry run were tried
   on aws and on a throwaway Ubuntu machine, but an install needs a GPU server whose driver may change (a second
-  instance, or aws in a deliberate window with the card empty), each on the owner's word. The approval is a dialog on
+  instance, or virtual Miao in a deliberate window with the card empty), each on the owner's word. The approval is a dialog on
   the Mac only: there is no `--code` for it, as vmiao-server has.
 - `card` does not see or reserve the card from another machine by itself: run it over SSH.
 - It cannot pause a job in place: freezing a job keeps its card memory, so a stoppable job is
@@ -2136,7 +2136,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the kernel the server boots next, and writes its own apt file so that unattended-upgrades leaves them alone; `hold
   off` undoes exactly that. New codes 206, 207, 208 (see "server-setup"). Written by Miao through `lmt-code` (two
   tasks: three rounds, two of them mending, then one round; lint tidies here). Tried on a throwaway Ubuntu machine;
-  on aws, held since 19:16Z (14 packages and our file).
+  on vmiao, held since 19:16Z (14 packages and our file).
 - 12 December 2026: `server-setup driver list` and `driver install [--driver NAME] [--dry-run]`: the NVIDIA drivers
   Ubuntu offers the server, and one installed Ubuntu's own way, only with the hold off, the card idle and an OK in a
   dialog on the Mac. New codes 209 to 214. `--help` now says what server-setup does (no longer "Read a server").
@@ -2182,7 +2182,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   parts were written here, not by Miao, while the card was in use.
 - 14 December 2026: **`server-job --here`** runs server-job on the server itself, with no ssh and no settings file,
   for a program there that starts and watches runs with no Mac (see "server-job --here"). The same units and files as
-  from the Mac. Without `--here` nothing changes. `server-card install` now sends `server-job` too; installed on aws
+  from the Mac. Without `--here` nothing changes. `server-card install` now sends `server-job` too; installed on vmiao
   at 02:27Z (9f191ab581f5). Written by Miao through `lmt-code` (three tasks, one round each).
 - 14 December 2026: **card says so when its user may not read or write the queue folder** (131: `cannot write the
   queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner`), in place of a Python
@@ -2214,7 +2214,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   "virtual Miao" where they said "the AWS server". The files it writes keep their names (`aws-server-state-NAME.json`,
   `aws-server-DATE.log`, `aws-server-stop-allowed.json`, `aws-server-last-code`) so that what reads them keeps working, and a
   firewall rule whose description starts `aws-server let-me-in` is still taken as the command's own (new rules start
-  `vmiao-server let-me-in`). The server's name in the settings file is not changed. Words written by Miao through `lmt-code`
+  `vmiao-server let-me-in`). The server is now named `vmiao` in the shared settings file (it was `aws`): `--server aws` becomes `--server vmiao`, and the state file is `aws-server-state-vmiao.json`. Words written by Miao through `lmt-code`
   (tasks 90a, 90b, 90c, 91 and 92).
 
 ## Contributing
