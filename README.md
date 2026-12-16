@@ -841,10 +841,12 @@ server-setup [--settings FILE] [--server NAME] block keep|status|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] block report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] names start [--minutes N]
 server-setup [--settings FILE] [--server NAME] names stop|report [--out FOLDER]
+server-setup [--settings FILE] [--server NAME] memlog start [--minutes N]
+server-setup [--settings FILE] [--server NAME] memlog stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PATH]... [--checksums]
 ```
 
-The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names` and `freeze` (below, "The
+The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
 offline kit"). Each verb finds and checks the server as every tool does. `inspect`,
 `check` and `baseline` **only read**: one ssh call each, whose command (fixed, nothing of yours in it) changes nothing
 on the server. `hold` is the first that changes something, and only what is said under "hold" below.
@@ -903,7 +905,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 225 | `block`: the read or the change failed on the server (or, for `block report`, the read) |
 | 226 | `block on`: a new ssh call did not come through; the block goes by itself at its time |
 | 227 | `block on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
-| 228 | `names`: the read or the change failed on the server |
+| 228 | `names` and `memlog`: the read or the change failed on the server |
 | 229 | `freeze`: the read failed on the server, or ended before its end (nothing is written) |
 | 230 | `freeze`: a `--models` path is not on the server (the rest is written) |
 
@@ -1089,7 +1091,7 @@ server-setup: setup-test: log off: the change was made
 server-setup: setup-test: log off: done: none of our files, Ubuntu's message of the day on again; tlog and auditd stay installed
 ```
 
-### The offline kit: block, names and freeze
+### The offline kit: block, names, memlog and freeze
 
 For a test of a program that should need no internet (a model served offline, Open WebUI): stop the server's outgoing
 connections for a while and see what tried to get out and who asked for names, then record exactly what the server has,
@@ -1114,6 +1116,14 @@ where it must be (as `log` is). Nothing here is kept on the server past a reboot
   service of its own) and stops by itself after N minutes (default 90); `names stop` stops it sooner; **`names report
   [--out FOLDER]`** counts the names asked since it began, by name and type, and with `--out` writes them to a new file
   `names-report-SINCE.txt`.
+- **`memlog start [--minutes N]`** records, every 5 seconds, the main memory in use (total less what is available), the
+  swap in use and the card's memory in use (`nvidia-smi`; none where there is no card), in a service of its own
+  (`server-tools-memlog`) that writes `/run/server-tools-memlog.csv` (gone at a reboot) and stops by itself after N
+  minutes (1 to 1440, default 90); already sampling: nothing changes. `memlog stop` stops it sooner. **`memlog report
+  [--out FOLDER]`** reads only: how many samples, the peak of each with the time it was first seen, and any program the
+  kernel killed for lack of memory (`journalctl -k`); with `--out` it writes, on the Mac, new files
+  `memlog-report-SINCE.txt` and `memlog-SINCE.csv` in FOLDER, never over another. Whether a peak is too high is yours to
+  judge: the tool only records. `--dry-run` is refused for `memlog`.
 - **`freeze --out FOLDER [--models PATH]... [--checksums]`** reads only and writes **on the Mac**, in FOLDER (made if
   missing), two new files: `freeze-YYYY-MM-DDTHHMMZ.txt`, the system and kernel, the card and driver, every Debian
   package with its version, and every Python environment under the server's `projects` folder with its packages (read by
@@ -2216,6 +2226,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   firewall rule whose description starts `aws-server let-me-in` is still taken as the command's own (new rules start
   `vmiao-server let-me-in`). The server is now named `vmiao` in the shared settings file (it was `aws`): `--server aws` becomes `--server vmiao`, and the state file is `aws-server-state-vmiao.json`. Words written by Miao through `lmt-code`
   (tasks 90a, 90b, 90c, 91 and 92).
+- 16 December 2026: **`server-setup memlog start|stop|report`** (new): records main memory, swap and the card's memory every
+  5 seconds through a test window, with the peaks and what the kernel killed for lack of memory (see "The offline kit").
+  The refusals of `--minutes` and `--out` now name memlog as well (`--minutes is for block on, names start and memlog
+  start`; `--out is for block report, names report and memlog report`). Exit 228 now also covers `memlog`. Its server side
+  was tried by hand on virtual Miao; a real run through `server-setup` is still to be recorded here.
 
 ## Contributing
 
