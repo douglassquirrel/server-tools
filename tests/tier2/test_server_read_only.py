@@ -169,6 +169,14 @@ def test_on_that_did_not_take_is_not_called_done(machine, capfd, monkeypatch):
     assert not (machine.root / OURS).exists()
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
+def test_on_where_our_file_cannot_be_written(machine, capfd):
+    (machine.root / "etc/default/grub.d").chmod(0o555)
+    assert read_only("on") == 245
+    assert capfd.readouterr() == ("", said(f"/{OURS} cannot be written: Permission denied; nothing was changed", verb="on"))
+    assert machine.calls() == []
+
+
 # Status
 
 def test_status_passes_when_it_is_on(machine, capfd):
