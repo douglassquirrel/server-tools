@@ -496,6 +496,46 @@ read). From an invented folder:
 loaded: alpha (38G), beta (58G): 96.0G of the card's 95.6G
 ```
 
+### card install-release
+
+```
+card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run]
+card install-release --back NAME [--projects FOLDER] [--dry-run]
+```
+
+On the box, by hand, as the user who owns `/data/work` (root): puts a release file from the stick in `FOLDER/NAME/releases/ID` and
+switches `FOLDER/NAME/current` to it by one rename. The stick may be mounted read only: the file is read and never changed.
+**No card folder and no `card.conf` are needed.** FOLDER is the projects folder: `--projects`, else the one card is installed in
+(`PROJECTS/server-tools/releases/ID`; from a checkout it is refused, 2: give `--projects`). With the read-only root on, only
+`/data/work` is written, so it works with no maintenance start.
+
+It checks the file whole first (the header, the size, the SHA-256, the project's name, and that no member of the tar is an absolute
+path, has `..` or is a link out of the release): a file damaged or cut short is refused (132) and **nothing is changed**. It
+unpacks into `releases/ID.partial` and renames it whole, and only then switches `current`, so a stick pulled out half-way leaves
+`current` as it was (a `.partial` left is cleared at the next run). Files keep their execute bits and lose write for group and others;
+`INSTALLED` holds `NAME ID`, the time of the install and `made: TIME`. **Nothing old is deleted, and a program running keeps the
+code it started with.** Whether it must be stopped before `current` is switched is each project's to say.
+
+- The same release again: `card: nothing to do: NAME ID is the current release already.`, exit 0, nothing changed.
+- **An older release** (its `made` before the current one's) is refused (132), naming `--back`; `--allow-older` installs it all the same.
+- A release already on the box is switched to without being unpacked again.
+- **`--back NAME`** is the way back: it switches `current` to the release installed just before the current one (by the time in
+  `INSTALLED`), one step at a time. Two installs in the same second cannot be told apart (it says there is no release before).
+- `--dry-run` says what would be done and changes nothing.
+
+```
+$ card install-release /mnt/stick/releases/film-try-92712a2e2c7b.release
+card: installed film-try 92712a2e2c7b (made 2026-12-19T11:02:44Z): /data/work/film-try/current now points to releases/92712a2e2c7b (it pointed nowhere).
+$ card install-release --back film-try
+card: went back: /data/work/film-try/current now points to releases/7c8452c0ac5c (film-try 7c8452c0ac5c, installed 2026-12-19T11:03:07Z; it pointed to releases/1fe2d0179eab).
+```
+
+(Tried on a throwaway Ubuntu machine: three releases from a second disk mounted read only, two restarts with the read-only root on; `/data/work`
+kept every release and `current`, a file written in `/etc` was gone. Not yet on the real box, or from a real stick: what device the
+stick has and whether the box's kernel mounts its filesystem is a check by hand on the day.) Exit codes: 132 the file is refused or
+cannot be read, an older release without `--allow-older`, or no release to go back to; 133 the release could not be put in its folder, or
+`current` could not be switched; 2 bad arguments.
+
 ## after-job
 
 ```
@@ -614,7 +654,7 @@ server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VER
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop` and `window` (or `install`, server-card's own: below); its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop` and `window` (or `install` and `bundle`, server-card's own: below); its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 ```
@@ -653,7 +693,7 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 141 | the server is refused: not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped) |
-| 144 | `install`: it could not be done (no commit, changes not committed, git failing, or the copy failing on the server: the message says which) |
+| 144 | `install`, `bundle`: it could not be done (no commit, changes not committed, git failing, or the copy failing on the server: the message says which) |
 
 ### server-card install
 
@@ -726,6 +766,34 @@ server-card: installed model-bench-tools 1eb23c3a1b2c on gex: /data/work/model-b
 (from the tests' stand-ins: not yet run against the real server.) Refusals, each 144 and before anything is sent:
 `FOLDER is not a git checkout`, `FOLDER is not the top folder of its checkout (PREFIX within it)`, `FOLDER has changes
 not committed`, `no commit REF in FOLDER`.
+
+### server-card bundle
+
+```
+server-card bundle --out FOLDER [--commit REF] [--dry-run]
+server-card bundle --out FOLDER --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]
+```
+
+For the box that has no network (Miao after `network off`): a project's committed files as **one checked file**, to be carried on a
+stick and installed there with `card install-release` (below). It runs on the Mac, uses no ssh and no settings file, and writes
+`FOLDER/PROJECT-ID.release` (ID: the commit's first 12 characters), **never over a file** (144), written whole (a `.partial` renamed) and
+read back through the same checks `install-release` makes before it is kept. The first form is server-tools' own tools
+(`card`, `server-job`, `server-boot`, `servertools/`, from this checkout; changes not committed there refuse it, as `install` does);
+the second, another project's whole committed tree, from FOLDER's latest commit or `--commit REF` (a name `server-tools` is refused:
+the own tools are the first form). `--dry-run` says the file's name and writes nothing.
+
+The file is a text header (`format: 1`, `project`, `id`, `commit`, `made`, `size`, `sha256`, one per line), a blank line and the tar
+of `git archive`. `size` and `sha256` are the tar's.
+
+```
+$ server-card bundle --out /Volumes/T7/releases/server-tools
+server-card: wrote /Volumes/T7/releases/server-tools/server-tools-87be082cb4d2.release: server-tools 87be082cb4d2 (made 2026-12-19T11:00:56Z), 788692 bytes, SHA-256 efb8ca89...cfead50da849 of the file; install it on the box with card install-release.
+```
+
+(Tried on a throwaway Ubuntu machine, with a second disk as the stick: `kept-scripts/try-install-release.sh`; not yet on the real box or a real stick.)
+Refusals, each 144 and with `nothing was written`: `FOLDER is not a folder`, the file is there already, a checkout that is no git checkout or
+has changes not committed, no such commit, `git made an archive that is no release`, the file could not be written (the stick is
+full). A flag shortened, repeated or given as `--flag=value`, `--out` missing, or `--who` without `--checkout` is 2, with the usage.
 
 ## card-pause
 
@@ -2294,13 +2362,15 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
 | 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; the job was not run | the message names the service; stop it by hand, or mend its STOP, and run the job again |
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`) | run card as the user that owns the queue folder, or ask that user |
+| 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, or there is no release to go back to: nothing was changed |
+| 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 3025 tests, about 150 seconds, coverage 97%
+.venv/bin/pytest          # the whole suite: 3132 tests, about 160 seconds, coverage 97%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -2357,6 +2427,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 19 December 2026: `server-card bundle` and `card install-release` are new (qiang's Request 14): a project's committed files as one checked release file for the T7 and, at the box, by hand, its install with the old release kept, `--allow-older` and `--back NAME`; they work with the read-only root on (only `/data/work` is written) and need no card folder. Written by Miao through `lmt-code` (tasks 119 to 124, tests first; one mending round). Tried on a throwaway Ubuntu machine with a second disk as the stick, across two restarts with the read-only root on (`kept-scripts/try-install-release.sh`); not yet on the real box or a real stick. `server-card install` is unchanged.
 - 19 December 2026: `server-setup folder-links` is new: folders on `/data/work` and links to them (`/data/hf`, `/data/card-queue`), so that what is written there is kept under the read-only root. `read-only on` is refused where `/data/work` is not a disk of its own (`--work-on-the-system-disk` for a test machine). Written by Miao through `lmt-code` (tasks 116 to 118; 116 in three rounds, the others in one), tried across two restarts on a throwaway Ubuntu machine.
 - 19 December 2026: `server-setup network open` run again on a window that is open now moves its limit (counted from now; the start stays), and takes 1 to 365 days (it was 1 to 14); it used to refuse with 241. Written by Miao through `lmt-code` (tasks 114 and 115, one round each, adopted as they were); tried on a throwaway Ubuntu machine.
 - 19 December 2026: `server-card install` carries `server-boot` too, with `card`, `server-job` and `servertools/` (Miao's task 113, one round).
