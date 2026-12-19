@@ -49,6 +49,15 @@ def not_at_the_keyboard():
     return None
 
 
+def layered():
+    """Whether the system disk is read-only under a layer in memory (server-setup read-only), so that nothing written there is kept."""
+    try:
+        text = (ROOT / "proc/mounts").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return any(words[1:3] == ["/", "overlay"] for words in map(str.split, text.splitlines()))
+
+
 def _run(*argv):
     """Run a program; why it failed, or None."""
     try:
@@ -195,6 +204,9 @@ def network_off(dry_run, now):
     why = None if dry_run else not_at_the_keyboard()
     if why:
         return run.fail(f"run it at the machine's own keyboard: {why}; nothing was changed", 238)
+    if layered():
+        return run.fail("the system disk is read-only under a layer in memory, so what keeps the network closed would be gone at the next start: "
+                        "server-setup read-only off first, and restart; nothing was changed", 238)
     try:
         facts = run.read()
     except _Failed as failed:

@@ -374,7 +374,6 @@ def test_with_no_dracut_the_boot_image_is_left_alone(machine):
     assert (machine.calls("update-initramfs"), (machine.root / "etc/dracut.conf.d").exists()) == ([], False)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_under_a_read_only_system_disk_it_is_refused(machine, capfd):
     """What it writes would go to the layer in memory, and the network would open again at the next start."""
     machine.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")
