@@ -445,7 +445,6 @@ def test_a_package_that_cannot_be_unpacked_is_said(box, tmp_path, capfd):
                               "started\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_macos_puts_beside_the_packages_is_no_package(box, tmp_path, capfd):
     """On an exFAT drive macOS keeps a file ._NAME beside each file it writes (seen on 19 December 2026)."""
     (tmp_path / "._bad.deb").write_bytes(b"")
