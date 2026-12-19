@@ -187,6 +187,30 @@ def test_on_after_off_and_before_the_restart_waits_for_it(machine, capfd):
     assert machine.calls() == before
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_on_is_refused_where_work_is_not_a_disk_of_its_own(machine, capfd):
+    machine.write("proc/mounts", PLAIN + BOOT + OTHERS.replace("/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n", ""))
+    assert serverreadonly.turn_on(False, False, False) == 244
+    assert capfd.readouterr() == ("", said(
+        "/data/work is not a disk of its own: what is written there is in the memory layer, and gone at the next start; mount its disk first "
+        "(to go on all the same: --work-on-the-system-disk); nothing was changed", verb="on"))
+    assert (machine.calls(), (machine.root / OURS).exists()) == ([], False)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_on_dry_run_is_refused_the_same_where_work_is_not_a_disk_of_its_own(machine, capfd):
+    machine.write("proc/mounts", PLAIN + OTHERS.replace("/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n", ""))
+    assert serverreadonly.turn_on(False, True, False) == 244
+    assert "is not a disk of its own" in capfd.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_on_where_work_is_not_a_disk_of_its_own_if_told(machine):
+    machine.write("proc/mounts", PLAIN + BOOT + OTHERS.replace("/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n", ""))
+    assert serverreadonly.turn_on(False, False, True) == 0
+    assert "rd.overlay" in machine.read(CONFIG)
+
+
 # Status
 
 def test_status_passes_when_it_is_on(machine, capfd):
