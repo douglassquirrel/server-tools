@@ -846,9 +846,12 @@ server-setup [--settings FILE] [--server NAME] memlog start [--minutes N]
 server-setup [--settings FILE] [--server NAME] memlog stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PATH]... [--checksums]
 server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]
+server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]
 server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...
              [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]
              [--out FOLDER] [--dry-run]
+server-setup [--settings FILE] [--server NAME] network status [--here]
+server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup network off --here [--dry-run]
 ```
 
@@ -917,10 +920,14 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 231 | `first-boot`: the hold is on (`update` is for later) |
 | 232 | `first-boot`: the read or the change failed on the server, or did not take |
 | 233 | `first-boot`: not approved in the dialog |
+| 234 | `accept`: a check was not ok, or the read failed |
+| 235 | `accept`: the expected values cannot be read, or the report cannot be written |
 | 236 | `accept --burn-in`: something was not ok, or it was stopped by hand |
 | 237 | `accept --burn-in`: refused before anything was started, or its report cannot be written |
 | 238 | `network off`: refused or not confirmed: nothing was changed |
 | 239 | `network off`: something is still open, or what keeps it closed cannot be written |
+| 240 | `network status`: something is open, or the read failed |
+| 241 | `network open`: a window is open already, or its record cannot be written |
 
 ### first-boot
 
@@ -952,6 +959,47 @@ server-setup: setup-test: first-boot: would remove snapd and keep it out (our fi
 server-setup: setup-test: first-boot: would upgrade 9 packages (by the package lists as last fetched; it fetches them first)
 server-setup: setup-test: first-boot: would install 2 packages: libgl1, cmatrix
 server-setup: setup-test: --dry-run: nothing was changed
+```
+
+### accept
+
+```
+server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]
+```
+
+Looks a new machine over and says one line a check: its processor, release, kernel, graphics card, memory, disks, the disks' health, the hardware
+errors in the kernel's log, its network links and radios. It only reads. Over ssh, or with `--here` at the machine itself, as root, with no
+settings file; the lines are the same. Each is `ok`, `NOT OK` or `to note`. Exit 0 when nothing is `NOT OK`, else 234.
+
+**What is expected comes from a file** you write from the machine's order or build sheet, `--expect FILE`: `KEY=VALUE` lines, `#` for a comment. A key
+you leave out is only noted. Without the file only the disks' health and the kernel's errors are judged, and it says so.
+
+| Key | Example | ok when |
+|---|---|---|
+| `PROCESSOR`, `RELEASE`, `CARD` | `CARD=Example RTX 9` | the text is in what the machine says |
+| `DRIVER` | `DRIVER=595` | the driver's version is that, or begins with it and a dot |
+| `CUDA` | `CUDA=13.2` | at least that version |
+| `CARD_MEMORY`, `MEMORY` | `MEMORY=250G` | at least that many GiB |
+| `CARD_POWER` | `CARD_POWER=600W` | exactly that power limit |
+| `MODULES` | `MODULES=4x64G` | that many memory modules, all alike, of that size |
+| `DISK` (once for each) | `DISK=2T Example SSD` | a disk within a tenth of that size, with that text in its model |
+| `DISK_HOURS` | `DISK_HOURS=50` | no disk has been on for longer |
+
+With no graphics driver yet the card is only seen on the bus and `to note`: run it again once the driver is in. The disks' health needs `smartctl`
+(Ubuntu's `smartmontools`) on the machine; without it, it is `to note`. `--out FOLDER` also writes the lines to a file of its own there, never
+over another.
+
+On virtual Miao (a rented server), over ssh, 19 December 2026, some lines left out:
+
+```
+$ server-setup accept --expect vmiao-expect.conf
+server-setup: vmiao: accept: ok: the release: Ubuntu 26.04.1 LTS (expected 26.04)
+server-setup: vmiao: accept: ok: the card: NVIDIA RTX PRO 6000 Blackwell Server Edition (expected one RTX PRO 6000 Blackwell)
+server-setup: vmiao: accept: ok: the card's power limit: 600 W (expected 600 W)
+server-setup: vmiao: accept: ok: the driver's CUDA: 13.2 (expected at least 13.2)
+server-setup: vmiao: accept: to note: the memory: 124.8 GiB
+server-setup: vmiao: accept: ok: hardware errors in the kernel's log: none (expected none)
+server-setup: vmiao: accept: accept passed: 7 ok, 12 to note
 ```
 
 ### accept --burn-in
@@ -1002,7 +1050,48 @@ $ sudo ./server-setup accept --here --burn-in disks --blank-disk /dev/vdb --prog
 server-setup: here: accept: /dev/vdb is not blank: it holds gpt; nothing was started
 ```
 
-(Two more lines about disks left out.) The card part has not yet been tried on a real card.
+(Two more lines about disks left out.) And the card, on virtual Miao, 19 December 2026, 90 seconds in place of an hour, with a load that holds about
+90 GB of the card and multiplies large tables:
+
+```
+server-setup: here: accept: ok: the card's load: ran for 1m (expected to run for 1m)
+server-setup: here: accept: ok: the card's power: at most 601 W (expected at least 480 W, 80% of its 600 W limit)
+server-setup: here: accept: to note: the card's temperature: at most 69 C
+server-setup: here: accept: burn-in card passed: 3 ok, 4 to note
+```
+
+On a server others use, start the card's part through `card run`, so that it waits its turn; the memory part takes 90% of the memory.
+
+### network open and network status
+
+```
+server-setup [--settings FILE] [--server NAME] network open --days N [--here]
+server-setup [--settings FILE] [--server NAME] network status [--here]
+```
+
+For a machine that has a network only while it is set up. `network open` writes down when the set-up began and by when it must end, 1 to 14 days
+later, in `/etc/server-tools/network-window`; it opens nothing. `network status` and `check` then say when the limit is past: a reminder, not a
+stop. A window that is open already is left as it is (241); a closed one may be opened again.
+
+`network status` shows in one report whether the network is closed, and only reads: each link (down, with no address), each radio (blocked), the
+default route (none), the Wi-Fi and Bluetooth modules (kept from loading), the links at the next start (kept down), connections with other machines
+(none), whether an address was taken since this start, what `block`'s log saw trying to get out, and the set-up window. Exit 0 only when nothing is
+open, else 240. Before `network off` it rightly shows the network open; after it, it passes only once the machine has been restarted.
+
+On a throwaway Ubuntu machine, at the first start after `network off`, 19 December 2026:
+
+```
+$ sudo ./server-setup network status --here
+server-setup: here: network status: ok: the link eth0: down, no address (expected down, no address)
+server-setup: here: network status: ok: the default route: none (expected none)
+server-setup: here: network status: ok: the Wi-Fi and Bluetooth modules: kept from loading (expected kept from loading)
+server-setup: here: network status: ok: the links at the next start: kept down (expected kept down)
+server-setup: here: network status: ok: connections with other machines: none (expected none)
+server-setup: here: network status: ok: the network since this start: no address was taken (expected no address was taken)
+server-setup: here: network status: to note: what tried to get out since this start: not known: server-setup block is not on here
+server-setup: here: network status: ok: the set-up window: closed at 2026-12-19T04:46:30Z (expected closed)
+server-setup: here: network status: network status passed: 7 ok, 1 to note
+```
 
 ### network off
 
@@ -2391,7 +2480,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 19 December 2026: `server-setup first-boot` is new: a fresh Ubuntu server upgraded, its automatic updates off, snapd removed and kept out
   unless a snap needs it, and the packages you name installed. Tried on the throwaway Ubuntu machine.
 - 19 December 2026: `server-setup accept --here --burn-in` is new: a new machine's memory, disks and graphics card under load, at the machine
-  itself, judged by what was held, written and drawn. Memory and disks tried on the throwaway Ubuntu machine, the card not yet.
+  itself, judged by what was held, written and drawn. Memory and disks tried on the throwaway Ubuntu machine, the card on virtual Miao.
 - 19 December 2026: `server-setup network off --here` is new: every radio blocked and every link down, kept so at every later start, at the
   machine's own keyboard only. Tried on a throwaway Ubuntu machine across a restart, and undone; not yet on one with Wi-Fi.
 - 19 December 2026: **card keeps the boot's id with each job and each reservation waiting**, and takes off the queue what was queued before
@@ -2401,6 +2490,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 19 December 2026: `server-setup check` says when a machine's set-up window is open (a `note`), and fails (204) once it is past its
   limit: it reads the window's record, `/etc/server-tools/network-window`. With no record, or a closed window, it says what it always said.
   Written by Miao through `lmt-code` (task 105, one round).
+- 19 December 2026: `server-setup accept` is new: a new machine looked over beside what is expected of it, over ssh or with `--here` at the machine.
+  `server-setup network open` and `network status` are new: the set-up window's record, and one report that shows a machine's network is closed.
+  Written by Miao through `lmt-code` (tasks 96 to 99, 103, 104 and 106); tried on a throwaway Ubuntu machine and on virtual Miao.
 
 ## Contributing
 
