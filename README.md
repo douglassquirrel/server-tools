@@ -845,6 +845,10 @@ server-setup [--settings FILE] [--server NAME] memlog start [--minutes N]
 server-setup [--settings FILE] [--server NAME] memlog stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PATH]... [--checksums]
 server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]
+server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...
+             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]
+             [--out FOLDER] [--dry-run]
+server-setup network off --here [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -909,6 +913,13 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 228 | `names` and `memlog`: the read or the change failed on the server |
 | 229 | `freeze`: the read failed on the server, or ended before its end (nothing is written) |
 | 230 | `freeze`: a `--models` path is not on the server (the rest is written) |
+| 231 | `first-boot`: the hold is on (`update` is for later) |
+| 232 | `first-boot`: the read or the change failed on the server, or did not take |
+| 233 | `first-boot`: not approved in the dialog |
+| 236 | `accept --burn-in`: something was not ok, or it was stopped by hand |
+| 237 | `accept --burn-in`: refused before anything was started, or its report cannot be written |
+| 238 | `network off`: refused or not confirmed: nothing was changed |
+| 239 | `network off`: something is still open, or what keeps it closed cannot be written |
 
 ### first-boot
 
@@ -941,6 +952,102 @@ server-setup: setup-test: first-boot: would upgrade 9 packages (by the package l
 server-setup: setup-test: first-boot: would install 2 packages: libgl1, cmatrix
 server-setup: setup-test: --dry-run: nothing was changed
 ```
+
+### accept --burn-in
+
+```
+server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]... [--blank-disk DEVICE]...
+             [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER] [--out FOLDER] [--dry-run]
+```
+
+Puts a new machine under load for hours, to find a fault before it is relied on. It runs **at the machine itself**, as root (`sudo`), with no
+settings file: hours over ssh would hang on the connection. From another machine, start it there with `server-job`.
+
+| Part | What runs | For | ok when |
+|---|---|---|---|
+| `memory` | `stress-ng` writes and checks patterns in 90% of the memory available, then `memtester` goes once over up to 4 GiB | 4h | no errors, it ran its whole time, and at least 80% of what it asked for was really held |
+| `disks` | `fio` on each disk named, one after the other, pass after pass of at most 100 GB, written and read back | 1h each | no errors, and at least one pass finished |
+| `card` | the command you give with `--card-load`, stopped at its time | 1h | it ran its whole time, and the card drew at least 80% of its power limit |
+| `all` | the three at once (without `memtester`) | 1h | all of these |
+
+Every part also says, afterwards: the hardware errors the kernel wrote down during it, each disk's health beside its health before
+(`smartctl`), and the hottest temperatures seen. What cannot be looked at is `to note`, never `ok`.
+
+**The disks are named**, each in one of three ways:
+
+- `--scratch FOLDER`: a disk in use. One scratch file in that folder, `server-tools-burn-in`, of at most half the room left, removed afterwards.
+- `--read-disk /dev/NAME`: a whole disk, only read.
+- `--blank-disk /dev/NAME`: a whole disk, **written over**. Refused unless the disk is blank (no partition, filesystem or other mark that `lsblk` or
+  `wipefs` finds, and not mounted), and then only once you type its name at the keyboard.
+
+Nothing is installed. A program that is not on the machine is taken from a folder of Ubuntu packages (`--programs FOLDER`, the `.deb` files of
+`stress-ng`, `fio`, `memtester` and `smartmontools` and what they depend on), unpacked into a temporary folder that is removed at the end.
+Ctrl-C, a hang-up or a `kill` stops everything it started and removes the scratch files; nothing is judged then.
+`--out FOLDER` also writes the report to a file of its own there, never over another. `--dry-run` says each command and runs none.
+
+On the throwaway Ubuntu machine, 19 December 2026 (20 seconds in place of 4 hours; a virtual machine has no disk health or sensors):
+
+```
+$ sudo ./server-setup accept --here --burn-in memory --time 20s --programs ../debs --out ../reports
+server-setup: here: accept: burn-in memory: 20s
+server-setup: here: accept: ok: the memory test: no errors in 20s (expected no errors for 20s)
+server-setup: here: accept: ok: the memory it held: 1285 MiB (expected at least 1046 MiB)
+server-setup: here: accept: ok: a second memory test: no errors in one pass of 726 MiB (expected no errors)
+server-setup: here: accept: ok: hardware errors in the kernel's log during it: none (expected none)
+server-setup: here: accept: to note: the health of vda afterwards: not looked at: smartctl says nothing of it
+server-setup: here: accept: to note: the hottest sensors: none could be read
+server-setup: here: accept: burn-in memory passed: 4 ok, 4 to note
+$ sudo ./server-setup accept --here --burn-in disks --blank-disk /dev/vdb --programs ../debs
+server-setup: here: accept: /dev/vdb is not blank: it holds gpt; nothing was started
+```
+
+(Two more lines about disks left out.) The card part has not yet been tried on a real card.
+
+### network off
+
+```
+server-setup network off --here [--dry-run]
+```
+
+Closes a machine's network for good at the end of its set-up, for a machine that is to work with no network at all. It runs **at the machine's own
+keyboard only**, as root: over ssh, or inside tmux or screen, it is refused, since it cuts whatever it is run through. It says what it found, asks
+you to type `off`, and then:
+
+1. **Keeps the radios' modules from loading:** our file `/etc/modprobe.d/server-tools-no-radio.conf`, with `cfg80211`, `bluetooth`, `btusb` and the
+   Wi-Fi and Bluetooth drivers found on the machine.
+2. **Keeps every link down:** our file `/etc/systemd/network/00-server-tools-off.network`, which comes before any other network file, so netplan's
+   and cloud-init's files can stay as they are.
+3. **Keeps them down early in a start too**, where the boot image is made by dracut (Ubuntu 26.04): its own network file would bring a cable up and take
+   an address for a moment at every start. Our file `/etc/dracut.conf.d/90-server-tools-off.conf` puts the file of step 2 in the image, and
+   `update-initramfs` makes the images anew, in about a minute.
+4. **Cuts the network now:** every radio blocked, every link down, NetworkManager's networking off where it runs.
+
+What keeps it closed is written before anything is cut; if that fails, nothing is cut (239). Then it reads the machine again, says a line for each
+link, radio and route, writes the closing in the set-up window's record (`/etc/server-tools/network-window`), and prints the commands that undo it.
+Reboot afterwards: until then a radio's module may still be loaded, though blocked. Run again with everything closed, it does nothing.
+
+On a throwaway Ubuntu 26.04 machine with one wired link, 19 December 2026:
+
+```
+$ sudo ./server-setup network off --here
+server-setup: here: network off: found: eth0 up; no radios
+This closes every network of this machine, now and at every later start: eth0 and 0 radios. Only someone at this keyboard can undo it. Type off to go on: off
+server-setup: here: network off: wrote /etc/modprobe.d/server-tools-no-radio.conf: bluetooth, btusb, cfg80211 kept from loading
+server-setup: here: network off: wrote /etc/systemd/network/00-server-tools-off.network: every link kept down
+server-setup: here: network off: making the boot image anew with that file in it: about a minute
+server-setup: here: network off: wrote /etc/dracut.conf.d/90-server-tools-off.conf, and made the boot image anew: no link comes up early in a start
+server-setup: here: network off: took down eth0
+server-setup: here: network off: ok: the link eth0: down, no address (expected down, no address)
+server-setup: here: network off: ok: the default route: none (expected none)
+server-setup: here: network off: ok: the Wi-Fi and Bluetooth modules: kept from loading, still loaded until a reboot (expected kept from loading)
+server-setup: here: network off: ok: the links at the next start: kept down (expected kept down)
+server-setup: here: network off: network off passed: 4 ok, 0 to note
+server-setup: here: network off: to undo it, at this keyboard: sudo rm /etc/modprobe.d/server-tools-no-radio.conf /etc/systemd/network/00-server-tools-off.network /etc/dracut.conf.d/90-server-tools-off.conf; for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; sudo update-initramfs -u -k all; sudo reboot
+server-setup: here: network off: reboot now, so that the Wi-Fi and Bluetooth modules are gone too
+```
+
+After the restart the link was down, no address had been taken since the start, and none of the three modules could be loaded; the undo line
+brought the network back. It has not yet been tried on a machine with Wi-Fi or Bluetooth.
 
 ### hold
 
@@ -2282,6 +2389,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   last ssh session ended. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
 - 19 December 2026: `server-setup first-boot` is new: a fresh Ubuntu server upgraded, its automatic updates off, snapd removed and kept out
   unless a snap needs it, and the packages you name installed. Tried on the throwaway Ubuntu machine.
+- 19 December 2026: `server-setup accept --here --burn-in` is new: a new machine's memory, disks and graphics card under load, at the machine
+  itself, judged by what was held, written and drawn. Memory and disks tried on the throwaway Ubuntu machine, the card not yet.
+- 19 December 2026: `server-setup network off --here` is new: every radio blocked and every link down, kept so at every later start, at the
+  machine's own keyboard only. Tried on a throwaway Ubuntu machine across a restart, and undone; not yet on one with Wi-Fi.
 
 ## Contributing
 
