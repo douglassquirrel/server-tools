@@ -151,3 +151,8 @@ stand-in `osascript` (`AWS_SERVER_TEST_DIR`), which opens nothing. `serverdriver
 `-server-open` driver whose name has no branch number, a dialog that cannot be started at all (an OSError, not a
 non-zero exit), the read after an install passing its time limit (its lost connection is tested), and an action
 argparse cannot give.
+
+`server-boot`'s tests (`tier2/test_server_boot.py`, `tier2/test_server_boot_cli.py`) run on an invented `/etc`, `/proc`, `/data` and `/opt` under a folder (`serverboot.ROOT`), with the stand-in
+`stubs/boot/systemctl` on PATH: it records each call in `$BOOT_TEST_DIR/calls`, answers `show` from a file for each unit (or the answer of a unit that does not run), and changes that answer on start,
+restart, stop and enable. The answers are as Ubuntu 26.04 gave them on 19 December 2026. `serverboot.py` stands at 97%: not reached are a stop whose answer `systemctl show` cannot give a number for, a
+timestamp that is not a number, and the unit's first line unreadable after it was found (rare failures of the operating system); `serverbootcli.py` at 100%.

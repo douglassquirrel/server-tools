@@ -1673,7 +1673,7 @@ server-boot: remove: boot-try/page: its output is kept: /data/work/boot-try/boot
 ```
 
 The program with odd arguments (`it's $HOME 100% "q" \ é`, a lone `;`, an empty one, one with a line's end, and a variable holding quotes, `%`, `$` and a backslash) was given every one of them as it was
-written. Not tried: on a machine whose system disk is read-only (an add is refused there; a program added before `server-setup read-only on` is meant to start as before), and on Miao.
+written. With the read-only root too (`server-setup read-only on`, then a restart; the program added before it): the page answered 200 from the read-only system disk with nobody logged in, `status` was ok, `add` and `remove` were refused (247, `the system disk is read-only under a layer in memory ... server-setup read-only off first, and restart`), and `stop`, `start` and `restart` worked, since they write nothing on the system disk. Not tried: on Miao itself.
 
 | Code | Meaning |
 |---|---|
@@ -2249,7 +2249,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 2240 tests, about 110 to 190 seconds on a busy Mac, coverage 98%
+.venv/bin/pytest          # the whole suite: 2973 tests, about 150 seconds, coverage 97%
 .venv/bin/ruff check .    # lint
 ```
 
