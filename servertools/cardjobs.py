@@ -4,6 +4,7 @@ import signal
 import subprocess
 import threading
 
+from servertools import cardstate
 from servertools.cardbase import (
     KEPT,
     NAME_LONGEST,
@@ -38,6 +39,7 @@ def new_job(state, args, now):
     return {"id": state["next"], "who": args.who, "command": args.command, "limit": args.limit,
             "expect": getattr(args, "expect", None),
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
+            "boot": cardstate.boot_id(),
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps)}
 

@@ -354,7 +354,8 @@ job 1 (film) ended at 23:04Z with exit 0 after 0s: echo hello
 ```
 
 A job whose `card run` process has gone (killed, say) is taken off the queue the next time `card`
-looks, and shown as gone.
+looks, and shown as gone. So is every job, and every reservation waiting, queued before the machine last started: card keeps the
+boot's id with each, so that another process with the same number cannot keep a gone job on the queue.
 
 ### card stop
 
@@ -2393,6 +2394,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   itself, judged by what was held, written and drawn. Memory and disks tried on the throwaway Ubuntu machine, the card not yet.
 - 19 December 2026: `server-setup network off --here` is new: every radio blocked and every link down, kept so at every later start, at the
   machine's own keyboard only. Tried on a throwaway Ubuntu machine across a restart, and undone; not yet on one with Wi-Fi.
+- 19 December 2026: **card keeps the boot's id with each job and each reservation waiting**, and takes off the queue what was queued before
+  the machine last started, even if another process now has its number. A job queued by an older card has no boot id and is judged by its
+  process alone, as before, so installing this card drops no running job. Written by Miao through `lmt-code` (tasks 100 to 102, one round
+  each).
 
 ## Contributing
 

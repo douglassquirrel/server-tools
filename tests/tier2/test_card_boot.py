@@ -8,8 +8,6 @@ from conftest import START, card_main, other_job, read_state, write_state
 
 from servertools import cardstate
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 THIS, BEFORE = "11111111-2222-3333-4444-555555555555", "99999999-8888-7777-6666-555555555555"
 
 

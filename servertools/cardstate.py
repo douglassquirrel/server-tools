@@ -273,12 +273,30 @@ def record_end(state, job, now, how, code):
     del state["ended"][:-KEEP_ENDED]
 
 
+def boot_id(path="/proc/sys/kernel/random/boot_id"):
+    """This boot's id, or None if the machine has none."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    stripped = text.strip()
+    return stripped if stripped else None
+
+
+def still_here(entry):
+    """Whether a job or a waiting reservation is still there: its process lives, and is of the boot it was queued in."""
+    if not is_alive(entry["pid"]):
+        return False
+    queued_in, now_in = entry.get("boot"), boot_id()
+    return queued_in is None or now_in is None or queued_in == now_in
+
+
 def clear_gone(state, now):
     """Take off the queue every job whose card process has gone, and record it as gone."""
     for job in list(state["jobs"]):
-        if not is_alive(job["pid"]):
+        if not still_here(job):
             record_end(state, job, now, "gone", None)
-    state["reserve_queue"] = [entry for entry in state["reserve_queue"] if is_alive(entry["pid"])]
+    state["reserve_queue"] = [entry for entry in state["reserve_queue"] if still_here(entry)]
 
 
 def machine_uptime(path="/proc/uptime"):
