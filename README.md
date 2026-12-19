@@ -853,6 +853,8 @@ server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scra
 server-setup [--settings FILE] [--server NAME] network status [--here]
 server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup network off --here [--dry-run]
+server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
+server-setup stick check --to FOLDER
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -928,6 +930,8 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 239 | `network off`: something is still open, or what keeps it closed cannot be written |
 | 240 | `network status`: something is open, or the read failed |
 | 241 | `network open`: a window is open already, or its record cannot be written |
+| 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
+| 243 | `stick check`: the files are not as listed, or the list cannot be read |
 
 ### first-boot
 
@@ -1138,6 +1142,47 @@ server-setup: here: network off: reboot now, so that the Wi-Fi and Bluetooth mod
 
 After the restart the link was down, no address had been taken since the start, and none of the three modules could be loaded; the undo line
 brought the network back. It has not yet been tried on a machine with Wi-Fi or Bluetooth.
+
+### stick
+
+```
+server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
+server-setup stick check --to FOLDER
+```
+
+Puts these tools on a USB drive, for a machine with no network, and checks them there. Neither form connects to anything or reads a settings file.
+
+`fill` runs where this checkout is. `--to` is the drive's top folder, which must be there already: an unplugged drive is an error, never a new folder. It
+writes only `server-tools/current` on the drive:
+
+| There | What |
+|---|---|
+| `tools/` | this checkout's newest commit (or `--commit REF`), without its tests; refused while anything is not committed |
+| `expect.conf` | the file given with `--expect`, for `accept`; a wrong line in it is refused now, not at the machine |
+| `debs/` | the Ubuntu packages (`.deb`) in the folder given with `--programs`, for `accept --burn-in` |
+| `FILLED` | the commit and the time |
+| `SHA256SUMS` | the sum of every file above, as `sha256sum -c` reads it |
+
+What was not given is said. Everything is written beside the copy already there and read back first; then the old copy becomes `before-TIME`, and the new
+one `current`. Nothing is written over or deleted, so old copies are yours to remove. If anything fails, what was there stays as it was.
+
+`check` reads every file of `current` and names each that is missing, changed or not in the list. It runs on the Mac or at the machine. It passes over the
+files macOS adds on such drives (`._NAME`, `.DS_Store`). Right after `fill`, the Mac may answer from its memory: the check that counts is the one at the machine.
+
+On an imitation of an exFAT drive, filled on the Mac and then mounted read-only on a throwaway Ubuntu 26.04 machine, 19 December 2026:
+
+```
+$ ./server-setup stick fill --to "/Volumes/miao-models 1" --expect expect-lima.conf --programs debs
+server-setup: stick: server-tools 7e575b09d855: 77 files
+server-setup: stick: expected values: expect-lima.conf
+server-setup: stick: 29 Ubuntu packages
+server-setup: stick: filled /Volumes/miao-models 1/server-tools/current: 108 files, read back as written
+server-setup: stick: the copy that was there is kept as before-2026-12-19T073516Z
+$ cd /mnt/t7/server-tools/current
+$ sha256sum -c --quiet SHA256SUMS
+$ ./tools/server-setup stick check --to /mnt/t7
+server-setup: stick: 108 files as listed (server-tools 7e575b09d855, filled 2026-12-19T07:35:16Z)
+```
 
 ### hold
 
@@ -2493,6 +2538,12 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 19 December 2026: `server-setup accept` is new: a new machine looked over beside what is expected of it, over ssh or with `--here` at the machine.
   `server-setup network open` and `network status` are new: the set-up window's record, and one report that shows a machine's network is closed.
   Written by Miao through `lmt-code` (tasks 96 to 99, 103, 104 and 106); tried on a throwaway Ubuntu machine and on virtual Miao.
+- 19 December 2026: `server-setup stick fill` and `stick check` are new: these tools, the expected values and the burn-in's packages on a USB drive,
+  with a list of sums, for a machine with no network. Written by Miao through `lmt-code` (tasks 107 and 108).
+- 19 December 2026: `accept --burn-in --programs FOLDER` passes over the `._NAME.deb` files macOS leaves beside packages on an exFAT drive; before, one
+  of them stopped it.
+- 19 December 2026: the memory part of `accept --burn-in` runs from a read-only drive too: `stress-ng` is given the machine's own temporary folder. Before,
+  it failed at once there (`temp-path '.' must be readable and writeable`).
 
 ## Contributing
 
