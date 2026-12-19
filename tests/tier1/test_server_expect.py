@@ -2,8 +2,6 @@
 "server-setup accept"). KEY=VALUE lines, as card.conf's. The values here are invented."""
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 WHOLE = """\
 # Example box, from its build sheet
 PROCESSOR=Example 9000X

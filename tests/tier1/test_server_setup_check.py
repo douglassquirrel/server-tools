@@ -27,13 +27,13 @@ def test_reads_each_part_of_the_answer():
                      "packages": [("libnvidia-cfg1-595-server", "hi"), ("libnvidia-compute-595-server", "hi"),
                                   ("nvidia-utils-595-server", "hi"), ("libnvidia-encode1", "un")],
                      "kernel": {"next": "7.0.0-1021-aws", "module": "595.112.07", "running": "595.112.07"},
-                     "reboot": ["dbus", "libc6"]}
+                     "reboot": ["dbus", "libc6"], "window": {}}
 
 
 def test_reads_an_answer_with_empty_parts():
     facts = serverfacts.read_check(answer(smi="", smi_code=9, licence="", packages=(), kernel=("", "", "")))
     assert facts == {"smi_code": 9, "smi": "", "licence": "", "packages": [],
-                     "kernel": {"next": "", "module": "", "running": ""}, "reboot": []}
+                     "kernel": {"next": "", "module": "", "running": ""}, "reboot": [], "window": {}}
 
 
 def test_an_answer_with_no_kernel_part_reads_it_as_empty():

@@ -2,6 +2,8 @@
 and the judging of it, pure functions with no call to the server. serversetup.py sends the commands and says the
 judgement. PLAN.md, "server-setup", "Phase 1, read only", says what they do.
 """
+import calendar
+import time
 
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
@@ -20,7 +22,8 @@ COMMANDS = {
               "echo @@kernel@@; k=$(readlink /boot/vmlinuz | sed 's/^vmlinuz-//'); echo \"$k\"; "
               "echo \"$(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
               "echo \"$(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null | head -1)\"; "
-              "echo @@reboot@@; cat /var/run/reboot-required.pkgs 2>/dev/null; true"),
+              "echo @@reboot@@; cat /var/run/reboot-required.pkgs 2>/dev/null; "
+              "echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; true"),
     "baseline": ("echo '== system'; cat /etc/os-release; echo '== kernel'; uname -a; echo '== card'; nvidia-smi 2>&1; "
                  "echo '== card, details'; nvidia-smi -q 2>&1 | head -40; "
                  "echo '== driver'; cat /proc/driver/nvidia/version 2>/dev/null; echo '== processor'; lscpu; "
@@ -37,8 +40,8 @@ COMMANDS = {
 
 
 def split_answer_parts(text):
-    """Split the answer into its five parts by the marks."""
-    parts = {"smi_code": "", "smi": [], "licence": [], "packages": [], "kernel": [], "reboot": []}
+    """Split the answer into its parts by the marks."""
+    parts = {"smi_code": "", "smi": [], "licence": [], "packages": [], "kernel": [], "reboot": [], "window": []}
     current = None
     for line in text.splitlines():
         if line.startswith("@@smi@@"):
@@ -56,6 +59,9 @@ def split_answer_parts(text):
             continue
         if line.startswith("@@reboot@@"):
             current = "reboot"
+            continue
+        if line.startswith("@@window@@"):
+            current = "window"
             continue
         if current:
             parts[current].append(line)
@@ -84,13 +90,20 @@ def build_facts(parts):
     while len(kernel_lines) < 3:
         kernel_lines.append("")
     kernel = {"next": kernel_lines[0], "module": kernel_lines[1], "running": kernel_lines[2]}
+    window_dict = {}
+    for line in parts["window"]:
+        s = line.strip()
+        if "=" in s:
+            k, v = s.split("=", 1)
+            window_dict[k] = v
     return {
         "smi_code": code,
         "smi": "\n".join(parts["smi"]).strip(),
         "licence": "\n".join(parts["licence"]).strip(),
         "packages": pkgs,
         "kernel": kernel,
-        "reboot": reboots
+        "reboot": reboots,
+        "window": window_dict
     }
 
 
@@ -173,13 +186,30 @@ def check_reboot(reboot):
     return None
 
 
-def judge(facts, card=None):
+def check_window(window, now):
+    """The set-up window: a note while it is open, a failure past its limit; nothing if none is open."""
+    if not window or "closed" in window:
+        return None
+    limit_str = window.get("limit")
+    try:
+        limit_time = calendar.timegm(time.strptime(limit_str, "%Y-%m-%dT%H:%M:%SZ"))
+    except (ValueError, TypeError):
+        return ("FAIL", "the set-up window's record has no limit that can be read")
+    if limit_time < now:
+        return ("FAIL", f"the set-up window passed its limit at {limit_str}: close the network with network off")
+    opened = window.get("opened", "")
+    return ("note", f"the set-up window is open since {opened}, to be closed by {limit_str}")
+
+
+def judge(facts, card=None, now=None):
     """Judge the facts, returning a list of (kind, words)."""
+    if now is None:
+        now = time.time()
     res, name, ok = check_card_answers(facts)
     results = [res]
     for fn, args in [(check_card_name, (card, name, ok)), (check_licence, (facts["licence"],)),
                      (check_packages, (facts["packages"],)), (check_next_kernel, (facts["kernel"],)),
-                     (check_reboot, (facts["reboot"],))]:
+                     (check_reboot, (facts["reboot"],)), (check_window, (facts["window"], now))]:
         out = fn(*args)
         if out:
             results.append(out)

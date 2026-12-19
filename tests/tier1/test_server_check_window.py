@@ -2,11 +2,7 @@
 open question 92: a reminder, not a stop). With no record of a window, or a closed one, check says what it always said."""
 import subprocess
 
-import pytest
-
 from servertools import serverfacts
-
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 ANSWER = """\
@@ -55,5 +51,5 @@ def test_no_window_or_a_closed_one_adds_no_line():
 def test_the_command_reads_the_record_last_and_does_without_it():
     command = serverfacts.COMMANDS["check"]
     assert command.endswith("echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; true")
-    done = subprocess.run(["sh", "-c", command.partition("echo @@reboot@@")[2]], capture_output=True, text=True, check=False)
+    done = subprocess.run(["sh", "-c", command[command.index("echo @@reboot@@"):]], capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout.splitlines()[-1]) == (0, "@@window@@")

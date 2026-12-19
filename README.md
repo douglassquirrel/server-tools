@@ -2398,6 +2398,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the machine last started, even if another process now has its number. A job queued by an older card has no boot id and is judged by its
   process alone, as before, so installing this card drops no running job. Written by Miao through `lmt-code` (tasks 100 to 102, one round
   each).
+- 19 December 2026: `server-setup check` says when a machine's set-up window is open (a `note`), and fails (204) once it is past its
+  limit: it reads the window's record, `/etc/server-tools/network-window`. With no record, or a closed window, it says what it always said.
+  Written by Miao through `lmt-code` (task 105, one round).
 
 ## Contributing
 
