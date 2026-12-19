@@ -244,6 +244,32 @@ def test_a_stop_in_the_middle_leaves_nothing_behind(drive, capfd, monkeypatch, s
     assert [path.name for path in (drive / "server-tools").iterdir()] == ["current"]
 
 
+def test_a_drive_that_spoils_a_file_is_caught(drive, packages, capfd, monkeypatch):
+    """The sums are those of what was read, not of what the drive made of it."""
+    real = os.fsync
+
+    def spoil(fd):
+        if os.fstat(fd).st_size == len(b"libaio"):
+            os.write(fd, b"!")
+        real(fd)
+
+    monkeypatch.setattr(serverstick.os, "fsync", spoil)
+    assert fill(drive, programs=str(packages)) == 242
+    assert capfd.readouterr().err == said(
+        "what was written does not read back as it should: changed: debs/libaio1t64_0.3%3a1_amd64.deb; current is as it was")
+    assert list((drive / "server-tools").iterdir()) == []
+
+
+def test_a_drive_that_takes_a_little_at_a_time_gets_it_all(drive, expect, packages, monkeypatch):
+    real = os.write
+    monkeypatch.setattr(serverstick.os, "write", lambda fd, data: real(fd, bytes(data)[:5]))
+    assert fill(drive, expect=str(expect), programs=str(packages)) == 0
+    current = drive / "server-tools" / "current"
+    assert (current / "expect.conf").read_text(encoding="utf-8") == EXPECT
+    assert (current / "debs" / "libaio1t64_0.3%3a1_amd64.deb").read_bytes() == b"libaio"
+    assert (current / "tools" / "server-setup").read_bytes() == b"#!/bin/sh\necho setup\n"
+
+
 # Checking
 
 @pytest.fixture
