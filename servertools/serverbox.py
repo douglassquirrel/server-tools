@@ -45,7 +45,7 @@ EXIT_CODES = (
     "  238  network off: refused or not confirmed: nothing was changed\n"
     "  239  network off: something is still open, or what keeps it closed cannot be written\n"
     "  240  network status: something is open, or the read failed\n"
-    "  241  network open: a window is open already, or its record cannot be written\n"
+    "  241  network open: its record cannot be written\n"
     "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
     "  243  stick check: the files are not as listed, or the list cannot be read\n"
     "  244  read-only on or off: refused: nothing was changed\n"
@@ -98,7 +98,8 @@ def add_verbs(subparsers):
     p_accept.add_argument("--dry-run", action="store_true", help="say what would be run, and run none of it")
     p_network = subparsers.add_parser("network", allow_abbrev=False, help="close a machine's network at the end of its set-up")
     p_network.add_argument("action", choices=["open", "status", "off"])
-    p_network.add_argument("--days", metavar="N", help="in how many days the set-up must be done")
+    p_network.add_argument("--days", metavar="N", help="in how many days the set-up must be done, 1 to 365; on a window that is open already "
+                           "it moves the limit")
     p_network.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
     p_network.add_argument("--dry-run", action="store_true", help="say what would be closed, and close nothing")
     p_stick = subparsers.add_parser("stick", allow_abbrev=False, help="put our tools on a drive for a machine with no network, or check them there")
@@ -173,8 +174,8 @@ def _wrong_network(args):
     if args.action == "open":
         if not args.days:
             return "network open needs --days N: in how many days the set-up must be done"
-        if not re.fullmatch(r"[0-9]+", str(args.days)) or not 1 <= int(args.days) <= 14:
-            return f"--days: '{args.days}' is not a whole number of days from 1 to 14"
+        if not re.fullmatch(r"[0-9]+", str(args.days)) or not 1 <= int(args.days) <= 365:
+            return f"--days: '{args.days}' is not a whole number of days from 1 to 365"
     return None
 
 

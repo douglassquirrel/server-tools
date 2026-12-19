@@ -935,7 +935,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 238 | `network off`: refused or not confirmed: nothing was changed |
 | 239 | `network off`: something is still open, or what keeps it closed cannot be written |
 | 240 | `network status`: something is open, or the read failed |
-| 241 | `network open`: a window is open already, or its record cannot be written |
+| 241 | `network open`: its record cannot be written |
 | 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
 | 243 | `stick check`: the files are not as listed, or the list cannot be read |
 | 244 | `read-only on` or `off`: refused: nothing was changed |
@@ -1086,9 +1086,21 @@ server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup [--settings FILE] [--server NAME] network status [--here]
 ```
 
-For a machine that has a network only while it is set up. `network open` writes down when the set-up began and by when it must end, 1 to 14 days
+For a machine that has a network only while it is set up. `network open` writes down when the set-up began and by when it must end, 1 to 365 days
 later, in `/etc/server-tools/network-window`; it opens nothing. `network status` and `check` then say when the limit is past: a reminder, not a
-stop. A window that is open already is left as it is (241); a closed one may be opened again.
+stop; nothing closes the network but `network off`. **Run again on a window that is open, `network open` moves the limit,** counted from now, and keeps the
+start: so the set-up may be given the days it takes, and more when it takes longer. A closed window may be opened again.
+
+On a throwaway Ubuntu machine, 19 December 2026:
+
+```
+$ sudo ./server-setup network open --days 3 --here
+server-setup: here: network open: the set-up window is open from 2026-12-19T09:34:37Z to 2026-12-22T09:34:37Z (3 days); network off closes it
+$ sudo ./server-setup network open --days 10 --here
+server-setup: here: network open: the set-up window, open since 2026-12-19T09:34:37Z, now ends 2026-12-29T09:34:37Z (10 days from now; it was to end 2026-12-22T09:34:37Z); network off closes it
+$ sudo ./server-setup network open --days 366 --here
+server-setup: --days: '366' is not a whole number of days from 1 to 365
+```
 
 `network status` shows in one report whether the network is closed, and only reads: each link (down, with no address), each radio (blocked), the
 default route (none), the Wi-Fi and Bluetooth modules (kept from loading), the links at the next start (kept down), connections with other machines
@@ -2306,6 +2318,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 19 December 2026: `server-setup network open` run again on a window that is open now moves its limit (counted from now; the start stays), and takes 1 to 365 days (it was 1 to 14); it used to refuse with 241. Written by Miao through `lmt-code` (tasks 114 and 115, one round each, adopted as they were); tried on a throwaway Ubuntu machine.
+- 19 December 2026: `server-card install` carries `server-boot` too, with `card`, `server-job` and `servertools/` (Miao's task 113, one round).
 - 19 December 2026: `server-boot` is new: a program of a project's kept running from the machine's start (`add`, `list`, `status`, `stop`, `start`, `restart`, `log`, `remove`), asked for by
   in-house-tools for its page on Miao. The flags were written by Miao through `lmt-code` (task 112, two rounds) and its module begun the same way (task 111, three rounds) and finished by hand
   (Squirrel, question 105: "finish it"). Tried across a restart on a throwaway Ubuntu 26.04 machine; not yet on Miao.

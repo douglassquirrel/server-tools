@@ -31,8 +31,12 @@ start=$2
 limit=$3
 record="$root{servernetwork.WINDOW_FILE}"
 if [ -f "$record" ] && ! grep -q '^closed=' "$record"; then
-    echo "@@already@@"
+    echo "@@extended@@"
     cat "$record"
+    mkdir -p "$(dirname "$record")"
+    opened=$(grep '^opened=' "$record" | cut -d= -f2)
+    printf 'opened=%s\\nlimit=%s\\n' "$opened" "$limit" > "$record.new"
+    mv "$record.new" "$record"
     exit 0
 fi
 mkdir -p "$(dirname "$record")"
@@ -184,12 +188,14 @@ def network_open(place, days, now):
         return place.read_failed("network open", code, err, 241)
     if code != 0:
         return place.fail(f"network open: the window's record cannot be written (exit {code}): {last_line(err)}", 241)
-    if "@@already@@" in out:
+    if "@@extended@@" in out:
         record_data = _key_values(out.splitlines()[1:])
-        opened = record_data.get("opened", "")
-        limit_val = record_data.get("limit", "")
-        msg = f"it is open already, since {opened}, to be closed by {limit_val}; nothing was changed"
-        return place.fail(f"network open: {msg}", 241)
+        old_opened = record_data.get("opened", "")
+        old_limit = record_data.get("limit", "")
+        msg = (f"the set-up window, open since {old_opened}, now ends {limit} "
+               f"({days} {'day' if days == 1 else 'days'} from now; it was to end {old_limit}); network off closes it")
+        place.say(f"network open: {msg}")
+        return 0
     if "@@written@@" in out:
         msg = f"the set-up window is open from {start} to {limit} ({days} {'day' if days == 1 else 'days'}); network off closes it"
         place.say(f"network open: {msg}")
