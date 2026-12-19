@@ -4,6 +4,7 @@
 # the program says NAME.err on stderr and exits with that code, having done nothing.
 #   update-grub, and chroot R update-grub: make boot/grub/grub.cfg anew from the machine's (or R's) etc/default/grub.d, as GRUB's own does: the words of our file are
 #       in it or not. With own-boot there, /boot is a partition of its own, so it is the same one in a chroot.
+#   mount --bind: fails with no-bind there.
 #   mount -o remount,rw R and mount -o remount,ro R: R's etc/default/grub.d can be written, or not.
 d=$READONLY_TEST_DIR; root=$d/root; name=${0##*/}
 echo "$name $*" | sed "s|$root||g" >> "$d/calls"
@@ -16,5 +17,6 @@ case "$name" in
   update-grub) make_cfg "$root" "$root" ;;
   chroot) [ "$2" = update-grub ] || { echo "stand-in chroot: no answer for $2" >&2; exit 99; }
     if [ -e "$d/own-boot" ]; then make_cfg "$1" "$root"; else make_cfg "$1" "$1"; fi ;;
-  mount) if [ "$1 $2" = "-o remount,rw" ]; then chmod 755 "$3/etc/default/grub.d"; elif [ "$1 $2" = "-o remount,ro" ]; then chmod 555 "$3/etc/default/grub.d"; fi ;;
+  mount) if [ "$1" = --bind ] && [ -e "$d/no-bind" ]; then echo "mount: bind failed, for the test" >&2; exit 32; fi
+    if [ "$1 $2" = "-o remount,rw" ]; then chmod 755 "$3/etc/default/grub.d"; elif [ "$1 $2" = "-o remount,ro" ]; then chmod 555 "$3/etc/default/grub.d"; fi ;;
 esac

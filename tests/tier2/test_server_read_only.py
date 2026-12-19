@@ -177,6 +177,16 @@ def test_on_where_our_file_cannot_be_written(machine, capfd):
     assert machine.calls() == []
 
 
+def test_on_after_off_and_before_the_restart_waits_for_it(machine, capfd):
+    machine.layered()
+    read_only("off")
+    capfd.readouterr()
+    before = machine.calls()
+    assert read_only("on") == 244
+    assert capfd.readouterr() == ("", said("read-only off was run since the last start: restart first (sudo reboot); nothing was changed", verb="on"))
+    assert machine.calls() == before
+
+
 # Status
 
 def test_status_passes_when_it_is_on(machine, capfd):
@@ -185,7 +195,7 @@ def test_status_passes_when_it_is_on(machine, capfd):
     assert capfd.readouterr() == (said(
         "ok: the system disk: read-only, under a layer in memory (expected read-only, under a layer in memory)",
         "ok: the next start: read-only too (expected read-only too)",
-        "ok: the layer in memory: 30 MiB of 400 MiB used, 8% (expected under 80%)",
+        "ok: the layer in memory: 30 MiB of 400 MiB used, 7% (expected under 80%)",
         "to note: writable besides it, and kept: /boot, /boot/efi, /data/my films, /data/work",
         "read-only status passed: 3 ok, 1 to note", verb="status"), "")
     assert machine.calls() == []
@@ -303,6 +313,25 @@ def test_off_where_the_real_disk_cannot_be_opened(machine, capfd):
         "mount: cannot remount /dev/vda1 read-write, is write-protected; nothing was changed", verb="off"))
     assert "rd.overlay" in machine.read(f"{REAL}/{OURS}")
     assert not any(call.startswith("chroot") for call in machine.calls())
+
+
+def test_off_where_the_disk_opens_but_is_not_ready_closes_it_again(machine, capfd):
+    machine.layered()
+    (machine.folder / "no-bind").write_text("", encoding="utf-8")
+    assert read_only("off") == 245
+    assert capfd.readouterr() == ("", said("mount: bind failed, for the test; nothing was changed", verb="off"))
+    assert machine.calls() == [*OPENED[:2], CLOSED[-1]]
+    assert "rd.overlay" in machine.read(f"{REAL}/{OURS}")
+
+
+def test_off_that_did_not_take_is_not_called_done(machine, capfd):
+    """Another file of GRUB's has the word too."""
+    machine.layered()
+    (machine.folder / "chroot.code").write_text("0", encoding="utf-8")
+    assert read_only("off") == 245
+    assert capfd.readouterr().err == said(
+        "GRUB's settings still have rd.overlay after update-grub; our file was put back, so the system disk stays read-only", verb="off")
+    assert "rd.overlay" in machine.read(f"{REAL}/{OURS}")
 
 
 def test_off_that_cannot_close_the_real_disk_again_says_so(machine, capfd):
