@@ -55,8 +55,17 @@ def test_without_here_it_is_refused(calls, capfd):
     assert calls == []
 
 
+def test_the_programs_own_here_is_not_ours(calls, capfd):
+    assert serverbootcli.main([*ADD, "--", "/opt/page", "--here"]) == 2
+    assert capfd.readouterr().err == "server-boot: it runs at the machine itself: give --here there, before the verb\n"
+    assert calls == []
+
+
 @pytest.mark.parametrize("args, why", [
     (["status", "--who", "In", "--name", "page"], f"--who In: {NAME}"),
+    (["list", "--who", ""], f"--who : {NAME}"),
+    ([*ADD, "--stop-wait", "30s\n", "--", "/opt/page"], "--stop-wait 30s\n is not a duration: give one such as 90s, 45m or 2h"),
+    ([*ADD, "--stop-wait", "9" * 400 + "s", "--", "/opt/page"], f"--stop-wait {'9' * 400}s is over 10m, the longest a program is given to end"),
     (["list", "--who", "a/b"], f"--who a/b: {NAME}"),
     (["stop", "--who", "a", "--name", "page.service"], f"--name page.service: {NAME}"),
     (["stop", "--who", "a", "--name", "page\n"], f"--name page\n: {NAME}"),
