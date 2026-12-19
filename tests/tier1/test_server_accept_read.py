@@ -5,8 +5,6 @@ import json
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 MODULE = "Size: 64 GB\nType: DDR5\nType Detail: Synchronous Registered (Buffered)\nSpeed: 6400 MT/s\nConfigured Memory Speed: 5200 MT/s\n"
 EMPTY_SLOT = "Size: No Module Installed\nType: Unknown\nType Detail: Unknown\nSpeed: Unknown\nConfigured Memory Speed: Unknown\n"
 
