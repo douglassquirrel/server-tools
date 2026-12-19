@@ -7,7 +7,6 @@ the server's disk; its name has a space and an apostrophe in it."""
 import os
 import re
 
-import pytest
 from conftest import FIRST, SECOND, STUBS, git_calls
 
 from servertools import servercard
@@ -17,7 +16,6 @@ def server_card(*args):
     return servercard.main(list(args))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_first_install_makes_a_release_and_points_current_at_it(site, install, tmp_path, capfd):
     assert server_card("install") == 0
     release = install / "releases" / FIRST[:12]
@@ -68,7 +66,6 @@ def test_the_queue_folder_and_card_conf_are_not_touched(site, install):
     assert {path.name: path.read_bytes() for path in site.queue.iterdir()} == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_changes_not_committed_refuse_the_install_before_anything_is_sent(site, install, tmp_path, capfd, monkeypatch):
     status = tmp_path / "status"
     status.write_text(" M servertools/card.py\n", encoding="utf-8")
