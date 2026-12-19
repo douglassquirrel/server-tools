@@ -9,6 +9,7 @@ from servertools import (
     serverburnin,
     serverfirstboot,
     serverfolderlinks,
+    serverlogfolders,
     servernetworkoff,
     servernetworkstatus,
     serverreadonly,
@@ -17,7 +18,7 @@ from servertools import (
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
 
-VERBS = ("first-boot", "accept", "network", "stick", "read-only", "folder-links")
+VERBS = ("first-boot", "accept", "network", "stick", "read-only", "folder-links", "log-folders")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
@@ -34,7 +35,8 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\n"
          "server-setup read-only status --here\n"
          "server-setup read-only off --here [--dry-run]\n"
-         "server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]")
+         "server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]\n"
+         "server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -54,7 +56,9 @@ EXIT_CODES = (
     "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
     "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed\n"
     "  247  folder-links: refused: nothing was changed\n"
-    "  248  folder-links: a folder or a link could not be made, as it says"
+    "  248  folder-links: a folder or a link could not be made, as it says\n"
+    "  249  log-folders: refused: nothing was changed\n"
+    "  250  log-folders: the change failed, as it says: what was done before it is kept; run it again"
 )
 
 
@@ -96,6 +100,12 @@ def _add_folder_links_flags(parser):
     parser.add_argument("--work-on-the-system-disk", action="store_true", help="go on although /data/work is not a disk of its own")
 
 
+def _add_log_folders_flags(parser):
+    parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be done, and change nothing")
+    parser.add_argument("--work-on-the-system-disk", action="store_true", help="go on although /data/work is not a disk of its own")
+
+
 def add_verbs(subparsers):
     """Add these verbs' subparsers."""
     p_first = subparsers.add_parser("first-boot", allow_abbrev=False,
@@ -120,6 +130,8 @@ def add_verbs(subparsers):
     _add_read_only_flags(p_readonly)
     p_folder_links = subparsers.add_parser("folder-links", allow_abbrev=False, help="make folders on /data/work and links to them, so that what programs write there is kept")
     _add_folder_links_flags(p_folder_links)
+    p_log_folders = subparsers.add_parser("log-folders", allow_abbrev=False, help="keep the command log and the journal on /data/work, so that they last through a restart under the read-only root")
+    _add_log_folders_flags(p_log_folders)
 
 
 def _wrong_disks(args):
@@ -229,12 +241,21 @@ def _wrong_folder_links(args):
     return None
 
 
+def _wrong_log_folders(args):
+    """What is wrong with log-folders' flags, in words; None if nothing."""
+    if not args.here:
+        return "log-folders runs at the machine itself: add --here there"
+    if args.server or args.settings:
+        return NOT_HERE
+    return None
+
+
 def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
     checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "read-only": _wrong_read_only,
-                "folder-links": _wrong_folder_links}
+                "folder-links": _wrong_folder_links, "log-folders": _wrong_log_folders}
     checker = checkers.get(args.verb)
     if checker:
         wrong = checker(args)
@@ -247,6 +268,8 @@ def run_here(args, now):
         return _run_read_only(args)
     if args.verb == "folder-links":
         return _run_folder_links(args)
+    if args.verb == "log-folders":
+        return _run_log_folders(args)
     if args.verb == "accept":
         if args.burn_in:
             return serverburnin.burn_in(args)
@@ -281,6 +304,10 @@ def _run_read_only(args):
 
 def _run_folder_links(args):
     return serverfolderlinks.folder_links(args.pairs, args.dry_run, args.work_on_the_system_disk)
+
+
+def _run_log_folders(args):
+    return serverlogfolders.log_folders(args.dry_run, args.work_on_the_system_disk)
 
 
 def run(args, settings, server, name):

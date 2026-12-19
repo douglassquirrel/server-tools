@@ -1,10 +1,5 @@
 """Tier 2: the flags of server-setup log-folders (open question 113; Settled 165), handed to serverlogfolders, with no settings file read."""
-import os
-
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverbox, serverlogfolders, serversetup
 
