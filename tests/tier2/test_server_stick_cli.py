@@ -52,16 +52,12 @@ def test_a_server_or_settings_is_refused(calls, capfd, flag):
 
 
 def test_the_drive_must_be_named(calls, capfd):
-    with pytest.raises(SystemExit) as stopped:
-        stick("fill")
-    assert stopped.value.code == 2
+    assert stick("fill") == 2
     assert "the following arguments are required: --to" in capfd.readouterr().err
 
 
 def test_a_shortened_flag_is_refused(calls, capfd):
-    with pytest.raises(SystemExit) as stopped:
-        stick("fill", "--to", "/Volumes/x", "--dry")
-    assert stopped.value.code == 2
+    assert stick("fill", "--to", "/Volumes/x", "--dry") == 2
     assert "unrecognized arguments: --dry" in capfd.readouterr().err
 
 
