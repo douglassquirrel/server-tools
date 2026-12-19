@@ -1,11 +1,6 @@
 """Tier 1: the box's clock as one line to note (qiang's mail of 19 December 2026, 12:14Z; Settled 163): the time in UTC, the time zone and whether
 network time is on, read from one answer. Never ok or not ok: the box's clock is set by hand, so the line is for the person to read."""
-import os
 
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverclock
 from servertools.serverreport import Check
