@@ -445,6 +445,18 @@ def test_a_package_that_cannot_be_unpacked_is_said(box, tmp_path, capfd):
                               "started\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_macos_puts_beside_the_packages_is_no_package(box, tmp_path, capfd):
+    """On an exFAT drive macOS keeps a file ._NAME beside each file it writes (seen on 19 December 2026)."""
+    (tmp_path / "._bad.deb").write_bytes(b"")
+    assert burn_in("memory", "--programs", tmp_path) == 237
+    assert said(capfd)[1] == f"server-setup: here: accept: --programs {tmp_path} has no Ubuntu packages (.deb) in it; nothing was started\n"
+    (tmp_path / "bad.deb").write_bytes(b"")
+    box.put("dpkg-deb.code", "2")
+    assert burn_in("memory", "--programs", tmp_path) == 237
+    assert [call[1] for call in box.calls("dpkg-deb")] == [str(tmp_path / "bad.deb")]
+
+
 def test_it_needs_root(box, monkeypatch, capfd):
     monkeypatch.setattr(os, "geteuid", lambda: 501)
     assert burn_in("memory") == 237
