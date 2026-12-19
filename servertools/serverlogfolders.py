@@ -17,6 +17,13 @@ AUDIT_DROPIN = "/etc/systemd/system/auditd.service.d/server-tools-work.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/server-tools-keep.conf"
 PLACE = Place("here")
 
+AUDIT_DROPIN_TEXT = ("# server-tools log-folders: the audit log is on /data/work: wait for the disk, try again until it is there, never fail the box without it.\n"
+                    "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\nStartLimitIntervalSec=0\n"
+                    "[Service]\nRestart=always\nRestartSec=2\nRestartPreventExitStatus=\n")
+
+JOURNAL_CONF_TEXT = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
+                     "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
+
 
 def _say(line):
     """Say a line with the log-folders prefix."""
@@ -131,14 +138,10 @@ def _dropins_are_done():
     journal_path = ROOT / JOURNAL_CONF.lstrip("/")
     if not dropin_path.is_file() or not journal_path.is_file():
         return False
-    dropin_content = ("# server-tools log-folders: the audit log is on /data/work, so wait for it, but never fail without it.\n"
-                      "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\n")
-    journal_content = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
-                       "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
     try:
-        if dropin_path.read_text(encoding="utf-8") != dropin_content:
+        if dropin_path.read_text(encoding="utf-8") != AUDIT_DROPIN_TEXT:
             return False
-        if journal_path.read_text(encoding="utf-8") != journal_content:
+        if journal_path.read_text(encoding="utf-8") != JOURNAL_CONF_TEXT:
             return False
     except OSError:
         return False
@@ -251,20 +254,15 @@ def _write_dropins(dry_run):
     dropin_path = ROOT / AUDIT_DROPIN.lstrip("/")
     journal_path = ROOT / JOURNAL_CONF.lstrip("/")
 
-    dropin_content = ("# server-tools log-folders: the audit log is on /data/work, so wait for it, but never fail without it.\n"
-                      "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\n")
-    journal_content = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
-                       "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
-
     if dry_run:
         _say(f"would write {AUDIT_DROPIN} and {JOURNAL_CONF}")
         return
 
     try:
         dropin_path.parent.mkdir(parents=True, exist_ok=True)
-        dropin_path.write_text(dropin_content, encoding="utf-8")
+        dropin_path.write_text(AUDIT_DROPIN_TEXT, encoding="utf-8")
         journal_path.parent.mkdir(parents=True, exist_ok=True)
-        journal_path.write_text(journal_content, encoding="utf-8")
+        journal_path.write_text(JOURNAL_CONF_TEXT, encoding="utf-8")
     except OSError as e:
         raise _Cannot(f"{e.filename} cannot be written: {e.strerror}; what was done before it is kept")
 

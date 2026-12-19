@@ -16,8 +16,9 @@ AUDIT_BEFORE = ("log_file = /var/log/audit/audit.log\nmax_log_file = 200\nnum_lo
                 "disk_full_action = SUSPEND\ndisk_error_action = SUSPEND\nspace_left_action = SYSLOG\nadmin_space_left_action = SUSPEND\n")
 AUDIT_AFTER = ("log_file = /data/work/log/audit/audit.log\nmax_log_file = 200\nnum_logs = 10\nmax_log_file_action = ROTATE\n"
                "disk_full_action = ignore\ndisk_error_action = ignore\nspace_left_action = ignore\nadmin_space_left_action = ignore\n")
-AUDIT_DROPIN = ("# server-tools log-folders: the audit log is on /data/work, so wait for it, but never fail without it.\n"
-                "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\n")
+AUDIT_DROPIN = ("# server-tools log-folders: the audit log is on /data/work: wait for the disk, try again until it is there, never fail the box without it.\n"
+                "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\nStartLimitIntervalSec=0\n"
+                "[Service]\nRestart=always\nRestartSec=2\nRestartPreventExitStatus=\n")
 JOURNAL_CONF = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
                 "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
 CALLS = [["systemctl", "stop", "auditd"], ["systemctl", "daemon-reload"], ["systemctl", "start", "auditd"],
