@@ -5,11 +5,11 @@ import contextlib
 import re
 import time
 
-from servertools import servernetwork, serverreport
+from servertools import serverclock, serverexposure, servernetwork, serverreport
 from servertools.serverplace import last_line
 from servertools.serverreport import Check
 
-MORE = f"""\
+_MORE = f"""\
 echo @@window@@
 cat "$root{servernetwork.WINDOW_FILE}" 2>/dev/null || true
 echo @@connections@@
@@ -23,6 +23,7 @@ echo "@@blocked@@ $COUNT"
 if [ "$COUNT" != "0" ]; then echo "$BLOCKED" | tail -n 1; fi
 echo @@done@@
 """
+MORE = _MORE.replace("echo @@done@@\n", serverexposure.READ + serverclock.READ + "echo @@done@@\n")
 READ = servernetwork.READ + MORE
 OPEN = f"""\
 set -eu
@@ -61,6 +62,12 @@ def read_status(text):
     facts["block"] = bool(block_lines and block_lines[0].strip() == "on")
     blocked_lines = parts.get("blocked", [])
     facts["blocked"], facts["last_blocked"] = _blocked(blocked_lines)
+    exposure_facts = serverexposure.read_exposure(text)
+    if exposure_facts is not None:
+        facts["exposure"] = exposure_facts
+    clock_facts = serverclock.read_clock(text)
+    if clock_facts is not None:
+        facts["clock"] = clock_facts
     return facts
 
 
@@ -115,6 +122,10 @@ def status_checks(facts, now):
     checks.append(_started_check(facts["started"]))
     checks.append(_outgoing_check(facts["block"], facts["blocked"], facts["last_blocked"]))
     checks.append(_window_check(facts["window"], now))
+    if "exposure" in facts:
+        checks.extend(serverexposure.exposure_checks(facts["exposure"]))
+    if "clock" in facts:
+        checks.extend(serverclock.clock_checks(facts["clock"]))
     return checks
 
 

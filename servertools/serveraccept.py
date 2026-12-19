@@ -5,13 +5,13 @@ import re
 import sys
 import time
 
-from servertools import serverexpect, serverreport
+from servertools import serverclock, serverexpect, serverexposure, serverreport
 from servertools.serveracceptjudge import judge
 from servertools.serversensors import read_smart
 
 __all__ = ["READ", "accept", "judge", "read_accept"]
 
-READ = r"""
+_READ = r"""
 T=${1:-}
 tool() {
   if command -v "$1" >/dev/null 2>&1; then "$@"; return; fi
@@ -49,6 +49,8 @@ for r in /sys/class/rfkill/*; do if [ -e "$r/type" ]; then echo "$(cat "$r/name"
 echo @@end@@
 """.lstrip("\n")
 
+READ = _READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + "echo @@end@@\n")
+
 
 def read_accept(text):
     """The read's answer as facts; None if it was cut short."""
@@ -59,11 +61,18 @@ def read_accept(text):
     lines = {name: [line.strip() for line in sections.get(name, ("", []))[1] if line.strip()]
              for name in ("modules", "card", "pci", "errors", "disks", "links", "radios")}
     modules, ecc = _parse_modules(lines["modules"])
-    return {**{name: values[name] for name in ("cpu", "release", "kernel", "cuda")},
-            **{name: _int_or_none(values[name]) for name in ("cores", "threads", "edac", "memory")},
-            "ecc": ecc, "modules": modules, "card": _parse_card(lines["card"]), "pci": lines["pci"], "errors": lines["errors"],
-            "disks": _parse_disks(lines["disks"], sections.get("smarts", [])), "links": _parse_links(lines["links"]),
-            "radios": _parse_radios(lines["radios"])}
+    facts = {**{name: values[name] for name in ("cpu", "release", "kernel", "cuda")},
+             **{name: _int_or_none(values[name]) for name in ("cores", "threads", "edac", "memory")},
+             "ecc": ecc, "modules": modules, "card": _parse_card(lines["card"]), "pci": lines["pci"], "errors": lines["errors"],
+             "disks": _parse_disks(lines["disks"], sections.get("smarts", [])), "links": _parse_links(lines["links"]),
+             "radios": _parse_radios(lines["radios"])}
+    exposure = serverexposure.read_exposure(text)
+    if exposure is not None:
+        facts["exposure"] = exposure
+    clock = serverclock.read_clock(text)
+    if clock is not None:
+        facts["clock"] = clock
+    return facts
 
 
 def _sections(text):

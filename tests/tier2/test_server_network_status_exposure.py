@@ -1,13 +1,8 @@
 """Tier 1: server-setup network status takes in what a box shows to the network and its clock (Settled 162 to 164; qiang's mails of 19 December
 2026): its read asks for both, before its own end marker; its facts hold them (`exposure`, `clock`) only when the answer has their sections; and its
 checks add theirs after all the others, only when the facts hold them."""
-import os
 
-import pytest
 from test_server_network import CLOSED, NOW
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverclock, serverexposure, servernetworkstatus
 
