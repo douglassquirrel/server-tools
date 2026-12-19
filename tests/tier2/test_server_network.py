@@ -233,12 +233,23 @@ def test_open_for_one_day_over_ssh(site, answers, capfd):
         "the set-up window is open from 2027-01-15T08:00:00Z to 2027-01-16T08:00:00Z (1 day); network off closes it"]
 
 
-def test_a_window_open_already_is_left_as_it_is(here, capfd):
-    here.answers.call(1, "@@already@@\nopened=2027-01-14T08:00:00Z\nlimit=2027-01-17T08:00:00Z\n")
-    assert network("open", "--days", "3", "--here") == 241
-    assert said(capfd, "network open") == ([], (
-        "server-setup: here: network open: it is open already, since 2027-01-14T08:00:00Z, to be closed by 2027-01-17T08:00:00Z; nothing was "
-        "changed\n"))
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_window_open_already_is_extended_from_now(here, capfd):
+    here.answers.call(1, "@@extended@@\nopened=2027-01-14T08:00:00Z\nlimit=2027-01-17T08:00:00Z\n")
+    assert network("open", "--days", "30", "--here") == 0
+    assert said(capfd, "network open") == ([
+        ("the set-up window, open since 2027-01-14T08:00:00Z, now ends 2027-02-14T08:00:00Z (30 days from now; it was to end 2027-01-17T08:00:00Z); "
+         "network off closes it")], "")
+    assert here.sh_calls() == [["-s", "--", "", "2027-01-15T08:00:00Z", "2027-02-14T08:00:00Z"]]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_window_extended_for_one_day_says_day(here, capfd):
+    here.answers.call(1, "@@extended@@\nopened=2027-01-14T08:00:00Z\nlimit=2027-01-17T08:00:00Z\n")
+    assert network("open", "--days", "1", "--here") == 0
+    assert said(capfd, "network open")[0] == [
+        ("the set-up window, open since 2027-01-14T08:00:00Z, now ends 2027-01-16T08:00:00Z (1 day from now; it was to end 2027-01-17T08:00:00Z); "
+         "network off closes it")]
 
 
 def test_open_that_could_not_write_says_so(here, capfd):
@@ -254,13 +265,15 @@ def run_open(root):
                           capture_output=True, text=True, check=False).stdout
 
 
-def test_the_script_writes_the_record_once(tmp_path):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_script_writes_the_record_and_moves_its_limit_when_it_is_open(tmp_path):
     assert run_open(tmp_path).splitlines()[0] == "@@written@@"
     record = tmp_path / WINDOW
     assert record.read_text(encoding="utf-8") == "opened=2027-01-15T08:00:00Z\nlimit=2027-01-18T08:00:00Z\n"
     record.write_text("opened=2027-01-14T08:00:00Z\nlimit=2027-01-17T08:00:00Z\n", encoding="utf-8")
-    assert run_open(tmp_path).splitlines() == ["@@already@@", "opened=2027-01-14T08:00:00Z", "limit=2027-01-17T08:00:00Z"]
-    assert "2027-01-17" in record.read_text(encoding="utf-8")
+    assert run_open(tmp_path).splitlines() == ["@@extended@@", "opened=2027-01-14T08:00:00Z", "limit=2027-01-17T08:00:00Z"]
+    assert record.read_text(encoding="utf-8") == "opened=2027-01-14T08:00:00Z\nlimit=2027-01-18T08:00:00Z\n"
+    assert [file.name for file in record.parent.iterdir()] == ["network-window"]
 
 
 def test_a_closed_window_may_be_opened_again(tmp_path):
@@ -273,11 +286,20 @@ def test_a_closed_window_may_be_opened_again(tmp_path):
 
 # The flags
 
-@pytest.mark.parametrize("days", ["0", "15", "-1", "1.5", "two", "²"])
-def test_days_are_a_whole_number_from_1_to_14(site, capfd, days):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("days", ["0", "366", "-1", "1.5", "two", "²", "10000"])
+def test_days_are_a_whole_number_from_1_to_365(site, capfd, days):
     assert network("open", f"--days={days}") == 2
-    assert capfd.readouterr().err == f"server-setup: --days: '{days}' is not a whole number of days from 1 to 14\n"
+    assert capfd.readouterr().err == f"server-setup: --days: '{days}' is not a whole number of days from 1 to 365\n"
     assert site.ssh_calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("days, limit", [("100", "2027-04-25T08:00:00Z"), ("365", "2028-01-15T08:00:00Z")])
+def test_a_long_window_is_taken(here, capfd, days, limit):
+    here.answers.call(1, "@@written@@\n")
+    assert network("open", "--days", days, "--here") == 0
+    assert here.sh_calls() == [["-s", "--", "", "2027-01-15T08:00:00Z", limit]]
 
 
 @pytest.mark.parametrize("args, words", [
@@ -302,3 +324,11 @@ def test_help_names_them_and_their_exit_codes(capfd):
     out = capfd.readouterr().out
     assert "network status [--here]" in out and "network open --days N [--here]" in out
     assert ("  240  network status" in out, "  241  network open" in out) == (True, True)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_help_does_not_say_that_an_open_window_is_refused(capfd):
+    assert serversetup.main(["--help"]) == 0
+    out = capfd.readouterr().out
+    assert "  241  network open: its record cannot be written\n" in out
+    assert "open already" not in out
