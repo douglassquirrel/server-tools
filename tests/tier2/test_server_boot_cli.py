@@ -6,8 +6,6 @@ from conftest import STUBS
 
 from servertools import serverboot, serverbootcli
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 WHO = ["--who", "in-house-tools", "--name", "page"]
 ADD = ["add", *WHO, "--user", "nobody"]
 NAME = "give 1 to 40 of a-z, 0-9 and -, beginning with a letter or digit"
