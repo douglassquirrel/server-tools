@@ -69,3 +69,13 @@ def test_a_wrong_line_is_named_by_its_number(line, words):
 
 def test_a_key_given_twice_is_refused_but_for_disk():
     assert refusal("MEMORY=250G\nMEMORY=128G\n") == "line 2: MEMORY is there twice"
+
+
+def test_the_texts_are_taken_as_they_are():
+    """A driver's whole version, and quotes and equals signs in a name, are text like any other."""
+    assert read_expected("DRIVER=595.112.07\nCARD=Example's \"RTX\" 9 = new\n") == {
+        "driver": "595.112.07", "card": "Example's \"RTX\" 9 = new", "disks": []}
+
+
+def test_a_wrong_value_is_said_between_plain_quotes_whatever_is_in_it():
+    assert refusal("MEMORY=it's\n") == "line 1: MEMORY: 'it's' is not a size such as 250G"
