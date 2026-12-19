@@ -10,6 +10,9 @@ def sensors():
     return serversensors
 
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
 def hwmon(root, number, name, *values):
     folder = root / "sys/class/hwmon" / f"hwmon{number}"
     folder.mkdir(parents=True)
@@ -41,8 +44,10 @@ def test_no_sensors_are_none(tmp_path):
 
 
 @pytest.mark.parametrize("text, found", [
-    ("588.12, 71, 600.00\n", {"power": 588.12, "temperature": 71, "limit": 600.0}),
-    ("[N/A], 71, [N/A]\n", {"power": None, "temperature": 71, "limit": None}), ("", None), ("No devices were found\n", None)])
+    pytest.param("588.12, 71, 600.00, 14\n", {"power": 588.12, "temperature": 71, "limit": 600.0, "left": 14}, marks=WAITING),
+    pytest.param("588.12, 88, 600.00, -3\n", {"power": 588.12, "temperature": 88, "limit": 600.0, "left": -3}, marks=WAITING),
+    pytest.param("[N/A], 71, [N/A], [N/A]\n", {"power": None, "temperature": 71, "limit": None, "left": None}, marks=WAITING), ("", None),
+    ("No devices were found\n", None)])
 def test_the_card(text, found):
     assert sensors().read_card(text) == found
 
