@@ -60,6 +60,7 @@ class _Machine:
         self.boots = sorted(place for _, place, _, _ in self.mounts if place == "/boot" or place.startswith("/boot/"))
         self.ours = ROOT / REAL / OURS if self.layered else ROOT / OURS
         self.config = ROOT / REAL / CONFIG if self.layered and "/boot" not in self.boots else ROOT / CONFIG
+        self.work_disk = any(place == "/data/work" and device.startswith("/dev/") for device, place, _, _ in self.mounts)
 
     def is_set(self):
         """Whether the next start has the layer."""
@@ -127,10 +128,13 @@ def _opened(machine):
             _close_step(step, tries, left_open)
 
 
-def _why_not_on(even_open):
+def _why_not_on(even_open, work_on_system=False):
     """What keeps the layer from being put on, in words; None if nothing does."""
     if not any((ROOT / "usr/lib/dracut/modules.d").glob("*overlayfs")):
         return "this machine's boot image is not made by a dracut that has the module overlayfs (Ubuntu 26.04 has it); nothing was changed"
+    if not work_on_system and not _Machine().work_disk:
+        return ("/data/work is not a disk of its own: what is written there is in the memory layer, and gone at the next start; mount its disk first "
+                "(to go on all the same: --work-on-the-system-disk); nothing was changed")
     if not even_open and not (ROOT / servernetwork.LINKS_FILE.lstrip("/")).exists():
         return ("the network is not closed yet, and network off must come first: what it writes after this would be gone at the next start "
                 "(to go on all the same: --network-open); nothing was changed")
@@ -155,7 +159,7 @@ def _off_lines(machine, dry_run):
             *([last] if dry_run or machine.layered else [])]
 
 
-def turn_on(even_open, dry_run):
+def turn_on(even_open, dry_run, work_on_system=False):
     """Have the layer from the next start on; the exit code."""
     voice = _Voice("on")
     if os.geteuid() != 0:
@@ -170,7 +174,7 @@ def turn_on(even_open, dry_run):
         return voice.say("nothing to do: it is set already, and takes hold at the next start: sudo reboot")
     if machine.layered:
         return voice.fail("read-only off was run since the last start: restart first (sudo reboot); nothing was changed", 244)
-    why = _why_not_on(even_open)
+    why = _why_not_on(even_open, work_on_system)
     if why:
         return voice.fail(why, 244)
     if not dry_run:
