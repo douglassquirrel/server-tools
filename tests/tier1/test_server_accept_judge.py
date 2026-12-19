@@ -5,8 +5,6 @@ import copy
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 MODULE = {"size": "64 GB", "type": "DDR5", "detail": "Synchronous Registered (Buffered)", "speed": "6400 MT/s", "configured": "5200 MT/s"}
 GOOD = {"passed": True, "hours": 3, "media_errors": 0}
 FACTS = {
