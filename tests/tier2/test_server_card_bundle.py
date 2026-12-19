@@ -13,9 +13,6 @@ from conftest import FIRST, SECOND, git_calls
 
 from servertools import servercard, servercardbundle, serverrelease
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 USAGE = ("server-card: bundle takes only --out FOLDER, --dry-run, --commit REF and --who PROJECT --checkout FOLDER: server-card "
          "bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]\n")
 WHO = "model-bench-tools"
