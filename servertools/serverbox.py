@@ -8,6 +8,7 @@ from servertools import (
     serveraccept,
     serverburnin,
     serverfirstboot,
+    serverfolderlinks,
     servernetworkoff,
     servernetworkstatus,
     serverreadonly,
@@ -16,7 +17,7 @@ from servertools import (
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
 
-VERBS = ("first-boot", "accept", "network", "stick", "read-only")
+VERBS = ("first-boot", "accept", "network", "stick", "read-only", "folder-links")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
@@ -30,9 +31,10 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup network off --here [--dry-run]\n"
          "server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]\n"
          "server-setup stick check --to FOLDER\n"
-         "server-setup read-only on --here [--network-open] [--dry-run]\n"
+         "server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\n"
          "server-setup read-only status --here\n"
-         "server-setup read-only off --here [--dry-run]")
+         "server-setup read-only off --here [--dry-run]\n"
+         "server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -50,7 +52,9 @@ EXIT_CODES = (
     "  243  stick check: the files are not as listed, or the list cannot be read\n"
     "  244  read-only on or off: refused: nothing was changed\n"
     "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
-    "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed"
+    "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed\n"
+    "  247  folder-links: refused: nothing was changed\n"
+    "  248  folder-links: a folder or a link could not be made, as it says"
 )
 
 
@@ -81,7 +85,15 @@ def _add_read_only_flags(parser):
     parser.add_argument("action", choices=["on", "status", "off"])
     parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
     parser.add_argument("--network-open", action="store_true", help="put it on although the network is not closed yet")
+    parser.add_argument("--work-on-the-system-disk", action="store_true", help="put it on although /data/work is not a disk of its own")
     parser.add_argument("--dry-run", action="store_true", help="say what would be changed, and change nothing")
+
+
+def _add_folder_links_flags(parser):
+    parser.add_argument("pairs", nargs="+", metavar="FROM=TO")
+    parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be made, and make nothing")
+    parser.add_argument("--work-on-the-system-disk", action="store_true", help="go on although /data/work is not a disk of its own")
 
 
 def add_verbs(subparsers):
@@ -106,6 +118,8 @@ def add_verbs(subparsers):
     _add_stick_flags(p_stick)
     p_readonly = subparsers.add_parser("read-only", allow_abbrev=False, help="make a machine's system disk read-only at every start, with a layer in memory over it")
     _add_read_only_flags(p_readonly)
+    p_folder_links = subparsers.add_parser("folder-links", allow_abbrev=False, help="make folders on /data/work and links to them, so that what programs write there is kept")
+    _add_folder_links_flags(p_folder_links)
 
 
 def _wrong_disks(args):
@@ -201,6 +215,17 @@ def _wrong_read_only(args):
         return "--network-open is for read-only on"
     if args.dry_run and args.action == "status":
         return "--dry-run is for read-only on and off"
+    if args.work_on_the_system_disk and args.action != "on":
+        return "--work-on-the-system-disk is for read-only on"
+    return None
+
+
+def _wrong_folder_links(args):
+    """What is wrong with folder-links' flags, in words; None if nothing."""
+    if not args.here:
+        return "folder-links runs at the machine itself: add --here there"
+    if args.server or args.settings:
+        return NOT_HERE
     return None
 
 
@@ -208,7 +233,8 @@ def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
-    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "read-only": _wrong_read_only}
+    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "read-only": _wrong_read_only,
+                "folder-links": _wrong_folder_links}
     checker = checkers.get(args.verb)
     if checker:
         wrong = checker(args)
@@ -219,6 +245,8 @@ def run_here(args, now):
         return _run_stick(args, now)
     if args.verb == "read-only":
         return _run_read_only(args)
+    if args.verb == "folder-links":
+        return _run_folder_links(args)
     if args.verb == "accept":
         if args.burn_in:
             return serverburnin.burn_in(args)
@@ -245,10 +273,14 @@ def _run_stick(args, now):
 
 def _run_read_only(args):
     if args.action == "on":
-        return serverreadonly.turn_on(args.network_open, args.dry_run)
+        return serverreadonly.turn_on(args.network_open, args.dry_run, args.work_on_the_system_disk)
     if args.action == "status":
         return serverreadonly.status()
     return serverreadonly.turn_off(args.dry_run)
+
+
+def _run_folder_links(args):
+    return serverfolderlinks.folder_links(args.pairs, args.dry_run, args.work_on_the_system_disk)
 
 
 def run(args, settings, server, name):

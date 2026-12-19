@@ -3,8 +3,6 @@ import pytest
 
 from servertools import serverbox, serverfolderlinks, serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 HF, QUEUE = "/data/hf=/data/work/hf", "/data/card-queue=/data/work/card-queue"
 
 
@@ -46,7 +44,7 @@ def test_a_server_or_settings_is_refused_with_here(calls, capfd, flags):
 
 def test_no_pair_is_refused(calls, capfd):
     assert folder_links("--here") == 2
-    assert "the following arguments are required: pairs" in capfd.readouterr().err
+    assert "the following arguments are required: FROM=TO" in capfd.readouterr().err
     assert calls == []
 
 

@@ -17,7 +17,6 @@ def read_only(*args):
     return serversetup.main(["read-only", *args])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_verb_is_handed_over_and_its_exit_code_comes_back(calls):
     assert [read_only("on", "--here"), read_only("on", "--here", "--network-open", "--dry-run", "--work-on-the-system-disk"), read_only("status", "--here"),
             read_only("off", "--here"), read_only("off", "--here", "--dry-run")] == [245] * 5
@@ -37,7 +36,6 @@ def test_what_does_not_go_together_is_refused(calls, capfd, args, why):
     assert calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["off", "status"])
 def test_the_work_flag_is_for_read_only_on(calls, capfd, verb):
     assert read_only(verb, "--here", "--work-on-the-system-disk") == 2
@@ -58,7 +56,6 @@ def test_a_shortened_flag_is_refused(calls, capfd):
     assert calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_help_says_the_verbs_and_their_exit_codes():
     assert ("server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\nserver-setup read-only status --here\n"
             "server-setup read-only off --here [--dry-run]") in serverbox.USAGE
