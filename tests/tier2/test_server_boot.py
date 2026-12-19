@@ -227,6 +227,21 @@ def test_add_where_the_unit_cannot_be_written(machine, capfd):
     assert machine.calls() == []
 
 
+def test_add_where_the_folder_of_its_output_cannot_be_made_is_taken_back(machine, capfd):
+    machine.write("data/work/in-house-tools/boot", "a file in the way")
+    assert serverboot.add(page(), False) == 248
+    assert capfd.readouterr() == ("", said(
+        "add", "/data/work/in-house-tools/boot cannot be made: File exists; the unit was taken back, so nothing is changed"))
+    assert not machine.unit().exists()
+
+
+def test_add_whose_look_afterwards_fails_does_not_say_that_nothing_changed(machine, capfd):
+    machine.fails("show", "Failed to connect to system scope bus")
+    assert serverboot.add(page(), False) == 248
+    assert capfd.readouterr().err == said("add", "systemctl: Failed to connect to system scope bus; it was added: look again with status")
+    assert machine.unit().exists()
+
+
 # What needs root, and a system disk that keeps what is written
 
 CHANGES = {"add": lambda: serverboot.add(page(), False), "stop": lambda: serverboot.stop("in-house-tools", "page"),
@@ -484,6 +499,15 @@ def test_remove_that_fails_keeps_the_unit(added, capfd):
     assert serverboot.remove("in-house-tools", "page", False) == 248
     assert capfd.readouterr() == ("", said("remove", "systemctl: Failed to disable unit: Access denied; nothing was taken away"))
     assert added.unit().exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
+def test_remove_whose_unit_cannot_be_taken_away(added, capfd):
+    (added.root / UNITS).chmod(0o555)
+    assert serverboot.remove("in-house-tools", "page", False) == 248
+    (added.root / UNITS).chmod(0o755)
+    assert capfd.readouterr() == ("", said(
+        "remove", f"/{UNITS}/{PAGE} cannot be taken away: Permission denied; it is stopped, and starts with the machine no more"))
 
 
 def test_remove_then_add_again(added):
