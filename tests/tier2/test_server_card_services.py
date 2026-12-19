@@ -28,14 +28,14 @@ def test_a_verb_card_does_not_have_is_refused_naming_services_and_cancel_stop(si
     assert server_card("start") == 2
     assert capfd.readouterr().err.splitlines()[-1] == (
         "server-card: 'start' is not a verb of card: the verbs are status, reserve, release, run, "
-        "wait, usage, stop, services, cancel-stop, window and install")
+        "wait, usage, stop, services, cancel-stop, window, install and bundle")
     assert site.ssh_calls() == []
 
 
 def test_help_names_services_and_cancel_stop(capfd):
     assert server_card("--help") == 0
     out = capfd.readouterr().out
-    assert "usage, stop, services, cancel-stop, window, install) on the server" in " ".join(out.split())
+    assert "usage, stop, services, cancel-stop, window, install, bundle) on the server" in " ".join(out.split())
 
 
 def test_cancel_stop_is_cards_cancel_stop_on_the_server(site, capfd):

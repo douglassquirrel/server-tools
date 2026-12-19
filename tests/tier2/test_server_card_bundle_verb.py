@@ -7,9 +7,6 @@ from conftest import FIRST
 
 from servertools import servercard
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 VERBS = "status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, install and bundle"
 
 

@@ -11,11 +11,11 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servercarddelta, servers
+from servertools import servercardbundle, servercarddelta, servers
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
-VERBS = ("status", "reserve", "release", "run", "wait", "usage", "stop", "services", "cancel-stop", "window", "install")
+VERBS = ("status", "reserve", "release", "run", "wait", "usage", "stop", "services", "cancel-stop", "window", "install", "bundle")
 OWN_CODES = {120: 140, 121: 141, 122: 142}
 EXIT_CODES = """exit codes: card's own (see card --help on the server), and these of server-card's:
   2    bad arguments, or a verb card does not have
@@ -24,7 +24,7 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
   141  the server is refused: not in the settings file, or not in known_hosts
   142  the server's key cannot be read
   143  the server cannot be reached (it may be stopped); server-card never starts a server
-  144  install: it could not be done (the message says why)"""
+  144  install, bundle: it could not be done (the message says why)"""
 
 INSTALL_USAGE = ("server-card: install takes only --dry-run, --commit REF and --who PROJECT --checkout FOLDER: "
                  "server-card install [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
@@ -44,7 +44,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-card",
         description="Take and release the card on a server from the Mac: runs card's own verbs "
-                    "(status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, install) on the server "
+                    "(status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, install, bundle) on the server "
                     "named in the settings file, over ssh, and passes back what card says.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
@@ -55,7 +55,8 @@ def build_parser():
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
     parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--dry-run]\n"
-                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]")
+                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]\n"
+                     "  bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
     return parser
 
 
@@ -355,6 +356,8 @@ def main(argv):
         if args.verb not in VERBS:
             raise Refused(f"server-card: '{args.verb}' is not a verb of card: the verbs are "
                           f"{', '.join(VERBS[:-1])} and {VERBS[-1]}", 2)
+        if args.verb == "bundle":
+            return servercardbundle.run(args.arguments, sys.modules[__name__])
         settings, name, server = server_for(args)
         if args.verb == "install":
             return install(settings, name, server, args)
