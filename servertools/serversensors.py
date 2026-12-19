@@ -4,7 +4,8 @@ import json
 import re
 from pathlib import Path
 
-CARD = ["--query-gpu=power.draw,temperature.gpu,power.limit", "--format=csv,noheader,nounits"]
+# The last is how many degrees the card is from its highest working temperature: 58 at 27 C on an RTX PRO 6000 (driver 595), so 85 C.
+CARD = ["--query-gpu=power.draw,temperature.gpu,power.limit,temperature.gpu.tlimit", "--format=csv,noheader,nounits"]
 
 
 def available(root=Path("/")):
@@ -43,11 +44,12 @@ def temperatures(root=Path("/")):
 
 
 def read_card(text):
-    """nvidia-smi's line for CARD: its power, temperature and power limit; None if no card answers."""
+    """nvidia-smi's line for CARD: its power, temperature, power limit and degrees left; None if no card answers."""
     parts = [part.strip() for part in (text.splitlines() or [""])[0].split(",")]
-    if len(parts) != 3:
+    if len(parts) != 4:
         return None
-    return {"power": _number(parts[0]), "temperature": _number(parts[1], int), "limit": _number(parts[2])}
+    return {"power": _number(parts[0]), "temperature": _number(parts[1], int), "limit": _number(parts[2]),
+            "left": _number(parts[3], int)}
 
 
 def read_smart(text):

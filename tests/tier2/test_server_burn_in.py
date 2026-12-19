@@ -283,7 +283,6 @@ def test_a_device_is_named_by_its_dev_path(box, capfd, device):
 
 # The card, and all together
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_card_is_judged_by_the_power_it_drew(box, capfd):
     box.lasts("card-load", until=100000)
     assert burn_in("card", "--card-load", "card-load --model 'a b'", "--time", "60s") == 0
@@ -295,7 +294,6 @@ def test_the_card_is_judged_by_the_power_it_drew(box, capfd):
     assert (box.programs / "card-load.stopped").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("later, why", [
     ("590.00, 80, 600.00, 5", "the card reached 80 C, 5 C below its limit of 85 C"),
     ("590.00, 88, 600.00, -3", "the card reached 88 C, 3 C above its limit of 85 C"),
@@ -312,14 +310,12 @@ def test_a_card_too_near_its_limit_is_spared(box, capfd, later, why):
     assert box.clock.now() - 1_800_000_000.0 < 60
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_hot_but_far_enough_from_its_limit_goes_on(box, capfd):
     box.lasts("card-load", until=100000)
     box.clock.at(20, lambda: box.put("nvidia-smi.out", "590.00, 84, 600.00, 6\n"))
     assert burn_in("card", "--card-load", "card-load", "--time", "60s") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_stops_answering_is_not_left_under_load(box, capfd):
     """What cannot be watched is stopped; one look without an answer is not enough for that."""
     box.lasts("card-load", until=100000)
@@ -329,7 +325,6 @@ def test_a_card_that_stops_answering_is_not_left_under_load(box, capfd):
     assert box.clock.now() - 1_800_000_000.0 < 90
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_misses_one_look_goes_on(box, capfd):
     box.lasts("card-load", until=100000)
     box.clock.at(20, lambda: box.put("nvidia-smi.out", ""))
@@ -337,7 +332,6 @@ def test_a_card_that_misses_one_look_goes_on(box, capfd):
     assert burn_in("card", "--card-load", "card-load", "--time", "60s") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_hot_card_stops_its_own_load_and_not_the_others(box, scratch, capfd):
     box.holds_memory()
     box.lasts("card-load", until=100000)
@@ -349,7 +343,6 @@ def test_a_hot_card_stops_its_own_load_and_not_the_others(box, scratch, capfd):
     assert any(line.startswith("ok: the disk test of ") for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_load_too_light_is_not_a_test(box, capfd):
     box.lasts("card-load", until=100000)
     box.put("nvidia-smi.out", "220.00, 50, 600.00, 35\n")
@@ -357,7 +350,6 @@ def test_a_load_too_light_is_not_a_test(box, capfd):
     assert "NOT OK: the card's power: at most 220 W (expected at least 480 W, 80% of its 600 W limit)" in said(capfd)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", [0, 3])
 def test_a_load_that_ends_by_itself_is_not_ok(box, capfd, code):
     box.put("card-load.err", "out of memory\n")
@@ -378,7 +370,6 @@ def test_a_card_that_does_not_answer_is_refused(box, capfd):
                               "started\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_all_runs_the_three_at_once(box, scratch, capfd):
     box.holds_memory()
     box.lasts("card-load", until=100000)
@@ -445,7 +436,6 @@ def test_stopped_by_hand_it_leaves_nothing_behind(box, scratch, capfd):
     assert ((box.programs / "fio.stopped").exists(), [path.name for path in scratch.iterdir()]) == (True, ["theirs"])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_what_it_would_run_and_runs_none_of_it(box, scratch, capfd):
     assert burn_in("all", "--scratch", scratch, "--card-load", "card-load", "--dry-run") == 0
     lines, _ = said(capfd)
@@ -571,7 +561,6 @@ def test_memory_that_cannot_be_read_is_refused(box, capfd):
     assert said(capfd)[1] == ("server-setup: here: accept: the memory available cannot be read from /proc/meminfo; nothing was started\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_cannot_be_looked_at_is_noted_not_passed(box, capfd):
     box.put("lsblk.out", "")
     box.put("journalctl.code", "1")

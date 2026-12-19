@@ -1023,6 +1023,10 @@ settings file: hours over ssh would hang on the connection. From another machine
 | `card` | the command you give with `--card-load`, stopped at its time | 1h | it ran its whole time, and the card drew at least 80% of its power limit |
 | `all` | the three at once (without `memtester`) | 1h | all of these |
 
+**The card is spared when it gets too hot.** Every 5 seconds the card is asked how far it is from its own highest working temperature. Its load is stopped once 5
+degrees or fewer are left, before the card has to slow itself (or at 80 C, if it does not say its limit), and the check is `NOT OK: the card's load: stopped after 12m:
+the card reached 80 C, 5 C below its limit of 85 C`. A card that does not answer three times in a row is not left under load either. In `all`, the memory and the disks go on.
+
 Every part also says, afterwards: the hardware errors the kernel wrote down during it, each disk's health beside its health before
 (`smartctl`), and the hottest temperatures seen. What cannot be looked at is `to note`, never `ok`.
 
@@ -2544,6 +2548,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   of them stopped it.
 - 19 December 2026: the memory part of `accept --burn-in` runs from a read-only drive too: `stress-ng` is given the machine's own temporary folder. Before,
   it failed at once there (`temp-path '.' must be readable and writeable`).
+- 19 December 2026: `accept --burn-in card` and `all` stop the card's load when the card comes within 5 degrees of its own limit, or no longer answers; the line with its
+  temperature says the limit too. Not yet seen to happen on a real card: 69 C was the most on a rented server, whose limit is 85 C.
 
 ## Contributing
 

@@ -55,6 +55,10 @@ class Load:
     def end(self, fault=None):
         self.ended, self.fault = True, fault
 
+    def spare(self, gone, why):
+        """End the load for the machine's sake."""
+        self.end(f"stopped after {format_duration(gone)}: {why}")
+
     def step(self, gone):
         """Look at the program once, `gone` seconds after the start."""
         code = self.child.poll()

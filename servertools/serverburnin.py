@@ -24,6 +24,9 @@ POWER_SHARE = 0.8        # of the card's power limit, that its load must reach
 SECOND_MIB = 4096
 POLL = 1                 # seconds between two looks at the programs
 SAMPLE = 5               # seconds between two looks at the sensors
+HEAT_MARGIN = 5          # degrees below the card's own limit at which its load is stopped; it slows itself 2 above, and goes off 5 above
+HOT = 80                 # the same, in degrees, for a card that does not say its limit
+SILENT = 3               # looks in a row without an answer from the card after which its load is stopped
 HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
 NOT_STARTED = "; nothing was started"
 
@@ -75,7 +78,8 @@ class _Seen:
     def __init__(self, programs, card):
         self.programs, self.card = programs, card
         self.least, self.hottest = None, {}
-        self.power = self.temperature = self.limit = None
+        self.power = self.temperature = self.limit = self.heat_limit = None
+        self.now, self.silent = None, 0
 
     def look(self):
         available = serversensors.available(ROOT)
@@ -83,11 +87,31 @@ class _Seen:
             self.least = available if self.least is None else min(self.least, available)
         for name, value in serversensors.temperatures(ROOT).items():
             self.hottest[name] = max(value, self.hottest.get(name, value))
-        found = read_card(self.programs) if self.card else None
+        if self.card:
+            self.look_at_card()
+
+    def look_at_card(self):
+        found = self.now = read_card(self.programs)
+        self.silent = 0 if found else self.silent + 1
         if found:
             self.power = _most(self.power, found["power"])
             self.temperature = _most(self.temperature, found["temperature"])
             self.limit = found["limit"] or self.limit
+            if None not in (found["temperature"], found["left"]):
+                self.heat_limit = found["temperature"] + found["left"]
+
+    def danger(self):
+        """Why the card's load must stop now, in words; None if it may go on."""
+        if self.silent >= SILENT:
+            return "the card no longer answers nvidia-smi"
+        if not self.now or self.now["temperature"] is None:
+            return None
+        hot, left = self.now["temperature"], self.now["left"]
+        if left is None:
+            return f"the card reached {hot} C, and does not say its limit" if hot >= HOT else None
+        if left > HEAT_MARGIN:
+            return None
+        return f"the card reached {hot} C, {abs(left)} C {'below' if left >= 0 else 'above'} its limit of {hot + left} C"
 
 
 # Before the start
@@ -295,14 +319,23 @@ class _BurnIn:
                 if CLOCK.now() >= next_look:
                     self.seen.look()
                     next_look = CLOCK.now() + SAMPLE
+                    self.spare_the_card(running, CLOCK.now() - started)
                 for load in running:
-                    load.step(CLOCK.now() - started)
+                    if load.running():
+                        load.step(CLOCK.now() - started)
                     if not load.running():
                         load.stop()
                 running = [load for load in running if load.running()]
         finally:
             for load in loads:
                 load.stop()
+
+    def spare_the_card(self, running, gone):
+        """Stop the card's load, and no other, when the card is too hot or cannot be watched."""
+        why = self.seen.danger()
+        for load in running:
+            if why and isinstance(load, serverburnload.Card):
+                load.spare(gone, why)
 
     def measured(self, load):
         """What the sensors say of a load that went well: whether it was a load at all."""
@@ -321,6 +354,8 @@ class _BurnIn:
             power = Check("the card's power", f"at least {wanted:.0f} W, {POWER_SHARE:.0%} of its {seen.limit:.0f} W limit",
                           f"at most {seen.power:.0f} W", "ok" if seen.power >= wanted else "not ok")
         hottest = "not said by nvidia-smi" if seen.temperature is None else f"at most {seen.temperature} C"
+        if seen.heat_limit is not None:
+            hottest += f" (its limit is {seen.heat_limit} C)"
         return [power, Check("the card's temperature", "", hottest, "to note")]
 
     def kernel_check(self):
