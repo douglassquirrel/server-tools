@@ -1,12 +1,9 @@
 """Tier 2: server-setup log-folders status: a read-only look at whether the command log and the journal are kept on /data/work as log-folders leaves them
 (Settled 165 and 166). The machine is the invented one of the log-folders tests, made by running log-folders itself; systemctl is replaced by a recorder."""
+
 import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from test_server_log_folders import AUDIT_AFTER, PLAIN, Machine, run
 
 from servertools import serverlogfolders, serverlogstatus
