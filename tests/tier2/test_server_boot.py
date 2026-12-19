@@ -1,5 +1,7 @@
 """Tier 2: server-boot (in-house-tools' Request 23; PLAN.md, Settled 155): a program of a project's kept running from the machine's start. The machine is an
 invented /etc, /proc, /data and /opt under a folder; systemctl is a stand-in (tests/stubs/boot), whose answers are as Ubuntu 26.04 gave them on 19 December 2026."""
+import contextlib
+import io
 import json
 import os
 
@@ -85,10 +87,10 @@ def machine(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def added(machine, capfd):
+def added(machine):
     """The machine with in-house-tools/page added and running, and nothing said or called yet."""
-    assert serverboot.add(page(), False) == 0
-    capfd.readouterr()
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert serverboot.add(page(), False) == 0
     machine.calls()
     machine.slept.clear()
     return machine
