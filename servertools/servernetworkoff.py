@@ -1,0 +1,204 @@
+"""server-setup network off: the end of a machine's set-up: every radio blocked, every link down, and both kept so at every later start. At
+the machine's own keyboard only, since it cuts whatever it is run through. What keeps it closed is written before anything is cut.
+PLAN.md, "server-setup network"."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from servertools import servernetwork, serverreport
+from servertools.serverplace import Place, last_line
+
+ROOT = Path("/")
+REMOTE = {"sshd": "this is a session over ssh, which it would cut",
+          "mosh-server": "this is a session over mosh, which it would cut",
+          "tmux": "this is inside tmux, which may be reached over ssh: leave it first",
+          "screen": "this is inside screen, which may be reached over ssh: leave it first"}
+NOTE = "# server-tools' server-setup network off: remove this file to let {} again at the next start.\n"
+LINKS_TEXT = (NOTE.format("the links up") + "[Match]\nName=*\nType=!loopback\n\n"
+              "[Link]\nActivationPolicy=always-down\nRequiredForOnline=no\n")
+
+
+class _Failed(Exception):
+    """A step that could not be done: why, in words."""
+
+
+def ask(words):
+    """What is typed at the keyboard; an EOFError where there is none."""
+    if not sys.stdin.isatty():
+        raise EOFError
+    return input(words)
+
+
+def not_at_the_keyboard():
+    """Why this session is not known to be at the machine's own keyboard; None if it is."""
+    number = os.getppid()
+    while number > 1:
+        try:
+            text = (ROOT / f"proc/{number}/stat").read_text(encoding="utf-8")
+        except OSError:
+            return "it cannot be told where this session comes from"
+        before, _, after = text.rpartition(")")
+        name = before.partition("(")[2].lower()
+        for program, why in REMOTE.items():
+            if name.startswith(program):
+                return why
+        number = int(after.split()[1])
+    return None
+
+
+def _run(*argv):
+    """Run a program; why it failed, or None."""
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    except OSError as error:
+        return f"{argv[0]}: {error.strerror}"
+    return None if done.returncode == 0 else f"{argv[0]}: {last_line(done.stderr)}"
+
+
+def _write(path, text):
+    file = ROOT / path.lstrip("/")
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+    except OSError as error:
+        raise _Failed(f"{path} cannot be written: {error.strerror}") from None
+
+
+def modules_text(modules):
+    """The file that keeps these modules from loading, asked for by name or by another module."""
+    return NOTE.format("the radios' modules load") + "".join(f"blacklist {name}\ninstall {name} /bin/false\n" for name in modules)
+
+
+class _Off:
+    """One run of network off on this machine."""
+
+    def __init__(self, place, now):
+        self.place, self.now = place, now
+        self.manager = False
+
+    def say(self, line):
+        self.place.say(f"network off: {line}")
+
+    def fail(self, line, code):
+        return self.place.fail(f"network off: {line}", code)
+
+    def read(self):
+        """The machine's facts; a _Failed if they cannot be read."""
+        root = "" if ROOT == Path("/") else str(ROOT)
+        code, out, err = self.place.ask(servernetwork.READ, [root])
+        facts = servernetwork.read_facts(out) if code == 0 else None
+        if facts is None:
+            raise _Failed(f"the network cannot be read: {'no answer' if code is None else last_line(err)}")
+        return facts
+
+    def found(self, facts):
+        links = ", ".join(f"{link['name']} {'up' if link['up'] else 'down'}" + (f" (Wi-Fi, {link['driver']})" if link["wifi"] else "")
+                          for link in facts["links"]) or "no links"
+        radios = ", ".join(f"{radio['name']} ({radio['type']}) {'blocked' if radio['blocked'] else 'on'}" for radio in facts["radios"])
+        self.say(f"found: {links}; {f'radios: {radios}' if radios else 'no radios'}")
+
+    def steps(self, facts, wrote, blocked, took):
+        """What is done, or would be, in its order."""
+        names = ", ".join(link["name"] for link in facts["links"])
+        return [f"{wrote} {servernetwork.MODULES_FILE}: {', '.join(facts['modules'])} kept from loading",
+                f"{wrote} {servernetwork.LINKS_FILE}: every link kept down",
+                *([f"{blocked} {_radios(facts)}"] if facts["radios"] else []), *([f"{took} {names}"] if names else [])]
+
+    def confirmed(self, facts):
+        names = ", ".join(link["name"] for link in facts["links"]) or "no link"
+        try:
+            return ask(f"This closes every network of this machine, now and at every later start: {names} and {_radios(facts)}. Only "
+                       "someone at this keyboard can undo it. Type off to go on: ").strip() == "off"
+        except EOFError:
+            return False
+
+    def keep_closed(self, facts):
+        """Write what keeps the machine closed at its next start."""
+        _write(servernetwork.MODULES_FILE, modules_text(facts["modules"]))
+        _write(servernetwork.LINKS_FILE, LINKS_TEXT)
+
+    def cut(self, facts):
+        """Close everything now, going on past a step that fails: the read afterwards judges. The failures, in words."""
+        failures = []
+        for soft in sorted((ROOT / "sys/class/rfkill").glob("*/soft")):
+            try:
+                soft.write_text("1\n", encoding="utf-8")
+            except OSError as error:
+                failures.append(f"{soft}: {error.strerror}")
+        self.manager = _run("systemctl", "is-active", "--quiet", "NetworkManager") is None
+        failures.append(_run("nmcli", "networking", "off") if self.manager else None)
+        failures.append(_run("networkctl", "reload"))
+        failures += [_run("ip", "link", "set", "dev", link["name"], "down") for link in facts["links"]]
+        return [failure for failure in failures if failure]
+
+    def close_window(self):
+        """Write the closing in the set-up window's record."""
+        file = ROOT / servernetwork.WINDOW_FILE.lstrip("/")
+        try:
+            text = file.read_text(encoding="utf-8") if file.exists() else ""
+        except OSError as error:
+            raise _Failed(f"{servernetwork.WINDOW_FILE} cannot be read: {error.strerror}") from None
+        _write(servernetwork.WINDOW_FILE, servernetwork.close_window(text, self.now))
+
+    def judge(self, failures):
+        """Read the machine again and say how it is left; the exit code."""
+        for failure in failures:
+            self.say(f"note: {failure}")
+        checks = servernetwork.closed_checks(self.read())
+        for check in checks:
+            self.say(serverreport.line(check))
+        words, well = serverreport.total("network off", checks)
+        self.say(words)
+        if well:
+            self.close_window()
+        manager = "sudo nmcli networking on; " if self.manager else ""
+        self.say(f"to undo it, at this keyboard: sudo rm {servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}; {manager}"
+                 "for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; sudo reboot")
+        self.say("reboot now, so that the Wi-Fi and Bluetooth modules are gone too")
+        return 0 if well else 239
+
+
+def _radios(facts):
+    count = len(facts["radios"])
+    return f"{count} radio{'' if count == 1 else 's'}"
+
+
+def network_off(dry_run, now):
+    """Close this machine's network; the exit code."""
+    run = _Off(Place("here"), now)
+    if os.geteuid() != 0:
+        return run.fail("it needs root: run it with sudo in front; nothing was changed", 238)
+    why = None if dry_run else not_at_the_keyboard()
+    if why:
+        return run.fail(f"run it at the machine's own keyboard: {why}; nothing was changed", 238)
+    try:
+        facts = run.read()
+    except _Failed as failed:
+        return run.fail(f"{failed}; nothing was changed", 238)
+    run.found(facts)
+    if all(check.verdict == "ok" for check in servernetwork.closed_checks(facts)):
+        run.say("nothing to do: everything is closed already")
+        return 0
+    if dry_run:
+        for step in run.steps(facts, "would write", "would block", "would take down"):
+            run.say(step)
+        run.say("--dry-run: nothing was changed")
+        return 0
+    if not run.confirmed(facts):
+        return run.fail("not confirmed: nothing was changed", 238)
+    return _close(run, facts)
+
+
+def _close(run, facts):
+    try:
+        run.keep_closed(facts)
+    except _Failed as failed:
+        return run.fail(f"{failed}; the network was not cut", 239)
+    failures = run.cut(facts)
+    for step in run.steps(facts, "wrote", "blocked", "took down"):
+        run.say(step)
+    try:
+        return run.judge(failures)
+    except _Failed as failed:
+        return run.fail(f"{failed}; the network was cut", 239)

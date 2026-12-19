@@ -1,0 +1,108 @@
+"""What server-setup network reads and how it judges it: each link, radio and route of a machine, what is kept closed at its next start, and
+the record of its set-up window. Reads only. PLAN.md, "server-setup network"."""
+import re
+import time
+
+from servertools.serverreport import Check
+
+MODULES_FILE = "/etc/modprobe.d/server-tools-no-radio.conf"
+LINKS_FILE = "/etc/systemd/network/00-server-tools-off.network"
+WINDOW_FILE = "/etc/server-tools/network-window"
+# Kept from loading on any machine, besides the drivers found on this one.
+RADIO_MODULES = ("bluetooth", "btusb", "cfg80211")
+
+# Its argument is the folder the machine's files are under: empty for the machine itself.
+READ = f"""\
+root=$1
+module() {{ m=$(readlink -f "$1/device/driver/module" 2>/dev/null); echo "${{m##*/}}"; }}
+echo @@links@@
+for l in "$root"/sys/class/net/*; do
+  n=${{l##*/}}
+  if [ "$n" = lo ] || [ ! -e "$l/flags" ]; then continue; fi
+  if [ -e "$l/wireless" ] || [ -e "$l/phy80211" ]; then k=wifi; else k=wired; fi
+  echo "$n $(cat "$l/flags") $k $(module "$l")"
+done
+echo @@radios@@
+for r in "$root"/sys/class/rfkill/*; do
+  if [ -e "$r/soft" ]; then echo "$(cat "$r/soft") $(cat "$r/hard") $(cat "$r/type") $(cat "$r/name")"; fi
+done
+echo @@bluetooth@@
+for b in "$root"/sys/class/bluetooth/hci*; do if [ -e "$b/device/driver/module" ]; then module "$b"; fi; done
+echo @@loaded@@
+cut -d' ' -f1 "$root/proc/modules" 2>/dev/null
+echo @@kept@@
+sed -n 's/^install \\([^ ]*\\) .*/\\1/p' "$root{MODULES_FILE}" 2>/dev/null
+echo @@keptdown@@
+if [ -e "$root{LINKS_FILE}" ]; then echo yes; fi
+echo @@addresses@@
+ip -o addr show scope global || exit 1
+echo @@routes@@
+ip route show default || exit 1
+ip -6 route show default || exit 1
+echo @@end@@
+"""
+
+
+def _sections(text):
+    found, lines = {}, []
+    for line in text.splitlines():
+        mark = re.fullmatch(r"@@([a-z]+)@@", line)
+        if mark:
+            lines = found.setdefault(mark[1], [])
+        elif line.strip():
+            lines.append(line.strip())
+    return found
+
+
+def read_facts(text):
+    """READ's answer as facts; None if it is cut short."""
+    parts = _sections(text)
+    if "end" not in parts:
+        return None
+    links = []
+    for line in parts["links"]:
+        name, flags, kind, *driver = line.split()
+        links.append({"name": name, "up": bool(int(flags, 16) & 1), "wifi": kind == "wifi", "driver": driver[0] if driver else "",
+                      "addresses": [row.split()[3] for row in parts["addresses"] if row.split()[1] == name]})
+    radios = []
+    for line in parts["radios"]:
+        soft, hard, kind, name = line.split(None, 3)
+        radios.append({"name": name, "type": kind, "blocked": soft == "1" or hard == "1"})
+    drivers = {link["driver"] for link in links if link["wifi"] and link["driver"]} | set(parts["bluetooth"])
+    return {"links": links, "radios": radios, "routes": parts["routes"], "modules": sorted({*RADIO_MODULES, *drivers}),
+            "loaded": set(parts["loaded"]), "kept": set(parts["kept"]), "kept_down": bool(parts["keptdown"])}
+
+
+def closed_checks(facts):
+    """One check a link, a radio, and what else could open the machine again."""
+    checks = []
+    for link in facts["links"]:
+        well = not link["up"] and not link["addresses"]
+        found = f"{'up' if link['up'] else 'down'}, {' '.join(link['addresses']) or 'no address'}"
+        checks.append(_check(f"the link {link['name']}", "down, no address", found, well))
+    for radio in facts["radios"]:
+        checks.append(_check(f"the radio {radio['name']} ({radio['type']})", "blocked", "blocked" if radio["blocked"] else "on",
+                             radio["blocked"]))
+    checks.append(_check("the default route", "none", "; ".join(facts["routes"]) or "none", not facts["routes"]))
+    open_modules = [name for name in facts["modules"] if name not in facts["kept"]]
+    still = ", still loaded until a reboot" if facts["loaded"].intersection(facts["modules"]) else ""
+    found = f"not kept from loading: {', '.join(open_modules)}" if open_modules else f"kept from loading{still}"
+    checks.append(_check("the Wi-Fi and Bluetooth modules", "kept from loading", found, not open_modules))
+    checks.append(_check("the links at the next start", "kept down", "kept down" if facts["kept_down"] else "not kept down",
+                         facts["kept_down"]))
+    return checks
+
+
+def _check(looked, expected, found, well):
+    return Check(looked, expected, found, "ok" if well else "not ok")
+
+
+def stamp(moment):
+    """A moment as the window's record has it: 2027-01-15T08:00:00Z."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))
+
+
+def close_window(text, now):
+    """The window's record, with its closing written; text is the record so far, empty if there is none."""
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("closed=")]
+    return "".join(f"{line}\n" for line in [*lines, f"closed={stamp(now)}"])

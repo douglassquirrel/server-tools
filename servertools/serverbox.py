@@ -4,23 +4,27 @@ to the modules that do each. PLAN.md, Settled 147, says what they do.
 import re
 import sys
 
-from servertools import serverburnin, serverfirstboot
+from servertools import serverburnin, serverfirstboot, servernetworkoff
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 
-VERBS = ("first-boot", "accept")
+VERBS = ("first-boot", "accept", "network")
+NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
 USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]\n"
          "server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...\n"
          "             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]\n"
-         "             [--out FOLDER] [--dry-run]")
+         "             [--out FOLDER] [--dry-run]\n"
+         "server-setup network off --here [--dry-run]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
     "  232  first-boot: the read or the change failed on the server, or did not take\n"
     "  233  first-boot: not approved in the dialog\n"
     "  236  accept --burn-in: something was not ok, or it was stopped by hand\n"
-    "  237  accept --burn-in: refused before anything was started, or its report cannot be written"
+    "  237  accept --burn-in: refused before anything was started, or its report cannot be written\n"
+    "  238  network off: refused or not confirmed: nothing was changed\n"
+    "  239  network off: something is still open, or what keeps it closed cannot be written"
 )
 
 
@@ -49,6 +53,10 @@ def add_verbs(subparsers):
     _add_burn_in_flags(p_accept)
     p_accept.add_argument("--out", metavar="FOLDER", help="write the report there too, in a file of its own")
     p_accept.add_argument("--dry-run", action="store_true", help="say what would be run, and run none of it")
+    p_network = subparsers.add_parser("network", allow_abbrev=False, help="close a machine's network at the end of its set-up")
+    p_network.add_argument("action", choices=["off"])
+    p_network.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
+    p_network.add_argument("--dry-run", action="store_true", help="say what would be closed, and close nothing")
 
 
 def _wrong_disks(args):
@@ -74,7 +82,7 @@ def _wrong_burn_in(args):
     if not args.here:
         return "--burn-in runs at the machine itself: add --here (from another machine, start it there with server-job)"
     if args.server or args.settings:
-        return "--here is this machine: it takes no --server and no --settings"
+        return NOT_HERE
     wrong = _wrong_disks(args)
     if wrong:
         return wrong
@@ -91,15 +99,24 @@ def _wrong_burn_in(args):
     return None
 
 
-def run_here(args):
+def _wrong_network(args):
+    """What is wrong with network's flags, in words; None if nothing."""
+    if not args.here:
+        return "network off runs at the machine's own keyboard: add --here there"
+    return NOT_HERE if args.server or args.settings else None
+
+
+def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
-    if args.verb != "accept":
+    if args.verb == "first-boot" or args.verb not in VERBS:
         return None
-    wrong = _wrong_burn_in(args)
+    wrong = _wrong_burn_in(args) if args.verb == "accept" else _wrong_network(args)
     if wrong:
         print(f"server-setup: {wrong}", file=sys.stderr)
         return 2
-    return serverburnin.burn_in(args)
+    if args.verb == "accept":
+        return serverburnin.burn_in(args)
+    return servernetworkoff.network_off(args.dry_run, now())
 
 
 def run(args, settings, server, name):

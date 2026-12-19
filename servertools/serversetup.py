@@ -276,7 +276,7 @@ def run_command(args, now):
     """Run the chosen verb; returns the exit code."""
     early = refuse_early(args)
     if early is None:
-        early = serverbox.run_here(args)
+        early = serverbox.run_here(args, now)
     if early is not None:
         return early
     try:

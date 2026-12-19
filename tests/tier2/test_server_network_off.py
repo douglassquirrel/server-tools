@@ -8,8 +8,6 @@ from conftest import STUBS
 
 from servertools import serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0
 MODULES = "etc/modprobe.d/server-tools-no-radio.conf"
 LINKS = "etc/systemd/network/00-server-tools-off.network"
