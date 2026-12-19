@@ -236,11 +236,11 @@ def test_open_for_one_day_over_ssh(site, answers, capfd):
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_window_open_already_is_extended_from_now(here, capfd):
     here.answers.call(1, "@@extended@@\nopened=2027-01-14T08:00:00Z\nlimit=2027-01-17T08:00:00Z\n")
-    assert network("open", "--days", "30", "--here") == 0
+    assert network("open", "--days", "10", "--here") == 0
     assert said(capfd, "network open") == ([
-        ("the set-up window, open since 2027-01-14T08:00:00Z, now ends 2027-02-14T08:00:00Z (30 days from now; it was to end 2027-01-17T08:00:00Z); "
+        ("the set-up window, open since 2027-01-14T08:00:00Z, now ends 2027-01-25T08:00:00Z (10 days from now; it was to end 2027-01-17T08:00:00Z); "
          "network off closes it")], "")
-    assert here.sh_calls() == [["-s", "--", "", "2027-01-15T08:00:00Z", "2027-02-14T08:00:00Z"]]
+    assert here.sh_calls() == [["-s", "--", "", "2027-01-15T08:00:00Z", "2027-01-25T08:00:00Z"]]
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
