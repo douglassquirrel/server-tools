@@ -2,11 +2,14 @@
 and the report. PLAN.md, "server-setup accept"."""
 import contextlib
 import re
+import sys
+import time
 
+from servertools import serverexpect, serverreport
 from servertools.serveracceptjudge import judge
 from servertools.serversensors import read_smart
 
-__all__ = ["READ", "judge", "read_accept"]
+__all__ = ["READ", "accept", "judge", "read_accept"]
 
 READ = r"""
 T=${1:-}
@@ -206,3 +209,65 @@ def _parse_radios(lines):
         hard_val = hard_str.endswith("=1")
         radios.append({"name": name, "type": r_type, "soft": soft_val, "hard": hard_val})
     return radios
+
+
+def accept(place, expect, out, now):
+    """Run the acceptance checks on a machine."""
+    try:
+        expected = _expected_values(expect)
+    except OSError as error:
+        print(f"server-setup: {error}", file=sys.stderr)
+        return 235
+    except serverexpect.ExpectError as error:
+        print(f"server-setup: {expect}: {error}", file=sys.stderr)
+        return 235
+
+    code, text, err = place.ask(READ)
+    facts = read_accept(text) if code == 0 else None
+    if code != 0 or facts is None:
+        return place.read_failed("accept", code, err, 234)
+
+    checks = judge(facts, expected)
+    lines = [serverreport.line(check) for check in checks]
+    if not expect:
+        lines.append("no --expect FILE: only the disks' health and the kernel's errors were judged")
+    total_line, passed = serverreport.total("accept", checks)
+    lines.append(total_line)
+
+    for line in lines:
+        place.say(f"accept: {line}")
+
+    if out:
+        return (_report(place, lines, out, now) or (0 if passed else 234))
+    return 0 if passed else 234
+
+
+def _report(place, lines, out, now):
+    """Write the report and say where it is; returns exit code."""
+    header = f"server-setup accept: {place.name}, {_utc_time(now)}"
+    report_lines = [header] + lines
+    try:
+        path = serverreport.write(out, "accept", place.name, report_lines, now)
+        place.say(f"accept: the report is in {path}")
+    except serverreport.ReportError as error:
+        return place.fail(f"accept: {error}", 235)
+    return 0
+
+
+def _expected_values(path):
+    """Read the expected values file."""
+    if path is None:
+        return {"disks": []}
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as error:
+        raise OSError(f"{path} cannot be read: {error.strerror}") from None
+    except UnicodeDecodeError:
+        raise OSError(f"{path} cannot be read: it is not text") from None
+    return serverexpect.read_expected(text)
+
+
+def _utc_time(now):
+    """Format time as UTC string."""
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))

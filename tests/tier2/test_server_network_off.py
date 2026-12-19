@@ -23,6 +23,7 @@ class Machine:
         monkeypatch.setenv("NETWORK_TEST_DIR", str(folder))
         monkeypatch.setenv("PATH", f"{STUBS / 'network'}:/usr/bin:/bin")
         monkeypatch.setattr(os, "geteuid", lambda: 0)
+        monkeypatch.setattr(os, "getppid", lambda: 4242)
         for path in ("etc/modprobe.d", "etc/systemd/network", "proc", "sys/class/net/lo"):
             (self.root / path).mkdir(parents=True)
         self.write("sys/class/net/lo/flags", "0x9\n")

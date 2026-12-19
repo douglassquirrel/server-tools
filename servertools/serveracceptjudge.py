@@ -56,7 +56,7 @@ def _card_checks(facts, expected):
     if len(cards) == 1:
         name = cards[0]["name"]
         exp_str = f"one {card_exp}" if card_exp is not None else ""
-        well = (name == card_exp) if card_exp is not None else None
+        well = (card_exp in name) if card_exp is not None else None
         checks.append(_check("the card", card_exp, exp_str, name, well))
     else:
         names = "; ".join([c["name"] for c in cards])

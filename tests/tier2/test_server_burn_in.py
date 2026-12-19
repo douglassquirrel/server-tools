@@ -487,11 +487,6 @@ def test_here_takes_no_server(box, capfd):
     assert capfd.readouterr().err == "server-setup: --here is this machine: it takes no --server and no --settings\n"
 
 
-def test_accept_without_the_burn_in_is_not_built_yet(box, capfd):
-    assert serversetup.main(["accept", "--here"]) == 2
-    assert capfd.readouterr().err == "server-setup: accept: only --burn-in is built so far\n"
-
-
 def test_a_report_s_folder_is_tried_before_the_hours_of_work(box, tmp_path, capfd):
     (tmp_path / "file").write_text("theirs", encoding="utf-8")
     assert burn_in("memory", "--out", tmp_path / "file") == 237

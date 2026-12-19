@@ -10,8 +10,6 @@ from test_server_log import NOT_ANSWERING, Answers
 
 from servertools import serversetup
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 EXPECT = "PROCESSOR=Example 9000X\nCARD=Example RTX 9\nCARD_POWER=600W\nMEMORY=250G\n"
 READ = r"""
@@ -84,7 +82,6 @@ def lines(out, place):
     return [line[len(start):] for line in out.splitlines()]
 
 
-@waiting
 def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path, monkeypatch, capfd):
     monkeypatch.chdir(tmp_path)
     here.answers.call(1, answer())
@@ -96,7 +93,6 @@ def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path,
     assert (here.sh_calls(), here.answers.sent(1)) == ([["-s", "--"]], READ)
 
 
-@waiting
 def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     here.answers.call(1, answer())
     accept("--here", "--expect", expect)
@@ -114,7 +110,6 @@ def test_the_read_only_reads():
         assert word not in READ.replace("2>/dev/null", "").replace(">/dev/null 2>&1", "")
 
 
-@waiting
 def test_a_check_not_ok_fails_the_whole(here, expect, capfd):
     here.answers.call(1, answer(card="\nExample RTX 9 Max-Q, 97887 MiB, 595.112.07, 300.00 W, Enabled\n"))
     assert accept("--here", "--expect", expect) == 234
@@ -123,7 +118,6 @@ def test_a_check_not_ok_fails_the_whole(here, expect, capfd):
         True, "accept NOT passed: 1 not ok, 6 ok, 12 to note")
 
 
-@waiting
 def test_with_no_expected_values_it_says_so(here, capfd):
     here.answers.call(1, answer())
     assert accept("--here") == 0
@@ -131,7 +125,6 @@ def test_with_no_expected_values_it_says_so(here, capfd):
         "no --expect FILE: only the disks' health and the kernel's errors were judged", "accept passed: 3 ok, 16 to note"]
 
 
-@waiting
 def test_the_report_is_written_beside_what_is_said(here, expect, tmp_path, capfd):
     here.answers.call(1, answer())
     assert accept("--here", "--expect", expect, "--out", tmp_path / "stick") == 0
@@ -141,7 +134,6 @@ def test_the_report_is_written_beside_what_is_said(here, expect, tmp_path, capfd
     assert path.read_text(encoding="utf-8").splitlines() == ["server-setup accept: here, 2027-01-15T08:00:00Z", *said[:-1]]
 
 
-@waiting
 def test_a_report_is_written_when_a_check_is_not_ok_too(here, expect, tmp_path, capfd):
     here.answers.call(1, answer(memory="1997472"))
     assert accept("--here", "--expect", expect, "--out", tmp_path) == 234
@@ -149,7 +141,6 @@ def test_a_report_is_written_when_a_check_is_not_ok_too(here, expect, tmp_path, 
         encoding="utf-8")
 
 
-@waiting
 def test_a_report_there_already_is_kept(here, expect, tmp_path, capfd):
     path = tmp_path / "accept-here-2027-01-15T080000Z.txt"
     path.write_text("the first\n", encoding="utf-8")
@@ -161,7 +152,6 @@ def test_a_report_there_already_is_kept(here, expect, tmp_path, capfd):
 
 @pytest.mark.parametrize("text, words", [
     ("COLOUR=red\n", "line 1: unknown key 'COLOUR': it knows PROCESSOR"), (None, "cannot be read: No such file or directory")])
-@waiting
 def test_a_wrong_file_of_expected_values_is_refused_before_the_machine_is_asked(here, tmp_path, capfd, text, words):
     path = tmp_path / "wrong.conf"
     if text:
@@ -172,21 +162,18 @@ def test_a_wrong_file_of_expected_values_is_refused_before_the_machine_is_asked(
     assert here.sh_calls() == []
 
 
-@waiting
 def test_a_read_that_failed(here, capfd):
     here.answers.call(1, "@@cpu@@ Example\n", "lscpu: gone\n", 1)
     assert accept("--here") == 234
     assert capfd.readouterr() == ("", "server-setup: here: accept: the read failed (exit 1): lscpu: gone\n")
 
 
-@waiting
 def test_a_read_cut_short_is_not_believed(here, capfd):
     here.answers.call(1, answer(end=None))
     assert accept("--here") == 234
     assert capfd.readouterr() == ("", "server-setup: here: accept: the read failed (exit 0): it said nothing\n")
 
 
-@waiting
 def test_a_server_that_does_not_answer(site, answers, capfd):
     answers.call(1, code=255)
     assert accept() == 203
@@ -194,14 +181,12 @@ def test_a_server_that_does_not_answer(site, answers, capfd):
 
 
 @pytest.mark.parametrize("flags", [("--server", "gex"), ("--settings", "servers.conf")])
-@waiting
 def test_here_takes_no_server_and_no_settings(here, capfd, flags):
     assert serversetup.main([*flags, "accept", "--here"]) == 2
     assert capfd.readouterr().err == "server-setup: --here is this machine: it takes no --server and no --settings\n"
     assert here.sh_calls() == []
 
 
-@waiting
 def test_help_names_accept(capfd):
     assert serversetup.main(["--help"]) == 0
     out = capfd.readouterr().out
@@ -209,13 +194,11 @@ def test_help_names_accept(capfd):
     assert ("  234  accept" in out, "  235  accept" in out) == (True, True)
 
 
-@waiting
 def test_the_expected_values_are_not_for_the_burn_in(here, expect, capfd):
     assert accept("--here", "--burn-in", "memory", "--expect", expect) == 2
     assert capfd.readouterr().err == "server-setup: --expect is for accept without --burn-in\n"
 
 
-@waiting
 @pytest.mark.parametrize("flags", [("--time", "1h"), ("--scratch", "/x"), ("--blank-disk", "/dev/sda"), ("--read-disk", "/dev/sda"),
                                    ("--card-load", "x"), ("--programs", "/x"), ("--dry-run",)])
 def test_the_burn_in_s_flags_are_refused_without_it(here, capfd, flags):

@@ -4,27 +4,41 @@ to the modules that do each. PLAN.md, Settled 147, says what they do.
 import re
 import sys
 
-from servertools import serverburnin, serverfirstboot, servernetworkoff
+from servertools import (
+    serveraccept,
+    serverburnin,
+    serverfirstboot,
+    servernetworkoff,
+    servernetworkstatus,
+)
 from servertools.cardbase import CardError, not_a_duration, parse_duration
+from servertools.serverplace import Place
 
 VERBS = ("first-boot", "accept", "network")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
 USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]\n"
+         "server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]\n"
          "server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...\n"
          "             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]\n"
          "             [--out FOLDER] [--dry-run]\n"
+         "server-setup [--settings FILE] [--server NAME] network status [--here]\n"
+         "server-setup [--settings FILE] [--server NAME] network open --days N [--here]\n"
          "server-setup network off --here [--dry-run]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
     "  232  first-boot: the read or the change failed on the server, or did not take\n"
     "  233  first-boot: not approved in the dialog\n"
+    "  234  accept: a check was not ok, or the read failed\n"
+    "  235  accept: the expected values cannot be read, or the report cannot be written\n"
     "  236  accept --burn-in: something was not ok, or it was stopped by hand\n"
     "  237  accept --burn-in: refused before anything was started, or its report cannot be written\n"
     "  238  network off: refused or not confirmed: nothing was changed\n"
-    "  239  network off: something is still open, or what keeps it closed cannot be written"
+    "  239  network off: something is still open, or what keeps it closed cannot be written\n"
+    "  240  network status: something is open, or the read failed\n"
+    "  241  network open: a window is open already, or its record cannot be written"
 )
 
 
@@ -48,13 +62,15 @@ def add_verbs(subparsers):
                                     help="make a fresh server ready: upgraded, no automatic updates, no snapd")
     p_first.add_argument("--package", metavar="NAME", action="append", default=[], help="a package to install too")
     p_first.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
-    p_accept = subparsers.add_parser("accept", allow_abbrev=False, help="test a new machine under load, at the machine itself")
+    p_accept = subparsers.add_parser("accept", allow_abbrev=False, help="compare a new machine with what is expected of it, or test it under load")
     p_accept.add_argument("--here", action="store_true", help="this machine, not a server over ssh")
+    p_accept.add_argument("--expect", metavar="FILE", help="the values expected of this machine")
     _add_burn_in_flags(p_accept)
     p_accept.add_argument("--out", metavar="FOLDER", help="write the report there too, in a file of its own")
     p_accept.add_argument("--dry-run", action="store_true", help="say what would be run, and run none of it")
     p_network = subparsers.add_parser("network", allow_abbrev=False, help="close a machine's network at the end of its set-up")
-    p_network.add_argument("action", choices=["off"])
+    p_network.add_argument("action", choices=["open", "status", "off"])
+    p_network.add_argument("--days", metavar="N", help="in how many days the set-up must be done")
     p_network.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
     p_network.add_argument("--dry-run", action="store_true", help="say what would be closed, and close nothing")
 
@@ -77,8 +93,6 @@ def _wrong_disks(args):
 
 def _wrong_burn_in(args):
     """What is wrong with the burn-in's flags, in words; None if nothing. Reads --time into seconds."""
-    if not args.burn_in:
-        return "accept: only --burn-in is built so far"
     if not args.here:
         return "--burn-in runs at the machine itself: add --here (from another machine, start it there with server-job)"
     if args.server or args.settings:
@@ -99,26 +113,72 @@ def _wrong_burn_in(args):
     return None
 
 
+def _wrong_accept(args):
+    """What is wrong with accept's flags, in words; None if nothing."""
+    if args.burn_in:
+        if args.expect:
+            return "--expect is for accept without --burn-in"
+        return _wrong_burn_in(args)
+    for flag in ("--time", "--scratch", "--blank-disk", "--read-disk", "--card-load", "--programs", "--dry-run"):
+        attr = flag[2:].replace("-", "_")
+        if getattr(args, attr) not in (None, [], False):
+            return f"{flag} is for --burn-in"
+    if args.here and (args.server or args.settings):
+        return NOT_HERE
+    return None
+
+
 def _wrong_network(args):
     """What is wrong with network's flags, in words; None if nothing."""
-    if not args.here:
+    if args.days and args.action != "open":
+        return "--days is for network open"
+    if args.dry_run and args.action != "off":
+        return "--dry-run is for network off"
+    if args.action == "off" and not args.here:
         return "network off runs at the machine's own keyboard: add --here there"
-    return NOT_HERE if args.server or args.settings else None
+    if args.here and (args.server or args.settings):
+        return NOT_HERE
+    if args.action == "open":
+        if not args.days:
+            return "network open needs --days N: in how many days the set-up must be done"
+        if not re.fullmatch(r"[0-9]+", str(args.days)) or not 1 <= int(args.days) <= 14:
+            return f"--days: '{args.days}' is not a whole number of days from 1 to 14"
+    return None
 
 
 def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
-    wrong = _wrong_burn_in(args) if args.verb == "accept" else _wrong_network(args)
+    wrong = _wrong_accept(args) if args.verb == "accept" else _wrong_network(args)
     if wrong:
         print(f"server-setup: {wrong}", file=sys.stderr)
         return 2
     if args.verb == "accept":
-        return serverburnin.burn_in(args)
-    return servernetworkoff.network_off(args.dry_run, now())
+        if args.burn_in:
+            return serverburnin.burn_in(args)
+        if args.here:
+            return serveraccept.accept(Place("here"), args.expect, args.out, now())
+        args.now = now
+        return None
+    if args.action == "off":
+        return servernetworkoff.network_off(args.dry_run, now())
+    if args.here:
+        place = Place("here")
+        if args.action == "status":
+            return servernetworkstatus.network_status(place, now())
+        return servernetworkstatus.network_open(place, int(args.days), now())
+    args.now = now
+    return None
 
 
 def run(args, settings, server, name):
     """Hand the verb to its module; the exit code."""
+    if args.verb == "accept":
+        return serveraccept.accept(Place(name, settings, server), args.expect, args.out, args.now())
+    if args.verb == "network":
+        place = Place(name, settings, server)
+        if args.action == "status":
+            return servernetworkstatus.network_status(place, args.now())
+        return servernetworkstatus.network_open(place, int(args.days), args.now())
     return serverfirstboot.first_boot(settings, server, name, args.package, args.dry_run)
