@@ -334,7 +334,6 @@ def test_off_that_did_not_take_is_not_called_done(machine, capfd):
     assert "rd.overlay" in machine.read(f"{REAL}/{OURS}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_tries_again_when_a_place_is_busy_for_a_moment(machine, capfd):
     """Something that update-grub started may still have a file open in /run (seen on 19 December 2026)."""
     machine.layered()
@@ -345,7 +344,6 @@ def test_off_tries_again_when_a_place_is_busy_for_a_moment(machine, capfd):
     assert machine.calls()[-1] == CLOSED[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_does_not_try_for_ever(machine):
     machine.layered()
     (machine.folder / "busy").write_text("busy\n" * 1000, encoding="utf-8")

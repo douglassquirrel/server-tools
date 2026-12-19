@@ -49,7 +49,7 @@ EXIT_CODES = (
     "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
     "  243  stick check: the files are not as listed, or the list cannot be read\n"
     "  244  read-only on or off: refused: nothing was changed\n"
-    "  245  read-only on or off: the change failed, and was taken back\n"
+    "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
     "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed"
 )
 

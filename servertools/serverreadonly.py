@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
+from time import sleep
 
 from servertools import servernetwork, serverreport
 from servertools.serverplace import Place, last_line
@@ -17,6 +18,7 @@ OURS_TEXT = ("# server-tools' server-setup read-only on: the system disk read-on
              'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"\n')
 CONFIG = "boot/grub/grub.cfg"
 MIB = 1024 * 1024
+TRIES = 10                   # seconds in all for which a busy place is tried again when the real disk is closed
 FULL = 80                    # per cent of the layer used, from which it is not ok
 NEEDS_ROOT = "it needs root: run it with sudo in front; nothing was changed"
 
@@ -93,6 +95,18 @@ def _open_step(*argv):
         raise _Failed(f"{failed}; nothing was changed") from None
 
 
+def _close_step(step, tries, left_open):
+    """One step of closing the real disk, tried again each second while it is busy, as long as there are tries left for all the steps together."""
+    while True:
+        try:
+            return _run(*step)
+        except _Failed as failed:
+            if "busy" not in str(failed) or not tries[0]:
+                return left_open.append(str(failed))
+        tries[0] -= 1
+        sleep(1)
+
+
 @contextmanager
 def _opened(machine):
     """The real system disk open for writing while it lasts, ready for a chroot; gives a list, which holds at the end what could not be closed again."""
@@ -108,11 +122,9 @@ def _opened(machine):
             bound.append(real + place)
         yield left_open
     finally:
+        tries = [TRIES]
         for step in (*(("umount", place) for place in reversed(bound)), ("mount", "-o", "remount,ro", real)):
-            try:
-                _run(*step)
-            except _Failed as failed:
-                left_open.append(str(failed))
+            _close_step(step, tries, left_open)
 
 
 def _why_not_on(even_open):
