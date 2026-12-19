@@ -11,7 +11,7 @@ from test_server_network_off import LINKS, MODULES, WINDOW, Machine
 
 from servertools import serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 CLOSED = """\
@@ -96,6 +96,7 @@ def with_section(name, text):
 
 # status
 
+@waiting
 def test_everything_closed(here, capfd):
     here.answers.call(1, CLOSED)
     assert network("status", "--here") == 0
@@ -103,6 +104,7 @@ def test_everything_closed(here, capfd):
     assert here.sh_calls() == [["-s", "--", ""]]
 
 
+@waiting
 def test_over_ssh_the_lines_are_the_same(site, answers, capfd):
     answers.call(1, CLOSED)
     assert network("status") == 0
@@ -110,6 +112,7 @@ def test_over_ssh_the_lines_are_the_same(site, answers, capfd):
     assert site.ssh_calls()[0][-1] == "sh -s -- ''"
 
 
+@waiting
 def test_the_one_read_is_the_links_read_and_more_and_changes_nothing(here):
     from servertools import servernetwork, servernetworkstatus
     here.answers.call(1, CLOSED)
@@ -120,6 +123,7 @@ def test_the_one_read_is_the_links_read_and_more_and_changes_nothing(here):
         assert word not in sent
 
 
+@waiting
 def test_an_open_network_is_not_ok_on_each_line_that_is_open(here, capfd):
     text = with_section("links", "\neth0 0x1003 wired r8169\n").replace("@@addresses@@\n", (
         "@@addresses@@\n2: eth0    inet 192.0.2.5/24 brd 192.0.2.255 scope global dynamic eth0\n"))
@@ -140,6 +144,7 @@ def one_line(here, capfd, text, looked):
     return code, line
 
 
+@waiting
 def test_connections_with_other_machines_are_not_ok(here, capfd):
     text = with_section("connections", ("\ntcp 0 0 127.0.0.1:8000 127.0.0.1:51000\ntcp 0 64 192.0.2.5:22 192.0.2.9:50123\n"
                                         "udp 0 0 192.0.2.5%eth0:68 192.0.2.1:67\n"))
@@ -148,6 +153,7 @@ def test_connections_with_other_machines_are_not_ok(here, capfd):
               "(expected none)"))
 
 
+@waiting
 def test_an_address_taken_for_a_moment_at_the_start_is_not_ok(here, capfd):
     """Seen on 19 December 2026: the boot image's own network file asks for an address before the machine's files are read."""
     text = with_section("started", "\nenp0s1: DHCPv4 address 192.0.2.5/24, gateway 192.0.2.1 acquired from 192.0.2.1\n")
@@ -156,6 +162,7 @@ def test_an_address_taken_for_a_moment_at_the_start_is_not_ok(here, capfd):
               "from 192.0.2.1 (expected no address was taken)"))
 
 
+@waiting
 def test_what_the_outgoing_block_logged_is_not_ok(here, capfd):
     text = CLOSED.replace("@@blocked@@ 0\n", "@@blocked@@ 3\nSERVER-TOOLS-BLOCKED IN= OUT=eth0 SRC=192.0.2.5 DST=192.0.2.80 PROTO=TCP DPT=443\n")
     assert one_line(here, capfd, text, "what tried to get out since this start") == (
@@ -163,6 +170,7 @@ def test_what_the_outgoing_block_logged_is_not_ok(here, capfd):
               "PROTO=TCP DPT=443 (expected nothing)"))
 
 
+@waiting
 def test_with_no_outgoing_block_nothing_is_known_of_what_tried(here, capfd):
     assert one_line(here, capfd, CLOSED.replace("@@block@@ on", "@@block@@ off"), "what tried to get out since this start") == (
         0, "to note: what tried to get out since this start: not known: server-setup block is not on here")
@@ -176,6 +184,7 @@ def test_with_no_outgoing_block_nothing_is_known_of_what_tried(here, capfd):
      "NOT OK: the set-up window: open since 2027-01-10T08:00:00Z, and past its limit, 2027-01-13T08:00:00Z (expected closed)"),
     ("opened=2027-01-10T08:00:00Z\n", 240, "NOT OK: the set-up window: its record has no limit (expected closed)"),
     ("closed=2027-01-14T10:00:00Z\n", 0, "ok: the set-up window: closed at 2027-01-14T10:00:00Z (expected closed)")])
+@waiting
 def test_the_window(here, capfd, record, code, line):
     assert one_line(here, capfd, with_section("window", f"\n{record}"), "the set-up window") == (code, line)
 
@@ -183,12 +192,14 @@ def test_the_window(here, capfd, record, code, line):
 @pytest.mark.parametrize("out, err, code, words", [
     ("", "ip: gone\n", 1, "the read failed (exit 1): ip: gone"),
     (CLOSED.partition("@@window@@")[0], "", 0, "the read failed (exit 0): it said nothing")])
+@waiting
 def test_a_read_that_failed_or_was_cut_short_shows_nothing_closed(here, capfd, out, err, code, words):
     here.answers.call(1, out, err, code)
     assert network("status", "--here") == 240
     assert capfd.readouterr() == ("", f"server-setup: here: network status: {words}\n")
 
 
+@waiting
 def test_a_server_that_does_not_answer(site, answers, capfd):
     answers.call(1, code=255)
     assert network("status") == 203
@@ -220,6 +231,7 @@ def test_the_read_itself_on_an_invented_machine(tmp_path, monkeypatch):
 
 # open
 
+@waiting
 def test_open_writes_the_start_and_the_limit_on_the_machine(here, capfd):
     here.answers.call(1, "@@written@@\n")
     assert network("open", "--days", "3", "--here") == 0
@@ -228,6 +240,7 @@ def test_open_writes_the_start_and_the_limit_on_the_machine(here, capfd):
     assert here.sh_calls() == [["-s", "--", "", "2027-01-15T08:00:00Z", "2027-01-18T08:00:00Z"]]
 
 
+@waiting
 def test_open_for_one_day_over_ssh(site, answers, capfd):
     answers.call(1, "@@written@@\n")
     assert network("open", "--days", "1") == 0
@@ -235,6 +248,7 @@ def test_open_for_one_day_over_ssh(site, answers, capfd):
         "the set-up window is open from 2027-01-15T08:00:00Z to 2027-01-16T08:00:00Z (1 day); network off closes it"]
 
 
+@waiting
 def test_a_window_open_already_is_left_as_it_is(here, capfd):
     here.answers.call(1, "@@already@@\nopened=2027-01-14T08:00:00Z\nlimit=2027-01-17T08:00:00Z\n")
     assert network("open", "--days", "3", "--here") == 241
@@ -243,6 +257,7 @@ def test_a_window_open_already_is_left_as_it_is(here, capfd):
         "changed\n"))
 
 
+@waiting
 def test_open_that_could_not_write_says_so(here, capfd):
     here.answers.call(1, "", "mkdir: cannot create directory: Read-only file system\n", 1)
     assert network("open", "--days", "3", "--here") == 241
@@ -276,6 +291,7 @@ def test_a_closed_window_may_be_opened_again(tmp_path):
 # The flags
 
 @pytest.mark.parametrize("days", ["0", "15", "-1", "1.5", "two", "²"])
+@waiting
 def test_days_are_a_whole_number_from_1_to_14(site, capfd, days):
     assert network("open", f"--days={days}") == 2
     assert capfd.readouterr().err == f"server-setup: --days: '{days}' is not a whole number of days from 1 to 14\n"
@@ -286,6 +302,7 @@ def test_days_are_a_whole_number_from_1_to_14(site, capfd, days):
     (("open",), "network open needs --days N: in how many days the set-up must be done"),
     (("status", "--days", "3"), "--days is for network open"), (("off", "--here", "--days", "3"), "--days is for network open"),
     (("status", "--dry-run"), "--dry-run is for network off"), (("open", "--days", "3", "--dry-run"), "--dry-run is for network off")])
+@waiting
 def test_flags_that_do_not_belong_are_refused(site, capfd, args, words):
     assert network(*args) == 2
     assert capfd.readouterr().err == f"server-setup: {words}\n"
@@ -293,12 +310,14 @@ def test_flags_that_do_not_belong_are_refused(site, capfd, args, words):
 
 
 @pytest.mark.parametrize("args", [("status", "--here"), ("open", "--days", "3", "--here")])
+@waiting
 def test_here_takes_no_server(here, capfd, args):
     assert serversetup.main(["--server", "gex", "network", *args]) == 2
     assert capfd.readouterr().err == "server-setup: --here is this machine: it takes no --server and no --settings\n"
     assert here.sh_calls() == []
 
 
+@waiting
 def test_help_names_them_and_their_exit_codes(capfd):
     assert serversetup.main(["--help"]) == 0
     out = capfd.readouterr().out
