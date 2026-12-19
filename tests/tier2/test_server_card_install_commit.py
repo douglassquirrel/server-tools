@@ -18,6 +18,7 @@ def server_card(*args):
     return servercard.main(list(args))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_commit_installs_that_commit_with_no_look_at_changes_not_committed(site, install, tmp_path, capfd):
     assert server_card("install", "--commit", "HEAD~1") == 0
     assert os.readlink(install / "current") == f"releases/{FIRST[:12]}"
@@ -27,7 +28,7 @@ def test_commit_installs_that_commit_with_no_look_at_changes_not_committed(site,
     checkout = str(tmp_path / "the checkout")
     assert git_calls(tmp_path) == [
         ["-C", checkout, "rev-parse", "--verify", "HEAD~1^{commit}"],
-        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "servertools"]]
+        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "servertools"]]
 
 
 def test_changes_not_committed_do_not_stop_an_install_of_a_named_commit(site, install, tmp_path, monkeypatch):

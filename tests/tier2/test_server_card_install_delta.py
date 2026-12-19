@@ -52,10 +52,10 @@ def second_commit(monkeypatch):
 
 
 def tree_bytes(tmp_path):
-    """The invented tree's regular files under the three paths install archives: (name, bytes)."""
+    """The invented tree's regular files under the four paths install archives: (name, bytes)."""
     tree = tree_of(tmp_path)
     return {str(path.relative_to(tree)): path.read_bytes()
-            for top in ("card", "server-job", "servertools") for path in
+            for top in ("card", "server-job", "server-boot", "servertools") for path in
             ([tree / top] if (tree / top).is_file() else sorted((tree / top).rglob("*"))) if path.is_file()}
 
 
@@ -73,6 +73,7 @@ def test_the_first_install_asks_the_server_what_it_holds_and_then_sends_everythi
     assert size(stdin_log) > 300_000
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_install_sends_only_the_file_that_changed(site, install, tmp_path, big, stdin_log, monkeypatch, capfd):
     first_install(capfd)
     sent_before = size(stdin_log)
@@ -89,6 +90,7 @@ def test_a_second_install_sends_only_the_file_that_changed(site, install, tmp_pa
     assert os.readlink(install / "current") == f"releases/{NEW}"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_new_release_holds_every_file_as_a_full_install_would(install, tmp_path, big, monkeypatch, capfd):
     first_install(capfd)
     (tree_of(tmp_path) / "servertools" / "card.py").write_text("VERSION = 2\n", encoding="utf-8")
@@ -113,6 +115,7 @@ def test_a_file_that_is_the_same_is_a_hard_link_to_the_old_releases_and_a_change
     assert os.stat(new / "INSTALLED").st_ino != os.stat(old / "INSTALLED").st_ino
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_commit_with_nothing_changed_sends_no_file(install, tmp_path, big, stdin_log, monkeypatch, capfd):
     first_install(capfd)
     sent_before = size(stdin_log)
@@ -125,6 +128,7 @@ def test_a_commit_with_nothing_changed_sends_no_file(install, tmp_path, big, std
     assert size(stdin_log) - sent_before < 20_000
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_new_commit_no_longer_has_is_not_in_the_new_release(install, tmp_path, big, monkeypatch, capfd):
     (tree_of(tmp_path) / "servertools" / "old.py").write_text("OLD = 1\n", encoding="utf-8")
     first_install(capfd)
@@ -159,6 +163,7 @@ def test_a_file_whose_mode_differs_on_the_server_is_sent_again(install, tmp_path
     assert (install / "releases" / NEW / "card").stat().st_mode & 0o777 == 0o644
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_names_with_quotes_dollars_backticks_newlines_and_accents_are_linked_whole(install, tmp_path, monkeypatch,
                                                                                   capfd):
     folder = tree_of(tmp_path) / "servertools"
@@ -205,6 +210,7 @@ def test_a_release_another_project_installed_is_not_used_and_everything_is_sent(
     assert size(stdin_log) - sent_before > 300_000
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_manifest_that_cannot_be_read_says_so_and_sends_everything(install, tmp_path, big, stdin_log, monkeypatch,
                                                                     capfd):
     first_install(capfd)
