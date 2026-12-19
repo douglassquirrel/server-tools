@@ -196,6 +196,11 @@ def test_expected_values_that_are_wrong_are_refused_before_the_day(drive, expect
     refused(capfd, drive, f"{expect}: line 2: MEMORY is there twice", expect=str(expect))
 
 
+def test_expected_values_that_are_no_text_are_refused(drive, expect, capfd):
+    expect.write_bytes(b"MEMORY=\xff\xfe")
+    refused(capfd, drive, f"{expect} cannot be read: it is not text", expect=str(expect))
+
+
 def test_a_folder_with_no_packages_is_refused(drive, packages, capfd):
     for package in packages.glob("[a-z]*.deb"):
         package.unlink()
@@ -212,6 +217,24 @@ def test_a_drive_that_cannot_be_written_is_said(drive, capfd):
     finally:
         drive.chmod(0o755)
     assert capfd.readouterr().err == said(f"{drive / 'server-tools'} cannot be written: Permission denied; current is as it was")
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read anything")
+def test_a_package_that_cannot_be_read_is_not_blamed_on_the_drive(drive, packages, capfd):
+    package = packages / "fio_3.39_amd64.deb"
+    package.chmod(0)
+    assert fill(drive, programs=str(packages)) == 242
+    assert capfd.readouterr().err == said(f"{package} cannot be read: Permission denied; current is as it was")
+    assert list((drive / "server-tools").iterdir()) == []
+
+
+def test_an_unfinished_folder_that_is_there_already_is_left_alone(drive, capfd):
+    other = drive / "server-tools" / "filling-2027-01-15T080000Z"
+    other.mkdir(parents=True)
+    (other / "mark").write_text("another's", encoding="utf-8")
+    assert fill(drive) == 242
+    assert capfd.readouterr().err == said(f"{drive / 'server-tools'} cannot be written: File exists; current is as it was")
+    assert contents(drive / "server-tools") == {"filling-2027-01-15T080000Z/mark": b"another's"}
 
 
 def test_a_copy_that_does_not_read_back_is_not_made_current(drive, capfd, monkeypatch):
@@ -327,3 +350,9 @@ def test_a_list_that_is_damaged_is_said(drive, filled, capfd, line):
         file.write(line + "\n")
     assert serverstick.check(str(drive)) == 243
     assert capfd.readouterr() == ("", said(f"{filled / 'SHA256SUMS'}: line 8 is not a sum and a path of ours: the list is damaged"))
+
+
+def test_a_list_that_is_no_text_is_said(drive, filled, capfd):
+    (filled / "SHA256SUMS").write_bytes(b"\xff\xfe\x00")
+    assert serverstick.check(str(drive)) == 243
+    assert capfd.readouterr() == ("", said(f"{filled / 'SHA256SUMS'} cannot be read: it is not text"))
