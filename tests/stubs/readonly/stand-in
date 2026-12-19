@@ -5,6 +5,7 @@
 #   update-grub, and chroot R update-grub: make boot/grub/grub.cfg anew from the machine's (or R's) etc/default/grub.d, as GRUB's own does: the words of our file are
 #       in it or not. With own-boot there, /boot is a partition of its own, so it is the same one in a chroot.
 #   mount --bind: fails with no-bind there.
+#   umount: is busy as many times as busy there has lines.
 #   mount -o remount,rw R and mount -o remount,ro R: R's etc/default/grub.d can be written, or not.
 d=$READONLY_TEST_DIR; root=$d/root; name=${0##*/}
 echo "$name $*" | sed "s|$root||g" >> "$d/calls"
@@ -14,6 +15,7 @@ make_cfg() {
   echo "linux /vmlinuz root=UUID=1 ro quiet $words" > "$2/boot/grub/grub.cfg"
 }
 case "$name" in
+  umount) if [ -s "$d/busy" ]; then sed -i.bak 1d "$d/busy"; echo "umount: ${1#"$root"}: target is busy." >&2; exit 32; fi ;;
   update-grub) make_cfg "$root" "$root" ;;
   chroot) [ "$2" = update-grub ] || { echo "stand-in chroot: no answer for $2" >&2; exit 99; }
     if [ -e "$d/own-boot" ]; then make_cfg "$1" "$root"; else make_cfg "$1" "$1"; fi ;;

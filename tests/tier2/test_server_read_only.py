@@ -29,6 +29,7 @@ class Machine:
         monkeypatch.setenv("READONLY_TEST_DIR", str(folder))
         monkeypatch.setenv("PATH", f"{STUBS / 'readonly'}:/usr/bin:/bin")
         monkeypatch.setattr(os, "geteuid", lambda: 0)
+        self.slept = []
         self.usage = Usage(400 * MIB, 30 * MIB, 370 * MIB)
         for path in ("etc/default/grub.d", "proc", "boot/grub", "usr/lib/dracut/modules.d/70overlayfs"):
             (self.root / path).mkdir(parents=True)
@@ -74,6 +75,7 @@ def machine(tmp_path, monkeypatch):
     found = Machine(tmp_path, monkeypatch)
     monkeypatch.setattr(serverreadonly, "ROOT", found.root)
     monkeypatch.setattr(serverreadonly, "usage", lambda path: found.usage, raising=False)
+    monkeypatch.setattr(serverreadonly, "sleep", found.slept.append, raising=False)
     yield found
     for folder in found.root.rglob("grub.d"):
         folder.chmod(0o755)
@@ -330,6 +332,25 @@ def test_off_that_did_not_take_is_not_called_done(machine, capfd):
     assert capfd.readouterr().err == said(
         "GRUB's settings still have rd.overlay after update-grub; our file was put back, so the system disk stays read-only", verb="off")
     assert "rd.overlay" in machine.read(f"{REAL}/{OURS}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_off_tries_again_when_a_place_is_busy_for_a_moment(machine, capfd):
+    """Something that update-grub started may still have a file open in /run (seen on 19 December 2026)."""
+    machine.layered()
+    (machine.folder / "busy").write_text("1\n2\n", encoding="utf-8")
+    assert read_only("off") == 0
+    assert capfd.readouterr().err == ""
+    assert machine.slept == [1, 1]
+    assert machine.calls()[-1] == CLOSED[-1]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_off_does_not_try_for_ever(machine):
+    machine.layered()
+    (machine.folder / "busy").write_text("busy\n" * 1000, encoding="utf-8")
+    assert read_only("off") == 245
+    assert len(machine.slept) == 10
 
 
 def test_off_that_cannot_close_the_real_disk_again_says_so(machine, capfd):
