@@ -855,6 +855,9 @@ server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup network off --here [--dry-run]
 server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
 server-setup stick check --to FOLDER
+server-setup read-only on --here [--network-open] [--dry-run]
+server-setup read-only status --here
+server-setup read-only off --here [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -932,6 +935,9 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 241 | `network open`: a window is open already, or its record cannot be written |
 | 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
 | 243 | `stick check`: the files are not as listed, or the list cannot be read |
+| 244 | `read-only on` or `off`: refused: nothing was changed |
+| 245 | `read-only on` or `off`: the change failed, and was taken back |
+| 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
 
 ### first-boot
 
@@ -1186,6 +1192,40 @@ $ cd /mnt/t7/server-tools/current
 $ sha256sum -c --quiet SHA256SUMS
 $ ./tools/server-setup stick check --to /mnt/t7
 server-setup: stick: 108 files as listed (server-tools 7e575b09d855, filled 2026-12-19T07:35:16Z)
+```
+
+### read-only
+
+```
+server-setup read-only on --here [--network-open] [--dry-run]
+server-setup read-only status --here
+server-setup read-only off --here [--dry-run]
+```
+
+Makes a machine's system disk read-only at every start, with a layer in memory over it: programs write as before, but what they write to the system disk is gone at the next
+start. Other disks and partitions that are mounted writable stay so, and what is on them is kept. At the machine itself, as root. For Ubuntu 26.04, whose boot image is made
+by `dracut` and can do this by itself; nothing is installed.
+
+- **`on`** writes our file `/etc/default/grub.d/90-server-tools-read-only.cfg`, which puts the word `rd.overlay` on the kernel's command line, runs `update-grub`, and says what
+  stays writable. It takes hold **at the next start**. It comes last in a set-up: it is refused before `network off` (or add `--network-open`), since anything set up
+  afterwards would be gone at the next start. If GRUB does not take it, our file is taken back.
+- **`status`** is ok (exit 0) when the system disk is read-only now, will be at the next start, and the layer is less than 80% full. The layer shares a fifth of the machine's
+  memory with everything else in `/run`; a machine that fills it fails in odd ways, and a restart empties it.
+- **`off`** opens the real system disk for a moment, takes our file away, runs `update-grub` there and closes it again. From the next start on the system disk is writable,
+  **until `on` again**. This is the way to change or update anything on it.
+
+On a throwaway Ubuntu 26.04 machine, 19 December 2026 (`read-only on` and a restart came before):
+
+```
+$ sudo ./server-setup read-only status --here
+server-setup: here: read-only status: ok: the system disk: read-only, under a layer in memory (expected read-only, under a layer in memory)
+server-setup: here: read-only status: ok: the next start: read-only too (expected read-only too)
+server-setup: here: read-only status: ok: the layer in memory: 38 MiB of 390 MiB used, 9% (expected under 80%)
+server-setup: here: read-only status: to note: writable besides it, and kept: /boot, /boot/efi
+server-setup: here: read-only status: read-only status passed: 3 ok, 1 to note
+$ sudo ./server-setup read-only off --here
+server-setup: here: read-only off: took away /etc/default/grub.d/90-server-tools-read-only.cfg, and made GRUB's settings anew: the system disk is writable from the next start on, until read-only on
+server-setup: here: read-only off: restart now: sudo reboot
 ```
 
 ### hold
@@ -2550,6 +2590,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   it failed at once there (`temp-path '.' must be readable and writeable`).
 - 19 December 2026: `accept --burn-in card` and `all` stop the card's load when the card comes within 5 degrees of its own limit, or no longer answers; the line with its
   temperature says the limit too. Not yet seen to happen on a real card: 69 C was the most on a rented server, whose limit is 85 C.
+- 19 December 2026: `server-setup read-only on`, `status` and `off` are new: the system disk read-only at every start, under a layer in memory. Begun by Miao through `lmt-code`
+  (tasks 109 and 110), the first finished by hand; tried across restarts on a throwaway Ubuntu 26.04 machine.
+- 19 December 2026: `server-setup network off` is refused (238) while the system disk is read-only: what keeps the network closed would be gone at the next start.
 
 ## Contributing
 
