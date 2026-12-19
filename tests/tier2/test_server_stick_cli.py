@@ -3,8 +3,6 @@ import pytest
 
 from servertools import serverbox, serversetup, serverstick
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0
 
 

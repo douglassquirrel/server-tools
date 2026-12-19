@@ -10,8 +10,6 @@ from conftest import FIRST, SECOND, git_calls
 
 from servertools import serverstick
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 LATER = NOW + 3600
 EXPECT = "PROCESSOR=Example 9000X\nMEMORY=250G\n"

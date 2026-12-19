@@ -10,11 +10,12 @@ from servertools import (
     serverfirstboot,
     servernetworkoff,
     servernetworkstatus,
+    serverstick,
 )
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
 
-VERBS = ("first-boot", "accept", "network")
+VERBS = ("first-boot", "accept", "network", "stick")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
@@ -25,7 +26,9 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "             [--out FOLDER] [--dry-run]\n"
          "server-setup [--settings FILE] [--server NAME] network status [--here]\n"
          "server-setup [--settings FILE] [--server NAME] network open --days N [--here]\n"
-         "server-setup network off --here [--dry-run]")
+         "server-setup network off --here [--dry-run]\n"
+         "server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]\n"
+         "server-setup stick check --to FOLDER")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -38,7 +41,9 @@ EXIT_CODES = (
     "  238  network off: refused or not confirmed: nothing was changed\n"
     "  239  network off: something is still open, or what keeps it closed cannot be written\n"
     "  240  network status: something is open, or the read failed\n"
-    "  241  network open: a window is open already, or its record cannot be written"
+    "  241  network open: a window is open already, or its record cannot be written\n"
+    "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
+    "  243  stick check: the files are not as listed, or the list cannot be read"
 )
 
 
@@ -54,6 +59,15 @@ def _add_burn_in_flags(parser):
     parser.add_argument("--card-load", metavar="COMMAND", help="a program that keeps the card busy until it is stopped")
     parser.add_argument("--programs", metavar="FOLDER",
                         help="a folder of Ubuntu packages (.deb) to take missing programs from, without installing them")
+
+
+def _add_stick_flags(parser):
+    parser.add_argument("action", choices=["fill", "check"])
+    parser.add_argument("--to", metavar="FOLDER", required=True, help="the drive's top folder; only its folder server-tools is written")
+    parser.add_argument("--expect", metavar="FILE", help="the values expected of the machine, put beside the tools")
+    parser.add_argument("--programs", metavar="FOLDER", help="a folder of Ubuntu packages (.deb) for the burn-in, put beside the tools")
+    parser.add_argument("--commit", metavar="REF", help="the commit to take, in place of the newest")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be written, and write nothing")
 
 
 def add_verbs(subparsers):
@@ -73,6 +87,8 @@ def add_verbs(subparsers):
     p_network.add_argument("--days", metavar="N", help="in how many days the set-up must be done")
     p_network.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
     p_network.add_argument("--dry-run", action="store_true", help="say what would be closed, and close nothing")
+    p_stick = subparsers.add_parser("stick", allow_abbrev=False, help="put our tools on a drive for a machine with no network, or check them there")
+    _add_stick_flags(p_stick)
 
 
 def _wrong_disks(args):
@@ -146,14 +162,33 @@ def _wrong_network(args):
     return None
 
 
+def _wrong_stick(args):
+    """What is wrong with stick's flags, in words; None if nothing."""
+    if args.server or args.settings:
+        return "stick works on a drive at this machine: it takes no --server and no --settings"
+    if args.action == "check":
+        for flag in ("--expect", "--programs", "--commit", "--dry-run"):
+            attr = flag[2:].replace("-", "_")
+            if getattr(args, attr) not in (None, False):
+                return f"{flag} is for stick fill"
+    return None
+
+
 def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
-    wrong = _wrong_accept(args) if args.verb == "accept" else _wrong_network(args)
-    if wrong:
-        print(f"server-setup: {wrong}", file=sys.stderr)
-        return 2
+    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick}
+    checker = checkers.get(args.verb)
+    if checker:
+        wrong = checker(args)
+        if wrong:
+            print(f"server-setup: {wrong}", file=sys.stderr)
+            return 2
+    if args.verb == "stick":
+        if args.action == "fill":
+            return serverstick.fill(args.to, args.expect, args.programs, args.commit, args.dry_run, now())
+        return serverstick.check(args.to)
     if args.verb == "accept":
         if args.burn_in:
             return serverburnin.burn_in(args)
