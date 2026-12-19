@@ -1,0 +1,19 @@
+#!/bin/sh
+# Stand-in for the programs of server-setup network (ip, networkctl, nmcli, systemctl: each a link to this file, on PATH only in those
+# tests). Each call's arguments go to $NETWORK_TEST_DIR/NAME.calls, a line a call. `ip` answers from ip.addr, ip.route and ip.route6, and
+# `ip link set dev X down` takes X down under $NETWORK_TEST_DIR/root (its addresses and routes go too) unless ip.stuck is there. The others
+# exit with NAME.code (default 0); NAME.err goes to stderr.
+d=$NETWORK_TEST_DIR; name=${0##*/}
+echo "$*" >> "$d/$name.calls"
+if [ -e "$d/$name.err" ]; then cat "$d/$name.err" >&2; fi
+if [ "$name" = ip ]; then
+  case "$*" in
+    "-o addr show scope global") cat "$d/ip.addr" ;;
+    "route show default") cat "$d/ip.route" ;;
+    "-6 route show default") cat "$d/ip.route6" ;;
+    "link set dev "*" down")
+      if [ -e "$d/ip.stuck" ]; then echo "RTNETLINK answers: Operation not permitted" >&2; exit 2; fi
+      echo 0x1002 > "$d/root/sys/class/net/$4/flags"; : > "$d/ip.addr"; : > "$d/ip.route"; : > "$d/ip.route6" ;;
+  esac
+fi
+exit "$(cat "$d/$name.code" 2>/dev/null || echo 0)"
