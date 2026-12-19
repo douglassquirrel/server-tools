@@ -844,6 +844,7 @@ server-setup [--settings FILE] [--server NAME] names stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] memlog start [--minutes N]
 server-setup [--settings FILE] [--server NAME] memlog stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PATH]... [--checksums]
+server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -908,6 +909,38 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 228 | `names` and `memlog`: the read or the change failed on the server |
 | 229 | `freeze`: the read failed on the server, or ended before its end (nothing is written) |
 | 230 | `freeze`: a `--models` path is not on the server (the rest is written) |
+
+### first-boot
+
+```
+server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]
+```
+
+Makes a fresh Ubuntu server ready for the rest of its set-up. It reads the server, asks your OK in a dialog that says what will change,
+changes it, and reads it again:
+
+1. **Automatic updates off:** our file `/etc/apt/apt.conf.d/99server-tools-no-updates`, and the timers that fetch something by themselves
+   (apt's two, fwupd's, the message of the day's news and update-notifier's) disabled. Remove the file and enable the timers to undo it.
+2. **snapd removed and kept out** (our file `/etc/apt/preferences.d/server-tools-no-snapd`), when no snap but the base ones is installed.
+   If another snap is there, or the snaps cannot be listed, snapd is left and a `note` says why.
+3. **Everything upgraded** (`apt-get full-upgrade`), your changed configuration files kept.
+4. **The packages you name** with `--package` installed.
+
+Steps already done are left out, so it can be run again: after a failure it says which step failed and what was done before it, and a second
+run goes on from there. It does not reboot: a `note` says when a reboot is wanted. It is refused once `hold on` has been run (231):
+`update` is for later. `--dry-run` says each step and changes nothing. The change is given an hour.
+
+On the throwaway Ubuntu machine, 19 December 2026:
+
+```
+$ server-setup first-boot --package libgl1 --package cmatrix --dry-run
+server-setup: setup-test: first-boot: Ubuntu 26.04.1 LTS
+server-setup: setup-test: first-boot: would turn automatic updates off: our file /etc/apt/apt.conf.d/99server-tools-no-updates, and 5 timers: apt-daily.timer, apt-daily-upgrade.timer, fwupd-refresh.timer, motd-news.timer, update-notifier-download.timer
+server-setup: setup-test: first-boot: would remove snapd and keep it out (our file /etc/apt/preferences.d/server-tools-no-snapd): no snap needs it
+server-setup: setup-test: first-boot: would upgrade 9 packages (by the package lists as last fetched; it fetches them first)
+server-setup: setup-test: first-boot: would install 2 packages: libgl1, cmatrix
+server-setup: setup-test: --dry-run: nothing was changed
+```
 
 ### hold
 
@@ -2247,6 +2280,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   or said. Tried on virtual Miao on 16 December 2026 with linger switched off for root: card said `linger was off for 0: turned it on,
   so a service's tmux panes outlive the ssh sessions`, started a test service, and its tmux session was still there 20 seconds after the
   last ssh session ended. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
+- 19 December 2026: `server-setup first-boot` is new: a fresh Ubuntu server upgraded, its automatic updates off, snapd removed and kept out
+  unless a snap needs it, and the packages you name installed. Tried on the throwaway Ubuntu machine.
 
 ## Contributing
 
