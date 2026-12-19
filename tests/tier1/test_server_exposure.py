@@ -1,12 +1,8 @@
 """Tier 1: what a box shows to the network (qiang's adjustments, Settled 160 and 162): ssh's settings and the logins with a key, what listens, and
 the firewall, read from one answer and judged. Passwords still on are a fault only after a login with a key has been shown to work; a listener
 other than ssh on an address other than the machine's own is a fault; the rest is noted."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverexposure
 from servertools.serverreport import Check
