@@ -1,12 +1,7 @@
 """Tier 1: the exposure read finds the logins by key in the journal by the program that logs them. Found 19 December 2026 on Ubuntu 26.04 (OpenSSH 10): each
 connection runs as its own unit, sshd@N.service, and logs from the program sshd-session, so `journalctl -u ssh -u sshd` found none of six logins and a box
 with ssh passwords on was never judged a fault."""
-import os
 
-import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverexposure
 
