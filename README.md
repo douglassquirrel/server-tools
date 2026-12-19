@@ -931,6 +931,7 @@ server-setup read-only status --here
 server-setup read-only off --here [--dry-run]
 server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]
 server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
+server-setup log-folders status --here
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -1015,6 +1016,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 248 | `folder-links`: a folder or a link could not be made, as it says |
 | 249 | `log-folders`: refused: nothing was changed |
 | 250 | `log-folders`: the change failed, as it says: what was done before it is kept; run it again |
+| 251 | `log-folders status`: the log is not kept on /data/work as it should be, or it could not be read |
 
 ### first-boot
 
@@ -1361,6 +1363,7 @@ After the second restart: `/data/hf/x: kept through the link`; `/etc/fl-lost`: g
 
 ```
 server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
+server-setup log-folders status --here
 ```
 
 Keeps the machine's command log (auditd's, which `log on` sets up) and its journal (where tlog's terminal recordings go) on `/data/work`, so that they last through a restart under the read-only root. Without it, `read-only on` keeps only `/data/work`, `/boot` and `/boot/efi`: the audit log and the journal are written to memory and gone at each restart. At the machine itself, as root. **Run it after `log on` and after `/data/work` is mounted as a disk of its own, and before `read-only on`** (changes made in `/etc` under it are lost).
@@ -1392,6 +1395,31 @@ server-setup: here: log-folders: nothing to do: the log is kept on /data/work al
 ```
 
 After the second restart: all three marks in `/data/work/log/audit/audit.log`; `lg-journal-1 lg-journal-2 lg-journal-3` in the journal read from `/data/work/log/journal`; the boot's lines in memory and on the disk the same in number (1595 and 1595); auditd and journald active. With the same machine started with no `/data/work` disk at all: it reached `running`, ssh answered and a command ran; auditd tried again every two seconds. Without the first drop-in, auditd was `failed` after the first restart and recorded nothing; without the third (tried with the fstab line), the mark made after the first restart was not on the disk, only in memory.
+
+#### log-folders status
+
+```
+server-setup log-folders status --here
+```
+
+A read-only look, at the machine, as root (`sudo`), that changes nothing: whether the log is kept as `log-folders` leaves it. It says, one line each: the audit log's place (`log_file` in auditd's settings); auditd's four settings for a full or failing disk (`ignore`); the audit log's ceiling (10 files of 200 MB, rotated: `log on`'s); the journal's place (a link to `/data/work/log/journal`); the three drop-ins (as written, none missing or changed); whether auditd and journald are running; whether `/data/work` is a disk of its own; and, to note, what is kept there (files and size of the audit log and of the journal). Exit 0 when nothing is not ok; **251** when something is not ok, or when it is not run as root. It takes no `--dry-run` and no `--work-on-the-system-disk` (2). Run it after `log-folders`, after each restart under the read-only root, and whenever the log is in doubt.
+
+On the Lima machine of the try above (19 December 2026; `log on`'s ceiling had not been set there, so auditd still had Ubuntu's own 8 files of 50 MB: the one line that is not ok), after `log-folders` and `read-only on` and a restart:
+
+```
+$ sudo ./server-setup log-folders status --here
+server-setup: here: log-folders status: ok: the audit log's place: /data/work/log/audit/audit.log (expected /data/work/log/audit/audit.log)
+server-setup: here: log-folders status: ok: auditd on a full or failing disk: ignore (expected ignore)
+server-setup: here: log-folders status: NOT OK: the audit log's ceiling: 8 files of 50 MB, ROTATE (expected 10 files of 200 MB, ROTATE)
+server-setup: here: log-folders status: ok: the journal's place: a link to /data/work/log/journal (expected a link to /data/work/log/journal)
+server-setup: here: log-folders status: ok: the drop-ins: all three as written (expected all three as written)
+server-setup: here: log-folders status: ok: auditd and journald: both running (expected both running)
+server-setup: here: log-folders status: ok: /data/work: /dev/vdb1 (expected a disk of its own)
+server-setup: here: log-folders status: to note: kept there: audit log 1 file, 19.1 MiB; journal 13 files, 144.0 MiB
+server-setup: here: log-folders status: log-folders status NOT passed: 1 not ok, 6 ok, 1 to note
+```
+
+Before `log-folders` it said five not ok (the place, the settings, the journal as a folder on the system disk, the drop-ins missing, the ceiling); with the machine started without the `/data/work` disk it said `auditd is not running`, `/data/work: the system disk` and `kept there: nothing yet`.
 
 ### hold
 
@@ -2849,6 +2877,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   (tasks 109 and 110), the first finished by hand; tried across restarts on a throwaway Ubuntu 26.04 machine.
 - 19 December 2026: `server-setup network off` is refused (238) while the system disk is read-only: what keeps the network closed would be gone at the next start.
 - 19 December 2026: `server-setup log-folders` is new: it keeps the command log (auditd's) and the journal (tlog's recordings) on `/data/work`, so that they last through a restart under the read-only root. Run it after `log on` and before `read-only on`. Tried on Lima: it found that auditd gave up at the start where the disk is mounted late, and that the boot's journal stayed in memory where systemd flushed it before the mount; both are mended by its drop-ins (README, "log-folders"). `/data/work` must be in `/etc/fstab`.
+- 19 December 2026: `server-setup log-folders status --here` is new (read-only; 251 when the log is not kept as it should be). The exposure read of `accept` and `network status` now finds the logins by key by the program that logs them (`sshd` or `sshd-session`): on Ubuntu 26.04 each ssh connection is a unit of its own and the old read found none, so a box with ssh passwords on was never judged a fault.
 
 ## Contributing
 
