@@ -188,3 +188,17 @@ def test_a_service_that_will_not_stop_changes_nothing_after_it(machine, capfd):
         "server-setup: here: log-folders: systemctl stop auditd failed (exit 5): what was done before it is kept; run it again\n")
     assert machine.text("/etc/audit/auditd.conf") == AUDIT_BEFORE
     assert machine.text("/var/log/audit/audit.log") == "type=EXECVE one\n"
+
+
+def test_a_state_half_done_is_run_again_and_set_right(machine, capfd):
+    run()
+    machine.calls.clear()
+    machine.path("etc/audit/auditd.conf").write_text(AUDIT_AFTER.replace("disk_full_action = ignore", "disk_full_action = SUSPEND"), encoding="utf-8")
+    machine.path("etc/systemd/journald.conf.d/server-tools-keep.conf").write_text("[Journal]\nStorage=volatile\n", encoding="utf-8")
+    capfd.readouterr()
+    assert run() == 0
+    assert last(capfd) == "server-setup: here: log-folders: done: the log is kept on /data/work"
+    assert machine.text("/etc/audit/auditd.conf") == AUDIT_AFTER
+    assert machine.text(serverlogfolders.JOURNAL_CONF) == JOURNAL_CONF
+    assert os.readlink(machine.path("/var/log/journal")) == "/data/work/log/journal"
+    assert ["systemctl", "start", "auditd"] in machine.calls
