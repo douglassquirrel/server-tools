@@ -161,7 +161,9 @@ def test_a_link_to_somewhere_else_is_refused(machine, capfd):
 
 def test_a_file_in_the_place_of_the_folder_is_refused(machine, capfd):
     machine.path("/data/work/hf").write_text("x", encoding="utf-8")
-    refused(machine, capfd, "/data/work/hf is a file, not a folder", HF)
+    assert run(HF) == 247
+    assert capfd.readouterr() == ("", f"server-setup: here: folder-links: /data/work/hf is a file, not a folder{NOTHING}\n")
+    assert not machine.path("/data/hf").is_symlink()
 
 
 def test_one_pair_wrong_makes_none(machine, capfd):
