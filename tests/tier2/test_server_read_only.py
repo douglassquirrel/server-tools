@@ -9,8 +9,6 @@ from conftest import STUBS
 
 from servertools import serverreadonly, serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0
 OURS = "etc/default/grub.d/90-server-tools-read-only.cfg"
 CONFIG = "boot/grub/grub.cfg"
