@@ -207,3 +207,18 @@ def test_help_names_accept(capfd):
     out = capfd.readouterr().out
     assert "accept [--here] [--expect FILE] [--out FOLDER]" in out
     assert ("  234  accept" in out, "  235  accept" in out) == (True, True)
+
+
+@waiting
+def test_the_expected_values_are_not_for_the_burn_in(here, expect, capfd):
+    assert accept("--here", "--burn-in", "memory", "--expect", expect) == 2
+    assert capfd.readouterr().err == "server-setup: --expect is for accept without --burn-in\n"
+
+
+@waiting
+@pytest.mark.parametrize("flags", [("--time", "1h"), ("--scratch", "/x"), ("--blank-disk", "/dev/sda"), ("--read-disk", "/dev/sda"),
+                                   ("--card-load", "x"), ("--programs", "/x"), ("--dry-run",)])
+def test_the_burn_in_s_flags_are_refused_without_it(here, capfd, flags):
+    assert accept("--here", *flags) == 2
+    assert capfd.readouterr().err == f"server-setup: {flags[0]} is for --burn-in\n"
+    assert here.sh_calls() == []
