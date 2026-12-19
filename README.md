@@ -858,9 +858,10 @@ server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup network off --here [--dry-run]
 server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
 server-setup stick check --to FOLDER
-server-setup read-only on --here [--network-open] [--dry-run]
+server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]
 server-setup read-only status --here
 server-setup read-only off --here [--dry-run]
+server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -941,6 +942,8 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 244 | `read-only on` or `off`: refused: nothing was changed |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
+| 247 | `folder-links`: refused: nothing was changed |
+| 248 | `folder-links`: a folder or a link could not be made, as it says |
 
 ### first-boot
 
@@ -1212,7 +1215,7 @@ server-setup: stick: 108 files as listed (server-tools 7e575b09d855, filled 2026
 ### read-only
 
 ```
-server-setup read-only on --here [--network-open] [--dry-run]
+server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]
 server-setup read-only status --here
 server-setup read-only off --here [--dry-run]
 ```
@@ -1223,7 +1226,7 @@ by `dracut` and can do this by itself; nothing is installed.
 
 - **`on`** writes our file `/etc/default/grub.d/90-server-tools-read-only.cfg`, which puts the word `rd.overlay` on the kernel's command line, runs `update-grub`, and says what
   stays writable. It takes hold **at the next start**. It comes last in a set-up: it is refused before `network off` (or add `--network-open`), since anything set up
-  afterwards would be gone at the next start. If GRUB does not take it, our file is taken back.
+  afterwards would be gone at the next start. If GRUB does not take it, our file is taken back. **It is refused when `/data/work` is not a disk of its own** (a mount from a `/dev/` device): everything written there would be in the memory layer and gone at the next start, with no error; `--work-on-the-system-disk` goes on all the same, for a test machine.
 - **`status`** is ok (exit 0) when the system disk is read-only now, will be at the next start, and the layer is less than 80% full. The layer shares a fifth of the machine's
   memory with everything else in `/run`; a machine that fills it fails in odd ways, and a restart empties it.
 - **`off`** opens the real system disk for a moment, takes our file away, runs `update-grub` there and closes it again. From the next start on the system disk is writable,
@@ -1242,6 +1245,42 @@ $ sudo ./server-setup read-only off --here
 server-setup: here: read-only off: took away /etc/default/grub.d/90-server-tools-read-only.cfg, and made GRUB's settings anew: the system disk is writable from the next start on, until read-only on
 server-setup: here: read-only off: restart now: sudo reboot
 ```
+
+### folder-links
+
+```
+server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]
+```
+
+Makes folders on `/data/work`, the disk that is kept under the read-only root, and links to them from where programs look: for example `/data/hf` and `/data/card-queue`, which would otherwise be folders of the system disk and gone at each
+start (the card's queue, its `card.conf` and its record of jobs; the Hugging Face folder in which model-manager-tools' `model-links` writes). At the machine itself, as root. **Run it after `/data/work` is mounted as a disk of its own, before
+`model-links`, and before `read-only on`.**
+
+- Each `FROM=TO` is two whole paths. `TO` must be under `/data/work`; `FROM` must not be. For each pair it makes the folder `TO` if it is missing (what is in it is kept) and the link `FROM` to it, and says so. **Run again, it changes nothing** (a plain `ln -s` run
+  twice makes a link inside the folder).
+- **It looks at everything first and makes nothing if anything is wrong** (247): not root; a pair that is not two whole paths; `TO` not under `/data/work`; `FROM` inside `/data/work`; a `FROM` given twice; `/data/work` not a disk of its own
+  (`--work-on-the-system-disk` for a test machine); a `FROM` that is a real folder or file ("move what it holds to TO first"), or a link to somewhere else; a `TO` that is a file. A folder or link that cannot be made is said, with what was made before kept (248).
+- `--dry-run` says what would be made.
+
+On a throwaway Ubuntu machine with a disk of its own for `/data/work`, 19 December 2026; then `read-only on` and two restarts; a file was written through `/data/hf` after the first restart, and one in `/etc`:
+
+```
+$ sudo ./server-setup folder-links --here /data/hf=/data/work/hf /data/queue-try=/data/work/queue-try --dry-run
+server-setup: here: folder-links: /data/hf: would make, a link to /data/work/hf (and the folder)
+server-setup: here: folder-links: /data/queue-try: would make, a link to /data/work/queue-try (and the folder)
+server-setup: here: folder-links: --dry-run: nothing was changed
+$ sudo ./server-setup folder-links --here /data/hf=/data/work/hf /data/queue-try=/data/work/queue-try
+server-setup: here: folder-links: /data/hf: made, a link to /data/work/hf (the folder is made too)
+server-setup: here: folder-links: /data/queue-try: made, a link to /data/work/queue-try (the folder is made too)
+server-setup: here: folder-links: 2 made
+$ sudo ./server-setup folder-links --here /data/hf=/data/work/hf /data/queue-try=/data/work/queue-try
+server-setup: here: folder-links: /data/hf: a link to /data/work/hf already
+server-setup: here: folder-links: /data/queue-try: a link to /data/work/queue-try already
+server-setup: here: folder-links: nothing to do: every link is there already
+```
+
+After the second restart: `/data/hf/x: kept through the link`; `/etc/fl-lost`: gone. On a machine whose `/data/work` is on the system disk: `folder-links: /data/work is not a disk of its own: ...; nothing was changed` (247), and
+`read-only on` says the same (244). Where an old real folder stood at `/data/card-queue`, it said `/data/card-queue is there, and is a real folder or file: move what it holds to /data/work/card-queue first`.
 
 ### hold
 
@@ -2261,7 +2300,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 2978 tests, about 150 seconds, coverage 97%
+.venv/bin/pytest          # the whole suite: 3025 tests, about 150 seconds, coverage 97%
 .venv/bin/ruff check .    # lint
 ```
 
@@ -2318,6 +2357,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 19 December 2026: `server-setup folder-links` is new: folders on `/data/work` and links to them (`/data/hf`, `/data/card-queue`), so that what is written there is kept under the read-only root. `read-only on` is refused where `/data/work` is not a disk of its own (`--work-on-the-system-disk` for a test machine). Written by Miao through `lmt-code` (tasks 116 to 118; 116 in three rounds, the others in one), tried across two restarts on a throwaway Ubuntu machine.
 - 19 December 2026: `server-setup network open` run again on a window that is open now moves its limit (counted from now; the start stays), and takes 1 to 365 days (it was 1 to 14); it used to refuse with 241. Written by Miao through `lmt-code` (tasks 114 and 115, one round each, adopted as they were); tried on a throwaway Ubuntu machine.
 - 19 December 2026: `server-card install` carries `server-boot` too, with `card`, `server-job` and `servertools/` (Miao's task 113, one round).
 - 19 December 2026: `server-boot` is new: a program of a project's kept running from the machine's start (`add`, `list`, `status`, `stop`, `start`, `restart`, `log`, `remove`), asked for by

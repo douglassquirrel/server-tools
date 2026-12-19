@@ -6,8 +6,6 @@ import pytest
 
 from servertools import serverfolderlinks
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 PLAIN = "/dev/vda1 / ext4 rw,relatime 0 0\n"
 WORK_DISK = "/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n"
 HF, QUEUE = "/data/hf=/data/work/hf", "/data/card-queue=/data/work/card-queue"
@@ -68,7 +66,8 @@ def test_a_folder_that_is_there_keeps_what_it_holds(machine, capfd):
     assert run(HF, QUEUE) == 0
     assert capfd.readouterr().out == said("/data/hf: made, a link to /data/work/hf", "/data/card-queue: made, a link to /data/work/card-queue (the folder is made too)",
                                           "2 made")
-    assert machine.path("/data/hf/model").read_text(encoding="utf-8") == "kept"
+    assert machine.path("/data/work/hf/model").read_text(encoding="utf-8") == "kept"
+    assert os.readlink(machine.path("/data/hf")) == "/data/work/hf"
 
 
 def test_one_made_and_one_there_already(machine, capfd):
