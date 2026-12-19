@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-from servertools import serverdriver, serverhold, servers
+from servertools import serverdriver, serverhold, serverplace
 
 TIME_LIMIT = 120
 CHANGE_TIME_LIMIT = 3600
@@ -199,34 +199,16 @@ def summary(facts):
     return ", ".join(parts)
 
 
-class _Run:
+class _Run(serverplace.Place):
     """One run against one server: its calls and its lines."""
 
     def __init__(self, settings, server, name, packages):
-        self.settings, self.server, self.name, self.packages = settings, server, name, packages
-
-    def say(self, line):
-        print(f"server-setup: {self.name}: {line}")
-
-    def fail(self, line, code):
-        print(f"server-setup: {self.name}: {line}", file=sys.stderr)
-        return code
-
-    def call(self, script, limit):
-        """Run a script on the server as root; its exit code is None past the limit."""
-        command = servers.remote(["sh", "-s", "--", *self.packages])
-        if self.server["user"] != "root":
-            command = f"sudo -n {command}"
-        try:
-            done = subprocess.run(servers.ssh_argv(self.settings, self.server, command), input=script, capture_output=True,
-                                  timeout=limit, text=True, check=False)
-        except subprocess.TimeoutExpired:
-            return None, "", ""
-        return done.returncode, done.stdout, done.stderr
+        super().__init__(name, settings, server)
+        self.packages = packages
 
     def read(self):
         """The facts and 0, or None and the exit code, said."""
-        code, out, err = self.call(READ, TIME_LIMIT)
+        code, out, err = self.ask(READ, self.packages, TIME_LIMIT)
         if code is None:
             print(f"server-setup: {self.name} did not answer within {TIME_LIMIT} seconds: nothing was read.", file=sys.stderr)
             return None, 203
@@ -236,7 +218,7 @@ class _Run:
             return None, 203
         facts = read_facts(out)
         if code != 0 or facts is None:
-            return None, self.fail(f"first-boot: the read failed on the server (exit {code}): {last_line(err)}; nothing was changed", 232)
+            return None, self.fail(f"first-boot: the read failed on the server (exit {code}): {serverplace.last_line(err)}; nothing was changed", 232)
         return facts, 0
 
     def notes(self, facts):
@@ -248,7 +230,7 @@ class _Run:
 
     def change(self, facts, steps):
         """Run the change; 0, or the exit code, said."""
-        code, out, err = self.call(change_script(facts, steps), CHANGE_TIME_LIMIT)
+        code, out, err = self.ask(change_script(facts, steps), self.packages, CHANGE_TIME_LIMIT)
         if code is None or code == 255:
             return self.fail("first-boot: the server stopped answering during the change: it may still be going on; run first-boot "
                              "--dry-run in a few minutes", 203)
@@ -256,13 +238,8 @@ class _Run:
             return 0
         did = re.findall(r"^@@did@@ ([a-z]+)$", out, re.MULTILINE)
         failed = next((step for step in steps_in_script(steps) if step not in did), steps[-1])
-        return self.fail(f"first-boot: {STEPS[failed]} failed on the server (exit {code}): {last_line(err)}; done before it: "
+        return self.fail(f"first-boot: {STEPS[failed]} failed on the server (exit {code}): {serverplace.last_line(err)}; done before it: "
                          f"{', '.join(did) or 'nothing'}; run first-boot again to go on", 232)
-
-
-def last_line(text):
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return lines[-1] if lines else "it said nothing"
 
 
 def ask_ok(words):
@@ -280,7 +257,7 @@ def ask_ok(words):
         return False, "nobody answered the dialog in 5 minutes"
     if "(-128)" in done.stderr:
         return False, "the dialog was cancelled"
-    return False, f"the dialog could not be shown ({last_line(done.stderr)})"
+    return False, f"the dialog could not be shown ({serverplace.last_line(done.stderr)})"
 
 
 def first_boot(settings, server, name, packages=(), dry_run=False):

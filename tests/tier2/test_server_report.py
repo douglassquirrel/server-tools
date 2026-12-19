@@ -2,7 +2,6 @@
 what was found, what was expected and whether it is ok, the same on screen and in a file that is never written over."""
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 
 

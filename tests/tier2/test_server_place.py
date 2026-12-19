@@ -9,8 +9,6 @@ from test_server_log import Answers, as_user
 
 from servertools import servers
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def answers(site, tmp_path, monkeypatch):
