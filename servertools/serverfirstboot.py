@@ -2,6 +2,7 @@
 removed and kept out (unless a snap needs it), and the packages asked for installed. It reads first, asks an OK in a dialog, changes, and
 reads again. PLAN.md, "server-setup first-boot" (Settled 147), says what it does.
 """
+import ipaddress
 import re
 import subprocess
 import sys
@@ -39,6 +40,11 @@ echo @@wanted@@
 for p in "$@"; do echo "$p $(dpkg-query -W -f='${{db:Status-Abbrev}}' "$p" 2>/dev/null)"; done
 echo "@@upgrades@@ $(apt-get -s full-upgrade 2>/dev/null | grep -c '^Inst')"
 if [ -e /var/run/reboot-required ]; then echo '@@reboot@@ yes'; else echo '@@reboot@@ no'; fi
+echo "@@ufw@@ $(ufw status 2>/dev/null | head -1)"
+echo "@@ufwpkg@@ $(dpkg-query -W -f='${{db:Status-Abbrev}}' ufw 2>/dev/null)"
+dev=$(ip -4 route show default 2>/dev/null | awk '{{for (i = 1; i < NF; i++) if ($i == "dev") {{print $(i + 1); exit}}}}')
+echo "@@homenet@@ $([ -n "$dev" ] && ip -4 -o route show dev "$dev" scope link 2>/dev/null | awk '{{print $1; exit}}')"
+echo "@@sshfrom@@ ${{SSH_CLIENT%% *}}"
 echo @@end@@
 """
 
@@ -58,7 +64,7 @@ printf '%s\\n' "# server-tools' server-setup first-boot: snapd is kept out; remo
   'Package: snapd' 'Pin: release *' 'Pin-Priority: -10' > {SNAPD_FILE}
 """
 STEPS = {"updates": "turning automatic updates off", "fetch": "fetching the package lists", "snapd": "removing snapd",
-         "upgrade": "the upgrade", "packages": "installing the packages"}
+         "upgrade": "the upgrade", "packages": "installing the packages", "ufw": "turning the firewall on"}
 
 
 def read_facts(text):
@@ -99,6 +105,48 @@ def snapd_there(facts):
     return facts["snapd"][1:2] == "i"
 
 
+def home_network(facts):
+    """The network of the interface with the default route, as text; None if it cannot be read or is invalid."""
+    net_text = facts.get("homenet")
+    if not net_text:
+        return None
+    try:
+        network = ipaddress.ip_network(net_text, strict=False)
+    except ValueError:
+        return None
+    if network.prefixlen == 0:
+        return None
+    return str(network)
+
+
+def why_ufw_stays(facts):
+    """Why the firewall is left off, in words; None when it can be turned on safely."""
+    if "ufw" not in facts:
+        return None
+    network_text = home_network(facts)
+    if network_text is None:
+        return "no home network could be read: the machine has no default route"
+    ssh_from = facts.get("sshfrom")
+    if ssh_from:
+        try:
+            address = ipaddress.ip_address(ssh_from)
+            network = ipaddress.ip_network(network_text, strict=False)
+            if address not in network:
+                return f"this ssh session comes from {ssh_from}, outside {network_text}: turning it on would shut it out"
+        except ValueError:
+            return f"this ssh session comes from {ssh_from}, outside {network_text}: turning it on would shut it out"
+    return None
+
+
+def ufw_wanted(facts):
+    """Whether the firewall step is wanted."""
+    if "ufw" not in facts:
+        return False
+    if facts["ufw"] == "Status: active":
+        return False
+    return why_ufw_stays(facts) is None
+
+
 def plan(facts):
     """What is left to do: the steps' names, in order."""
     steps = []
@@ -110,6 +158,8 @@ def plan(facts):
         steps.append("upgrade")
     if missing(facts):
         steps.append("packages")
+    if ufw_wanted(facts):
+        steps.append("ufw")
     return steps
 
 
@@ -134,6 +184,11 @@ def would_lines(facts, steps):
         lines.append(f"would upgrade {counted(facts['upgrades'], 'package')} (by the package lists as last fetched; it fetches them first)")
     if "packages" in steps:
         lines.append(f"would install {counted(len(missing(facts)), 'package')}: {', '.join(missing(facts))}")
+    if "ufw" in steps:
+        line = f"would turn the firewall on: ssh in from {home_network(facts)} only, all other connections in denied"
+        if facts.get("ufwpkg", "")[1:2] != "i":
+            line += " (ufw is installed first)"
+        lines.append(line)
     return lines
 
 
@@ -148,6 +203,8 @@ def question(name, facts, steps):
         parts.append(f"upgrades {counted(facts['upgrades'], 'package')}")
     if "packages" in steps:
         parts.append(f"installs {', '.join(missing(facts))}")
+    if "ufw" in steps:
+        parts.append(f"turns the firewall on, ssh allowed from {home_network(facts)}")
     said = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
     return f"Set up {name} for use? It {said}. It does not reboot."
 
@@ -160,7 +217,7 @@ def change_script(facts, steps):
         if facts["timers"]:
             parts.append(f"systemctl disable --now {' '.join(facts['timers'])} >/dev/null 2>&1\n")
         parts.append("echo '@@did@@ updates'\n")
-    if "upgrade" in steps or "packages" in steps:
+    if "upgrade" in steps or "packages" in steps or ("ufw" in steps and facts.get("ufwpkg", "")[1:2] != "i"):
         parts += [FETCH, "echo '@@did@@ fetch'\n"]
     if "snapd" in steps:
         parts += [SNAPD_OUT, "echo '@@did@@ snapd'\n"]
@@ -168,13 +225,23 @@ def change_script(facts, steps):
         parts += ["apt-get full-upgrade -y $apt >/dev/null\n", "echo '@@did@@ upgrade'\n"]
     if "packages" in steps:
         parts += ['apt-get install -y "$@" $apt >/dev/null\n', "echo '@@did@@ packages'\n"]
+    if "ufw" in steps:
+        if facts.get("ufwpkg", "")[1:2] != "i":
+            parts.append("apt-get install -y ufw $apt >/dev/null\n")
+        parts.append("ufw default deny incoming >/dev/null\n")
+        parts.append("ufw default allow outgoing >/dev/null\n")
+        parts.append(f"ufw allow from {home_network(facts)} to any port 22 proto tcp >/dev/null\n")
+        parts.append("ufw --force enable >/dev/null\n")
+        parts.append("echo '@@did@@ ufw'\n")
     return "".join(parts)
 
 
-def steps_in_script(steps):
+def steps_in_script(steps, facts):
     """The steps as the change runs them, the fetch among them."""
-    order = [step for step in ("updates", "fetch", "snapd", "upgrade", "packages")
-             if step in steps or (step == "fetch" and ("upgrade" in steps or "packages" in steps))]
+    need_fetch = ("upgrade" in steps or "packages" in steps
+                  or ("ufw" in steps and facts.get("ufwpkg", "")[1:2] != "i"))
+    order = [step for step in ("updates", "fetch", "snapd", "upgrade", "packages", "ufw")
+             if step in steps or (step == "fetch" and need_fetch)]
     return order
 
 
@@ -189,13 +256,18 @@ def wrong_after(facts):
             wrong.append("snapd is still there")
         elif facts["keptout"] != "yes":
             wrong.append(f"our file {SNAPD_FILE} is not there")
-    return wrong + [f"{name} is not installed" for name in missing(facts)]
+    wrong += [f"{name} is not installed" for name in missing(facts)]
+    if ufw_wanted(facts):
+        wrong.append("the firewall is not on")
+    return wrong
 
 
 def summary(facts):
     parts = ["upgraded", "automatic updates off", "snapd left" if why_snapd_stays(facts) else "snapd kept out"]
     if facts["wanted"]:
         parts.append(f"{counted(len(facts['wanted']), 'package')} installed")
+    if facts.get("ufw") == "Status: active":
+        parts.append("firewall on")
     return ", ".join(parts)
 
 
@@ -225,6 +297,9 @@ class _Run(serverplace.Place):
         why = why_snapd_stays(facts)
         if why and snapd_there(facts):
             self.say(f"first-boot: note: snapd is left, since {why}")
+        why_ufw = why_ufw_stays(facts)
+        if why_ufw and facts.get("ufw") != "Status: active":
+            self.say(f"first-boot: note: the firewall is left off, since {why_ufw}")
         if facts["reboot"] == "yes":
             self.say("first-boot: note: a reboot is wanted")
 
@@ -237,7 +312,7 @@ class _Run(serverplace.Place):
         if code == 0:
             return 0
         did = re.findall(r"^@@did@@ ([a-z]+)$", out, re.MULTILINE)
-        failed = next((step for step in steps_in_script(steps) if step not in did), steps[-1])
+        failed = next((step for step in steps_in_script(steps, facts) if step not in did), steps[-1])
         return self.fail(f"first-boot: {STEPS[failed]} failed on the server (exit {code}): {serverplace.last_line(err)}; done before it: "
                          f"{', '.join(did) or 'nothing'}; run first-boot again to go on", 232)
 

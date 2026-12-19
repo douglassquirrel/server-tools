@@ -2,15 +2,11 @@
 and ssh allowed from the home network, the network of the interface the default route leaves by, never from the Mac's one address; left off, with a
 note, when no home network can be read or when the ssh session comes from outside it (it would be shut out). A read that says nothing of the firewall
 (the older answers) adds no step. The answers are as test_server_first_boot.py makes them; the four new sections go before @@end@@."""
-import os
 
 import pytest
 from test_server_driver import Dialog
 from test_server_first_boot import done, facts, first_boot
 from test_server_log import Answers, said
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 NET = "192.168.1.0/24"
 
