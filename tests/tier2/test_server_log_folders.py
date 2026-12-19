@@ -5,9 +5,6 @@ import os
 
 import pytest
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from servertools import serverlogfolders
 
 PLAIN = "/dev/vda1 / ext4 rw,relatime 0 0\n"

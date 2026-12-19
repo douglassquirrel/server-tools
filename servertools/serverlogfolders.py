@@ -1,7 +1,7 @@
 """server-setup log-folders: the command log (auditd) and the terminal recordings (tlog, in the journal) kept on /data/work, so that they last through a restart under the read-only root. At the machine itself, as root, before read-only on. PLAN.md, Settled 165."""
-import os  # noqa: F401
-import shutil  # noqa: F401
-import subprocess  # noqa: F401
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 from servertools.serverplace import Place
@@ -16,3 +16,362 @@ AUDIT_RULES = "/etc/audit/rules.d/60-server-tools.rules"
 AUDIT_DROPIN = "/etc/systemd/system/auditd.service.d/server-tools-work.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/server-tools-keep.conf"
 PLACE = Place("here")
+
+
+def _say(line):
+    """Say a line with the log-folders prefix."""
+    PLACE.say(f"log-folders: {line}")
+
+
+def _fail(words, code):
+    """Fail with the log-folders prefix; returns the exit code."""
+    return PLACE.fail(f"log-folders: {words}", code)
+
+
+def run_command(argv):
+    """Run a program and give its exit code."""
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, check=False).returncode
+    except OSError:
+        return 127
+
+
+def _check_root():
+    """Check if running as root."""
+    if os.geteuid() != 0:
+        return "not root: log-folders changes the system: run it with sudo"
+    return None
+
+
+def _check_mounts(work_on_system):
+    """Check that /data/work is mounted from disk if required."""
+    try:
+        content = (ROOT / "proc/mounts").read_text(encoding="utf-8")
+    except OSError as e:
+        return f"/proc/mounts cannot be read: {e.strerror}"
+    if work_on_system:
+        return None
+    found = False
+    for line in content.splitlines():
+        parts = line.split()
+        if len(parts) >= 3:
+            device, mount_point = parts[0], parts[1]
+            if mount_point == WORK and device.startswith("/dev/"):
+                found = True
+                break
+    if not found:
+        return (f"{WORK} is not a disk of its own: what is written there is in the memory layer, and gone at the next start; "
+                "mount its disk first (to go on all the same: --work-on-the-system-disk)")
+    return None
+
+
+def _check_audit_setup():
+    """Check if auditd is set up."""
+    conf_path = ROOT / AUDIT_CONF.lstrip("/")
+    rules_path = ROOT / AUDIT_RULES.lstrip("/")
+    if not conf_path.is_file() or not rules_path.is_file():
+        return "auditd is not set up here: run server-setup log on first"
+    return None
+
+
+def _check_journal_link():
+    """Check if /var/log/journal is a link to the wrong place."""
+    j_var = ROOT / "var/log/journal"
+    if j_var.is_symlink():
+        target = os.readlink(j_var)
+        if target != JOURNAL_DIR:
+            return f"/var/log/journal is a link to {target}, not to {JOURNAL_DIR}: take it away first"
+    return None
+
+
+def _check_existing_files():
+    """Check if files would overwrite existing ones in WORK."""
+    audit_src = ROOT / "var/log/audit"
+    if audit_src.is_dir():
+        for entry in audit_src.iterdir():
+            dst = ROOT / AUDIT_DIR.lstrip("/") / entry.name
+            if dst.exists():
+                return f"{AUDIT_DIR}/{entry.name} is there already: nothing is written over a file"
+
+    journal_src = ROOT / "var/log/journal"
+    if journal_src.is_dir() and not journal_src.is_symlink():
+        for entry in journal_src.iterdir():
+            dst = ROOT / JOURNAL_DIR.lstrip("/") / entry.name
+            if dst.exists():
+                return f"{JOURNAL_DIR}/{entry.name} is there already: nothing is written over a file"
+    return None
+
+
+def _audit_conf_is_done(path):
+    """True if auditd.conf has all five settings as written by this module."""
+    if not path.is_file():
+        return False
+    content = path.read_text(encoding="utf-8")
+    keys_map = {
+        "log_file": "/data/work/log/audit/audit.log",
+        "disk_full_action": "ignore",
+        "disk_error_action": "ignore",
+        "space_left_action": "ignore",
+        "admin_space_left_action": "ignore",
+    }
+    found = {}
+    for line in content.splitlines():
+        stripped = line.strip()
+        if "=" in stripped:
+            key_part = stripped.split("=")[0].strip()
+            val_part = stripped.split("=", 1)[1].strip()
+            if key_part in keys_map:
+                found[key_part] = val_part
+    return found == keys_map
+
+
+def _dropins_are_done():
+    """True if the systemd drop-ins hold exactly the text written by this module."""
+    dropin_path = ROOT / AUDIT_DROPIN.lstrip("/")
+    journal_path = ROOT / JOURNAL_CONF.lstrip("/")
+    if not dropin_path.is_file() or not journal_path.is_file():
+        return False
+    dropin_content = ("# server-tools log-folders: the audit log is on /data/work, so wait for it, but never fail without it.\n"
+                      "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\n")
+    journal_content = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
+                       "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
+    try:
+        if dropin_path.read_text(encoding="utf-8") != dropin_content:
+            return False
+        if journal_path.read_text(encoding="utf-8") != journal_content:
+            return False
+    except OSError:
+        return False
+    return True
+
+
+def _journal_link_is_done():
+    """True if /var/log/journal is a link to JOURNAL_DIR."""
+    j_var = ROOT / "var/log/journal"
+    if not j_var.is_symlink():
+        return False
+    return os.readlink(j_var) == JOURNAL_DIR
+
+
+def _already_done():
+    """Check if the setup is already complete."""
+    conf_path = ROOT / AUDIT_CONF.lstrip("/")
+    if not _audit_conf_is_done(conf_path):
+        return False
+    if not _journal_link_is_done():
+        return False
+    return _dropins_are_done()
+
+
+def _make_dirs(dry_run):
+    """Make directories."""
+    audit_path = ROOT / AUDIT_DIR.lstrip("/")
+    journal_path = ROOT / JOURNAL_DIR.lstrip("/")
+    if dry_run:
+        _say(f"would make {AUDIT_DIR} and {JOURNAL_DIR}")
+        return
+    try:
+        audit_path.mkdir(parents=True, exist_ok=True)
+        os.chmod(audit_path, 0o750)
+        journal_path.mkdir(parents=True, exist_ok=True)
+        os.chmod(journal_path, 0o2755)
+    except OSError as e:
+        raise _Cannot(f"{e.filename} cannot be written: {e.strerror}; what was done before it is kept")
+
+
+def _stop_auditd(dry_run):
+    """Stop auditd."""
+    if dry_run:
+        _say("would stop auditd")
+        return
+    code = run_command(["systemctl", "stop", "auditd"])
+    if code != 0:
+        raise _ServiceFail(code, "stop auditd")
+
+
+def _move_audit_logs(dry_run):
+    """Move audit logs."""
+    src = ROOT / "var/log/audit"
+    dst = ROOT / AUDIT_DIR.lstrip("/")
+    if not src.is_dir() or not any(src.iterdir()):
+        return
+    if dry_run:
+        _say(f"would move entries from {src} to {AUDIT_DIR}")
+        return
+    try:
+        for entry in src.iterdir():
+            shutil.move(str(entry), str(dst / entry.name))
+    except OSError as e:
+        raise _Cannot(f"{e.filename} cannot be moved: {e.strerror}; what was done before it is kept")
+
+
+def _write_audit_conf(dry_run):
+    """Write auditd.conf."""
+    path = ROOT / AUDIT_CONF.lstrip("/")
+    if dry_run:
+        _say(f"would update {AUDIT_CONF}")
+        return
+    try:
+        content = path.read_text(encoding="utf-8")
+        lines = content.splitlines(keepends=True)
+
+        keys_map = {
+            "log_file": "/data/work/log/audit/audit.log",
+            "disk_full_action": "ignore",
+            "disk_error_action": "ignore",
+            "space_left_action": "ignore",
+            "admin_space_left_action": "ignore",
+        }
+
+        new_lines = []
+        seen_keys = set()
+
+        for line in lines:
+            stripped = line.strip()
+            if "=" in stripped:
+                key_part = stripped.split("=")[0].strip()
+                if key_part in keys_map:
+                    new_val = keys_map[key_part]
+                    new_lines.append(f"{key_part} = {new_val}\n")
+                    seen_keys.add(key_part)
+                    continue
+            new_lines.append(line)
+
+        for key, val in keys_map.items():
+            if key not in seen_keys:
+                new_lines.append(f"{key} = {val}\n")
+
+        path.write_text("".join(new_lines), encoding="utf-8")
+    except OSError as e:
+        raise _Cannot(f"{path} cannot be written: {e.strerror}; what was done before it is kept")
+
+
+def _write_dropins(dry_run):
+    """Write systemd drop-ins."""
+    dropin_path = ROOT / AUDIT_DROPIN.lstrip("/")
+    journal_path = ROOT / JOURNAL_CONF.lstrip("/")
+
+    dropin_content = ("# server-tools log-folders: the audit log is on /data/work, so wait for it, but never fail without it.\n"
+                      "[Unit]\nAfter=data-work.mount\nWants=data-work.mount\n")
+    journal_content = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
+                       "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
+
+    if dry_run:
+        _say(f"would write {AUDIT_DROPIN} and {JOURNAL_CONF}")
+        return
+
+    try:
+        dropin_path.parent.mkdir(parents=True, exist_ok=True)
+        dropin_path.write_text(dropin_content, encoding="utf-8")
+        journal_path.parent.mkdir(parents=True, exist_ok=True)
+        journal_path.write_text(journal_content, encoding="utf-8")
+    except OSError as e:
+        raise _Cannot(f"{e.filename} cannot be written: {e.strerror}; what was done before it is kept")
+
+
+def _reload_and_start_auditd(dry_run):
+    """Reload daemon and start auditd."""
+    if dry_run:
+        _say("would reload daemon and start auditd")
+        return
+    code = run_command(["systemctl", "daemon-reload"])
+    if code != 0:
+        raise _ServiceFail(code, "daemon-reload")
+    code = run_command(["systemctl", "start", "auditd"])
+    if code != 0:
+        raise _ServiceFail(code, "start auditd")
+
+
+def _move_journal(dry_run):
+    """Move journal directory."""
+    src = ROOT / "var/log/journal"
+    dst = ROOT / JOURNAL_DIR.lstrip("/")
+    if src.is_symlink():
+        return
+    if dry_run:
+        _say(f"would move {src} to {JOURNAL_DIR} and link it")
+        return
+    try:
+        if src.is_dir():
+            for entry in src.iterdir():
+                shutil.move(str(entry), str(dst / entry.name))
+            src.rmdir()
+        os.symlink(JOURNAL_DIR, src)
+    except OSError as e:
+        raise _Cannot(f"{e.filename} cannot be written: {e.strerror}; what was done before it is kept")
+
+
+def _restart_journald(dry_run):
+    """Restart journald."""
+    if dry_run:
+        _say("would restart systemd-journald")
+        return
+    code = run_command(["systemctl", "restart", "systemd-journald"])
+    if code != 0:
+        raise _ServiceFail(code, "restart systemd-journald")
+
+
+class _Cannot(Exception):
+    """Raised when a path cannot be made."""
+    def __init__(self, words):
+        self.words = words
+
+
+class _ServiceFail(Exception):
+    """Raised when systemctl fails."""
+    def __init__(self, code, words):
+        self.code = code
+        self.words = words
+
+
+def log_folders(dry_run, work_on_system):
+    """Set up log folders on /data/work."""
+    err = _check_root()
+    if err:
+        return _fail(f"{err}; nothing was changed", 249)
+
+    err = _check_mounts(work_on_system)
+    if err:
+        return _fail(f"{err}; nothing was changed", 249)
+
+    err = _check_audit_setup()
+    if err:
+        return _fail(f"{err}; nothing was changed", 249)
+
+    err = _check_journal_link()
+    if err:
+        return _fail(f"{err}; nothing was changed", 249)
+
+    err = _check_existing_files()
+    if err:
+        return _fail(f"{err}; nothing was changed", 249)
+
+    if _already_done():
+        _say("nothing to do: the log is kept on /data/work already")
+        return 0
+
+    steps = [
+        lambda: _make_dirs(dry_run),
+        lambda: _stop_auditd(dry_run),
+        lambda: _move_audit_logs(dry_run),
+        lambda: _write_audit_conf(dry_run),
+        lambda: _write_dropins(dry_run),
+        lambda: _reload_and_start_auditd(dry_run),
+        lambda: _move_journal(dry_run),
+        lambda: _restart_journald(dry_run),
+    ]
+
+    try:
+        for step in steps:
+            step()
+    except _ServiceFail as e:
+        return _fail(f"systemctl {e.words} failed (exit {e.code}): what was done before it is kept; run it again", 250)
+    except _Cannot as e:
+        return _fail(e.words, 250)
+
+    if dry_run:
+        _say("--dry-run: nothing was changed")
+    else:
+        _say("done: the log is kept on /data/work")
+
+    return 0
