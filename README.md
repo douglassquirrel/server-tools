@@ -2261,7 +2261,7 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 2973 tests, about 150 seconds, coverage 97%
+.venv/bin/pytest          # the whole suite: 2978 tests, about 150 seconds, coverage 97%
 .venv/bin/ruff check .    # lint
 ```
 
