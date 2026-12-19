@@ -10,8 +10,6 @@ from conftest import STUBS
 
 from servertools import serverboot, servernetworkoff
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 UNITS = "etc/systemd/system"
 PAGE = "server-boot-in-house-tools.page.service"
 LOG = "data/work/in-house-tools/boot/page.log"

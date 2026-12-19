@@ -59,6 +59,9 @@ The twelfth is **`server-job`**, run on the Mac: a long run on a server that hol
 its own card jobs, say), started as a systemd unit of its own so it outlives the connection, and watched, waited for
 and stopped from the Mac.
 
+The thirteenth is **`server-boot`**, run on the machine itself: one program of a project's kept running from the machine's start, with nobody logged in
+and no time limit, as a systemd unit of its own (a page that answers on 127.0.0.1, say), and looked at, stopped, started again after a release and taken away.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -1600,6 +1603,87 @@ server-job: this server: server-tools/here-b: ended 2026-12-14T02:28:08Z by stop
 and from the Mac, `server-job status --who server-tools --name here-b` said `server-job: vmiao: server-tools/here-b: ended
 2026-12-14T02:28:08Z by stop (started 2026-12-14T02:28:07Z)`.
 
+## server-boot
+
+```
+server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--dry-run] -- PROGRAM [ARG...]
+server-boot --here list [--who WHO]
+server-boot --here status --who WHO --name NAME
+server-boot --here stop|start|restart --who WHO --name NAME
+server-boot --here log --who WHO --name NAME [--lines N]
+server-boot --here remove --who WHO --name NAME [--dry-run]
+```
+
+Keeps one program of a project's running from a machine's start, with nobody logged in and no time limit: a page that answers on 127.0.0.1, say. Run it on the
+machine itself (Ubuntu with systemd; `python3` 3.9 or later); it reads no settings file and uses no ssh. For a run that ends, use `server-job`; for what holds the
+graphics card, a service of `card`'s.
+
+- **`add`** writes a systemd unit, `/etc/systemd/system/server-boot-WHO.NAME.service`, and starts it. PROGRAM is a whole path, and it and its arguments reach the
+  program exactly as given: no shell reads them. It must stay in the foreground. It runs as `--user` (always to be given; give root only if it must be), in `--folder`
+  (`/data/work/WHO` if not given), once `/data/work` is mounted. `--env` sets a variable, and may be given again. **No secret belongs there:** everyone on the machine
+  can read the unit. `--dry-run` shows the unit and changes nothing. A name that is there already is refused: `remove` it first to change it.
+- **If it ends,** however it ends, it is started again after 5 seconds. If it ends 5 times within a minute it is left stopped, and `status` says so.
+- **`restart`** after a new release: the program is started anew, from wherever its path leads now (through a `current` link, say).
+- **`stop`** lasts until the machine's next start, or `start`. It asks the program to end (SIGTERM), and kills it after `--stop-wait` (30s if not given; at most 10m).
+  **`remove`** is for good; the output is kept.
+- **Its output** goes to `/data/work/WHO/boot/NAME.log`, which is added to and never emptied: a program that says much fills the disk. `log` gives its last `--lines`
+  (20). A Python program holds its output back when it goes to a file: give it `--env PYTHONUNBUFFERED=1`.
+- **`status`** is ok (exit 0) when the program runs and starts with the machine. `add`, `start` and `restart` look again after 3 seconds, so a program that ends at
+  once is said at once (250; it stays added).
+- `add`, `stop`, `start`, `restart` and `remove` need root (`sudo` in front). `add` and `remove` are refused while the system disk is read-only
+  (`server-setup read-only`), since they would be undone at the next start.
+- WHO and NAME are 1 to 40 of `a-z`, `0-9` and `-`, beginning with a letter or digit. `/data/work/WHO` must be there.
+
+On a throwaway Ubuntu 26.04 machine, 19 December 2026 (a page, `python3 -m http.server`, as `nobody`; a program with odd arguments; one that keeps ending), with a restart of
+the machine between the first part and the second, nobody logged in:
+
+```
+$ sudo ./server-boot --here add --who boot-try --name page --user nobody -- /usr/bin/python3 -m http.server 8190 --bind 127.0.0.1
+server-boot: add: boot-try/page: wrote /etc/systemd/system/server-boot-boot-try.page.service: it starts with the machine, as nobody, in /data/work/boot-try: /usr/bin/python3 -m http.server 8190 --bind 127.0.0.1
+server-boot: add: boot-try/page: its output goes to /data/work/boot-try/boot/page.log
+server-boot: add: boot-try/page: running since 2026-12-19T08:43:16Z (process 2007)
+$ sudo ./server-boot --here add --who boot-try --name page --user nobody -- /usr/bin/true
+server-boot: add: boot-try/page: it is there already: server-boot --here restart starts it anew; to change it, remove it first; nothing was changed
+$ sudo ./server-boot --here add --who boot-try --name fails --user nobody -- /usr/bin/false
+server-boot: add: boot-try/fails: wrote /etc/systemd/system/server-boot-boot-try.fails.service: it starts with the machine, as nobody, in /data/work/boot-try: /usr/bin/false
+server-boot: add: boot-try/fails: its output goes to /data/work/boot-try/boot/fails.log
+server-boot: add: boot-try/fails: not running: it ended (exit 1), and is started again in a few seconds; its output: /data/work/boot-try/boot/fails.log
+$ ./server-boot --here status --who boot-try --name fails
+server-boot: status: boot-try/fails: not running: it ended 5 times within a minute (the last time exit 1), and is left stopped: server-boot --here start tries again
+server-boot: status: boot-try/fails: starts with the machine, as nobody, in /data/work/boot-try: /usr/bin/false
+server-boot: status: boot-try/fails: its output goes to /data/work/boot-try/boot/fails.log
+$ ./server-boot --here list
+server-boot: list: boot-try/fails: not running: it ended 5 times within a minute (the last time exit 1), and is left stopped: server-boot --here start tries again
+server-boot: list: boot-try/odd: running since 2026-12-19T08:43:20Z (process 2128)
+server-boot: list: boot-try/page: running since 2026-12-19T08:43:53Z (process 2742); it ended and was started again once
+$ sudo -u nobody ./server-boot --here stop --who boot-try --name page
+server-boot: stop: boot-try/page: it needs root: run it with sudo in front; nothing was changed
+```
+
+(`page` had been killed with `kill -9` and started itself again: the "once".) After the restart of the machine, `up 0 minutes; logged in: 0`: the page answered 200 at once, and:
+
+```
+$ sudo ./server-boot --here restart --who boot-try --name page
+server-boot: restart: boot-try/page: running since 2026-12-19T08:44:03Z (process 1660)
+$ sudo ./server-boot --here stop --who boot-try --name page
+server-boot: stop: boot-try/page: stopped, until the machine's next start or server-boot --here start
+$ sudo ./server-boot --here remove --who boot-try --name page
+server-boot: remove: boot-try/page: took away /etc/systemd/system/server-boot-boot-try.page.service: it is stopped, and starts with the machine no more
+server-boot: remove: boot-try/page: its output is kept: /data/work/boot-try/boot/page.log
+```
+
+The program with odd arguments (`it's $HOME 100% "q" \ é`, a lone `;`, an empty one, one with a line's end, and a variable holding quotes, `%`, `$` and a backslash) was given every one of them as it was
+written. Not tried: on a machine whose system disk is read-only (an add is refused there; a program added before `server-setup read-only on` is meant to start as before), and on Miao.
+
+| Code | Meaning |
+|---|---|
+| 0 | done; for `status`, it runs, and starts with the machine |
+| 2 | bad arguments |
+| 247 | `add`, `stop`, `start`, `restart`, `remove`: refused: nothing was changed |
+| 248 | the change or the read failed, as it says |
+| 249 | no program of that name |
+| 250 | it is not running, or does not start with the machine |
+
 ## card-view
 
 ```
@@ -2222,7 +2306,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
-
+- 19 December 2026: `server-boot` is new: a program of a project's kept running from the machine's start (`add`, `list`, `status`, `stop`, `start`, `restart`, `log`, `remove`), asked for by
+  in-house-tools for its page on Miao. The flags were written by Miao through `lmt-code` (task 112, two rounds) and its module begun the same way (task 111, three rounds) and finished by hand
+  (Squirrel, question 105: "finish it"). Tried across a restart on a throwaway Ubuntu 26.04 machine; not yet on Miao.
 - 6 December 2026: `card` is new; `card status --json` added the same day.
 - 6 December 2026: `after-job` is new.
 - 7 December 2026: `after-job` holds up across a lost connection and a sleeping Mac: time asleep no
