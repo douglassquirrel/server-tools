@@ -13,9 +13,6 @@ from conftest import START
 from servertools import cardrelease, serverrelease
 from servertools.cardbase import CardError
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 NAME = "film-director"
 A, B = "a" * 12, "b" * 12
 T1, T2 = "2026-12-19T08:00:00Z", "2026-12-19T09:00:00Z"
