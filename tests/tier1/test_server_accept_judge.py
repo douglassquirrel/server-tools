@@ -176,3 +176,27 @@ def test_hours_count_only_when_a_most_is_given():
 def test_no_links_and_no_radios():
     assert found("the network links", links=[("lo", "UNKNOWN", ["127.0.0.1/8"])]) + found("the radios", radios=[]) == [
         ("", "none seen", "to note"), ("", "none seen", "to note")]
+
+
+# Found reading the first version (19 December 2026)
+
+def test_of_two_cards_the_first_is_still_judged():
+    two = card(power=300.0) + card()
+    assert found("the card's power limit", card=two) + found("the card's driver", card=two) == [
+        ("600 W", "300 W", "not ok"), ("595", "595.112.07", "ok")]
+    assert found("the driver's CUDA", card=two) == [("at least 13.2", "13.2", "ok")]
+
+
+def test_a_cuda_that_is_no_version_is_not_ok():
+    assert found("the driver's CUDA", cuda="13") == [("at least 13.2", "13", "not ok")]
+
+
+def test_a_little_too_little_is_too_little_though_it_is_shown_rounded():
+    assert found("the memory", memory=int(249.96 * 1024 ** 2)) == [("at least 250 GiB", "250.0 GiB", "not ok")]
+    assert found("the card's memory", card=card(memory=97279)) == [("at least 95 GiB", "95.0 GiB", "not ok")]
+
+
+def test_a_disk_whose_size_is_not_said_is_no_expected_disk():
+    disks = [{**FACTS["disks"][0], "size": None}]
+    assert found("another disk", disks=disks) == [("", "nvme0n1, size not said, Example SSD 9 2TB", "to note")]
+    assert [check[2] for check in found("a disk of 2 TB", disks=disks)] == ["not ok"]
