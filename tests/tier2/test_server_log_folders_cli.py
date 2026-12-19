@@ -42,8 +42,8 @@ def test_a_shortened_flag_is_refused(calls, capfd, flag):
 
 
 def test_the_help_says_the_verb_and_its_exit_codes():
-    assert serverbox.USAGE.endswith("\nserver-setup log-folders --here [--dry-run] [--work-on-the-system-disk]")
-    assert serverbox.EXIT_CODES.endswith(
+    assert "\nserver-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\n" in serverbox.USAGE
+    assert (
         "\n  249  log-folders: refused: nothing was changed\n"
-        "  250  log-folders: the change failed, as it says: what was done before it is kept; run it again")
+        "  250  log-folders: the change failed, as it says: what was done before it is kept; run it again\n") in serverbox.EXIT_CODES
     assert "log-folders" in serverbox.VERBS

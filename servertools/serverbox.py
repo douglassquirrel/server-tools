@@ -10,6 +10,7 @@ from servertools import (
     serverfirstboot,
     serverfolderlinks,
     serverlogfolders,
+    serverlogstatus,
     servernetworkoff,
     servernetworkstatus,
     serverreadonly,
@@ -36,7 +37,8 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup read-only status --here\n"
          "server-setup read-only off --here [--dry-run]\n"
          "server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]\n"
-         "server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]")
+         "server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\n"
+         "server-setup log-folders status --here")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -58,7 +60,8 @@ EXIT_CODES = (
     "  247  folder-links: refused: nothing was changed\n"
     "  248  folder-links: a folder or a link could not be made, as it says\n"
     "  249  log-folders: refused: nothing was changed\n"
-    "  250  log-folders: the change failed, as it says: what was done before it is kept; run it again"
+    "  250  log-folders: the change failed, as it says: what was done before it is kept; run it again\n"
+    "  251  log-folders status: the log is not kept on /data/work as it should be, or it could not be read"
 )
 
 
@@ -101,6 +104,8 @@ def _add_folder_links_flags(parser):
 
 
 def _add_log_folders_flags(parser):
+    parser.add_argument("action", nargs="?", choices=["status"],
+                        help="status: say whether the log is kept as it should be, and change nothing")
     parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
     parser.add_argument("--dry-run", action="store_true", help="say what would be done, and change nothing")
     parser.add_argument("--work-on-the-system-disk", action="store_true", help="go on although /data/work is not a disk of its own")
@@ -247,6 +252,11 @@ def _wrong_log_folders(args):
         return "log-folders runs at the machine itself: add --here there"
     if args.server or args.settings:
         return NOT_HERE
+    if args.action == "status":
+        if args.dry_run:
+            return "--dry-run is not for log-folders status"
+        if args.work_on_the_system_disk:
+            return "--work-on-the-system-disk is not for log-folders status"
     return None
 
 
@@ -307,6 +317,8 @@ def _run_folder_links(args):
 
 
 def _run_log_folders(args):
+    if args.action == "status":
+        return serverlogstatus.status()
     return serverlogfolders.log_folders(args.dry_run, args.work_on_the_system_disk)
 
 
