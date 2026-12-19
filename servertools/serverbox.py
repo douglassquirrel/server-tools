@@ -10,12 +10,13 @@ from servertools import (
     serverfirstboot,
     servernetworkoff,
     servernetworkstatus,
+    serverreadonly,
     serverstick,
 )
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
 
-VERBS = ("first-boot", "accept", "network", "stick")
+VERBS = ("first-boot", "accept", "network", "stick", "read-only")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
@@ -28,7 +29,10 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup [--settings FILE] [--server NAME] network open --days N [--here]\n"
          "server-setup network off --here [--dry-run]\n"
          "server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]\n"
-         "server-setup stick check --to FOLDER")
+         "server-setup stick check --to FOLDER\n"
+         "server-setup read-only on --here [--network-open] [--dry-run]\n"
+         "server-setup read-only status --here\n"
+         "server-setup read-only off --here [--dry-run]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -43,7 +47,10 @@ EXIT_CODES = (
     "  240  network status: something is open, or the read failed\n"
     "  241  network open: a window is open already, or its record cannot be written\n"
     "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
-    "  243  stick check: the files are not as listed, or the list cannot be read"
+    "  243  stick check: the files are not as listed, or the list cannot be read\n"
+    "  244  read-only on or off: refused: nothing was changed\n"
+    "  245  read-only on or off: the change failed, and was taken back\n"
+    "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed"
 )
 
 
@@ -70,6 +77,13 @@ def _add_stick_flags(parser):
     parser.add_argument("--dry-run", action="store_true", help="say what would be written, and write nothing")
 
 
+def _add_read_only_flags(parser):
+    parser.add_argument("action", choices=["on", "status", "off"])
+    parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
+    parser.add_argument("--network-open", action="store_true", help="put it on although the network is not closed yet")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be changed, and change nothing")
+
+
 def add_verbs(subparsers):
     """Add these verbs' subparsers."""
     p_first = subparsers.add_parser("first-boot", allow_abbrev=False,
@@ -89,6 +103,8 @@ def add_verbs(subparsers):
     p_network.add_argument("--dry-run", action="store_true", help="say what would be closed, and close nothing")
     p_stick = subparsers.add_parser("stick", allow_abbrev=False, help="put our tools on a drive for a machine with no network, or check them there")
     _add_stick_flags(p_stick)
+    p_readonly = subparsers.add_parser("read-only", allow_abbrev=False, help="make a machine's system disk read-only at every start, with a layer in memory over it")
+    _add_read_only_flags(p_readonly)
 
 
 def _wrong_disks(args):
@@ -174,11 +190,24 @@ def _wrong_stick(args):
     return None
 
 
+def _wrong_read_only(args):
+    """What is wrong with read-only's flags, in words; None if nothing."""
+    if not args.here:
+        return "read-only runs at the machine itself: add --here there"
+    if args.server or args.settings:
+        return NOT_HERE
+    if args.network_open and args.action != "on":
+        return "--network-open is for read-only on"
+    if args.dry_run and args.action == "status":
+        return "--dry-run is for read-only on and off"
+    return None
+
+
 def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
-    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick}
+    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "read-only": _wrong_read_only}
     checker = checkers.get(args.verb)
     if checker:
         wrong = checker(args)
@@ -186,9 +215,9 @@ def run_here(args, now):
             print(f"server-setup: {wrong}", file=sys.stderr)
             return 2
     if args.verb == "stick":
-        if args.action == "fill":
-            return serverstick.fill(args.to, args.expect, args.programs, args.commit, args.dry_run, now())
-        return serverstick.check(args.to)
+        return _run_stick(args, now)
+    if args.verb == "read-only":
+        return _run_read_only(args)
     if args.verb == "accept":
         if args.burn_in:
             return serverburnin.burn_in(args)
@@ -205,6 +234,20 @@ def run_here(args, now):
         return servernetworkstatus.network_open(place, int(args.days), now())
     args.now = now
     return None
+
+
+def _run_stick(args, now):
+    if args.action == "fill":
+        return serverstick.fill(args.to, args.expect, args.programs, args.commit, args.dry_run, now())
+    return serverstick.check(args.to)
+
+
+def _run_read_only(args):
+    if args.action == "on":
+        return serverreadonly.turn_on(args.network_open, args.dry_run)
+    if args.action == "status":
+        return serverreadonly.status()
+    return serverreadonly.turn_off(args.dry_run)
 
 
 def run(args, settings, server, name):

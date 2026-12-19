@@ -3,8 +3,6 @@ import pytest
 
 from servertools import serverbox, serverreadonly, serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def calls(site, monkeypatch):
