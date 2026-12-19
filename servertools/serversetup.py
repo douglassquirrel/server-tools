@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from servertools import (
+    serverbox,
     serverdriver,
     serverfacts,
     serverhold,
@@ -50,7 +51,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   221  log on or off: the change failed, or left the log not as asked
   222  log on: a new ssh call did not come through our wrapper (our ssh setting goes again by itself)
   223  log on: not approved in the dialog
-""" + serveroffline.EXIT_CODES
+""" + serveroffline.EXIT_CODES + "\n" + serverbox.EXIT_CODES
 
 
 class Refused(Exception):
@@ -87,6 +88,7 @@ def add_verbs(subparsers):
     p_log.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
 
     serveroffline.add_verbs(subparsers)
+    serverbox.add_verbs(subparsers)
 
 
 def build_parser():
@@ -101,7 +103,7 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] update [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]\n"
-              + serveroffline.USAGE,
+              + serveroffline.USAGE + "\n" + serverbox.USAGE,
         description=("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, "
                      "hold its driver and kernel, install the driver, update it all deliberately, keep a log there of "
                      "what is run, and, for offline tests, block its outgoing connections, watch the names it looks "
@@ -283,6 +285,8 @@ def run_command(args, now):
     try:
         if args.verb in serveroffline.VERBS:
             return serveroffline.run(args, settings, server, name)
+        if args.verb in serverbox.VERBS:
+            return serverbox.run(args, settings, server, name)
         return _run_other_verbs(args, settings, server, name, now)
     except Refused as refused:
         print(refused.message, file=sys.stderr)

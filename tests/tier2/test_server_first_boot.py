@@ -10,8 +10,6 @@ from test_server_log import NOT_ANSWERING, Answers, as_user, said
 
 from servertools import serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 UPDATES_FILE = "/etc/apt/apt.conf.d/99server-tools-no-updates"
 SNAPD_FILE = "/etc/apt/preferences.d/server-tools-no-snapd"
 TIMERS = ("apt-daily.timer", "apt-daily-upgrade.timer", "fwupd-refresh.timer", "motd-news.timer",
