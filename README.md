@@ -1357,6 +1357,42 @@ server-setup: here: folder-links: nothing to do: every link is there already
 After the second restart: `/data/hf/x: kept through the link`; `/etc/fl-lost`: gone. On a machine whose `/data/work` is on the system disk: `folder-links: /data/work is not a disk of its own: ...; nothing was changed` (247), and
 `read-only on` says the same (244). Where an old real folder stood at `/data/card-queue`, it said `/data/card-queue is there, and is a real folder or file: move what it holds to /data/work/card-queue first`.
 
+### log-folders
+
+```
+server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
+```
+
+Keeps the machine's command log (auditd's, which `log on` sets up) and its journal (where tlog's terminal recordings go) on `/data/work`, so that they last through a restart under the read-only root. Without it, `read-only on` keeps only `/data/work`, `/boot` and `/boot/efi`: the audit log and the journal are written to memory and gone at each restart. At the machine itself, as root. **Run it after `log on` and after `/data/work` is mounted as a disk of its own, and before `read-only on`** (changes made in `/etc` under it are lost).
+
+- **It looks at everything first and changes nothing if anything is wrong** (249): not root; `/data/work` not a disk of its own (`--work-on-the-system-disk` for a test machine); auditd not set up (`log on` not run); `/var/log/journal` a link to somewhere else; a file in `/var/log/audit` or `/var/log/journal` that would be moved over one already in `/data/work/log`.
+- **Then, in this order, each said as it is done:** `/data/work/log/audit` and `/data/work/log/journal` are made; auditd is stopped; its files are moved there; `/etc/audit/auditd.conf` is given `log_file = /data/work/log/audit/audit.log` and `ignore` for `disk_full_action`, `disk_error_action`, `space_left_action` and `admin_space_left_action` (**a log that cannot be written never stops the box or a job**; the ceiling of `log on`, 10 files of 200 MB, is kept); three systemd drop-ins are written; auditd is started; `/var/log/journal` is moved to `/data/work/log/journal` and made a link to it; `systemd-journald` is restarted (`Storage=persistent`, at most 1 GB).
+- **The three drop-ins** answer what a real machine did when it was tried (19 December 2026): `auditd.service.d/server-tools-work.conf` waits for `data-work.mount` and, where the disk is mounted a moment later, makes auditd **try again every two seconds without end** (it gave up after five tries in ten seconds, and the run's audit log was lost); `journald.conf.d/server-tools-keep.conf` keeps the journal; `systemd-journal-flush.service.d/server-tools-work.conf` says `RequiresMountsFor=/data/work` (systemd does not follow the link `/var/log/journal` when it orders mounts: the flush ran at 1.6 s, the disk was mounted at 2.6 s, and the boot's journal stayed in memory and was lost at the next restart).
+- **Run again it changes nothing** (`nothing to do: the log is kept on /data/work already`); a machine done by an earlier version of this command, with an older drop-in, is mended by running it again. A step that fails (250) says so and what was done before it is kept: run it again.
+- `/data/work` must be in `/etc/fstab` (`nofail` is wise); **a machine whose disk is missing starts all the same** (tried: it reached `running`, ssh answered, a command ran, auditd went on trying), but systemd waits 90 seconds for the missing disk before it goes on, three minutes in the try; `x-systemd.device-timeout=10s` in the fstab line shortens that.
+- Not done here: the log of a private session (kept on the open encrypted drive, none left on the box) is `cleanroom`'s.
+
+On a throwaway Ubuntu machine (Lima) with a disk of its own for `/data/work` in `/etc/fstab`, the audit rule written by hand as `log on` writes it (`log on` asks the Mac's OK), 19 December 2026; then `read-only on`, and two restarts. A command (`/bin/echo lg-marker-N`) and a line to the journal (`logger -t lg-try lg-journal-N`) were made before the first restart and after each:
+
+```
+$ sudo ./server-setup log-folders --here --dry-run
+server-setup: here: log-folders: would make /data/work/log/audit and /data/work/log/journal
+server-setup: here: log-folders: would stop auditd
+server-setup: here: log-folders: would move entries from /var/log/audit to /data/work/log/audit
+server-setup: here: log-folders: would update /etc/audit/auditd.conf
+server-setup: here: log-folders: would write /etc/systemd/system/auditd.service.d/server-tools-work.conf, /etc/systemd/journald.conf.d/server-tools-keep.conf and /etc/systemd/system/systemd-journal-flush.service.d/server-tools-work.conf
+server-setup: here: log-folders: would reload daemon and start auditd
+server-setup: here: log-folders: would move /var/log/journal to /data/work/log/journal and link it
+server-setup: here: log-folders: would restart systemd-journald
+server-setup: here: log-folders: --dry-run: nothing was changed
+$ sudo ./server-setup log-folders --here
+server-setup: here: log-folders: done: the log is kept on /data/work
+$ sudo ./server-setup log-folders --here
+server-setup: here: log-folders: nothing to do: the log is kept on /data/work already
+```
+
+After the second restart: all three marks in `/data/work/log/audit/audit.log`; `lg-journal-1 lg-journal-2 lg-journal-3` in the journal read from `/data/work/log/journal`; the boot's lines in memory and on the disk the same in number (1595 and 1595); auditd and journald active. With the same machine started with no `/data/work` disk at all: it reached `running`, ssh answered and a command ran; auditd tried again every two seconds. Without the first drop-in, auditd was `failed` after the first restart and recorded nothing; without the third (tried with the fstab line), the mark made after the first restart was not on the disk, only in memory.
+
 ### hold
 
 `hold` keeps the server's NVIDIA driver, and the kernel it was built for, from being replaced unasked (by
@@ -2812,6 +2848,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 19 December 2026: `server-setup read-only on`, `status` and `off` are new: the system disk read-only at every start, under a layer in memory. Begun by Miao through `lmt-code`
   (tasks 109 and 110), the first finished by hand; tried across restarts on a throwaway Ubuntu 26.04 machine.
 - 19 December 2026: `server-setup network off` is refused (238) while the system disk is read-only: what keeps the network closed would be gone at the next start.
+- 19 December 2026: `server-setup log-folders` is new: it keeps the command log (auditd's) and the journal (tlog's recordings) on `/data/work`, so that they last through a restart under the read-only root. Run it after `log on` and before `read-only on`. Tried on Lima: it found that auditd gave up at the start where the disk is mounted late, and that the boot's journal stayed in memory where systemd flushed it before the mount; both are mended by its drop-ins (README, "log-folders"). `/data/work` must be in `/etc/fstab`.
 
 ## Contributing
 
