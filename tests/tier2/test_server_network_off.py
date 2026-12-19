@@ -311,3 +311,68 @@ def test_help_names_it_and_its_exit_codes(capfd):
     out = capfd.readouterr().out
     assert "server-setup network off --here [--dry-run]" in out
     assert ("  238  network off" in out, "  239  network off" in out) == (True, True)
+
+
+# The boot image (seen on Lima, 19 December 2026): where dracut makes it, it holds a network file of its own that takes an address for a moment at
+# every start, before /etc is read. With our file in the image too, no link comes up at all.
+
+IMAGE = "etc/dracut.conf.d/90-server-tools-off.conf"
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@pytest.fixture
+def dracut(machine):
+    (machine.root / IMAGE).parent.mkdir()
+    return machine
+
+
+@waiting
+def test_the_boot_image_keeps_the_links_down_too(dracut, capfd):
+    assert off() == 0
+    assert dracut.read(IMAGE).splitlines()[1:] == ['install_items+=" /etc/systemd/network/00-server-tools-off.network "']
+    assert dracut.calls("update-initramfs") == ["-u -k all"]
+    lines, _ = said(capfd)
+    assert lines[3:5] == ["making the boot image anew with that file in it: about a minute", (
+        "wrote /etc/dracut.conf.d/90-server-tools-off.conf, and made the boot image anew: no link comes up early in a start")]
+    assert "ok: the links at the next start: kept down (expected kept down)" in lines
+    [undo] = [line for line in lines if line.startswith("to undo it")]
+    assert ("00-server-tools-off.network /etc/dracut.conf.d/90-server-tools-off.conf; " in undo, "sudo update-initramfs -u -k all; sudo reboot" in undo) == (
+        True, True)
+
+
+@waiting
+def test_a_boot_image_that_cannot_be_made_stops_it_before_the_cut(dracut, capfd):
+    dracut.put("update-initramfs.code", "1")
+    dracut.put("update-initramfs.err", "dracut: no space left\n")
+    assert off() == 239
+    assert said(capfd)[1] == ("server-setup: here: network off: the boot image cannot be made anew: update-initramfs: dracut: no space left; the "
+                              "network was not cut\n")
+    assert (dracut.softs(), [call for call in dracut.changes()]) == (["0", "0"], [])
+
+
+@waiting
+def test_a_boot_image_made_before_is_not_enough_without_its_file(dracut, capfd):
+    off()
+    (dracut.root / IMAGE).unlink()
+    said(capfd)
+    dracut.typed = []
+    assert off() == 238
+    assert off("--dry-run") == 0
+    assert ("would write /etc/dracut.conf.d/90-server-tools-off.conf, and make the boot image anew: no link comes up early in a start"
+            in said(capfd)[0])
+
+
+@waiting
+def test_the_image_that_failed_is_made_again_the_next_time(dracut):
+    """The file is there after a failure, but the image was not made: it must not pass for closed."""
+    dracut.put("update-initramfs.code", "1")
+    assert off() == 239
+    dracut.put("update-initramfs.code", "0")
+    dracut.typed = ["off"]
+    assert off() == 0
+    assert dracut.calls("update-initramfs") == ["-u -k all"] * 2
+
+
+def test_with_no_dracut_the_boot_image_is_left_alone(machine):
+    assert off() == 0
+    assert (machine.calls("update-initramfs"), (machine.root / "etc/dracut.conf.d").exists()) == ([], False)
