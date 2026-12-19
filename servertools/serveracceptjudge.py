@@ -1,5 +1,6 @@
 """What server-setup accept makes of the facts it read on a machine, beside the values expected of it: one check a line. PLAN.md,
 "server-setup accept"."""
+from servertools import serverclock, serverexposure
 from servertools.serverreport import Check
 
 
@@ -10,6 +11,10 @@ def judge(facts, expected):
     checks += _memory_checks(facts, expected)
     checks += _disk_checks(facts, expected)
     checks += _rest_checks(facts, expected)
+    if "exposure" in facts:
+        checks += serverexposure.exposure_checks(facts["exposure"])
+    if "clock" in facts:
+        checks += serverclock.clock_checks(facts["clock"])
     return checks
 
 

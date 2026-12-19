@@ -1,13 +1,8 @@
 """Tier 1: the judgement of server-setup accept adds the checks of what a box shows to the network and of its clock (Settled 162 to 164): after all
 the others, the exposure's five and then the clock's one, each only when the facts hold it."""
 import copy
-import os
 
-import pytest
 from test_server_accept_judge import EXPECTED, FACTS
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serveraccept, serverclock, serverexposure
 
