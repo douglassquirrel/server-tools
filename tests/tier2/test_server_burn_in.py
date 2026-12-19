@@ -4,6 +4,7 @@ drawn and not by a program's exit code alone. Every program is a stand-in (tests
 import json
 import os
 import re
+import signal
 import time
 
 import pytest
@@ -473,3 +474,68 @@ def test_help_names_the_burn_in_and_its_exit_codes(capfd):
     out = capfd.readouterr().out
     assert "accept --here --burn-in memory|disks|card|all" in out
     assert ("  236  accept --burn-in" in out, "  237  accept --burn-in" in out) == (True, True)
+
+
+# Found while writing the code (19 December 2026)
+
+def test_a_disk_named_twice_is_refused(box, scratch, capfd):
+    """Two tests writing the same place would find each other's data and call it a fault."""
+    assert burn_in("disks", "--scratch", scratch, "--scratch", scratch) == 2
+    assert capfd.readouterr().err == f"server-setup: {scratch} is named twice\n"
+
+
+def test_here_takes_no_server(box, capfd):
+    assert serversetup.main(["--server", "gex", "accept", "--here", "--burn-in", "memory"]) == 2
+    assert capfd.readouterr().err == "server-setup: --here is this machine: it takes no --server and no --settings\n"
+
+
+def test_accept_without_the_burn_in_is_not_built_yet(box, capfd):
+    assert serversetup.main(["accept", "--here"]) == 2
+    assert capfd.readouterr().err == "server-setup: accept: only --burn-in is built so far\n"
+
+
+def test_a_report_s_folder_is_tried_before_the_hours_of_work(box, tmp_path, capfd):
+    (tmp_path / "file").write_text("theirs", encoding="utf-8")
+    assert burn_in("memory", "--out", tmp_path / "file") == 237
+    assert said(capfd)[1].endswith("; nothing was started\n")
+    assert box.calls("stress-ng") == []
+
+
+def test_memory_that_cannot_be_read_is_refused(box, capfd):
+    (box.root / "proc/meminfo").unlink()
+    assert burn_in("memory") == 237
+    assert said(capfd)[1] == ("server-setup: here: accept: the memory available cannot be read from /proc/meminfo; nothing was started\n")
+
+
+def test_what_cannot_be_looked_at_is_noted_not_passed(box, capfd):
+    box.put("lsblk.out", "")
+    box.put("journalctl.code", "1")
+    box.put("nvidia-smi.out", "[N/A], [N/A], [N/A]\n")
+    box.lasts("card-load", until=100000)
+    assert burn_in("card", "--card-load", "card-load", "--time", "20s") == 0
+    lines, _ = said(capfd)
+    for words in ("hardware errors in the kernel's log during it: not looked at: journalctl cannot read it",
+                  "the health of the disks afterwards: not looked at: lsblk names no disk", "the card's power: not said by nvidia-smi",
+                  "the card's temperature: not said by nvidia-smi", "the hottest sensors: none could be read"):
+        assert f"to note: {words}" in lines
+
+
+def test_without_a_keyboard_nothing_is_confirmed(monkeypatch):
+    from servertools import serverburnin
+
+    class NoKeyboard:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr(serverburnin.sys, "stdin", NoKeyboard())
+    with pytest.raises(EOFError):
+        serverburnin.ask("Type nvme1n1 to go on: ")
+
+
+def test_a_hang_up_stops_it_as_ctrl_c_does(box, scratch, capfd):
+    box.lasts("fio", until=100000)
+    box.clock.at(10, lambda: os.kill(os.getpid(), signal.SIGHUP))
+    before = signal.getsignal(signal.SIGHUP)
+    assert burn_in("disks", "--scratch", scratch, "--time", "60s") == 236
+    assert said(capfd)[1] == "server-setup: here: accept: burn-in disks: stopped by hand: nothing was judged\n"
+    assert (signal.getsignal(signal.SIGHUP), list(scratch.iterdir())) == (before, [])
