@@ -5,6 +5,7 @@ import json
 import os
 import re
 import signal
+import tempfile
 import time
 
 import pytest
@@ -109,6 +110,7 @@ def has(lines, words):
 
 # Memory
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_memory_is_tested_for_its_time_and_judged_by_what_was_held(box, capfd):
     box.holds_memory()
     assert burn_in("memory", "--time", "60s") == 0
@@ -117,7 +119,7 @@ def test_memory_is_tested_for_its_time_and_judged_by_what_was_held(box, capfd):
     assert "ok: the memory test: no errors in 1m (expected no errors for 1m)" in lines
     assert "ok: the memory it held: 90000 MiB (expected at least 72000 MiB)" in lines
     assert "ok: a second memory test: no errors in one pass of 4096 MiB (expected no errors)" in lines
-    assert box.args("stress-ng") == [["--vm", "8", "--vm-bytes", "90000M", "--vm-keep", "--verify", "--timeout", "60s"]]
+    assert box.args("stress-ng") == [["--vm", "8", "--vm-bytes", "90000M", "--vm-keep", "--verify", "--temp-path", tempfile.gettempdir(), "--timeout", "60s"]]
     assert box.args("memtester") == [["4096M", "1"]]
 
 
