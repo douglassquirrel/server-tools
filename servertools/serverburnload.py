@@ -101,7 +101,9 @@ class Memory(Load):
     def __init__(self, program, mib, seconds):
         path, environment = program
         workers = str(os.cpu_count() or 1)
-        super().__init__([path, "--vm", workers, "--vm-bytes", f"{mib}M", "--vm-keep", "--verify", "--timeout", f"{round(seconds)}s"],
+        # It wants a folder it can write, and takes the one it is started in, which may be a read-only drive.
+        super().__init__([path, "--vm", workers, "--vm-bytes", f"{mib}M", "--vm-keep", "--verify", "--temp-path", tempfile.gettempdir(),
+                          "--timeout", f"{round(seconds)}s"],
                          environment, seconds)
 
     def still_running(self, gone):

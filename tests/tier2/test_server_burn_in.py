@@ -110,7 +110,6 @@ def has(lines, words):
 
 # Memory
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_memory_is_tested_for_its_time_and_judged_by_what_was_held(box, capfd):
     box.holds_memory()
     assert burn_in("memory", "--time", "60s") == 0
