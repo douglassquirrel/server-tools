@@ -1,17 +1,41 @@
 """The verbs of server-setup that make a new machine ready, accept it and close its network: their flags, refusals and exit codes, handed
 to the modules that do each. PLAN.md, Settled 147, says what they do.
 """
-from servertools import serverfirstboot
+import re
+import sys
 
-VERBS = ("first-boot",)
+from servertools import serverburnin, serverfirstboot
+from servertools.cardbase import CardError, not_a_duration, parse_duration
 
-USAGE = "server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]"
+VERBS = ("first-boot", "accept")
+DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
+
+USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]\n"
+         "server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...\n"
+         "             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]\n"
+         "             [--out FOLDER] [--dry-run]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
     "  232  first-boot: the read or the change failed on the server, or did not take\n"
-    "  233  first-boot: not approved in the dialog"
+    "  233  first-boot: not approved in the dialog\n"
+    "  236  accept --burn-in: something was not ok, or it was stopped by hand\n"
+    "  237  accept --burn-in: refused before anything was started, or its report cannot be written"
 )
+
+
+def _add_burn_in_flags(parser):
+    parser.add_argument("--burn-in", metavar="PART", choices=["memory", "disks", "card", "all"],
+                        help="the long tests under load: memory (4h), disks (1h each), card (1h), or all at once (1h)")
+    parser.add_argument("--time", metavar="TIME", help="how long instead, such as 10m or 2h")
+    parser.add_argument("--scratch", metavar="FOLDER", action="append", default=[],
+                        help="test the disk this folder is on, with a scratch file removed afterwards")
+    parser.add_argument("--blank-disk", metavar="DEVICE", action="append", default=[],
+                        help="test a whole blank disk by writing over it, once its name is typed")
+    parser.add_argument("--read-disk", metavar="DEVICE", action="append", default=[], help="test a whole disk by reading it only")
+    parser.add_argument("--card-load", metavar="COMMAND", help="a program that keeps the card busy until it is stopped")
+    parser.add_argument("--programs", metavar="FOLDER",
+                        help="a folder of Ubuntu packages (.deb) to take missing programs from, without installing them")
 
 
 def add_verbs(subparsers):
@@ -20,6 +44,62 @@ def add_verbs(subparsers):
                                     help="make a fresh server ready: upgraded, no automatic updates, no snapd")
     p_first.add_argument("--package", metavar="NAME", action="append", default=[], help="a package to install too")
     p_first.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+    p_accept = subparsers.add_parser("accept", allow_abbrev=False, help="test a new machine under load, at the machine itself")
+    p_accept.add_argument("--here", action="store_true", help="this machine, not a server over ssh")
+    _add_burn_in_flags(p_accept)
+    p_accept.add_argument("--out", metavar="FOLDER", help="write the report there too, in a file of its own")
+    p_accept.add_argument("--dry-run", action="store_true", help="say what would be run, and run none of it")
+
+
+def _wrong_disks(args):
+    """What is wrong with the disks named, in words; None if nothing."""
+    part, disks = args.burn_in, args.scratch + args.blank_disk + args.read_disk
+    if part not in ("disks", "all"):
+        return "--scratch, --blank-disk and --read-disk are for --burn-in disks and all" if disks else None
+    if not disks:
+        return (f"--burn-in {part} needs the disks: --scratch FOLDER (a folder on a disk in use), --blank-disk DEVICE (written over) or "
+                "--read-disk DEVICE (only read)")
+    for flag, devices in (("--blank-disk", args.blank_disk), ("--read-disk", args.read_disk)):
+        for device in devices:
+            if not DEVICE.fullmatch(device):
+                return f"{flag}: '{device}' is not a disk's path such as /dev/nvme1n1"
+    twice = next((disk for disk in disks if disks.count(disk) > 1), None)
+    return f"{twice} is named twice" if twice else None
+
+
+def _wrong_burn_in(args):
+    """What is wrong with the burn-in's flags, in words; None if nothing. Reads --time into seconds."""
+    if not args.burn_in:
+        return "accept: only --burn-in is built so far"
+    if not args.here:
+        return "--burn-in runs at the machine itself: add --here (from another machine, start it there with server-job)"
+    if args.server or args.settings:
+        return "--here is this machine: it takes no --server and no --settings"
+    wrong = _wrong_disks(args)
+    if wrong:
+        return wrong
+    if args.burn_in not in ("card", "all"):
+        if args.card_load is not None:
+            return "--card-load is for --burn-in card and all"
+    elif not (args.card_load or "").strip():
+        return f"--burn-in {args.burn_in} needs --card-load COMMAND: a program that keeps the card busy"
+    if args.time is not None:
+        try:
+            args.time = parse_duration(args.time)
+        except CardError:
+            return f"--time: {not_a_duration(args.time)}"
+    return None
+
+
+def run_here(args):
+    """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
+    if args.verb != "accept":
+        return None
+    wrong = _wrong_burn_in(args)
+    if wrong:
+        print(f"server-setup: {wrong}", file=sys.stderr)
+        return 2
+    return serverburnin.burn_in(args)
 
 
 def run(args, settings, server, name):

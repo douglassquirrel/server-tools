@@ -6,8 +6,6 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 WELL = {"passed": True, "hours": 3, "media_errors": 4}
 
 

@@ -12,8 +12,6 @@ from conftest import STUBS
 
 from servertools import serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 HEALTHY = json.dumps({"smart_status": {"passed": True}, "nvme_smart_health_information_log": {"media_errors": 0}, "power_on_time": {"hours": 3}})
 XID = "2027-01-15T08:00:30+0000 box kernel: NVRM: Xid (PCI:0000:01:00): 79, GPU has fallen off the bus.\n"
 

@@ -1,0 +1,378 @@
+"""server-setup accept --burn-in: the long part of a new machine's acceptance, at the machine itself: its memory, disks and graphics card
+under load, judged by what was really held, written and drawn. Nothing is installed; what it starts is stopped and its scratch files are
+removed, also when it is stopped by hand. PLAN.md, "server-setup accept --burn-in"."""
+import os
+import re
+import shutil
+import signal
+import sys
+import time
+from pathlib import Path
+
+from servertools import serverburnload, serverreport, serversensors
+from servertools.cardbase import Clock, format_duration
+from servertools.serverplace import Place, last_line
+from servertools.serverprograms import Missing, Programs
+from servertools.serverreport import Check
+
+ROOT = Path("/")
+CLOCK = Clock()
+TIMES = {"memory": 4 * 3600, "disks": 3600, "card": 3600, "all": 3600}
+MEMORY_SHARE = 0.9       # of the memory available, for the memory test
+HELD_SHARE = 0.8         # of what it was given, that it must really hold
+POWER_SHARE = 0.8        # of the card's power limit, that its load must reach
+SECOND_MIB = 4096
+POLL = 1                 # seconds between two looks at the programs
+SAMPLE = 5               # seconds between two looks at the sensors
+HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
+NOT_STARTED = "; nothing was started"
+
+
+class Refused(Exception):
+    """Why the burn-in does not start, in words."""
+
+
+def ask(words):
+    """What is typed at the keyboard; an EOFError where there is none."""
+    if not sys.stdin.isatty():
+        raise EOFError
+    return input(words)
+
+
+class _Signals:
+    """While it lasts, the first Ctrl-C, SIGTERM or SIGHUP stops the burn-in; more of them do not cut its tidying short."""
+
+    KINDS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+    def __enter__(self):
+        self.stopped = False
+        self.before = [(kind, signal.signal(kind, self._stop)) for kind in self.KINDS]
+
+    def _stop(self, *_):
+        if not self.stopped:
+            self.stopped = True
+            raise KeyboardInterrupt
+
+    def __exit__(self, *_):
+        for kind, handler in self.before:
+            signal.signal(kind, handler)
+
+
+def _most(one, other):
+    """The greater of two values, either of which may be None."""
+    return max((value for value in (one, other) if value is not None), default=None)
+
+
+def read_card(programs):
+    """What the card says of itself now; None if it does not answer."""
+    done = programs.read("nvidia-smi", *serversensors.CARD)
+    return serversensors.read_card(done.stdout) if done and done.returncode == 0 else None
+
+
+class _Seen:
+    """What the sensors said while the loads ran: the least memory available, the hottest sensors, the card's peaks."""
+
+    def __init__(self, programs, card):
+        self.programs, self.card = programs, card
+        self.least, self.hottest = None, {}
+        self.power = self.temperature = self.limit = None
+
+    def look(self):
+        available = serversensors.available(ROOT)
+        if available is not None:
+            self.least = available if self.least is None else min(self.least, available)
+        for name, value in serversensors.temperatures(ROOT).items():
+            self.hottest[name] = max(value, self.hottest.get(name, value))
+        found = read_card(self.programs) if self.card else None
+        if found:
+            self.power = _most(self.power, found["power"])
+            self.temperature = _most(self.temperature, found["temperature"])
+            self.limit = found["limit"] or self.limit
+
+
+# Before the start
+
+def disk_names(programs):
+    """The machine's whole disks, by name."""
+    done = programs.read("lsblk", "-dn", "-o", "NAME,TYPE")
+    rows = [row.split() for row in done.stdout.splitlines()] if done else []
+    return [row[0] for row in rows if len(row) == 2 and row[1] == "disk"]
+
+
+def healths(programs, names):
+    """Each disk's health, None where it is not said."""
+    found = {}
+    for name in names:
+        done = programs.read("smartctl", "-j", "-H", "-A", f"/dev/{name}")
+        found[name] = serversensors.read_smart(done.stdout) if done else None
+    return found
+
+
+def why_not_blank(programs, device):
+    """Why a disk is not to be written over; None if nothing is found on it."""
+    done = programs.read("lsblk", "-nr", "-o", "NAME,TYPE,MOUNTPOINT,FSTYPE,PTTYPE", device)
+    rows = [row.split(" ") for row in done.stdout.splitlines()] if done and done.returncode == 0 else []
+    if not rows or len(rows[0]) != 5:
+        return "it is not a disk lsblk knows"
+    _, kind, mounted, *held = rows[0]
+    if kind != "disk":
+        return "it is not a whole disk"
+    if mounted:
+        return f"it is mounted at {mounted}"
+    if any(held):
+        return f"it holds {next(filter(None, held))}"
+    if len(rows) > 1:
+        return "it has partitions or is in use"
+    return _why_marked(programs, device)
+
+
+def _why_marked(programs, device):
+    """What wipefs, which only looks here, finds on a disk; None if nothing."""
+    done = programs.read("wipefs", "--no-act", device)
+    if done is None:
+        return "wipefs is not on this machine, so it cannot be told"
+    if done.returncode != 0:
+        return f"wipefs cannot read it: {last_line(done.stderr)}"
+    marks = done.stdout.splitlines()[1:]
+    return f"wipefs finds something on it: {' '.join(marks[0].split())}" if marks else None
+
+
+def scratch_load(fio, folder, seconds):
+    """The load on the disk a folder is on."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise Refused(f"--scratch {folder} is not a folder")
+    file = folder / serverburnload.SCRATCH
+    if os.path.lexists(file):
+        raise Refused(f"{file} is there already: move it away first")
+    size = serverburnload.scratch_size(folder, shutil.disk_usage(folder).free)
+    if not size:
+        raise Refused(f"the disk of --scratch {folder} is full")
+    return serverburnload.Disk(fio, str(file), seconds, size, scratch=file)
+
+
+def device_load(fio, device, seconds, only_read):
+    """The load on a whole disk."""
+    whole = serverburnload.device_size(ROOT, device)
+    size = min(serverburnload.PASS_BYTES, whole or serverburnload.PASS_BYTES) // serverburnload.BLOCK * serverburnload.BLOCK
+    if not size:
+        raise Refused(f"{device} has no room on it")
+    return serverburnload.Disk(fio, device, seconds, size, whole=whole, only_read=only_read)
+
+
+def ready_folder(folder):
+    """Make the report's folder before the hours of work, not after them."""
+    try:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise Refused(f"--out {folder} cannot be made: {error.strerror}") from None
+    if not os.access(folder, os.W_OK):
+        raise Refused(f"--out {folder} cannot be written")
+
+
+# Afterwards
+
+def health_checks(before, after):
+    """Each disk's health after the loads, beside its health before them."""
+    if not before:
+        return [Check("the health of the disks afterwards", "", "not looked at: lsblk names no disk", "to note")]
+    return [_health_check(name, before[name], after[name]) for name in before]
+
+
+def _health_check(name, before, after):
+    looked, expected = f"the health of {name} afterwards", "passed, no new media errors"
+    if after is None:
+        if before is None:
+            return Check(looked, "", "not looked at: smartctl says nothing of it", "to note")
+        return Check(looked, expected, "it no longer answers smartctl", "not ok")
+    if after["passed"] is None:
+        return Check(looked, "", "not said by smartctl", "to note")
+    verdict = "passed" if after["passed"] else "FAILED"
+    earlier = before["media_errors"] if before else None
+    if after["media_errors"] is None or earlier is None:
+        return Check(looked, "passed", f"{verdict}, its media errors not said", "ok" if after["passed"] else "not ok")
+    new = after["media_errors"] - earlier
+    words = f"{new} new media error{'' if new == 1 else 's'}" if new > 0 else "no new media errors"
+    return Check(looked, expected, f"{verdict}, {words}", "ok" if after["passed"] and new <= 0 else "not ok")
+
+
+class _BurnIn:
+    """One burn-in: its loads in their order, what was seen, and its lines."""
+
+    def __init__(self, args, programs, place):
+        self.args, self.programs, self.place = args, programs, place
+        self.part = args.burn_in
+        self.seconds = args.time or TIMES[self.part]
+        self.began = CLOCK.now()
+        self.seen = _Seen(programs, self.part in ("card", "all"))
+        self.lines, self.checks = [], []
+        self.before = self.given = None
+
+    def say(self, line):
+        self.lines.append(line)
+        self.place.say(f"accept: {line}")
+        sys.stdout.flush()
+
+    def add(self, checks):
+        for check in checks:
+            self.checks.append(check)
+            self.say(serverreport.line(check))
+
+    def phases(self):
+        """The loads, as lists of those that run at once; Refused or Missing if one cannot run here."""
+        loads = []
+        if self.part in ("memory", "all"):
+            loads += self.memory_loads()
+        if self.part in ("disks", "all"):
+            loads += self.disk_loads()
+        if self.part in ("card", "all"):
+            loads.append(self.card_load())
+        return [loads] if self.part == "all" else [[load] for load in loads]
+
+    def memory_loads(self):
+        self.before = serversensors.available(ROOT)
+        if not self.before:
+            raise Refused("the memory available cannot be read from /proc/meminfo")
+        self.given = round(self.before * MEMORY_SHARE)
+        first = serverburnload.Memory(self.programs.need("stress-ng"), self.given, self.seconds)
+        if self.part == "all":
+            return [first]
+        return [first, serverburnload.SecondMemory(self.programs.need("memtester"), max(1, min(SECOND_MIB, self.before // 2)))]
+
+    def disk_loads(self):
+        fio = self.programs.need("fio")
+        loads = [scratch_load(fio, folder, self.seconds) for folder in self.args.scratch]
+        for device in self.args.blank_disk:
+            why = why_not_blank(self.programs, device)
+            if why:
+                raise Refused(f"{device} is not blank: {why}")
+            loads.append(device_load(fio, device, self.seconds, only_read=False))
+        return loads + [device_load(fio, device, self.seconds, only_read=True) for device in self.args.read_disk]
+
+    def card_load(self):
+        if read_card(self.programs) is None:
+            raise Refused("the card does not answer nvidia-smi: install its driver first")
+        return serverburnload.Card(self.args.card_load, self.seconds)
+
+    def confirm(self):
+        """Ask, for each blank disk, that its name be typed."""
+        for device in self.args.blank_disk:
+            name = Path(device).name
+            try:
+                typed = ask(f"Everything on {device} will be written over. It looks blank. Type {name} to go on: ")
+            except EOFError:
+                typed = ""
+            if typed.strip() != name:
+                raise Refused(f"not confirmed: {device} was not touched")
+
+    def run(self, phases):
+        """Run the loads, then look at the machine; whether all is well."""
+        names = disk_names(self.programs)
+        before = healths(self.programs, names)
+        for loads in phases:
+            self.watch(loads)
+            for load in loads:
+                self.add(load.checks())
+                if not load.fault:
+                    self.add(self.measured(load))
+            if self.part == "memory" and loads[0].fault:
+                break
+        self.add([self.kernel_check(), *health_checks(before, healths(self.programs, names)), self.sensors_note()])
+        words, well = serverreport.total(f"burn-in {self.part}", self.checks)
+        self.say(words)
+        return well
+
+    def watch(self, loads):
+        """Run these loads at once until each has ended; none is left running, whatever happens."""
+        started = next_look = CLOCK.now()
+        try:
+            for load in loads:
+                load.start()
+            running = list(loads)
+            while running:
+                if CLOCK.wait_for(running[0].child, POLL) is not None:
+                    CLOCK.sleep(POLL)
+                if CLOCK.now() >= next_look:
+                    self.seen.look()
+                    next_look = CLOCK.now() + SAMPLE
+                for load in running:
+                    load.step(CLOCK.now() - started)
+                    if not load.running():
+                        load.stop()
+                running = [load for load in running if load.running()]
+        finally:
+            for load in loads:
+                load.stop()
+
+    def measured(self, load):
+        """What the sensors say of a load that went well: whether it was a load at all."""
+        if isinstance(load, serverburnload.Memory):
+            held = 0 if self.seen.least is None else max(0, self.before - self.seen.least)
+            wanted = round(self.given * HELD_SHARE)
+            return [Check("the memory it held", f"at least {wanted} MiB", f"{held} MiB", "ok" if held >= wanted else "not ok")]
+        return self.card_checks() if isinstance(load, serverburnload.Card) else []
+
+    def card_checks(self):
+        seen = self.seen
+        if seen.power is None or not seen.limit:
+            power = Check("the card's power", "", "not said by nvidia-smi", "to note")
+        else:
+            wanted = seen.limit * POWER_SHARE
+            power = Check("the card's power", f"at least {wanted:.0f} W, {POWER_SHARE:.0%} of its {seen.limit:.0f} W limit",
+                          f"at most {seen.power:.0f} W", "ok" if seen.power >= wanted else "not ok")
+        hottest = "not said by nvidia-smi" if seen.temperature is None else f"at most {seen.temperature} C"
+        return [power, Check("the card's temperature", "", hottest, "to note")]
+
+    def kernel_check(self):
+        """The hardware errors the kernel wrote down since the start."""
+        looked = "hardware errors in the kernel's log during it"
+        done = self.programs.read("journalctl", "-k", "--no-pager", "-o", "short-iso", "--since", f"@{int(self.began)}")
+        if done is None or done.returncode != 0:
+            return Check(looked, "", "not looked at: journalctl cannot read it", "to note")
+        errors = [line.strip() for line in done.stdout.splitlines() if HARDWARE.search(line)]
+        return Check(looked, "none", f"{len(errors)}: {'; '.join(errors[:3])}" if errors else "none", "not ok" if errors else "ok")
+
+    def sensors_note(self):
+        found = ", ".join(f"{name} {value} C" for name, value in sorted(self.seen.hottest.items()))
+        return Check("the hottest sensors", "", found or "none could be read", "to note")
+
+    def dry_run(self, phases):
+        for load in (load for loads in phases for load in loads):
+            self.say(f"would run: {load.command()}")
+        self.say("--dry-run: nothing was started")
+        return 0
+
+    def report(self, folder):
+        """Write the lines to a file; 0, or the exit code, said."""
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.began))
+        header = f"server-setup burn-in {self.part}: here, {stamp}"
+        try:
+            path = serverreport.write(folder, f"burn-in-{self.part}", "here", [header, *self.lines], self.began)
+        except serverreport.ReportError as error:
+            return self.place.fail(f"accept: {error}", 237)
+        self.say(f"the report is in {path}")
+        return 0
+
+
+def burn_in(args):
+    """Run the burn-in these arguments ask for; the exit code."""
+    place = Place("here")
+    if os.geteuid() != 0:
+        return place.fail(f"accept: the burn-in needs root: run it with sudo in front{NOT_STARTED}", 237)
+    try:
+        with _Signals(), Programs(args.programs) as programs:
+            burn = _BurnIn(args, programs, place)
+            phases = burn.phases()
+            if not args.dry_run:
+                if args.out:
+                    ready_folder(args.out)
+                burn.confirm()
+            burn.say(f"burn-in {burn.part}: {format_duration(burn.seconds)}")
+            if args.dry_run:
+                return burn.dry_run(phases)
+            code = 0 if burn.run(phases) else 236
+            return (burn.report(args.out) if args.out else 0) or code
+    except (Refused, Missing) as error:
+        return place.fail(f"accept: {error}{NOT_STARTED}", 237)
+    except KeyboardInterrupt:
+        return place.fail(f"accept: burn-in {args.burn_in}: stopped by hand: nothing was judged", 236)
