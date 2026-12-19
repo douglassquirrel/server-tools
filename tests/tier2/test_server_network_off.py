@@ -378,8 +378,8 @@ def test_under_a_read_only_system_disk_it_is_refused(machine, capfd):
     """What it writes would go to the layer in memory, and the network would open again at the next start."""
     machine.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")
     assert off() == 238
-    assert capfd.readouterr() == ("", "server-setup: here: network off: the system disk is read-only under a layer in memory, so what keeps the network closed "
-                                      "would be gone at the next start: server-setup read-only off first, and restart; nothing was changed\n")
+    assert capfd.readouterr() == ("", ("server-setup: here: network off: the system disk is read-only under a layer in memory, so what keeps the network closed "
+                                      "would be gone at the next start: server-setup read-only off first, and restart; nothing was changed\n"))
     assert machine.untouched()
 
 
