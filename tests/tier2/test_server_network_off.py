@@ -372,3 +372,18 @@ def test_the_image_that_failed_is_made_again_the_next_time(dracut):
 def test_with_no_dracut_the_boot_image_is_left_alone(machine):
     assert off() == 0
     assert (machine.calls("update-initramfs"), (machine.root / "etc/dracut.conf.d").exists()) == ([], False)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_under_a_read_only_system_disk_it_is_refused(machine, capfd):
+    """What it writes would go to the layer in memory, and the network would open again at the next start."""
+    machine.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")
+    assert off() == 238
+    assert capfd.readouterr() == ("", "server-setup: here: network off: the system disk is read-only under a layer in memory, so what keeps the network closed "
+                                      "would be gone at the next start: server-setup read-only off first, and restart; nothing was changed\n")
+    assert machine.untouched()
+
+
+def test_with_a_writable_system_disk_it_goes_on(machine):
+    machine.write("proc/mounts", "/dev/vda1 / ext4 rw,relatime 0 0\noverlay /var/lib/docker/x overlay rw 0 0\n")
+    assert off() == 0
