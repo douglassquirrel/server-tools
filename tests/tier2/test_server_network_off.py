@@ -317,7 +317,6 @@ def test_help_names_it_and_its_exit_codes(capfd):
 # every start, before /etc is read. With our file in the image too, no link comes up at all.
 
 IMAGE = "etc/dracut.conf.d/90-server-tools-off.conf"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -326,7 +325,6 @@ def dracut(machine):
     return machine
 
 
-@waiting
 def test_the_boot_image_keeps_the_links_down_too(dracut, capfd):
     assert off() == 0
     assert dracut.read(IMAGE).splitlines()[1:] == ['install_items+=" /etc/systemd/network/00-server-tools-off.network "']
@@ -340,7 +338,6 @@ def test_the_boot_image_keeps_the_links_down_too(dracut, capfd):
         True, True)
 
 
-@waiting
 def test_a_boot_image_that_cannot_be_made_stops_it_before_the_cut(dracut, capfd):
     dracut.put("update-initramfs.code", "1")
     dracut.put("update-initramfs.err", "dracut: no space left\n")
@@ -350,7 +347,6 @@ def test_a_boot_image_that_cannot_be_made_stops_it_before_the_cut(dracut, capfd)
     assert (dracut.softs(), [call for call in dracut.changes()]) == (["0", "0"], [])
 
 
-@waiting
 def test_a_boot_image_made_before_is_not_enough_without_its_file(dracut, capfd):
     off()
     (dracut.root / IMAGE).unlink()
@@ -362,7 +358,6 @@ def test_a_boot_image_made_before_is_not_enough_without_its_file(dracut, capfd):
             in said(capfd)[0])
 
 
-@waiting
 def test_the_image_that_failed_is_made_again_the_next_time(dracut):
     """The file is there after a failure, but the image was not made: it must not pass for closed."""
     dracut.put("update-initramfs.code", "1")

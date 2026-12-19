@@ -18,6 +18,8 @@ NOTE = "# server-tools' server-setup network off: remove this file to let {} aga
 LINKS_TEXT = (NOTE.format("the links up") + "[Match]\nName=*\nType=!loopback\n\n"
               "[Link]\nActivationPolicy=always-down\nRequiredForOnline=no\n")
 
+IMAGE_TEXT = (NOTE.format("the boot image bring links up") + f'install_items+=" {servernetwork.LINKS_FILE} "\n')
+
 
 class _Failed(Exception):
     """A step that could not be done: why, in words."""
@@ -76,6 +78,7 @@ class _Off:
     def __init__(self, place, now):
         self.place, self.now = place, now
         self.manager = False
+        self.image = (ROOT / servernetwork.IMAGE_FILE.lstrip("/")).parent.is_dir()
 
     def say(self, line):
         self.place.say(f"network off: {line}")
@@ -98,11 +101,13 @@ class _Off:
         radios = ", ".join(f"{radio['name']} ({radio['type']}) {'blocked' if radio['blocked'] else 'on'}" for radio in facts["radios"])
         self.say(f"found: {links}; {f'radios: {radios}' if radios else 'no radios'}")
 
-    def steps(self, facts, wrote, blocked, took):
+    def steps(self, facts, wrote, made, blocked, took):
         """What is done, or would be, in its order."""
         names = ", ".join(link["name"] for link in facts["links"])
         return [f"{wrote} {servernetwork.MODULES_FILE}: {', '.join(facts['modules'])} kept from loading",
                 f"{wrote} {servernetwork.LINKS_FILE}: every link kept down",
+                *([f"{wrote} {servernetwork.IMAGE_FILE}, and {made} the boot image anew: no link comes up early in a start"]
+                  if self.image else []),
                 *([f"{blocked} {_radios(facts)}"] if facts["radios"] else []), *([f"{took} {names}"] if names else [])]
 
     def confirmed(self, facts):
@@ -114,9 +119,26 @@ class _Off:
             return False
 
     def keep_closed(self, facts):
-        """Write what keeps the machine closed at its next start."""
+        """Write what keeps the machine closed at its next start, saying each step as it is done; the steps left for the cut."""
+        modules, links, *rest = self.steps(facts, "wrote", "made", "blocked", "took down")
         _write(servernetwork.MODULES_FILE, modules_text(facts["modules"]))
+        self.say(modules)
         _write(servernetwork.LINKS_FILE, LINKS_TEXT)
+        self.say(links)
+        if self.image:
+            self.make_image()
+            self.say(rest.pop(0))
+        return rest
+
+    def make_image(self):
+        """Put LINKS_FILE in the boot image too: dracut's own network file takes an address there, before /etc is read."""
+        self.say("making the boot image anew with that file in it: about a minute")
+        sys.stdout.flush()
+        _write(servernetwork.IMAGE_FILE, IMAGE_TEXT)
+        failure = _run("update-initramfs", "-u", "-k", "all")
+        if failure:
+            (ROOT / servernetwork.IMAGE_FILE.lstrip("/")).unlink()
+            raise _Failed(f"the boot image cannot be made anew: {failure}")
 
     def cut(self, facts):
         """Close everything now, going on past a step that fails: the read afterwards judges. The failures, in words."""
@@ -153,8 +175,9 @@ class _Off:
         if well:
             self.close_window()
         manager = "sudo nmcli networking on; " if self.manager else ""
-        self.say(f"to undo it, at this keyboard: sudo rm {servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}; {manager}"
-                 "for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; sudo reboot")
+        files, image = (f" {servernetwork.IMAGE_FILE}", "sudo update-initramfs -u -k all; ") if self.image else ("", "")
+        self.say(f"to undo it, at this keyboard: sudo rm {servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
+                 f"for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; {image}sudo reboot")
         self.say("reboot now, so that the Wi-Fi and Bluetooth modules are gone too")
         return 0 if well else 239
 
@@ -181,7 +204,7 @@ def network_off(dry_run, now):
         run.say("nothing to do: everything is closed already")
         return 0
     if dry_run:
-        for step in run.steps(facts, "would write", "would block", "would take down"):
+        for step in run.steps(facts, "would write", "make", "would block", "would take down"):
             run.say(step)
         run.say("--dry-run: nothing was changed")
         return 0
@@ -192,11 +215,11 @@ def network_off(dry_run, now):
 
 def _close(run, facts):
     try:
-        run.keep_closed(facts)
+        steps = run.keep_closed(facts)
     except _Failed as failed:
         return run.fail(f"{failed}; the network was not cut", 239)
     failures = run.cut(facts)
-    for step in run.steps(facts, "wrote", "blocked", "took down"):
+    for step in steps:
         run.say(step)
     try:
         return run.judge(failures)

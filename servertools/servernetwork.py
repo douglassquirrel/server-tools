@@ -7,6 +7,7 @@ from servertools.serverreport import Check
 
 MODULES_FILE = "/etc/modprobe.d/server-tools-no-radio.conf"
 LINKS_FILE = "/etc/systemd/network/00-server-tools-off.network"
+IMAGE_FILE = "/etc/dracut.conf.d/90-server-tools-off.conf"    # puts LINKS_FILE in the boot image, where dracut makes it
 WINDOW_FILE = "/etc/server-tools/network-window"
 # Kept from loading on any machine, besides the drivers found on this one.
 RADIO_MODULES = ("bluetooth", "btusb", "cfg80211")
@@ -34,6 +35,7 @@ echo @@kept@@
 sed -n 's/^install \\([^ ]*\\) .*/\\1/p' "$root{MODULES_FILE}" 2>/dev/null
 echo @@keptdown@@
 if [ -e "$root{LINKS_FILE}" ]; then echo yes; fi
+if [ -d "$root/etc/dracut.conf.d" ] && [ ! -e "$root{IMAGE_FILE}" ]; then echo "@@bootimage@@"; echo open; fi
 echo @@addresses@@
 ip -o addr show scope global || exit 1
 echo @@routes@@
@@ -70,7 +72,8 @@ def read_facts(text):
         radios.append({"name": name, "type": kind, "blocked": soft == "1" or hard == "1"})
     drivers = {link["driver"] for link in links if link["wifi"] and link["driver"]} | set(parts["bluetooth"])
     return {"links": links, "radios": radios, "routes": parts["routes"], "modules": sorted({*RADIO_MODULES, *drivers}),
-            "loaded": set(parts["loaded"]), "kept": set(parts["kept"]), "kept_down": bool(parts["keptdown"])}
+            "loaded": set(parts["loaded"]), "kept": set(parts["kept"]), "kept_down": bool(parts["keptdown"]),
+            "image_open": bool(parts.get("bootimage"))}
 
 
 def closed_checks(facts):
@@ -88,8 +91,9 @@ def closed_checks(facts):
     still = ", still loaded until a reboot" if facts["loaded"].intersection(facts["modules"]) else ""
     found = f"not kept from loading: {', '.join(open_modules)}" if open_modules else f"kept from loading{still}"
     checks.append(_check("the Wi-Fi and Bluetooth modules", "kept from loading", found, not open_modules))
-    checks.append(_check("the links at the next start", "kept down", "kept down" if facts["kept_down"] else "not kept down",
-                         facts["kept_down"]))
+    well = facts["kept_down"] and not facts["image_open"]
+    found = "kept down" if well else "not kept down in the boot image" if facts["kept_down"] else "not kept down"
+    checks.append(_check("the links at the next start", "kept down", found, well))
     return checks
 
 
