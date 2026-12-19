@@ -1086,6 +1086,7 @@ server-setup: vmiao: accept: ok: hardware errors in the kernel's log: none (expe
 server-setup: vmiao: accept: accept passed: 7 ok, 12 to note
 ```
 
+**What the box shows to the network, and its clock** (19 December 2026; qiang's Request 14 mail and Squirrel's yes, Settled 162 to 164): `accept` ends with six more lines, read-only like the rest. **ssh logins with a password** are `ok` when off; when on they are "to note" (`on; no login with a key is shown yet, so it stays on for now`) until the journal shows a login with a key, and then `NOT OK` (qiang's adjustment, so that nobody is shut out: at the first `accept` passwords are expected to be on). **ssh login as root** is `ok` when off or by key only, `NOT OK` when `yes`. **What listens on the network** is `ok` when it is ssh alone (the DHCP client's 68/udp is allowed and said), `NOT OK` and named when anything else listens on an address other than the machine's own; **what listens on this machine only** (127.0.0.1) is listed, "to note". **The firewall (ufw)** is `ok` on, "to note" off. **The time (UTC)** says the time, the time zone and whether network time is on, always "to note": the clock is set by hand. Written by Miao (tasks 125 to 128, tests first). Tried only against stand-ins: not yet run on a machine (a throwaway Ubuntu machine and virtual Miao are the next tries).
 ### accept --burn-in
 
 ```
@@ -1192,6 +1193,8 @@ server-setup: here: network status: to note: what tried to get out since this st
 server-setup: here: network status: ok: the set-up window: closed at 2026-12-19T04:46:30Z (expected closed)
 server-setup: here: network status: network status passed: 7 ok, 1 to note
 ```
+
+`network status` ends with the same six lines as `accept` (what the box shows to the network, and its clock; see "accept", above), after its own, from the same read (Miao's tasks 125, 126 and 129).
 
 ### network off
 
@@ -2427,6 +2430,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 19 December 2026: `accept` and `network status` end with six more lines, read only: ssh logins with a password (a fault only after a login with a key is shown), ssh login as root, what listens on the network (ssh only), what listens on this machine only, the firewall, and the time in UTC with the time zone and network time (to note). Miao's tasks 125 to 129, tests first. **The `ufw` step in `first-boot` is not built yet.** Squirrel's yes, 10:35Z.
 - 19 December 2026: `server-card bundle` and `card install-release` are new (qiang's Request 14): a project's committed files as one checked release file for the T7 and, at the box, by hand, its install with the old release kept, `--allow-older` and `--back NAME`; they work with the read-only root on (only `/data/work` is written) and need no card folder. Written by Miao through `lmt-code` (tasks 119 to 124, tests first; one mending round). Tried on a throwaway Ubuntu machine with a second disk as the stick, across two restarts with the read-only root on (`kept-scripts/try-install-release.sh`); not yet on the real box or a real stick. `server-card install` is unchanged.
 - 19 December 2026: `server-setup folder-links` is new: folders on `/data/work` and links to them (`/data/hf`, `/data/card-queue`), so that what is written there is kept under the read-only root. `read-only on` is refused where `/data/work` is not a disk of its own (`--work-on-the-system-disk` for a test machine). Written by Miao through `lmt-code` (tasks 116 to 118; 116 in three rounds, the others in one), tried across two restarts on a throwaway Ubuntu machine.
 - 19 December 2026: `server-setup network open` run again on a window that is open now moves its limit (counted from now; the start stays), and takes 1 to 365 days (it was 1 to 14); it used to refuse with 241. Written by Miao through `lmt-code` (tasks 114 and 115, one round each, adopted as they were); tried on a throwaway Ubuntu machine.
