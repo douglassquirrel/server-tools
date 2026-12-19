@@ -15,6 +15,7 @@ AUDIT_CONF = "/etc/audit/auditd.conf"
 AUDIT_RULES = "/etc/audit/rules.d/60-server-tools.rules"
 AUDIT_DROPIN = "/etc/systemd/system/auditd.service.d/server-tools-work.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/server-tools-keep.conf"
+JOURNAL_FLUSH_DROPIN = "/etc/systemd/system/systemd-journal-flush.service.d/server-tools-work.conf"
 PLACE = Place("here")
 
 AUDIT_DROPIN_TEXT = ("# server-tools log-folders: the audit log is on /data/work: wait for the disk, try again until it is there, never fail the box without it.\n"
@@ -23,6 +24,9 @@ AUDIT_DROPIN_TEXT = ("# server-tools log-folders: the audit log is on /data/work
 
 JOURNAL_CONF_TEXT = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
                      "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
+
+JOURNAL_FLUSH_TEXT = ("# server-tools log-folders: flush the journal to /data/work only once the disk is mounted (systemd does not follow the link "
+                      "/var/log/journal when it orders mounts).\n[Unit]\nRequiresMountsFor=/data/work\n")
 
 
 def _say(line):
@@ -136,12 +140,15 @@ def _dropins_are_done():
     """True if the systemd drop-ins hold exactly the text written by this module."""
     dropin_path = ROOT / AUDIT_DROPIN.lstrip("/")
     journal_path = ROOT / JOURNAL_CONF.lstrip("/")
-    if not dropin_path.is_file() or not journal_path.is_file():
+    flush_path = ROOT / JOURNAL_FLUSH_DROPIN.lstrip("/")
+    if not dropin_path.is_file() or not journal_path.is_file() or not flush_path.is_file():
         return False
     try:
         if dropin_path.read_text(encoding="utf-8") != AUDIT_DROPIN_TEXT:
             return False
         if journal_path.read_text(encoding="utf-8") != JOURNAL_CONF_TEXT:
+            return False
+        if flush_path.read_text(encoding="utf-8") != JOURNAL_FLUSH_TEXT:
             return False
     except OSError:
         return False
@@ -253,9 +260,10 @@ def _write_dropins(dry_run):
     """Write systemd drop-ins."""
     dropin_path = ROOT / AUDIT_DROPIN.lstrip("/")
     journal_path = ROOT / JOURNAL_CONF.lstrip("/")
+    flush_path = ROOT / JOURNAL_FLUSH_DROPIN.lstrip("/")
 
     if dry_run:
-        _say(f"would write {AUDIT_DROPIN} and {JOURNAL_CONF}")
+        _say(f"would write {AUDIT_DROPIN}, {JOURNAL_CONF} and {JOURNAL_FLUSH_DROPIN}")
         return
 
     try:
@@ -263,6 +271,8 @@ def _write_dropins(dry_run):
         dropin_path.write_text(AUDIT_DROPIN_TEXT, encoding="utf-8")
         journal_path.parent.mkdir(parents=True, exist_ok=True)
         journal_path.write_text(JOURNAL_CONF_TEXT, encoding="utf-8")
+        flush_path.parent.mkdir(parents=True, exist_ok=True)
+        flush_path.write_text(JOURNAL_FLUSH_TEXT, encoding="utf-8")
     except OSError as e:
         raise _Cannot(f"{e.filename} cannot be written: {e.strerror}; what was done before it is kept")
 

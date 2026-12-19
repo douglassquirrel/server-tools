@@ -930,6 +930,7 @@ server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [-
 server-setup read-only status --here
 server-setup read-only off --here [--dry-run]
 server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]
+server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -1012,6 +1013,8 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
 | 247 | `folder-links`: refused: nothing was changed |
 | 248 | `folder-links`: a folder or a link could not be made, as it says |
+| 249 | `log-folders`: refused: nothing was changed |
+| 250 | `log-folders`: the change failed, as it says: what was done before it is kept; run it again |
 
 ### first-boot
 

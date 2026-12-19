@@ -1,13 +1,8 @@
 """Tier 2: log-folders makes the journal's flush wait for /data/work. Tried on Lima with /data/work mounted from fstab, 19 December 2026: systemd does
 not follow the link /var/log/journal when it orders mounts, so systemd-journal-flush ran at 1.6 s and the disk was mounted at 2.6 s: the boot's journal
 stayed in memory and was lost at the next restart. With RequiresMountsFor=/data/work on the flush service the disk came first and the whole boot was kept."""
-import os
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 from test_server_log_folders import Machine, run
 
 FLUSH_DROPIN = "/etc/systemd/system/systemd-journal-flush.service.d/server-tools-work.conf"
