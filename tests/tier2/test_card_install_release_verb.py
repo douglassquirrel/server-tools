@@ -9,9 +9,6 @@ import pytest
 
 from servertools import card, serverrelease
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 NAME = "film-director"
 A = "a" * 12
 
@@ -67,9 +64,9 @@ def test_the_help_names_the_verb_and_its_exit_codes(capsys):
     text = capsys.readouterr().out
     lines = [line.strip() for line in text.splitlines()]
     assert any(line.startswith("install-release") for line in lines)
-    assert ("132  install-release: the release file is refused or cannot be read, or it is older than the current one and "
+    assert ("132 install-release: the release file is refused or cannot be read, or it is older than the current one and "
             "--allow-older was not given (nothing was changed)") in " ".join(" ".join(lines).split())
-    assert "133  install-release: the release could not be put in its folder, or current could not be switched" in " ".join(text.split())
+    assert "133 install-release: the release could not be put in its folder, or current could not be switched" in " ".join(text.split())
 
 
 def test_the_verbs_own_help_has_its_flags(capsys):

@@ -30,6 +30,7 @@ from servertools.cardjobs import (
     new_job,
     signal_group,
 )
+from servertools.cardrelease import command_install_release
 from servertools.cardreserve import command_release, command_reserve
 from servertools.cardservices import command_services, parse_service
 from servertools.cardstate import Folder, whose_turn
@@ -58,7 +59,9 @@ EXIT_CODES = """exit codes:
   127  the job's card process had gone (wait)
   128  the job was stopped with card stop
   129  a service file is wrong, unsafe, or names a program that is not there (services)
-  131  the queue's folder, or a file in it, cannot be read or written by card's user"""
+  131  the queue's folder, or a file in it, cannot be read or written by card's user
+  132  install-release: the release file is refused or cannot be read, or it is older than the current one and --allow-older was not given (nothing was changed)
+  133  install-release: the release could not be put in its folder, or current could not be switched"""
 
 
 def build_parser():
@@ -135,6 +138,13 @@ def build_parser():
     window.add_argument("how", choices=("open", "close"), help="open or close")
     window.add_argument("--who", help="who asks (default: OWNER in card.conf); only the owner may")
 
+    install_release = verbs.add_parser("install-release", help="put a release file from a stick on this machine, or go back to the release before (needs no folder of card's state)")
+    install_release.add_argument("file", nargs="?", metavar="FILE", help="the release file, on the stick")
+    install_release.add_argument("--projects", metavar="FOLDER", help="the folder that holds the projects (default: the one card is installed in)")
+    install_release.add_argument("--allow-older", action="store_true", help="install a release made before the current one")
+    install_release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    install_release.add_argument("--back", metavar="NAME", help="go back to the release installed before the current one of this project, in place of a file")
+
     return parser
 
 
@@ -196,6 +206,8 @@ def main(argv, clock=None):
     before[signal.SIGHUP] = signal.signal(signal.SIGHUP, on_hangup)
     try:
         args = parse(argv)
+        if args.verb == "install-release":
+            return command_install_release(args, clock)
         where = args.dir or os.environ.get("CARD_DIR")
         if not where:
             raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that "

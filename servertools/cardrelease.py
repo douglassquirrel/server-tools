@@ -17,7 +17,6 @@ def _get_projects(args):
 
     own = OWN_FILE
 
-
     try:
         p2 = own.parents[2]
         p3 = own.parents[3]
