@@ -3,13 +3,9 @@ tar. make_release writes it, read_release checks it whole and gives back the hea
 that is damaged, cut short, of another format, or holds a tar that could write outside its own folder. Tars are made here, in memory."""
 import hashlib
 import io
-import os
 import tarfile
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import serverrelease
 
@@ -56,7 +52,7 @@ def refused(data):
 def with_header(data, line, new):
     """The file with the header line that begins `line` written as `new` (the tar is left as it is)."""
     head, tar = data.split(b"\n\n", 1)
-    lines = [new if row.startswith(line) else row for row in head.decode("utf-8").split("\n")]
+    lines = [new.decode("utf-8") if row.startswith(line.decode("utf-8")) else row for row in head.decode("utf-8").split("\n")]
     return "\n".join(lines).encode("utf-8") + b"\n\n" + tar
 
 
