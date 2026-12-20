@@ -1,14 +1,14 @@
 #!/bin/sh
 # Stand-in for systemctl, for server-boot's tests only (on PATH only there). Each call goes to $BOOT_TEST_DIR/calls, a line each. `show` prints the file
 # show.UNIT, or systemd's answer for a unit that does not run. start, restart and `enable --now` put the file after-start in its place, stop and
-# `disable --now` the file after-stop. With VERB.code there, that verb says VERB.err on stderr and exits with that code, having done nothing.
+# `disable --now` the file after-stop. For a .mount unit `show` prints show.UNIT, or ActiveState=active. With VERB.code there, that verb says VERB.err on stderr and exits with that code, having done nothing.
 d=$BOOT_TEST_DIR
 echo "$*" >> "$d/calls"
 verb=$1
 if [ -e "$d/$verb.code" ]; then cat "$d/$verb.err" >&2; exit "$(cat "$d/$verb.code")"; fi
-for unit in "$@"; do case "$unit" in *.service) break ;; esac; done
+for unit in "$@"; do case "$unit" in *.service|*.mount) break ;; esac; done
 case "$verb" in
-  show) if [ -e "$d/show.$unit" ]; then cat "$d/show.$unit"; else cat "$d/after-stop"; fi ;;
+  show) case "$unit" in *.mount) if [ -e "$d/show.$unit" ]; then cat "$d/show.$unit"; else echo ActiveState=active; fi ;; *) if [ -e "$d/show.$unit" ]; then cat "$d/show.$unit"; else cat "$d/after-stop"; fi ;; esac ;;
   start|restart|enable) cp "$d/after-start" "$d/show.$unit" ;;
   stop|disable) cp "$d/after-stop" "$d/show.$unit" ;;
 esac
