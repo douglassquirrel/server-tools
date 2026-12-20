@@ -95,3 +95,45 @@ def test_the_next_job_runs_once_the_disk_is_back(clock, folder, disk, record):
     disk["mounted"] = True
     assert run(clock, folder) == 0
     assert record.exists()
+
+
+# The disk is checked again when the job's turn comes, and before a service it uses is started (qiang: "each time card takes a job and each
+# time it starts one or loads a service"): a job that waited can find the disk gone.
+
+def waits_behind_another_which_ends_with_the_disk_gone(clock, disk, stand_in_process):
+    def gone():
+        disk["mounted"] = False
+        stand_in_process.kill()
+        stand_in_process.wait()
+    clock.at(60, gone)
+
+
+@WAITING
+def test_a_job_that_waited_is_not_started_if_the_disk_is_gone_by_its_turn(clock, folder, disk, record, stand_in_process, capsys):
+    with_setting(folder)
+    write_state(folder, jobs=[other_job(1, stand_in_process)])
+    waits_behind_another_which_ends_with_the_disk_gone(clock, disk, stand_in_process)
+    assert run(clock, folder) == 130
+    assert capsys.readouterr().err.endswith(REFUSED)
+    assert not record.exists()
+    assert read_state(folder)["jobs"] == []
+
+
+@WAITING
+def test_a_service_is_not_started_for_a_job_whose_disk_is_gone_by_its_turn(clock, folder, disk, record, stand_in_process, tmp_path, capsys):
+    with_setting(folder)
+    with_setting(folder, "SERVICES=services")
+    services = folder / "services"
+    services.mkdir(mode=0o755)
+    services.chmod(0o755)
+    started = tmp_path / "service-started"
+    (services / "alpha.conf").write_text(f"START=/usr/bin/touch {started}\nSTOP=/bin/echo down\nHEALTH=test -e {started}\nMAINTAINER=model-manager-tools\n",
+                                         encoding="utf-8")
+    (services / "alpha.conf").chmod(0o644)
+    write_state(folder, jobs=[other_job(1, stand_in_process)])
+    waits_behind_another_which_ends_with_the_disk_gone(clock, disk, stand_in_process)
+    assert run(clock, folder, "--uses", "alpha") == 130
+    assert capsys.readouterr().err.endswith(REFUSED)
+    assert not started.exists()
+    assert not record.exists()
+    assert "alpha" not in read_state(folder).get("loaded", {})
