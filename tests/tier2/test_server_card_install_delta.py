@@ -73,7 +73,6 @@ def test_the_first_install_asks_the_server_what_it_holds_and_then_sends_everythi
     assert size(stdin_log) > 300_000
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_install_sends_only_the_file_that_changed(site, install, tmp_path, big, stdin_log, monkeypatch, capfd):
     first_install(capfd)
     sent_before = size(stdin_log)
@@ -82,7 +81,7 @@ def test_a_second_install_sends_only_the_file_that_changed(site, install, tmp_pa
     assert server_card("install") == 0
     total = sum(len(data) for data in tree_bytes(tmp_path).values())
     assert capfd.readouterr().out == (
-        f"server-card: sent 1 of 6 files ({len('VERSION = 2' + chr(10))} of {total} bytes); the rest are linked from "
+        f"server-card: sent 1 of 7 files ({len('VERSION = 2' + chr(10))} of {total} bytes); the rest are linked from "
         f"releases/{OLD}.\n"
         f"server-card: installed server-tools {NEW} on gex: {install}/current now points to releases/{NEW} "
         f"(it pointed to releases/{OLD}).\n")
@@ -90,7 +89,6 @@ def test_a_second_install_sends_only_the_file_that_changed(site, install, tmp_pa
     assert os.readlink(install / "current") == f"releases/{NEW}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_new_release_holds_every_file_as_a_full_install_would(install, tmp_path, big, monkeypatch, capfd):
     first_install(capfd)
     (tree_of(tmp_path) / "servertools" / "card.py").write_text("VERSION = 2\n", encoding="utf-8")
@@ -115,7 +113,6 @@ def test_a_file_that_is_the_same_is_a_hard_link_to_the_old_releases_and_a_change
     assert os.stat(new / "INSTALLED").st_ino != os.stat(old / "INSTALLED").st_ino
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_commit_with_nothing_changed_sends_no_file(install, tmp_path, big, stdin_log, monkeypatch, capfd):
     first_install(capfd)
     sent_before = size(stdin_log)
@@ -123,19 +120,18 @@ def test_a_commit_with_nothing_changed_sends_no_file(install, tmp_path, big, std
     assert server_card("install") == 0
     total = sum(len(data) for data in tree_bytes(tmp_path).values())
     assert capfd.readouterr().out.splitlines()[0] == (
-        f"server-card: sent 0 of 6 files (0 of {total} bytes); the rest are linked from releases/{OLD}.")
+        f"server-card: sent 0 of 7 files (0 of {total} bytes); the rest are linked from releases/{OLD}.")
     assert release_files(install / "releases" / NEW) == tree_bytes(tmp_path)
     assert size(stdin_log) - sent_before < 20_000
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_new_commit_no_longer_has_is_not_in_the_new_release(install, tmp_path, big, monkeypatch, capfd):
     (tree_of(tmp_path) / "servertools" / "old.py").write_text("OLD = 1\n", encoding="utf-8")
     first_install(capfd)
     (tree_of(tmp_path) / "servertools" / "old.py").unlink()
     second_commit(monkeypatch)
     assert server_card("install") == 0
-    assert "sent 0 of 6 files" in capfd.readouterr().out
+    assert "sent 0 of 7 files" in capfd.readouterr().out
     assert not (install / "releases" / NEW / "servertools" / "old.py").exists()
     assert (install / "releases" / OLD / "servertools" / "old.py").exists()
     assert release_files(install / "releases" / NEW) == tree_bytes(tmp_path)
@@ -148,7 +144,7 @@ def test_a_file_damaged_on_the_server_is_sent_again_and_the_old_release_is_left_
     damaged.write_bytes(b"damaged")
     second_commit(monkeypatch)
     assert server_card("install") == 0
-    assert "sent 1 of 6 files" in capfd.readouterr().out
+    assert "sent 1 of 7 files" in capfd.readouterr().out
     assert (install / "releases" / NEW / "servertools" / "big.bin").read_bytes() == tree_bytes(tmp_path)[
         "servertools/big.bin"]
     assert damaged.read_bytes() == b"damaged"
@@ -159,11 +155,10 @@ def test_a_file_whose_mode_differs_on_the_server_is_sent_again(install, tmp_path
     os.chmod(install / "releases" / OLD / "card", 0o700)
     second_commit(monkeypatch)
     assert server_card("install") == 0
-    assert "sent 1 of 6 files" in capfd.readouterr().out
+    assert "sent 1 of 7 files" in capfd.readouterr().out
     assert (install / "releases" / NEW / "card").stat().st_mode & 0o777 == 0o644
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_names_with_quotes_dollars_backticks_newlines_and_accents_are_linked_whole(install, tmp_path, monkeypatch,
                                                                                   capfd):
     folder = tree_of(tmp_path) / "servertools"
@@ -176,7 +171,7 @@ def test_names_with_quotes_dollars_backticks_newlines_and_accents_are_linked_who
     (folder / "card.py").write_text("VERSION = 2\n", encoding="utf-8")
     second_commit(monkeypatch)
     assert server_card("install") == 0
-    assert f"sent 1 of {5 + len(odd)} files" in capfd.readouterr().out
+    assert f"sent 1 of {6 + len(odd)} files" in capfd.readouterr().out
     new = install / "releases" / NEW / "servertools"
     for name in odd:
         assert (new / name).read_text(encoding="utf-8") == f"content of {name}\n"
@@ -210,7 +205,6 @@ def test_a_release_another_project_installed_is_not_used_and_everything_is_sent(
     assert size(stdin_log) - sent_before > 300_000
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_manifest_that_cannot_be_read_says_so_and_sends_everything(install, tmp_path, big, stdin_log, monkeypatch,
                                                                     capfd):
     first_install(capfd)
@@ -283,7 +277,7 @@ def test_files_git_archive_gives_664_and_775_are_the_same_once_the_server_has_ta
     os.chmod(tree / "servertools" / "card.py", 0o664)
     second_commit(monkeypatch)
     assert server_card("install") == 0
-    assert "sent 1 of 6 files" in capfd.readouterr().out
+    assert "sent 1 of 7 files" in capfd.readouterr().out
     new = install / "releases" / NEW
     assert os.stat(new / "servertools" / "big.bin").st_ino == os.stat(old / "servertools" / "big.bin").st_ino
     assert os.stat(new / "card").st_mode & 0o777 == 0o755
