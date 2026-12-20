@@ -210,11 +210,12 @@ def release_lower():
 
 
 def mount_overlay(place):
-    """Everything written under /data/work from now on lands in the drive's folders, which are made if the drive has none yet."""
+    """Everything written under /data/work from now on lands in the drive's folders, which are made if the drive has none yet. The layer's top folder is shown as /data/work itself, so it takes the machine's owner and rights, each time."""
     upper, work = f"{place}/cleanroom/work-upper", f"{place}/cleanroom/work-wd"
     try:
         at(upper).mkdir(parents=True, exist_ok=True)
         at(work).mkdir(parents=True, exist_ok=True)
+        _as(at(WORK), at(upper))
     except OSError as error:
         raise Failed(f"the drive's layer cannot be made: {error.strerror}") from None
     run("mount", "-t", "overlay", "overlay", "-o", f"lowerdir={at(LOWER)},upperdir={at(upper)},workdir={at(work)},metacopy=on", str(at(WORK)))
