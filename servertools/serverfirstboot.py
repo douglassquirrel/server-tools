@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from servertools import serverdriver, serverhold, serverplace
+from servertools import serverdriver, serverhold, servermdns, serverplace
 
 TIME_LIMIT = 120
 CHANGE_TIME_LIMIT = 3600
@@ -45,7 +45,7 @@ echo "@@ufwpkg@@ $(dpkg-query -W -f='${{db:Status-Abbrev}}' ufw 2>/dev/null)"
 dev=$(ip -4 route show default 2>/dev/null | awk '{{for (i = 1; i < NF; i++) if ($i == "dev") {{print $(i + 1); exit}}}}')
 echo "@@homenet@@ $([ -n "$dev" ] && ip -4 -o route show dev "$dev" scope link 2>/dev/null | awk '{{print $1; exit}}')"
 echo "@@sshfrom@@ ${{SSH_CLIENT%% *}}"
-echo @@end@@
+{servermdns.READ}echo @@end@@
 """
 
 START = """\
@@ -64,7 +64,8 @@ printf '%s\\n' "# server-tools' server-setup first-boot: snapd is kept out; remo
   'Package: snapd' 'Pin: release *' 'Pin-Priority: -10' > {SNAPD_FILE}
 """
 STEPS = {"updates": "turning automatic updates off", "fetch": "fetching the package lists", "snapd": "removing snapd",
-         "upgrade": "the upgrade", "packages": "installing the packages", "ufw": "turning the firewall on"}
+         "upgrade": "the upgrade", "packages": "installing the packages", "ufw": "turning the firewall on",
+         "mdns": "turning multicast DNS off"}
 
 
 def read_facts(text):
@@ -160,6 +161,8 @@ def plan(facts):
         steps.append("packages")
     if ufw_wanted(facts):
         steps.append("ufw")
+    if servermdns.wanted(facts):
+        steps.append("mdns")
     return steps
 
 
@@ -189,6 +192,8 @@ def would_lines(facts, steps):
         if facts.get("ufwpkg", "")[1:2] != "i":
             line += " (ufw is installed first)"
         lines.append(line)
+    if "mdns" in steps:
+        lines.append(servermdns.would_line(facts))
     return lines
 
 
@@ -205,6 +210,8 @@ def question(name, facts, steps):
         parts.append(f"installs {', '.join(missing(facts))}")
     if "ufw" in steps:
         parts.append(f"turns the firewall on, ssh allowed from {home_network(facts)}")
+    if "mdns" in steps:
+        parts.append(servermdns.question_part())
     said = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
     return f"Set up {name} for use? It {said}. It does not reboot."
 
@@ -233,6 +240,8 @@ def change_script(facts, steps):
         parts.append(f"ufw allow from {home_network(facts)} to any port 22 proto tcp >/dev/null\n")
         parts.append("ufw --force enable >/dev/null\n")
         parts.append("echo '@@did@@ ufw'\n")
+    if "mdns" in steps:
+        parts.append(servermdns.script())
     return "".join(parts)
 
 
@@ -240,7 +249,7 @@ def steps_in_script(steps, facts):
     """The steps as the change runs them, the fetch among them."""
     need_fetch = ("upgrade" in steps or "packages" in steps
                   or ("ufw" in steps and facts.get("ufwpkg", "")[1:2] != "i"))
-    order = [step for step in ("updates", "fetch", "snapd", "upgrade", "packages", "ufw")
+    order = [step for step in ("updates", "fetch", "snapd", "upgrade", "packages", "ufw", "mdns")
              if step in steps or (step == "fetch" and need_fetch)]
     return order
 
@@ -259,6 +268,7 @@ def wrong_after(facts):
     wrong += [f"{name} is not installed" for name in missing(facts)]
     if ufw_wanted(facts):
         wrong.append("the firewall is not on")
+    wrong += servermdns.wrong(facts)
     return wrong
 
 
@@ -268,6 +278,8 @@ def summary(facts):
         parts.append(f"{counted(len(facts['wanted']), 'package')} installed")
     if facts.get("ufw") == "Status: active":
         parts.append("firewall on")
+    if facts.get("mdns") == "yes":
+        parts.append("multicast DNS off")
     return ", ".join(parts)
 
 

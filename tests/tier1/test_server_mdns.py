@@ -1,13 +1,9 @@
 """Tier 1: first-boot's step that turns multicast DNS off (Settled 171): when it is wanted, the words it says, the script it runs, and what is wrong
 after it. The facts are first-boot's own: "mdns" is "yes" when our drop-in is there, "no" when it is not, and "resolved" is what
 `systemctl is-active systemd-resolved` said. A read that says nothing of either (an older answer) wants no step."""
-import os
 import shlex
 
 import pytest
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import servermdns
 

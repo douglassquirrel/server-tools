@@ -9,8 +9,6 @@ from test_server_first_boot import done, facts, first_boot
 from test_server_first_boot_ufw import NET, with_ufw
 from test_server_log import Answers, said
 
-WAIT = "waiting for the code"
-
 
 @pytest.fixture
 def answers(site, tmp_path, monkeypatch):
@@ -35,7 +33,6 @@ def with_mdns(text, mdns="no", resolved="active"):
     return text.replace("@@end@@\n", f"@@mdns@@ {mdns}\n@@resolved@@ {resolved}\n@@end@@\n")
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_the_read_asks_for_the_two_facts_and_changes_nothing(site, answers, dialog, capfd):
     answers.call(1, with_mdns(done()))
     first_boot("--dry-run")
@@ -44,7 +41,6 @@ def test_the_read_asks_for_the_two_facts_and_changes_nothing(site, answers, dial
     assert "systemctl restart" not in script and "MulticastDNS" not in script.replace("server-tools-no-mdns", "")
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_dry_run_says_the_step_and_changes_nothing(site, answers, dialog, capfd):
     answers.call(1, with_mdns(done()))
     assert first_boot("--dry-run") == 0
@@ -56,7 +52,6 @@ def test_dry_run_says_the_step_and_changes_nothing(site, answers, dialog, capfd)
     assert (len(site.ssh_calls()), dialog.calls()) == (1, [])
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_the_dialog_names_it_among_the_other_steps(site, answers, dialog, capfd):
     answers.call(1, with_mdns(with_ufw(done())))
     answers.call(2)
@@ -65,7 +60,6 @@ def test_the_dialog_names_it_among_the_other_steps(site, answers, dialog, capfd)
     assert dialog.calls()[0][-2] == f"Set up gex for use? It turns the firewall on, ssh allowed from {NET} and turns multicast DNS off. It does not reboot."
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_the_change_writes_our_file_and_restarts_resolved_after_the_firewall(site, answers, dialog, capfd):
     answers.call(1, with_mdns(with_ufw(done())))
     answers.call(2)
@@ -78,7 +72,6 @@ def test_the_change_writes_our_file_and_restarts_resolved_after_the_firewall(sit
     assert "MulticastDNS=no" in script and "/etc/systemd/resolved.conf.d/server-tools-no-mdns.conf" in script
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_it_is_done_when_our_file_is_there_afterwards(site, answers, dialog, capfd):
     answers.call(1, with_mdns(done()))
     answers.call(2)
@@ -87,7 +80,6 @@ def test_it_is_done_when_our_file_is_there_afterwards(site, answers, dialog, cap
     assert capfd.readouterr().out.endswith(said("first-boot: done: upgraded, automatic updates off, snapd kept out, multicast DNS off"))
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_step_that_is_not_as_asked_afterwards_is_said(site, answers, dialog, capfd):
     answers.call(1, with_mdns(done()))
     answers.call(2)
@@ -96,7 +88,6 @@ def test_a_step_that_is_not_as_asked_afterwards_is_said(site, answers, dialog, c
     assert capfd.readouterr().err == said("first-boot: not as asked afterwards: multicast DNS is still on")
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_failed_step_is_named_and_what_was_done_before_it(site, answers, dialog, capfd):
     answers.call(1, with_mdns(done(updates_file="no")))
     answers.call(2, "@@did@@ updates\n", code=1, err="Failed to restart systemd-resolved.service\n")
