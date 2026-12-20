@@ -2,7 +2,7 @@
 done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
 import signal
 
-from servertools import cleanroomchecks, cleanroomsteps
+from servertools import cleanroombackup, cleanroomchecks, cleanroomsteps
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.serverreadonly import Failed
 
@@ -18,11 +18,12 @@ class NotOpened(Exception):
 class _Opening:
     """One opening: what was done so far, and how to undo it."""
 
-    def __init__(self, code, settings, say):
-        self.code, self.settings, self.say = code, settings, say
+    def __init__(self, code, settings, say, lost=False):
+        self.code, self.settings, self.say, self.lost = code, settings, say, lost
         self.place = cleanroomchecks.place_of(code)
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.units = [], [], []
+        self.was_backup = None
 
     def step(self, back, work, *args):
         """Do a step whose way back is known before it begins: half of it may be done when it fails."""
@@ -53,14 +54,39 @@ class _Opening:
         if self.settings.folders:
             self.say(f"on the drive, in their place: {', '.join(self.settings.folders)}")
         self._mark()
+        if self.was_backup:
+            self._main_now()
 
     def _mount(self):
         cleanroomsteps.mount(self.code, self.place)
         self.back.append(lambda: cleanroomsteps.umount(self.place))
+        self._not_a_backup()
         first = cleanroomsteps.own_folder(self.code, self.place)
         self.say(f"unlocked, and mounted at {self.place}")
         if first:
             self.say("the first time that this drive is opened here: its folder cleanroom was made")
+
+    def _not_a_backup(self):
+        """A drive that carries a backup's mark is not opened, before anything is written on it or started: the main drive is the one to use."""
+        code = self.code
+        try:
+            pair = cleanroombackup.read_mark(self.place)
+        except Failed as failed:
+            raise Failed(f"{code} carries a mark that cannot be read ({failed}): a drive that may be a backup is not opened; ask whoever made it") from None
+        if pair is None:
+            return
+        if pair.backup != code:
+            raise Failed(f"{code} carries the backup mark of another pair, {pair.main} and {pair.backup}: it is not opened; ask whoever made it")
+        if not self.lost:
+            raise Failed(f"{code} is the backup of {pair.main}: open {pair.main}, the main drive, instead (if the main drive is lost or broken: cleanroom open {code} --the-main-drive-is-lost)")
+        self.was_backup = pair
+
+    def _main_now(self):
+        """A backup opened because its main drive is lost: its mark goes into its own folder, and it is the main drive from now on."""
+        pair = self.was_backup
+        cleanroomsteps.write(f"{self.held}/was-a-backup", cleanroombackup.mark_text(*pair))
+        cleanroomsteps.at(f"{self.place}/{cleanroombackup.MARK}").unlink()
+        self.say(f"{self.code} was the backup of {pair.main} and is the main drive now: it needs a backup of its own (cleanroom backup {self.code} NEWCODE --adopt)")
 
     def _stop(self):
         running = cleanroomsteps.running_programs()
@@ -140,11 +166,11 @@ def _not_opened(opening, why):
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{but}", 3)
 
 
-def open_drive(code, settings, say):
-    """Unlock the drive and take every step; what is wrong though the drive is open, as a list. A NotOpened if it is not."""
+def open_drive(code, settings, say, lost=False):
+    """Unlock the drive and take every step; what is wrong though the drive is open, as a list. A NotOpened if it is not. lost: the main drive is lost, so a backup may be opened."""
     say("type the drive's passphrase: nothing is shown as you type")
     device = cleanroomchecks.find_drives(code)[0].device
-    opening = _Opening(code, settings, say)
+    opening = _Opening(code, settings, say, lost)
     try:
         unlocked = cleanroomsteps.unlock(device, code)
     except KeyboardInterrupt:

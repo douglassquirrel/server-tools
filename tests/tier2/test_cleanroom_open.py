@@ -264,7 +264,6 @@ def test_killed_half_way_the_drive_still_counts_as_opened(ready, capfd, monkeypa
 
 # A backup drive is not opened (PLAN.md, question 117; qiang's Request 21: Squirrel, "be sure it knows ... not opening a backup")
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def a_drive_with(box, code, mark):  # noqa: F811
@@ -288,33 +287,28 @@ def refused_backup(box, capfd, code, words):  # noqa: F811
     assert not (box.root / "run/miao/opened").exists() and not (box.root / place.lstrip("/") / "cleanroom").exists()
 
 
-@WAITING
 def test_a_backup_drive_is_refused_and_the_main_drive_named(ready, capfd):
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
     refused_backup(ready, capfd, "c08", "c08 is the backup of c07: open c07, the main drive, instead (if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost)")
     assert ready.read("mnt/client/c08/.cleanroom-pair") == "MAIN=c07 BACKUP=c08\n"
 
 
-@WAITING
 def test_the_backup_of_ones_own_drive_is_refused_in_the_same_way(ready, capfd):
     a_drive_with(ready, "i02", "MAIN=i01 BACKUP=i02\n")
     refused_backup(ready, capfd, "i02", "i02 is the backup of i01: open i01, the main drive, instead (if the main drive is lost or broken: cleanroom open i02 --the-main-drive-is-lost)")
 
 
-@WAITING
 def test_a_mark_that_cannot_be_read_is_refused_too(ready, capfd):
     a_drive_with(ready, "c08", "garbage\n")
     refused_backup(ready, capfd, "c08", "c08 carries a mark that cannot be read (the mark 'garbage' is not MAIN=CODE BACKUP=CODE, two different codes such as c07 and c08): "
                    "a drive that may be a backup is not opened; ask whoever made it")
 
 
-@WAITING
 def test_a_mark_of_another_pair_is_refused_too(ready, capfd):
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c10\n")
     refused_backup(ready, capfd, "c08", "c08 carries the backup mark of another pair, c07 and c10: it is not opened; ask whoever made it")
 
 
-@WAITING
 def test_when_the_main_drive_is_lost_the_backup_can_be_opened_and_becomes_the_main_drive(ready, capfd):
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
     capfd.readouterr()
@@ -325,7 +319,6 @@ def test_when_the_main_drive_is_lost_the_backup_can_be_opened_and_becomes_the_ma
     assert ready.read("mnt/client/c08/cleanroom/was-a-backup") == "MAIN=c07 BACKUP=c08\n"
 
 
-@WAITING
 def test_the_option_for_a_lost_main_drive_changes_nothing_for_a_drive_that_is_no_backup(ready, capfd):
     a_drive_with(ready, "c07", None)
     capfd.readouterr()

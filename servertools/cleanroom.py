@@ -9,7 +9,7 @@ from servertools.serverreadonly import Failed, Machine
 NEEDS_ROOT = "it needs root: run it with sudo in front"
 
 DESCRIPTION = """\
-cleanroom open CODE [--network-open] [--dry-run]
+cleanroom open CODE [--network-open] [--the-main-drive-is-lost] [--dry-run]
 cleanroom close [--when-done | --stop-now]
 cleanroom status
 
@@ -73,7 +73,7 @@ def do_open(args):
         say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")
         return 0 if well else 3
     try:
-        wrong = cleanroomopen.open_drive(args.code, settings, say)
+        wrong = cleanroomopen.open_drive(args.code, settings, say, args.the_main_drive_is_lost)
     except cleanroomopen.NotOpened as not_opened:
         return fail(str(not_opened), not_opened.code)
     for words in wrong:
@@ -115,6 +115,7 @@ def build_parser():
     opening.add_argument("code", metavar="CODE", type=_code, help="the drive's label, such as c07")
     opening.add_argument("--dry-run", action="store_true", help="look at everything, and change nothing")
     opening.add_argument("--network-open", action="store_true", help="go on although the network is open: for a test machine")
+    opening.add_argument("--the-main-drive-is-lost", action="store_true", help="open a backup drive because its main drive is lost or broken: it becomes the main drive")
     opening.set_defaults(work=do_open)
     verbs.add_parser("status", help="which private drive is open", allow_abbrev=False).set_defaults(work=do_status)
     closing = verbs.add_parser("close", help="close the private drive that is open", usage="cleanroom open CODE | status | close [--when-done | --stop-now]", allow_abbrev=False)
