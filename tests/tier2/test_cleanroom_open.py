@@ -126,6 +126,42 @@ def test_the_second_time_the_top_folder_takes_the_rights_the_machines_work_folde
     assert (held / "work-upper").stat().st_mode & 0o7777 == 0o755
 
 
+def metacopy_in_the_layer(ready, monkeypatch, rel, size=3):
+    """A file in the drive's layer that holds only the machine's data (as the overlay marks it): the layer's entry, and the look at the marks."""
+    layer = ready.root / HELD.lstrip("/") / "work-upper"
+    file = layer / rel
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"x" * size)
+
+    def marks(path, name, follow_symlinks=True):
+        if str(path) == str(file) and name == "trusted.overlay.metacopy":
+            return b""
+        raise OSError(61, "No data available")
+    monkeypatch.setattr("os.getxattr", marks, raising=False)
+    return file
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_layer_that_holds_only_part_of_a_file_the_machine_has_since_deleted_says_so_and_the_drive_still_opens(ready, capfd, monkeypatch):
+    metacopy_in_the_layer(ready, monkeypatch, "proj/big.bin")
+    lines, _ = opened(capfd)
+    said = ["1 of the drive's entries holds only part of a file or folder of the machine, and the machine has changed it since the last session:",
+            "  /data/work/proj/big.bin: the machine has deleted it: opening it will give an I/O error"]
+    assert said == lines[lines.index(said[0]):][:2]
+    assert lines.index(said[0]) < next(n for n, line in enumerate(lines) if line.startswith("from now on everything written under /data/work"))
+
+
+def test_a_layer_whose_files_the_machine_has_not_changed_says_nothing_of_it(ready, capfd, monkeypatch):   # a control: passes before the code, and must keep passing
+    file = metacopy_in_the_layer(ready, monkeypatch, "proj/big.bin")
+    machine = ready.root / "data/work/proj/big.bin"
+    machine.parent.mkdir(parents=True, exist_ok=True)
+    machine.write_bytes(b"x" * 3)
+    stamp = file.stat().st_mtime_ns
+    os.utime(machine, ns=(stamp, stamp))
+    lines, _ = opened(capfd)
+    assert not [line for line in lines if "the drive's entries" in line or "the drive's entry" in line]
+
+
 def test_a_drive_whose_filesystem_cannot_hold_an_overlay_is_refused_and_locked(ready, capfd):
     (ready.folder / "fstype").write_text("exfat", encoding="utf-8")
     not_opened(ready, capfd, "c07 holds an exfat filesystem: the overlay under /data/work needs ext4 or xfs")
