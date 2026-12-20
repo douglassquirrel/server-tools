@@ -2020,8 +2020,9 @@ that something else is mounted over; other machines' disks (said as `not looked 
 ## cleanroom
 
 ```
-cleanroom open CODE [--network-open] [--dry-run]
+cleanroom open CODE [--network-open] [--the-main-drive-is-lost] [--dry-run]
 cleanroom close [--when-done | --stop-now]
+cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--network-open] [--dry-run]
 cleanroom status
 ```
 
@@ -2064,7 +2065,65 @@ was open. Afterwards **restart the machine** before any other work: until then `
 **If it ends badly:** after a power cut, just start the machine: nothing of the session is on it, and the drive opens again as before. If the drive was pulled out, run `cleanroom close`, which lets it go, and
 restart.
 
-**What it does not do:** it does not make a drive, copy files to one, or close the network. Programs' leftovers in memory last until the restart. Terminal recordings (`log on`) are made for ssh sessions
+**`open` and a backup drive.** A drive that carries a backup's mark (below) is **not opened**: the drive is mounted read-only first, so a refusal leaves it byte for byte as it was, and it says to open the main drive
+instead. `--the-main-drive-is-lost` opens a backup all the same, when its main drive is lost or broken: the mark is moved into the drive's own folder (`cleanroom/was-a-backup`), and the drive is the main drive from then on
+and needs a backup of its own (`cleanroom backup CODE NEWCODE --adopt`). A drive that carries another pair's mark, or a mark that cannot be read, is never opened.
+
+**`backup MAIN BACKUP`** brings a backup drive up to date from its main drive, so that a private drive has a second copy that was made at the machine and left no trace on it. Both drives are plugged in and are asked for their
+passphrases, the main one first. The backup carries a **mark**, `.cleanroom-pair` (`MAIN=c07 BACKUP=c08`), on the backup only, which says whose backup it is; the first time, `--adopt` takes a drive that has no mark as the
+backup of MAIN (it asks for both codes, not only `yes`, and writes the mark only once the copy is made and compared). It refuses a backup with no mark, one that is another drive's, the pair the wrong way round (it says
+which is which), the same drive twice, and a private drive that is open. It looks first, as `open` does (the system disk, the memory, the network, the command log, no drive opened since the start, both drives
+in and encrypted, **no job of card, and no program writing on `/data/work`**; `--dry-run` stops there), and needs `/etc/cleanroom.conf` for the card's folder. Then:
+
+1. Both drives are unlocked and **mounted read-only** (`/mnt/cleanroom-backup/main` and `/copy`). The main drive is never written.
+2. What would change is counted with a dry `rsync -aHAXnci --delete` and said: new, changed and deleted, each listed (the first 20; the record has all). It **stops, with nothing copied**, when 20 or more of the
+   backup's files, and more than 5 in 100, would be deleted, or the backup holds a file newer than any on the main drive (work done on the backup that would be lost); `--allow-deletions` goes on all the same.
+3. It asks for `yes` (or the two codes). Nothing has been written on a drive until it is typed.
+4. **The machine is made quiet:** `server-boot`'s programs and the services that card has loaded are stopped (`stopped for now: ...`), the backup is made writable, the command log goes to the backup
+   (`.cleanroom-backup-log/audit`) and the journal to memory, nothing may still write on `/data/work`, and `/data/work` is made **read-only until the next start**. From this moment the leak check counts.
+5. `rsync -aHAX --delete` copies the main drive onto the backup (the mark and the record folder are not copied and not deleted), and the same dry `rsync` compares the two. The mark is written (`--adopt`) only if
+   they are the same; the record of the run, `backup-STAMP.txt` with every name, is kept on the backup, in `.cleanroom-backup-log`, and never over another.
+6. The command log goes back to memory, the backup and then the main drive are unmounted and locked, and it says whether anything was written to the machine's own disks. **Restart the machine before any other
+   work**: the programs stay stopped and `/data/work` read-only until then.
+
+If a step fails before the copy, all is put back, last first, and both drives are locked; the programs are started again and `/data/work` is writable again, **but a card service that was stopped stays stopped**, and it says so.
+Stopped by hand (Ctrl-C) at the question, or by answering anything but `yes`, it changes nothing. A copy that stops half way leaves the main drive unharmed and the backup holding some of it: it says so and asks for
+a restart, and the run is done again after it.
+
+Exit codes of `backup`: 0 the two are the same and nothing was written to the machine; 1 the two are the same but something was written to the machine's own disks, or they are **not** the same after the copy
+(it says which names); 3 refused, all as it was; 4 stopped half way (the copy) or something could not be put back or locked (restart, and `cleanroom close`).
+
+On a throwaway Ubuntu 26.04 machine with two pretend USB drives, 20 December 2026 (network open, so `--network-open`; the nine lines of the look left out; the backup had been adopted before; a program of `server-boot`
+was running). The one leak-check line is the pretend drive's own image file, which that machine keeps on a disk of its own, as above:
+
+```
+$ sudo ./cleanroom backup c07 c08 --network-open
+cleanroom: backup c07 c08 passed: 8 ok, 1 to note
+cleanroom: type the passphrase of c07, then that of c08: nothing is shown as you type
+cleanroom: c07 is unlocked and mounted read-only at /mnt/cleanroom-backup/main; c08 at /mnt/cleanroom-backup/copy
+cleanroom: c08 is the backup of c07, as its mark says
+cleanroom: to copy c07 onto c08: 1 new, 0 changed, 0 deleted, 1 only touched
+cleanroom:   new: third.txt
+Copy c07 onto c08 now? Type yes: yes
+cleanroom: stopped for now: in-house-tools/page
+cleanroom: the command log is on c08 now, and the journal in memory
+cleanroom: /data/work is read-only until the next start
+cleanroom: copying c07 onto c08 ...
+cleanroom: copied, and compared: the two are the same
+cleanroom: the record of this run is on c08, in .cleanroom-backup-log
+cleanroom: the command log is in memory now, until the next start
+cleanroom: leak check: NOT OK: written to the machine's own disks while c07 and c08 were open:
+cleanroom: 2026-12-20T16:45:34Z /mnt/usb-images/pretend-usb-1.img
+cleanroom: c07 and c08 are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot
+$ sudo ./cleanroom backup c08 c07
+cleanroom: c08 is the backup of c07, so it cannot be copied from: the main drive goes first: cleanroom backup c07 c08; c07 and c08 are locked, and all is as it was
+$ sudo ./cleanroom open c08
+cleanroom: c08 is the backup of c07: open c07, the main drive, instead (if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost); c08 is locked, and all is as it was
+```
+
+The same run before the machine was made quiet listed the page's own writes under `leak check: NOT OK` too (it was found by trying it, 20 December 2026); and a refused `open c08` left the drive's image byte for byte as it was.
+
+**What it does not do:** it does not make a drive, or close the network. Programs' leftovers in memory last until the restart. Terminal recordings (`log on`) are made for ssh sessions
 only, so what is typed at the machine's own keyboard is in the command log as programs started, and the screen is not recorded.
 
 On a throwaway Ubuntu 26.04 machine with a pretend USB drive, 20 December 2026 (its network open, so `--network-open`; the nine lines of the look left out; a job was running and one waiting when it was closed):
@@ -2099,10 +2158,10 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | Exit code | What |
 |---|---|
 | 0 | all is well |
-| 1 | `open`: the drive is open, but a program did not start again; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
+| 1 | `open`: the drive is open, but a program did not start again; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
 | 2 | bad arguments |
-| 3 | refused, not opened, or not closed: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
-| 4 | stopped half way. `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
+| 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
+| 4 | stopped half way (`backup`: the copy stopped, or something could not be put back or locked; restart). `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
 
 ## server-boot
 
@@ -2809,6 +2868,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `cleanroom backup MAIN BACKUP` is new (qiang's Request 21): it brings a private drive's backup up to date from the main drive, which is mounted read-only, with a mark on the backup, a count of what would change that stops at too many deletions, a comparison afterwards and a record on the backup. **Like `open`, it makes the machine quiet before it copies:** `server-boot`'s programs and the card's loaded services are stopped, nothing may write on `/data/work`, which is read-only until the restart; it needs `/etc/cleanroom.conf`, and its look now includes the card's jobs and programs writing on `/data/work`. `open` refuses a drive that carries a backup's mark (`--the-main-drive-is-lost` opens it).
 - 20 December 2026: `cleanroom` is new, a command of its own for a machine with encrypted private drives: `open CODE`, `close` (`--when-done`, `--stop-now`) and `status`. While a drive is open the command log and the folders named in `/etc/cleanroom.conf` are on it, and `/data/work` is read-only. It goes with the release, beside `leak-check`. Tried on a throwaway machine with pretend drives, not yet on a real one.
 - 20 December 2026: `leak-check written` now looks at disks that are read-only by now too, the real system disk under `read-only on` (`/run/rootfsbase`) among them: it used to pass over them, so what was written to a disk before it was made read-only was not listed.
 - 20 December 2026: `server-setup read-only status` now says `writable: read-only is off` after `read-only off`, and `writable until the restart` between `read-only on` and the restart (cast-tools). Exit codes are as they were: 246 until the system disk is read-only now and at the next start.
