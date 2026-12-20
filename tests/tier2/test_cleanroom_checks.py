@@ -256,9 +256,10 @@ def test_reading_there_and_writing_elsewhere_are_no_hindrance(box, capfd):
 
 # The settings
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_settings_it_is_refused(box, capfd):
     (box.root / "etc/cleanroom.conf").unlink()
-    refused(capfd, "there is no /etc/cleanroom.conf: it names the folders that programs must write in", "open", "c07", "--dry-run")
+    refused(capfd, "there is no /etc/cleanroom.conf: it names the card's folder (CARD=/data/work/card-queue, say)", "open", "c07", "--dry-run")
 
 
 @pytest.mark.parametrize("line, why", [("COLOUR=red", "line 1: 'COLOUR' is no setting: the settings are CARD and FOLDER"),

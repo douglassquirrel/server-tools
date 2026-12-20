@@ -5,10 +5,21 @@ import os
 
 import pytest
 from test_cleanroom_checks import box, cleanroom, job  # noqa: F401
-from test_cleanroom_open import AUDIT, HELD, PAGE, PLACE, TAKES, active, calls, ready  # noqa: F401
+from test_cleanroom_open import (  # noqa: F401
+    AUDIT,
+    HELD,
+    LOWER,
+    PAGE,
+    PLACE,
+    TAKES,
+    active,
+    calls,
+    ready,
+    waiting,
+)
 
 STATE = "data/work/card-queue/state.json"
-CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", f"umount {TAKES}", "umount /data/work/card-queue", f"umount {PLACE}", "cryptsetup close c07"]
+CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
           "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"]
 
@@ -55,6 +66,7 @@ def ends(box, number):  # noqa: F811
 
 # Closed
 
+@waiting
 def test_the_steps_in_their_order(private, capfd):
     lines, err = close(capfd)
     assert (err, calls(private), lines) == ("", CLOSING, CLOSED)
@@ -140,6 +152,7 @@ def test_a_service_stopped_before_it_was_refused_is_said(private, capfd):
 
 # When done
 
+@waiting
 def test_when_done_waits_for_the_job_and_starts_no_other(private, capfd):
     queue(private, job(7, "running"), job(8, "waiting"))
     seen = []
@@ -221,12 +234,13 @@ def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(pr
 
 # Pulled out
 
+@waiting
 def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, capfd):
     private.drives()
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
     (private.folder / "fails").write_text("cryptsetup close\n", encoding="utf-8")
     lines, err = close(capfd, left=1)
-    assert calls(private) == [CLOSING[0], CLOSING[1], f"umount -l {TAKES}", "umount -l /data/work/card-queue", f"umount -l {PLACE}", "cryptsetup close c07"]
+    assert calls(private) == [CLOSING[0], CLOSING[1], "umount -l /data/work", f"umount -l {LOWER}", f"umount -l {PLACE}", "cryptsetup close c07"]
     assert lines[0] == "c07 was pulled out while it was open: what was written in its last moments may be lost"
     assert lines[-1] == "c07 is let go. Restart the machine now, before anything else: sudo reboot; then open c07 again and look at its files" and err == ""
 
@@ -237,3 +251,32 @@ def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, 
 def test_wrong_arguments_are_refused(box, capfd, args):  # noqa: F811
     assert cleanroom(*args) == 2
     assert "usage: cleanroom open CODE | status | close" in capfd.readouterr().err
+
+
+# What the session changed of the machine's own files
+
+def the_session_changed(private, monkeypatch):
+    """A file of the machine's own that the session wrote to (the drive's layer holds a copy), one it deleted (a whiteout), one that is new, and the card's folder, which cleanroom itself made."""
+    from servertools import cleanroomsteps
+    private.write("run/cleanroom-lower/in-house-tools/direct/film.txt", "machine\n")
+    private.write("run/cleanroom-lower/in-house-tools/direct/gone.txt", "machine\n")
+    upper = f"{HELD.lstrip('/')}/work-upper"
+    private.write(f"{upper}/in-house-tools/direct/film.txt", "machine\nsession\n")
+    private.write(f"{upper}/in-house-tools/direct/gone.txt", "")
+    private.write(f"{upper}/in-house-tools/direct/new.txt", "session\n")
+    monkeypatch.setattr(cleanroomsteps, "is_whiteout", lambda path: str(path).endswith("/gone.txt"), raising=False)
+
+
+@waiting
+def test_the_machines_own_files_that_the_session_changed_or_deleted_are_listed_at_the_close(private, capfd, monkeypatch):
+    the_session_changed(private, monkeypatch)
+    lines, err = close(capfd)
+    found = [line for line in lines if line.startswith("the machine's own files that this session changed or deleted")]
+    assert err == "" and len(found) == 1
+    assert found[0].endswith("in-house-tools/direct/film.txt (changed), in-house-tools/direct/gone.txt (deleted)")
+    assert "new.txt" not in found[0] and "card-queue" not in found[0]
+
+
+def test_a_close_that_changed_nothing_of_the_machines_says_nothing_of_it(private, capfd):
+    lines, _ = close(capfd)
+    assert not any("this session changed or deleted" in line for line in lines)

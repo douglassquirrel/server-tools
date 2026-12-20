@@ -1,6 +1,7 @@
 """Tier 2: cleanroom open, part 2 (question 88; PLAN.md, Settled 183): a private drive opened, with the logs and the folders that programs write in on it, and /data/work read-only; and, when a
 step fails, all put back and the drive locked. Stand-ins for cryptsetup, mount, umount and systemctl (tests/stubs/cleanroom); nothing is mounted, so what is on the drive lies at its place."""
 import io
+import json
 import os
 import sys
 
@@ -13,9 +14,12 @@ HELD = f"{PLACE}/cleanroom"
 DROP_IN = f"etc/systemd/system/{PAGE}.d/90-cleanroom.conf"
 JOURNAL = "etc/systemd/journald.conf.d/zz-cleanroom.conf"
 TAKES = "/data/work/film-director-tools/takes"
+LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, under the overlay
 OPENING = ["cryptsetup open /dev/sda c07", f"mount -o ro,nosuid,nodev /dev/mapper/c07 {PLACE}", f"mount -o remount,rw {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", "systemctl restart systemd-journald",
-           "mount -o remount,ro /data/work", f"mount --bind {HELD}/work/card-queue /data/work/card-queue", f"mount --bind {HELD}/work/film-director-tools/takes {TAKES}",
+           "mount -o remount,ro /data/work", f"mount --bind /data/work {LOWER}", f"mount --make-private {LOWER}", f"mount -o remount,bind,ro {LOWER}",
+           f"mount -t overlay overlay -o lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on /data/work",
            "systemctl daemon-reload", f"systemctl start {PAGE}"]
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 class Terminal:
@@ -55,12 +59,14 @@ def opened(capfd, code="c07", left=0):
 
 # Opened
 
+@waiting
 def test_the_steps_in_their_order(ready, capfd):
     lines, err = opened(capfd)
     assert err == "" and calls(ready) == OPENING
     assert lines == ["type the drive's passphrase: nothing is shown as you type", f"unlocked, and mounted at {PLACE}", "the first time that this drive is opened here: its folder cleanroom was made",
                      "stopped for now: in-house-tools/page", "the command log is on the drive now, and the journal in memory", "/data/work is read-only until the next start",
-                     f"on the drive, in their place: /data/work/card-queue, {TAKES}", "started again, with its output on the drive: in-house-tools/page",
+                     "from now on everything written under /data/work lands on the drive", "the FOLDER lines of /etc/cleanroom.conf are not used any more: they can be taken out",
+                     "started again, with its output on the drive: in-house-tools/page",
                      f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
 
 
@@ -77,12 +83,46 @@ def test_a_log_setting_that_is_missing_is_added(ready, capfd):
     assert ready.read("etc/audit/auditd.conf") == f"log_group = adm\nlog_file = {HELD}/log/audit/audit.log\n"
 
 
-def test_the_folders_on_the_drive_are_as_those_they_stand_for(ready, capfd):
-    (ready.root / TAKES.lstrip("/")).chmod(0o770)
+@waiting
+def test_the_overlay_has_its_layers_on_the_drive_and_the_machines_disk_below_it_read_only(ready, capfd):
     opened(capfd)
-    assert (ready.root / HELD.lstrip("/") / "work/film-director-tools/takes").stat().st_mode & 0o777 == 0o770
-    assert ready.read(f"{HELD.lstrip('/')}/work/card-queue/card.conf") == "OWNER=ana\n"
-    assert "state.json" not in os.listdir(ready.root / HELD.lstrip("/") / "work/card-queue")
+    held = ready.root / HELD.lstrip("/")
+    assert (held / "work-upper").is_dir() and (held / "work-wd").is_dir()
+    mounts = ready.read("proc/mounts")
+    assert f"overlay /data/work overlay rw,lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on 0 0" in mounts
+    assert f"/dev/work {LOWER} ext4" in mounts
+
+
+@waiting
+def test_the_card_folder_in_the_layer_holds_only_the_machines_card_conf_and_hides_the_machines_own_state(ready, capfd, monkeypatch):
+    marked = []
+    monkeypatch.setattr("os.setxattr", lambda path, name, value: marked.append((str(path).replace(str(ready.root), ""), name, value)), raising=False)
+    ready.write("data/work/card-queue/state.json", json.dumps({"next": 1, "jobs": [], "reservation": None, "ended": []}))
+    (ready.root / "data/work/card-queue").chmod(0o750)
+    opened(capfd)
+    own = ready.root / HELD.lstrip("/") / "work-upper/card-queue"
+    assert os.listdir(own) == ["card.conf"] and ready.read(f"{HELD.lstrip('/')}/work-upper/card-queue/card.conf") == "OWNER=ana\n"
+    assert own.stat().st_mode & 0o777 == 0o750
+    assert marked == [(f"{HELD}/work-upper/card-queue", "trusted.overlay.opaque", b"y")]
+
+
+@waiting
+def test_a_drive_whose_filesystem_cannot_hold_an_overlay_is_refused_and_locked(ready, capfd):
+    (ready.folder / "fstype").write_text("exfat", encoding="utf-8")
+    not_opened(ready, capfd, "c07 holds an exfat filesystem: the overlay under /data/work needs ext4 or xfs")
+
+
+@waiting
+def test_folder_lines_in_the_settings_are_read_and_not_used(ready, capfd):
+    lines, _ = opened(capfd)
+    assert "the FOLDER lines of /etc/cleanroom.conf are not used any more: they can be taken out" in lines
+    assert not (ready.root / HELD.lstrip("/") / "work/film-director-tools").exists()
+
+
+def test_without_folder_lines_there_is_no_note(ready, capfd):
+    ready.write("etc/cleanroom.conf", "CARD=/data/work/card-queue\n")
+    lines, _ = opened(capfd)
+    assert not any("FOLDER" in line for line in lines)
 
 
 def test_what_a_program_says_goes_to_the_drive(ready, capfd):
@@ -106,16 +146,17 @@ def test_ones_own_drive_has_its_own_place_and_is_no_clients(ready, capfd):
     assert not (ready.root / "run/miao/client").exists() and ready.read("run/miao/opened") == "i01\n"
 
 
+@waiting
 def test_the_second_time_the_drive_keeps_what_it_has(ready, capfd):
     held = HELD.lstrip("/")
     ready.write(f"{held}/code", "c07\n")
     ready.write(f"{held}/log/audit/audit.log", "the session before\n")
-    ready.write(f"{held}/work/card-queue/state.json", "{}")
-    ready.write(f"{held}/work/card-queue/card.conf", "OWNER=old\n")
+    ready.write(f"{held}/work-upper/card-queue/state.json", "{}")
+    ready.write(f"{held}/work-upper/card-queue/card.conf", "OWNER=old\n")
     lines, _ = opened(capfd)
     assert not any("first time" in line for line in lines)
-    assert (ready.read(f"{held}/log/audit/audit.log"), ready.read(f"{held}/work/card-queue/state.json")) == ("the session before\n", "{}")
-    assert ready.read(f"{held}/work/card-queue/card.conf") == "OWNER=ana\n"       # the machine's settings, not the old ones
+    assert (ready.read(f"{held}/log/audit/audit.log"), ready.read(f"{held}/work-upper/card-queue/state.json")) == ("the session before\n", "{}")
+    assert ready.read(f"{held}/work-upper/card-queue/card.conf") == "OWNER=ana\n"       # the machine's settings, not the old ones
 
 
 def test_the_cards_services_are_stopped_first(ready, capfd):
@@ -131,11 +172,12 @@ def test_the_cards_services_are_stopped_first(ready, capfd):
     assert (ready.folder / "stopped").exists() and not (ready.folder / "wrong").exists()
 
 
+@waiting
 def test_without_a_card_or_programs_there_is_less_to_do(ready, capfd):
     (ready.root / f"etc/systemd/system/{PAGE}").unlink()
     ready.write("etc/cleanroom.conf", "")
     lines, _ = opened(capfd)
-    assert calls(ready) == [*OPENING[:3], *OPENING[4:7]]
+    assert calls(ready) == [*OPENING[:3], *OPENING[4:11]]
     assert not any("stopped" in line or "started" in line or "in their place" in line for line in lines)
 
 
@@ -195,17 +237,18 @@ def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
     assert calls(ready) == [*OPENING[:3], f"umount {PLACE}", "cryptsetup close c07"]
 
 
-@pytest.mark.parametrize("call", OPENING[1:9])
+@pytest.mark.parametrize("call", [pytest.param(c, marks=waiting) if c.startswith(("mount --bind /data/work", "mount --make-private", "mount -o remount,bind", "mount -t overlay")) else c for c in OPENING[1:11]])
 def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
     (ready.folder / "fails-once").write_text(call, encoding="utf-8")
     not_opened(ready, capfd, f"{call.split()[0]}: for the test")
     assert calls(ready)[-1] == "cryptsetup close c07"
 
 
+@waiting
 def test_the_way_back_is_the_way_there_backwards(ready, capfd):
-    (ready.folder / "fails-once").write_text(OPENING[8], encoding="utf-8")
+    (ready.folder / "fails-once").write_text(OPENING[10], encoding="utf-8")
     not_opened(ready, capfd, "mount: for the test")
-    assert calls(ready)[9:] == ["umount /data/work/card-queue", "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd", f"systemctl start {PAGE}",
+    assert calls(ready)[11:] == [f"umount {LOWER}", "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd", f"systemctl start {PAGE}",
                                 f"umount {PLACE}", "cryptsetup close c07"]
 
 
