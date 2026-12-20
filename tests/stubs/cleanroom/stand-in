@@ -18,8 +18,8 @@ case "$name $1" in
       remount,*) sed "s|\( $3 [a-z0-9]* \)r[ow]|\1${2#remount,}|" "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
       *) echo "$3 $4 ext4 rw,$2 0 0" >> "$mounts" ;;
     esac ;;
-  "umount "*) grep -v " $1 " "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
+  "umount "*) if [ "$1" = -l ]; then shift; fi; grep -v " $1 " "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
   "systemctl is-active") if grep -qxF -- "$2" "$d/active"; then echo active; else echo inactive; exit 3; fi ;;
-  "systemctl stop") off "$2" ;;
-  "systemctl start"|"systemctl restart") off "$2"; echo "$2" >> "$d/active" ;;
+  "systemctl stop") shift; for u; do off "$u"; done ;;
+  "systemctl start"|"systemctl restart") shift; for u; do off "$u"; echo "$u" >> "$d/active"; done ;;
 esac

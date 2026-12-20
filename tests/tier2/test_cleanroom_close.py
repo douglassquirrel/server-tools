@@ -1,0 +1,232 @@
+"""Tier 2: cleanroom close, part 3 (question 88; PLAN.md, Settled 183): a private drive closed in its three ways (plain, --when-done, --stop-now), what was written meanwhile, and a drive that
+was pulled out. The drive is opened first by cleanroom itself; stand-ins as in test_cleanroom_open."""
+import json
+import os
+
+import pytest
+from test_cleanroom_checks import box, cleanroom, job  # noqa: F401
+from test_cleanroom_open import AUDIT, HELD, PAGE, PLACE, TAKES, active, calls, ready  # noqa: F401
+
+pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+STATE = "data/work/card-queue/state.json"
+CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", f"umount {TAKES}", "umount /data/work/card-queue", f"umount {PLACE}", "cryptsetup close c07"]
+CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
+          "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"]
+
+
+@pytest.fixture
+def private(ready, capfd, monkeypatch):  # noqa: F811
+    """The machine with c07 open, and nothing running but the page."""
+    from servertools import cleanroomclose, leakcheck
+    monkeypatch.setattr(leakcheck, "ROOT", str(ready.root))
+    ready.write("proc/self/mountinfo", "49 1 0:40 / / rw shared:1 - overlay LiveOS_rootfs rw\n60 49 259:1 / /data/work ro shared:90 - ext4 /dev/nvme1n1p1 ro\n"
+                                       f"61 49 253:9 / {PLACE} rw shared:91 - ext4 /dev/mapper/c07 rw\n")
+    ready.slept = []
+    monkeypatch.setattr(cleanroomclose, "sleep", ready.slept.append)
+    assert cleanroom("open", "c07") == 0
+    for path in (ready.root / "data/work").rglob("*"):
+        os.utime(path, (1, 1), follow_symlinks=False)
+    os.utime(ready.root / "run/miao/opened", (4_000_000_000, 4_000_000_000))    # so that all that the test itself wrote came before
+    (ready.folder / "calls").unlink()
+    capfd.readouterr()
+    return ready
+
+
+def close(capfd, *args, left=0):
+    capfd.readouterr()
+    assert cleanroom("close", *args) == left
+    heard = capfd.readouterr()
+    return [line[len("cleanroom: "):] for line in heard.out.splitlines()], heard.err
+
+
+def queue(box, *jobs):  # noqa: F811
+    box.write(STATE, json.dumps({"next": 9, "jobs": list(jobs), "reservation": None, "ended": []}))
+
+
+def state(box):  # noqa: F811
+    return json.loads(box.read(STATE))
+
+
+def ends(box, number):  # noqa: F811
+    """A job that ends by itself."""
+    now = state(box)
+    now["jobs"] = [one for one in now["jobs"] if one["id"] != number]
+    now["ended"].append({"id": number, "who": "film", "command": ["true"], "exit": 0, "how": "ended", "started": 2, "ended": 3, "name": None, "expect": None})
+    box.write(STATE, json.dumps(now))
+
+
+# Closed
+
+def test_the_steps_in_their_order(private, capfd):
+    lines, err = close(capfd)
+    assert (err, calls(private), lines) == ("", CLOSING, CLOSED)
+    assert PLACE not in private.read("proc/mounts") and "/data/work ext4 ro" in private.read("proc/mounts")
+
+
+def test_the_command_log_goes_to_memory_and_the_marks_go(private, capfd):
+    close(capfd)
+    assert private.read("etc/audit/auditd.conf") == AUDIT.replace("/data/work/log/audit", "/run/miao/audit")
+    assert (private.root / "run/miao/audit").stat().st_mode & 0o777 == 0o750
+    assert not (private.root / "run/miao/client").exists() and not (private.root / "run/miao/closing").exists()
+    assert private.read("run/miao/opened") == "c07\n"
+
+
+def test_with_no_drive_open_there_is_nothing_to_do(box, capfd):  # noqa: F811
+    assert close(capfd) == (["no private drive is open: nothing to do"], "")
+
+
+def test_a_drive_that_is_unlocked_but_not_mounted_is_locked(box, capfd):  # noqa: F811
+    box.write("dev/mapper/c07", "")
+    lines, _ = close(capfd)
+    assert calls(box) == ["cryptsetup close c07"] and lines[-1].startswith("c07 is closed and locked")
+
+
+def test_opened_again_in_the_same_start_its_programs_come_back(private, capfd):
+    close(capfd)
+    (private.folder / "calls").unlink()
+    assert active(private) == ["auditd", "systemd-journald"]
+    assert cleanroom("open", "c07") == 0
+    assert calls(private)[-1] == f"systemctl start {PAGE}" and PAGE in active(private)
+
+
+def test_the_cards_services_are_stopped(private, capfd):
+    services = private.root / "data/work/services"
+    services.mkdir()
+    private.write("data/work/services/talk.conf", "START=true\nSTOP=true\nHEALTH=true\nMAINTAINER=us\n")
+    (services / "talk.conf").chmod(0o600)
+    private.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={services}\n")
+    assert "stopped: the card's service talk, in-house-tools/page" in close(capfd)[0]
+
+
+# In use
+
+def stays_open(box, capfd, why, *args):  # noqa: F811
+    _, err = close(capfd, *args, left=3)
+    assert err == f"cleanroom: c07 stays open: {why}\n"
+    assert calls(box) == [] and box.read("run/miao/client") == "c07\n" and PAGE in active(box) and not (box.root / "run/miao/closing").exists()
+
+
+def test_a_job_keeps_it_open_and_is_named(private, capfd):
+    queue(private, {**job(7, "running"), "name": "scene"}, job(8, "waiting"))
+    stays_open(private, capfd, 'job 7 "scene" (film) runs, job 8 (film) waits: let them end, or close with --when-done or --stop-now')
+
+
+@pytest.mark.parametrize("path, group", [(f"{PLACE}/letter.txt", "user.slice"), (f"{TAKES}/one.mp4", "user.slice"), ("/data/work/card-queue/output/7.log", "user.slice")])
+def test_a_program_that_has_a_file_open_there_is_named_though_it_only_reads(private, capfd, path, group):
+    private.program(812, "less", path, "0100000", group)
+    stays_open(private, capfd, f"in use by less (812): {path}: end it, and close again")
+
+
+def test_a_terminal_that_stands_in_the_drive_is_named(private, capfd):
+    (private.root / "proc/813/fd").mkdir(parents=True)
+    os.symlink(PLACE, private.root / "proc/813/cwd")
+    private.write("proc/813/comm", "bash\n")
+    stays_open(private, capfd, f"in use by bash (813): {PLACE}: end it, and close again")
+
+
+def test_the_logs_and_the_page_are_its_own_business(private, capfd):
+    private.program(600, "auditd", f"{HELD}/log/audit/audit.log", group="system.slice/auditd.service")
+    private.program(602, "sh", f"{HELD}/boot/in-house-tools.page.log", group=f"system.slice/{PAGE}")
+    assert close(capfd)[0] == CLOSED
+
+
+# When done
+
+def test_when_done_waits_for_the_job_and_starts_no_other(private, capfd):
+    queue(private, job(7, "running"), job(8, "waiting"))
+    seen = []
+
+    def wait(_seconds):
+        now = state(private)
+        seen.append(([one["id"] for one in now["jobs"]], (now["reservation"] or {}).get("who"), private.read("run/miao/closing")))
+        if len(seen) == 3:
+            ends(private, 7)
+    from servertools import cleanroomclose
+    cleanroomclose.sleep = wait
+    lines, err = close(capfd, "--when-done")
+    assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "waiting for job 7 (film) to end; Ctrl-C leaves the drive open", *CLOSED]
+    assert seen == [([7], "ana", "c07\n")] * 3
+    assert state(private)["reservation"] is None and calls(private) == CLOSING
+
+
+def test_when_done_waits_for_other_programs_too(private, capfd):
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+    from servertools import cleanroomclose
+    cleanroomclose.sleep = lambda _seconds: (private.root / "proc/812/fd/3").unlink()
+    lines, _ = close(capfd, "--when-done")
+    assert lines == [f"waiting for less (812): {PLACE}/letter.txt to end; Ctrl-C leaves the drive open", *CLOSED]
+
+
+def test_stopped_by_hand_while_it_waits_the_drive_stays_open_and_work_goes_on(private, capfd):
+    queue(private, job(7, "running"))
+
+    def stop(_seconds):
+        raise KeyboardInterrupt
+    from servertools import cleanroomclose
+    cleanroomclose.sleep = stop
+    stays_open(private, capfd, "stopped by hand", "--when-done")
+    assert state(private)["reservation"] is None
+
+
+# Stop now
+
+def test_stop_now_stops_what_runs_and_what_waits(private, capfd, monkeypatch):
+    from servertools import cardbase
+    queue(private, job(7, "running"), job(8, "waiting"))
+    asked = []
+
+    def stopped(_clock, _seconds):
+        asked.append([one.get("stop") for one in state(private)["jobs"]])
+        ends(private, 7)
+    monkeypatch.setattr(cardbase.Clock, "sleep", stopped)
+    lines, err = close(capfd, "--stop-now")
+    assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "job 7 (film) is stopped", *CLOSED]
+    assert asked == [[True]] and state(private)["reservation"] is None
+
+
+def test_stop_now_stops_no_program_that_is_no_job(private, capfd):
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+    stays_open(private, capfd, f"in use by less (812): {PLACE}/letter.txt: end it, and close again", "--stop-now")
+
+
+# What was written meanwhile
+
+def test_what_was_written_to_the_machines_disks_is_listed(private, capfd):
+    private.write("data/work/stray.txt", "x")
+    os.utime(private.root / "run/miao/opened", (5, 5))
+    lines, _ = close(capfd, left=1)
+    assert "leak check: NOT OK: written to the machine's own disks while c07 was open:" in lines
+    assert any(line.endswith(" /data/work/stray.txt") for line in lines)
+    assert not any(PLACE in line for line in lines if "leak" in line or "T" in line[:12]) and lines[-1] == CLOSED[-1]
+
+
+# Not closed
+
+@pytest.mark.parametrize("call, where", [(CLOSING[0], "open"), (CLOSING[1], "open"), (CLOSING[4], "open"), (CLOSING[5], "unlocked")])
+def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(private, capfd, call, where):
+    (private.folder / "fails-once").write_text(call, encoding="utf-8")
+    _, err = close(capfd, left=4)
+    assert err == f"cleanroom: {call.split()[0]}: for the test; c07 is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it\n"
+    lines, err = close(capfd)
+    assert err == "" and lines[-1] == CLOSED[-1] and not list(private.root.glob("dev/mapper/*"))
+
+
+# Pulled out
+
+def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, capfd):
+    private.drives()
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+    (private.folder / "fails").write_text("cryptsetup close\n", encoding="utf-8")
+    lines, err = close(capfd, left=1)
+    assert calls(private) == [CLOSING[0], CLOSING[1], f"umount -l {TAKES}", "umount -l /data/work/card-queue", f"umount -l {PLACE}", "cryptsetup close c07"]
+    assert lines[0] == "c07 was pulled out while it was open: what was written in its last moments may be lost"
+    assert lines[-1] == "c07 is let go. Restart the machine now, before anything else: sudo reboot; then open c07 again and look at its files" and err == ""
+
+
+# Flags
+
+@pytest.mark.parametrize("args", [("close", "c07"), ("close", "--when"), ("close", "--when-done", "--stop-now")])
+def test_wrong_arguments_are_refused(box, capfd, args):  # noqa: F811
+    assert cleanroom(*args) == 2
+    assert "usage: cleanroom open CODE | status | close" in capfd.readouterr().err
