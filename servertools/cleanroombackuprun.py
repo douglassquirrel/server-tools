@@ -121,7 +121,7 @@ class _Run:
             raise Failed(f"not copied: {want} was not typed")
 
     def quiet(self):
-        """After the word is given: server-boot's programs and the card's services stopped, no one writing on /data/work, which is read-only until the restart; the leak check counts from here."""
+        """After the word is given: server-boot's programs and the card's services stopped, the backup writable and the command log on it, no one writing on /data/work, which is read-only until the restart; the leak check counts from here."""
         running = cleanroomsteps.running_programs()
         if running:
             self.back.append(lambda: cleanroomsteps.run("systemctl", "start", *running))
@@ -131,7 +131,14 @@ class _Run:
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
-        held = cleanroomchecks.holders(WORK)
+        cleanroomsteps.remount(COPY_AT, "rw")
+        before = cleanroomsteps.read_audit_conf()
+        self.back.append(lambda: cleanroomsteps.put_audit_conf(before))
+        cleanroomsteps.log_to(f"{COPY_AT}/{LOG}/audit")
+        self.back.append(cleanroomsteps.journal_as_before)
+        cleanroomsteps.journal_in_memory()
+        self.say(f"the command log is on {self.backup} now, and the journal in memory")
+        held = cleanroomchecks.holders(WORK)           # only now: until the command log is moved, auditd writes in /data/work/log
         if held:
             raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
         cleanroomsteps.make_work("ro")
@@ -140,14 +147,7 @@ class _Run:
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
 
     def copy(self):
-        """Make the backup writable, move the command log to it, copy, compare; the names that still differ afterwards."""
-        cleanroomsteps.remount(COPY_AT, "rw")
-        before = cleanroomsteps.read_audit_conf()
-        self.back.append(lambda: cleanroomsteps.put_audit_conf(before))
-        cleanroomsteps.log_to(f"{COPY_AT}/{LOG}/audit")
-        self.back.append(cleanroomsteps.journal_as_before)
-        cleanroomsteps.journal_in_memory()
-        self.say(f"the command log is on {self.backup} now, and the journal in memory")
+        """Copy, compare; the names that still differ afterwards."""
         self.say(f"copying {self.main} onto {self.backup} ...")
         _rsync("-aHAX", source=MAIN_AT, target=COPY_AT)
         left = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))

@@ -19,7 +19,6 @@ STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount
          "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, DRY, "systemctl restart auditd",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def drives(box, main="c07", backup="c08"):  # noqa: F811
@@ -86,7 +85,6 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
-@waiting
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -219,7 +217,6 @@ def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
 
 # The first time
 
-@waiting
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
@@ -336,7 +333,6 @@ def test_a_program_writing_on_the_work_disk_is_named_before_any_passphrase(pair,
     assert calls(pair) == []
 
 
-@waiting
 def test_the_programs_of_server_boot_are_stopped_before_the_copy_and_stay_stopped_until_the_restart(pair, capfd):
     with_a_program(pair)
     lines, err = backed_up(capfd)
@@ -407,7 +403,6 @@ def test_the_leak_check_counts_from_the_moment_the_machine_was_quiet(pair, capfd
     assert moments["old"] == 1_000_000 and (pair.root / "run/miao/opened").stat().st_mtime > 1_000_000
 
 
-@waiting
 def test_the_command_log_is_moved_off_the_work_disk_before_anyone_is_asked_whether_it_still_writes(pair, capfd, monkeypatch):
     """Found by trying it on a real machine: auditd writes in /data/work/log until the command log is moved, and the run was refused for it."""
     import shutil
@@ -418,7 +413,7 @@ def test_the_command_log_is_moved_off_the_work_disk_before_anyone_is_asked_wheth
 
     def moved(folder):
         move(folder)
-        shutil.rmtree(pair.root / "proc/1485")           # auditd opens its file in the new place
+        shutil.rmtree(pair.root / "proc/1485", ignore_errors=True)           # auditd opens its file in the new place
     monkeypatch.setattr(cleanroomsteps, "log_to", moved)
     lines, err = backed_up(capfd)
     assert err == "" and "/data/work is read-only until the next start" in lines
