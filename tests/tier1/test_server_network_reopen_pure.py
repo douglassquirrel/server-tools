@@ -96,3 +96,25 @@ def test_a_window_closed_after_a_reopening_is_judged_as_closed():
     checks = servernetworkstatus.status_checks(status, NOW)
     assert ("the set-up window", "closed", "closed at 2027-01-15T07:00:00Z", "ok") in said(checks)
     assert ("the link eth0", "down, no address", "down, no address", "ok") in said(checks)
+
+
+# Found on the Lima circle try, 20 December 2026: after a reopening and a restart an address was taken, as it should be, and network status said NOT OK.
+
+@pytest.mark.xfail(strict=True, reason=WAIT)
+@pytest.mark.parametrize("started, found, verdict", [
+    (["eth0: DHCPv4 address 192.0.2.5/24, gateway 192.0.2.1 acquired from 192.0.2.1"],
+     "an address was taken: eth0: DHCPv4 address 192.0.2.5/24, gateway 192.0.2.1 acquired from 192.0.2.1", "ok"),
+    ([], "no address was taken", "to note")])
+def test_an_address_taken_since_the_start_is_expected_when_the_network_was_reopened(started, found, verdict):
+    window = {"opened": "2027-01-12T08:00:00Z", "reopened": "2027-01-15T07:00:00Z"}
+    status = {**facts(), "connections": [], "started": started, "block": False, "blocked": 0, "last_blocked": "", "window": window}
+    checks = servernetworkstatus.status_checks(status, NOW)
+    assert ("the network since this start", "an address", found, verdict) in said(checks)
+
+
+def test_an_address_taken_since_the_start_is_still_not_ok_when_the_network_is_closed():
+    window = {"opened": "2027-01-12T08:00:00Z", "closed": "2027-01-15T07:00:00Z"}
+    status = {**facts(), "connections": [], "started": ["eth0: DHCPv4 address 192.0.2.5/24 acquired"], "block": False, "blocked": 0,
+              "last_blocked": "", "window": window}
+    found = "an address was taken: eth0: DHCPv4 address 192.0.2.5/24 acquired"
+    assert ("the network since this start", "no address was taken", found, "not ok") in said(servernetworkstatus.status_checks(status, NOW))
