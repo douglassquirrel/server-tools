@@ -169,7 +169,6 @@ def test_a_look_that_is_not_passed_opens_nothing(ready, capfd):
     assert "NOT OK: private drives since the start" in capfd.readouterr().out and calls(ready) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_passphrase_is_never_asked_for_away_from_a_terminal(ready, capfd, monkeypatch):
     """echo WORDS | cleanroom would put them in the command log; and with cleanroom | tail, sudo runs it in the background, where cryptsetup cannot keep what is typed off the screen (seen on
     the throwaway machine, 20 December 2026)."""
@@ -180,7 +179,6 @@ def test_a_passphrase_is_never_asked_for_away_from_a_terminal(ready, capfd, monk
     assert cleanroom("open", "c07", "--dry-run") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("piped", ["stdin", "stdout", "stderr", None])
 def test_a_terminal_is_one_at_all_three(monkeypatch, piped):
     from servertools import cleanroom as command

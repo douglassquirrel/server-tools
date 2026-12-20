@@ -39,6 +39,11 @@ def fail(words, code):
     return code
 
 
+def at_a_terminal():
+    """Whether all that is typed and said goes through a terminal. With only the output piped, sudo runs us in the background, and what is typed at cryptsetup's prompt is shown."""
+    return all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
+
+
 def _code(text):
     if not cleanroomchecks.CODE.fullmatch(text):
         raise argparse.ArgumentTypeError(f"{text!r}: a code is a letter and two or three digits, such as c07")
@@ -60,8 +65,8 @@ def _look(args, settings):
 
 def do_open(args):
     """Open the drive, or with --dry-run only look whether it may be opened; the exit code."""
-    if not args.dry_run and not sys.stdin.isatty():
-        raise Failed("the passphrase must be typed at a terminal, never piped in")
+    if not args.dry_run and not at_a_terminal():
+        raise Failed("the passphrase must be typed at a terminal, with nothing piped into cleanroom or out of it, or it could be seen")
     settings = cleanroomchecks.read_settings()
     well = _look(args, settings)
     if args.dry_run or not well:

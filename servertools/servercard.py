@@ -148,7 +148,7 @@ def check_clean(checkout, paths=None):
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.stdout:
         if paths:
-            raise Refused(f"server-card: card, server-job, server-boot, server-setup, leak-check or servertools/ has changes not committed in {checkout}: "
+            raise Refused(f"server-card: card, server-job, server-boot, server-setup, leak-check, cleanroom or servertools/ has changes not committed in {checkout}: "
                           "commit them first; nothing was installed", 144)
         raise Refused(f"server-card: {checkout} has changes not committed: commit them first; "
                       "nothing was installed", 144)
@@ -310,7 +310,7 @@ def install(settings, name, server, args):
     if who is None:
         projects = get_projects_folder(name, server)
         base = projects + "/server-tools"
-        checkout, project, paths = CHECKOUT, "server-tools", ("card", "server-job", "server-boot", "server-setup", "leak-check", "servertools")
+        checkout, project, paths = CHECKOUT, "server-tools", ("card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "servertools")
     else:
         base, checkout = setup_project(name, server, who, checkout_arg)
         project, paths = who, ()

@@ -43,7 +43,6 @@ def members(release):
         return sorted(name.rstrip("/") for name in names if name not in (".", ""))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_own_tools_are_written_as_a_release_file_named_for_the_project_and_the_commit(site, install, out, tmp_path, capfd):
     assert server_card("bundle", "--out", str(out)) == 0
     path = out / f"server-tools-{ID}.release"
