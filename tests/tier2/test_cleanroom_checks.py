@@ -1,0 +1,293 @@
+"""Tier 2: cleanroom, part 1 (question 88; PLAN.md, Settled 183): what must be so before a private drive is opened, looked at by open --dry-run, and status. Nothing here opens a drive.
+The machine is the invented one of the read-only tests, set up as a machine with private drives is: no-traces and read-only on, the network closed, /data/work a disk of its own. Stand-ins
+for lsblk (tests/stubs/cleanroom), ip (tests/stubs/network) and GRUB's programs (tests/stubs/readonly)."""
+import json
+import os
+import shutil
+
+import pytest
+from conftest import STUBS
+from test_server_read_only import LAYER, REAL, Machine
+
+from servertools import serverreadonly, serversetup
+
+pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+IN_MEMORY = "tmpfs /tmp tmpfs rw,nosuid,nodev 0 0\ntmpfs /var/tmp tmpfs rw,nosuid,nodev 0 0\n"
+RADIOS_OFF = "".join(f"install {name} /bin/false\n" for name in ("bluetooth", "btusb", "cfg80211"))
+DRIVE = {"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "c07", "model": "PSSD T7", "serial": "S5TXNS0T111111A"}
+BOX = {"path": "/dev/nvme1n1p1", "fstype": "ext4", "label": "work", "model": None, "serial": None}
+WELL = ["ok: the system disk: read-only, under a layer in memory (expected read-only, under a layer in memory)",
+        "ok: what is in memory: kept off the disks (expected kept off the disks)",
+        "ok: the network: closed (expected closed)",
+        "ok: /data/work: a disk of its own (expected a disk of its own)",
+        "ok: private drives since the start: none (expected none but c07)",
+        "ok: the drive c07: encrypted, PSSD T7, S5TXNS0T111111A (expected one, encrypted)",
+        "ok: the card's jobs: none (expected none)",
+        "ok: programs writing on /data/work: none (expected none)"]
+UNCHANGED = "--dry-run: nothing was changed"
+
+
+class Box(Machine):
+    def drives(self, *found):
+        (self.folder / "lsblk.json").write_text(json.dumps({"blockdevices": [BOX, *found]}), encoding="utf-8")
+
+    def program(self, number, name, path, flags="0100001", group="user.slice"):
+        """A program that has a file open."""
+        here = self.root / "proc" / str(number)
+        (here / "fd").mkdir(parents=True)
+        os.symlink(path, here / "fd/3")
+        self.write(f"proc/{number}/fdinfo/3", f"pos:\t0\nflags:\t{flags}\n")
+        self.write(f"proc/{number}/comm", f"{name}\n")
+        self.write(f"proc/{number}/cgroup", f"0::/{group}\n")
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    from servertools import cleanroom
+    found = Box(tmp_path, monkeypatch)
+    for name in ("CLEANROOM_TEST_DIR", "NETWORK_TEST_DIR"):
+        monkeypatch.setenv(name, str(tmp_path))
+    monkeypatch.setenv("PATH", ":".join(str(STUBS / name) for name in ("cleanroom", "readonly", "network")) + ":/usr/bin:/bin")
+    monkeypatch.setattr(serverreadonly, "ROOT", found.root)
+    monkeypatch.setattr(cleanroom, "ROOT", found.root, raising=False)
+    for name in ("ip.addr", "ip.route", "ip.route6"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    found.write("sys/class/net/eth0/flags", "0x1002\n")
+    found.write("etc/modprobe.d/server-tools-no-radio.conf", RADIOS_OFF)
+    found.write("etc/bash.bashrc", "shopt -s checkwinsize\n")
+    found.write("proc/swaps", "Filename\tType\tSize\tUsed\tPriority\n")
+    found.write("proc/sys/kernel/core_pattern", "|/bin/false\n")
+    found.write("etc/cleanroom.conf", "# what cleanroom puts in place\nCARD=/data/work/card-queue\nFOLDER=/data/work/film-director-tools/takes\n")
+    found.write("data/work/card-queue/card.conf", "OWNER=ana\n")
+    (found.root / "data/work/film-director-tools/takes").mkdir(parents=True)
+    assert serversetup.main(["no-traces", "on", "--here"]) == 0
+    assert serversetup.main(["read-only", "on", "--here", "--network-open"]) == 0
+    shutil.copytree(found.root / "etc", found.root / REAL / "etc", symlinks=True)
+    found.mounts(LAYER + IN_MEMORY)
+    found.drives(DRIVE)
+    yield found
+    for folder in found.root.rglob("grub.d"):
+        folder.chmod(0o755)
+
+
+def cleanroom(*args):
+    from servertools import cleanroom as command
+    return command.main(list(args))
+
+
+def everything(box):
+    return {str(path): os.readlink(path) if path.is_symlink() else path.read_bytes() for path in sorted(box.root.rglob("*")) if path.is_symlink() or path.is_file()}
+
+
+def look(capfd, *args, code="c07"):
+    """What open --dry-run says, and its exit code."""
+    capfd.readouterr()
+    left = cleanroom("open", code, "--dry-run", *args)
+    heard = capfd.readouterr()
+    assert heard.err == ""
+    assert all(line.startswith("cleanroom: ") for line in heard.out.splitlines())
+    return left, [line[len("cleanroom: "):] for line in heard.out.splitlines()]
+
+
+def refused_for(capfd, line, *args, code="c07"):
+    """The look is refused for this one line alone."""
+    left, lines = look(capfd, *args, code=code)
+    assert (left, [said for said in lines if said.startswith("NOT OK")]) == (3, [f"NOT OK: {line}"])
+    assert lines[-2:] == [f"open {code} NOT passed: 1 not ok, 7 ok, 0 to note", UNCHANGED]
+
+
+def refused(capfd, words, *args):
+    """Refused before anything is looked at."""
+    capfd.readouterr()
+    assert cleanroom(*args) == 3
+    assert capfd.readouterr() == ("", f"cleanroom: {words}; nothing was changed\n")
+
+
+# A machine that is ready
+
+def test_a_ready_machine_passes_and_nothing_is_changed(box, capfd):
+    before = everything(box)
+    assert look(capfd) == (0, [*WELL, "open c07 passed: 8 ok, 0 to note", UNCHANGED])
+    assert everything(box) == before
+
+
+def test_a_made_up_drive_for_oneself_is_looked_at_in_the_same_way(box, capfd):
+    box.drives({**DRIVE, "label": "i01"})
+    left, lines = look(capfd, code="i01")
+    assert left == 0 and "ok: the drive i01: encrypted, PSSD T7, S5TXNS0T111111A (expected one, encrypted)" in lines
+
+
+# The machine
+
+def test_a_writable_system_disk_is_refused(box, capfd):
+    box.mounts("/dev/vda1 / ext4 rw,relatime 0 0\n" + IN_MEMORY)
+    left, lines = look(capfd)
+    assert left == 3
+    assert "NOT OK: the system disk: writable (expected read-only, under a layer in memory)" in lines
+
+
+@pytest.mark.parametrize("path, text, found", [("proc/swaps", "Filename\tType\n/swap.img file 1 0 -2\n", "swap: /swap.img"),
+                                               ("proc/sys/kernel/core_pattern", "|/usr/share/apport/apport\n", "core dumps: go to |/usr/share/apport/apport")])
+def test_memory_that_could_reach_a_disk_is_refused_and_says_how(box, capfd, path, text, found):
+    box.write(path, text)
+    refused_for(capfd, f"what is in memory: {found} (expected kept off the disks)")
+
+
+def test_an_open_network_is_refused_and_says_what_is_open(box, capfd):
+    box.write("sys/class/net/eth0/flags", "0x1003\n")
+    (box.folder / "ip.addr").write_text("2: eth0    inet 192.168.1.5/24 scope global eth0\n", encoding="utf-8")
+    refused_for(capfd, "the network: the link eth0: up, 192.168.1.5/24 (expected closed)")
+
+
+def test_an_open_network_is_noted_where_it_is_told(box, capfd):
+    box.write("sys/class/net/eth0/flags", "0x1003\n")
+    left, lines = look(capfd, "--network-open")
+    assert left == 0
+    assert "to note: the network: open, as told: the link eth0: up, no address" in lines
+
+
+def test_a_network_that_cannot_be_read_is_not_taken_for_closed(box, capfd):
+    (box.folder / "ip.code").write_text("1", encoding="utf-8")
+    refused_for(capfd, "the network: cannot be read (expected closed)")
+
+
+def test_a_work_folder_that_is_no_disk_is_refused(box, capfd):
+    box.write("proc/mounts", box.read("proc/mounts").replace("/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n", ""))
+    refused_for(capfd, "/data/work: a folder of the system disk (expected a disk of its own)")
+
+
+# The drives
+
+def test_a_drive_that_is_not_in_is_refused(box, capfd):
+    box.drives()
+    refused_for(capfd, "the drive c07: not there: is it plugged in? (expected one, encrypted)")
+
+
+def test_two_drives_with_one_code_are_refused(box, capfd):
+    box.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "serial": "S5TXNS0T222222B"})
+    refused_for(capfd, "the drive c07: 2 drives have this code: S5TXNS0T111111A, S5TXNS0T222222B: unplug one (expected one, encrypted)")
+
+
+def test_a_drive_that_is_not_encrypted_is_refused(box, capfd):
+    box.drives({**DRIVE, "fstype": "ext4"})
+    refused_for(capfd, "the drive c07: NOT encrypted (ext4), PSSD T7, S5TXNS0T111111A (expected one, encrypted)")
+
+
+def test_another_drive_since_the_start_is_refused_until_a_restart(box, capfd):
+    box.write("run/miao/opened", "c08\n")
+    refused_for(capfd, "private drives since the start: c08: restart the machine first (expected none but c07)")
+
+
+def test_the_same_drive_may_be_opened_again(box, capfd):
+    box.write("run/miao/opened", "c07\n")
+    left, lines = look(capfd)
+    assert left == 0 and "ok: private drives since the start: c07, closed again (expected none but c07)" in lines
+
+
+@pytest.mark.parametrize("code, place", [("c08", "/mnt/client/c08"), ("i01", "/mnt/identity"), ("c07", "/mnt/client/c07")])
+def test_a_drive_that_is_open_now_is_refused(box, capfd, code, place):
+    box.write("proc/mounts", box.read("proc/mounts") + f"/dev/mapper/{code} {place} ext4 rw,nosuid,nodev 0 0\n")
+    refused(capfd, f"{code} is open at {place}: close it first: sudo cleanroom close", "open", "c07", "--dry-run")
+
+
+# The programs
+
+def test_a_job_of_the_card_is_refused_whether_it_runs_or_waits(box, capfd):
+    box.write("data/work/card-queue/state.json", json.dumps({"next": 9, "jobs": [{"id": 7, "state": "running"}, {"id": 8, "state": "waiting"}]}))
+    refused_for(capfd, "the card's jobs: 2 run or wait: card status says which (expected none)")
+
+
+def test_a_queue_that_cannot_be_read_is_not_taken_for_empty(box, capfd):
+    box.write("data/work/card-queue/state.json", "{")
+    refused_for(capfd, "the card's jobs: /data/work/card-queue/state.json cannot be read (expected none)")
+
+
+def test_a_program_that_writes_on_the_work_disk_is_named(box, capfd):
+    box.program(812, "python3", "/data/work/film-director-tools/takes/one.mp4")
+    refused_for(capfd, "programs writing on /data/work: python3 (812): /data/work/film-director-tools/takes/one.mp4 (expected none)")
+
+
+def test_what_cleanroom_moves_or_stops_itself_is_no_hindrance(box, capfd):
+    """The command log and the journal are moved, and the programs of server-boot stopped, before the disk is made read-only."""
+    box.program(600, "auditd", "/data/work/log/audit/audit.log", group="system.slice/auditd.service")
+    box.program(601, "systemd-journal", "/data/work/log/journal/ab/system.journal", "0100002", "system.slice/systemd-journald.service")
+    box.program(602, "python3", "/data/work/in-house-tools/boot/page.log", "0102001", "system.slice/server-boot-in-house-tools.page.service")
+    assert look(capfd)[0] == 0
+
+
+def test_a_program_that_only_calls_itself_auditd_is_named(box, capfd):
+    box.program(813, "auditd", "/data/work/x")
+    refused_for(capfd, "programs writing on /data/work: auditd (813): /data/work/x (expected none)")
+
+
+def test_reading_there_and_writing_elsewhere_are_no_hindrance(box, capfd):
+    box.program(814, "less", "/data/work/a", "0100000")
+    box.program(815, "vim", "/data/workshop/b")
+    assert look(capfd)[0] == 0
+
+
+# The settings
+
+def test_without_settings_it_is_refused(box, capfd):
+    (box.root / "etc/cleanroom.conf").unlink()
+    refused(capfd, "there is no /etc/cleanroom.conf: it names the folders that programs must write in", "open", "c07", "--dry-run")
+
+
+@pytest.mark.parametrize("line, why", [("COLOUR=red", "line 1: 'COLOUR' is no setting: the settings are CARD and FOLDER"),
+                                       ("FOLDER", "line 1: not KEY=value: 'FOLDER'"),
+                                       ("FOLDER=/home/ana", "line 1: FOLDER: /home/ana is not a folder under /data/work"),
+                                       ("FOLDER=/data/work/../../etc", "line 1: FOLDER: /data/work/../../etc is not a folder under /data/work"),
+                                       ("FOLDER=/data/work", "line 1: FOLDER: /data/work is not a folder under /data/work"),
+                                       ("FOLDER=/data/work/gone", "line 1: FOLDER: there is no folder /data/work/gone")])
+def test_a_wrong_line_in_the_settings_is_named(box, capfd, line, why):
+    box.write("etc/cleanroom.conf", line + "\n")
+    refused(capfd, f"/etc/cleanroom.conf: {why}", "open", "c07", "--dry-run")
+
+
+# Status
+
+def status(capfd):
+    capfd.readouterr()
+    return cleanroom("status"), capfd.readouterr()
+
+
+def test_status_with_no_drive_open(box, capfd):
+    assert status(capfd) == (0, ("cleanroom: no private drive is open, and none has been since the start\n", ""))
+
+
+def test_status_after_a_drive_was_closed(box, capfd):
+    box.write("run/miao/opened", "c07\n")
+    assert status(capfd) == (0, ("cleanroom: no private drive is open; c07 was, since the start: restart the machine before another is opened\n", ""))
+
+
+def test_status_with_a_drive_open(box, capfd):
+    box.write("run/miao/opened", "c07\n")
+    box.write("proc/mounts", box.read("proc/mounts") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
+    assert status(capfd) == (0, ("cleanroom: c07 is open at /mnt/client/c07\n", ""))
+
+
+# Refusals and flags
+
+@pytest.mark.parametrize("args", [("open", "c07", "--dry-run"), ("status",)])
+def test_it_needs_root(box, capfd, monkeypatch, args):
+    monkeypatch.setattr(os, "geteuid", lambda: 501)
+    refused(capfd, "it needs root: run it with sudo in front", *args)
+
+
+@pytest.mark.parametrize("code", ["C07", "c7", "c0007", "07c", "c07/..", "ana", ""])
+def test_a_code_that_is_none_is_refused(box, capfd, code):
+    assert cleanroom("open", code, "--dry-run") == 2
+    assert "a code is a letter and two or three digits, such as c07" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("args", [(), ("open",), ("open", "c07", "--dry"), ("open", "c07", "--network"), ("open", "c07", "c08"), ("status", "c07"), ("look",)])
+def test_wrong_arguments_are_refused(box, capfd, args):
+    assert cleanroom(*args) == 2
+    assert "usage: cleanroom" in capfd.readouterr().err
+
+
+def test_help_says_the_verbs_and_the_exit_codes(box, capfd):
+    assert cleanroom("--help") == 0
+    out = capfd.readouterr().out
+    assert all(words in out for words in ("cleanroom open CODE", "cleanroom status", "exit codes:"))
