@@ -222,7 +222,6 @@ def test_status_passes_when_it_is_on(machine, capfd):
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_a_writable_system_disk(machine, capfd):
     assert read_only("status") == 246
     assert capfd.readouterr() == (said(
@@ -232,7 +231,6 @@ def test_status_says_a_writable_system_disk(machine, capfd):
         "read-only status NOT passed: 2 not ok, 0 ok, 1 to note", verb="status"), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_between_on_and_the_restart(machine, capfd):
     read_only("on")
     capfd.readouterr()
@@ -242,7 +240,6 @@ def test_status_between_on_and_the_restart(machine, capfd):
     assert "ok: the next start: read-only too (expected read-only too)" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_between_off_and_the_restart(machine, capfd):
     machine.layered()
     read_only("off")

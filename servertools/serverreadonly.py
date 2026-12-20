@@ -204,8 +204,10 @@ def _checks(machine):
     """What status looks at."""
     disk, layer = "read-only, under a layer in memory", "read-only too"
     set_next = machine.is_set()
-    checks = [Check("the system disk", disk, disk if machine.layered else "writable", "ok" if machine.layered else "not ok"),
-              Check("the next start", layer, layer if set_next else "writable", "ok" if set_next else "not ok")]
+    off = "writable: read-only is off"
+    disk_now = disk if machine.layered else "writable until the restart" if set_next else off
+    checks = [Check("the system disk", disk, disk_now, "ok" if machine.layered else "not ok"),
+              Check("the next start", layer, layer if set_next else off, "ok" if set_next else "not ok")]
     if machine.layered:
         room = usage(ROOT / "run")
         share = room.used * 100 // room.total

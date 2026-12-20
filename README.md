@@ -1372,7 +1372,7 @@ by `dracut` and can do this by itself; nothing is installed.
 - **`on`** writes our file `/etc/default/grub.d/90-server-tools-read-only.cfg`, which puts the word `rd.overlay` on the kernel's command line, runs `update-grub`, and says what
   stays writable. It takes hold **at the next start**. It comes last in a set-up: it is refused before `network off` (or add `--network-open`), since anything set up
   afterwards would be gone at the next start. If GRUB does not take it, our file is taken back. **It is refused when `/data/work` is not a disk of its own** (a mount from a `/dev/` device): everything written there would be in the memory layer and gone at the next start, with no error; `--work-on-the-system-disk` goes on all the same, for a test machine.
-- **`status`** is ok (exit 0) when the system disk is read-only now, will be at the next start, and the layer is less than 80% full. The layer shares a fifth of the machine's
+- **`status`** is ok (exit 0) when the system disk is read-only now, will be at the next start, and the layer is less than 80% full. After `read-only off` it is not ok (246) and says `writable: read-only is off`: right while something is being set up, no fault. The layer shares a fifth of the machine's
   memory with everything else in `/run`; a machine that fills it fails in odd ways, and a restart empties it.
 - **`off`** opens the real system disk for a moment, takes our file away, runs `update-grub` there and closes it again. From the next start on the system disk is writable,
   **until `on` again**. This is the way to change or update anything on it.
@@ -2719,6 +2719,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `server-setup read-only status` now says `writable: read-only is off` after `read-only off`, and `writable until the restart` between `read-only on` and the restart (cast-tools). Exit codes are as they were: 246 until the system disk is read-only now and at the next start.
 - 20 December 2026: `leak-check` is new, a command of its own, for a machine after a private session: `search` says whether a word is anywhere on it, in memory or on its disks, and `written` lists what was written since it started to the disks that are kept. It goes with the release, beside `server-setup`.
 - 20 December 2026: `server-setup update`, `driver install` and `first-boot` are refused (244) while the server's system disk is read-only under `read-only on`: what they install would be gone at the next start, and a new kernel would stay on `/boot` without its modules. See "update" for the whole way, tried.
 - 20 December 2026: `server-setup no-traces on|status|off --here` is new: what is in a machine's memory is kept off its disk (no swap, no sleep or hibernation, no core dumps, no crash dump of the kernel, no bash history, `/var/tmp` in memory), from the next start on. Run it before `read-only on`. Tried across five restarts on a throwaway Ubuntu 26.04 machine.
