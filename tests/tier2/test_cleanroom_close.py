@@ -128,6 +128,17 @@ def test_the_logs_and_the_page_are_its_own_business(private, capfd):
     assert close(capfd)[0] == CLOSED
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_service_stopped_before_it_was_refused_is_said(private, capfd):
+    services = private.root / "data/work/services"
+    services.mkdir()
+    private.write("data/work/services/talk.conf", "START=true\nSTOP=true\nHEALTH=true\nMAINTAINER=us\n")
+    (services / "talk.conf").chmod(0o600)
+    private.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={services}\n")
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+    stays_open(private, capfd, f"in use by less (812): {PLACE}/letter.txt: end it, and close again (the card's service talk was stopped; card starts it when a job needs it)")
+
+
 # When done
 
 def test_when_done_waits_for_the_job_and_starts_no_other(private, capfd):
