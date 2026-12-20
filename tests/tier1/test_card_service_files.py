@@ -74,12 +74,13 @@ def test_card_conf_takes_a_services_folder():
     assert card.parse_conf("OWNER=ana\nSERVICES=services\n")["SERVICES"] == "services"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_conf_names_services_among_its_settings():
     with pytest.raises(card.CardError) as caught:
         card.parse_conf("OWNER=ana\nOWENR=bo\n")
     assert (caught.value.code, caught.value.message) == (
         120, ("card: card.conf line 2: unknown setting 'OWENR': the settings are OWNER, SHORT, GRACE, FREE, MEMORY, "
-             "SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW and SCOPE"))
+             "SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW, SCOPE and WORK_DISK"))
 
 
 def test_no_service_function_is_over_30_lines_with_its_docstring():
