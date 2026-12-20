@@ -214,7 +214,6 @@ LOOK = ('@@look@@\n@@lookwork@@ /dev/nvme1n1p1\n@@lookfull@@ 41%\n@@lookroot@@ o
         "@@look_end@@\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_monthly_look_is_said_after_the_rest_and_counted(here, expect, capfd):
     here.answers.call(1, answer().replace("@@end@@\n", LOOK + "@@end@@\n"))
     assert accept("--here", "--expect", expect) == 0
@@ -230,7 +229,6 @@ def test_the_monthly_look_is_said_after_the_rest_and_counted(here, expect, capfd
     assert said[-1] == "accept passed: 14 ok, 12 to note"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_disk_that_is_not_one_fails_the_whole_accept(here, expect, capfd):
     here.answers.call(1, answer().replace("@@end@@\n", LOOK.replace("@@lookwork@@ /dev/nvme1n1p1", "@@lookwork@@ ") + "@@end@@\n"))
     assert accept("--here", "--expect", expect) == 234

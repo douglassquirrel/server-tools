@@ -3,12 +3,10 @@ clock, before its own end marker; the facts hold it (`look`) only when the answe
 only when the facts hold it."""
 import copy
 
-import pytest
 from test_server_accept_judge import EXPECTED, FACTS
 
 from servertools import serveraccept, serverclock, serverexposure, serverlook
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LITTLE = ("@@cpu@@ -\n@@cores@@ 2\n@@threads@@ 2\n@@release@@ \n@@kernel@@ \n@@memory@@ \n@@modules@@\n@@edac@@ 0\n@@card@@\n@@cuda@@ \n"
           "@@pci@@\n@@disks@@\n@@errors@@\n@@links@@\n@@radios@@\n")
 CLOCK = "@@clock@@\n2026-12-19 12:23:15\n@@clockset@@\nTimezone=UTC\nNTP=no\n@@clock_end@@\n"
@@ -51,7 +49,6 @@ def test_the_judgement_is_as_before_when_the_facts_hold_no_look():
     assert [c[0] for c in judged()][-2:] == ["the network links", "the radios"]
 
 
-@WAITING
 def test_the_looks_checks_come_last_when_the_facts_hold_it():
     look, clock = serverlook.read_look(LOOK), serverclock.read_clock(CLOCK)
     plain = judged(clock=clock)
@@ -61,7 +58,6 @@ def test_the_looks_checks_come_last_when_the_facts_hold_it():
     assert len(with_look) == len(plain) + 7
 
 
-@WAITING
 def test_the_look_is_added_without_the_clock_too():
     plain = judged()
     assert len(judged(look=serverlook.read_look(LOOK))) == len(plain) + 7
