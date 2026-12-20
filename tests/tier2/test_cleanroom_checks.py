@@ -193,9 +193,20 @@ def test_a_drive_that_is_open_now_is_refused(box, capfd, code, place):
 
 # The programs
 
-def test_a_job_of_the_card_is_refused_whether_it_runs_or_waits(box, capfd):
-    box.write("data/work/card-queue/state.json", json.dumps({"next": 9, "jobs": [{"id": 7, "state": "running"}, {"id": 8, "state": "waiting"}]}))
-    refused_for(capfd, "the card's jobs: 2 run or wait: card status says which (expected none)")
+def job(number, state, pid=None):
+    """A job as card keeps it; of this test's own process, which lives, unless told."""
+    return {"id": number, "who": "film", "command": ["true"], "state": state, "pid": pid or os.getpid(), "added": 1, "started": 2 if state == "running" else None}
+
+
+@pytest.mark.parametrize("jobs, words", [([job(7, "running"), job(8, "waiting")], "2 run or wait"), ([job(8, "waiting")], "1 runs or waits")])
+def test_a_job_of_the_card_is_refused_whether_it_runs_or_waits(box, capfd, jobs, words):
+    box.write("data/work/card-queue/state.json", json.dumps({"next": 9, "jobs": jobs, "reservation": None, "ended": []}))
+    refused_for(capfd, f"the card's jobs: {words}: card status says which (expected none)")
+
+
+def test_a_job_that_a_power_cut_ended_is_no_hindrance(box, capfd):
+    box.write("data/work/card-queue/state.json", json.dumps({"next": 9, "jobs": [job(7, "running", pid=2**30)], "reservation": None, "ended": []}))
+    assert look(capfd)[0] == 0
 
 
 def test_a_queue_that_cannot_be_read_is_not_taken_for_empty(box, capfd):
