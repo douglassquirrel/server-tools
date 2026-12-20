@@ -8,6 +8,8 @@ import pytest
 from test_cleanroom_checks import DRIVE, box, cleanroom, everything  # noqa: F401
 from test_cleanroom_open import Terminal, calls
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 MAIN, COPY = "mnt/cleanroom-backup/main", "mnt/cleanroom-backup/copy"
 MARK = f"{COPY}/.cleanroom-pair"
 SOURCE, TARGET = f"/{MAIN}/", f"/{COPY}/"
@@ -15,7 +17,7 @@ EXCLUDES = "--exclude=/.cleanroom-pair --exclude=/.cleanroom-backup-log/"
 DRY = f"rsync -aHAXnci --delete {EXCLUDES} {SOURCE} {TARGET}"
 REAL = f"rsync -aHAX --delete {EXCLUDES} {SOURCE} {TARGET}"
 LISTED = ">f+++++++++ new.txt\n>fc.t...... changed.txt\n*deleting   gone.txt\n.d..t...... ./\n.f..t...... kept.txt\n"
-STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o nosuid,nodev /dev/mapper/c08 /{COPY}", DRY,
+STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o ro,nosuid,nodev /dev/mapper/c08 /{COPY}", DRY, f"mount -o remount,rw /{COPY}",
          "systemctl restart auditd", "systemctl restart systemd-journald", REAL, DRY, "systemctl restart auditd",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
@@ -85,6 +87,7 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
+@WAITING
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -216,6 +219,7 @@ def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
 
 # The first time
 
+@WAITING
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
@@ -254,3 +258,41 @@ def test_a_difference_after_the_copy_is_said_and_the_run_is_not_called_well(pair
     lines, _err = backed_up(capfd, left=1)
     assert "NOT the same after the copy: changed.txt: run cleanroom backup c07 c08 again after the restart" in lines
     assert calls(pair)[-4:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
+
+
+# More ways it can end (these tests came after the code that they cover)
+
+def test_the_same_drive_given_twice_is_refused_before_anything_is_looked_at(pair, capfd):
+    capfd.readouterr()
+    assert cleanroom("backup", "c07", "c07") == 3
+    assert capfd.readouterr().err == "cleanroom: the main drive and its backup must be two drives: c07 was given twice; nothing was changed\n"
+
+
+def test_a_private_drive_that_is_open_is_closed_first(pair, capfd):
+    pair.write("proc/mounts", pair.read("proc/mounts") + "/dev/mapper/c09 /mnt/client/c09 ext4 rw,nosuid,nodev 0 0\n")
+    capfd.readouterr()
+    assert cleanroom("backup", "c07", "c08") == 3
+    assert capfd.readouterr().err == "cleanroom: c09 is open at /mnt/client/c09: close it first: sudo cleanroom close; nothing was changed\n"
+
+
+def test_stopping_it_by_hand_at_the_question_puts_all_back(pair, capfd, monkeypatch):
+    def stopped(_question):
+        raise KeyboardInterrupt
+    monkeypatch.setattr("servertools.cleanroombackuprun.ask", stopped)
+    refused(pair, capfd, "stopped by hand")
+
+
+def test_something_written_to_the_machines_own_disks_is_said_and_the_run_is_not_called_well(pair, capfd, monkeypatch):
+    from servertools import leakcheck
+    monkeypatch.setattr(leakcheck, "written_since", lambda since, left_out: ([("/data/work/stray.txt", 5_000_000_000)], []))
+    lines, _ = backed_up(capfd, left=1)
+    assert "leak check: NOT OK: written to the machine's own disks while c07 and c08 were open:" in lines
+    assert any(line.endswith("/data/work/stray.txt") for line in lines)
+    assert lines[-1] == "c07 and c08 are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot"
+
+
+def test_a_drive_that_will_not_unmount_at_the_end_is_said_and_locking_is_tried_all_the_same(pair, capfd):
+    (pair.folder / "fails").write_text(f"umount /{COPY}\n", encoding="utf-8")
+    _lines, err = backed_up(capfd, left=4)
+    assert err.endswith("cleanroom: umount: for the test; c07 and c08 may still be unlocked: run cleanroom close, and restart the machine\n")
+    assert calls(pair)[-2:] == ["cryptsetup close c08", "cryptsetup close c07"]
