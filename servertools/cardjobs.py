@@ -4,7 +4,7 @@ import signal
 import subprocess
 import threading
 
-from servertools import cardstate
+from servertools import cardstate, cardworkdisk
 from servertools.cardbase import (
     KEPT,
     NAME_LONGEST,
@@ -73,8 +73,16 @@ def size_now(folder, job, state):
     return job_size(base, job["uses"], waits, state.get("loaded", {}))
 
 
+def check_work_disk(folder):
+    """Refuse the job if WORK_DISK is set but not mounted."""
+    place = folder.conf.get("WORK_DISK")
+    if place and not cardworkdisk.work_disk_mounted(place):
+        raise CardError(cardworkdisk.refusal(place), 130)
+
+
 def queue(folder, args, clock):
     """Put the job in the queue; with --no-wait, refuse instead if it cannot start now."""
+    check_work_disk(folder)
     with folder.changing(clock.now()) as state:
         job = new_job(state, args, clock.now())
         job["size"] = size_now(folder, job, state)
@@ -215,6 +223,12 @@ def run_queued(folder, job, clock):
             f"at most {format_duration(job['limit'])}.")
     while True:
         job = wait_turn(folder, number, clock)
+        try:
+            check_work_disk(folder)
+        except CardError:
+            with folder.changing(clock.now()) as state:
+                record_end(state, job, clock.now(), "could not start", None)
+            raise
         if not card_ready(folder, job, clock):
             continue
         say(f"job {number} starts: {describe(job)}")

@@ -5,7 +5,6 @@ from conftest import STUBS, card_main, other_job, read_state, write_state
 
 from servertools import cardworkdisk
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 REFUSED = ("card: the job is not run: /data/work is not a disk of its own, so anything written there would be lost at the next restart: "
            "restart the machine so that its disk is mounted, or tell qiang. Nothing was started.\n")
 
@@ -32,22 +31,20 @@ def run(clock, folder, *more):
                      "--", str(STUBS / "record-args"), "ran")
 
 
-@WAITING
 def test_a_job_is_refused_when_the_work_disk_is_not_mounted(clock, folder, disk, record, capsys):
     with_setting(folder)
     disk["mounted"] = False
     assert run(clock, folder) == 130
     assert capsys.readouterr().err == REFUSED
     assert not record.exists()
-    assert read_state(folder)["jobs"] == []
+    assert not (folder / "state.json").exists()   # refused before anything is queued: no state is written
 
 
-@WAITING
 def test_a_job_runs_when_the_work_disk_is_mounted(clock, folder, disk, record):
     with_setting(folder)
     assert run(clock, folder) == 0
     assert record.exists()
-    assert disk["asked"] == ["/data/work"]
+    assert disk["asked"] == ["/data/work", "/data/work"]   # when the job is taken and when its turn comes
 
 
 def test_without_the_setting_nothing_is_checked(clock, folder, disk, record):
@@ -57,7 +54,6 @@ def test_without_the_setting_nothing_is_checked(clock, folder, disk, record):
     assert disk["asked"] == []
 
 
-@WAITING
 def test_the_folder_named_is_the_one_asked_after_and_named_in_the_message(clock, folder, disk, record, capsys):
     with_setting(folder, "WORK_DISK=/srv/scratch")
     disk["mounted"] = False
@@ -66,7 +62,6 @@ def test_the_folder_named_is_the_one_asked_after_and_named_in_the_message(clock,
     assert capsys.readouterr().err == REFUSED.replace("/data/work", "/srv/scratch")
 
 
-@WAITING
 def test_a_refusal_with_no_wait_is_the_same_refusal(clock, folder, disk, record, capsys):
     with_setting(folder)
     disk["mounted"] = False
@@ -74,7 +69,6 @@ def test_a_refusal_with_no_wait_is_the_same_refusal(clock, folder, disk, record,
     assert capsys.readouterr().err == REFUSED
 
 
-@WAITING
 def test_a_job_already_waiting_is_kept_where_it_was(clock, folder, disk, record, stand_in_process):
     with_setting(folder)
     waiting = other_job(1, stand_in_process, state="waiting")
@@ -87,7 +81,6 @@ def test_a_job_already_waiting_is_kept_where_it_was(clock, folder, disk, record,
     assert state["next"] == 2
 
 
-@WAITING
 def test_the_next_job_runs_once_the_disk_is_back(clock, folder, disk, record):
     with_setting(folder)
     disk["mounted"] = False
@@ -108,7 +101,6 @@ def waits_behind_another_which_ends_with_the_disk_gone(clock, disk, stand_in_pro
     clock.at(60, gone)
 
 
-@WAITING
 def test_a_job_that_waited_is_not_started_if_the_disk_is_gone_by_its_turn(clock, folder, disk, record, stand_in_process, capsys):
     with_setting(folder)
     write_state(folder, jobs=[other_job(1, stand_in_process)])
@@ -119,7 +111,6 @@ def test_a_job_that_waited_is_not_started_if_the_disk_is_gone_by_its_turn(clock,
     assert read_state(folder)["jobs"] == []
 
 
-@WAITING
 def test_a_service_is_not_started_for_a_job_whose_disk_is_gone_by_its_turn(clock, folder, disk, record, stand_in_process, tmp_path, capsys):
     with_setting(folder)
     with_setting(folder, "SERVICES=services")
