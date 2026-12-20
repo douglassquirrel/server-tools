@@ -9,8 +9,6 @@ import pytest
 
 from servertools import leaksearch
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 WORD, OTHER = "leakmark-7Q2x", "othermark-99"
 
 
@@ -62,7 +60,7 @@ def test_the_place_of_the_first_hit_and_the_bytes_read_are_known(monkeypatch):
     assert (hits, size) == ({(0, ""): 210}, 200 + len(TEXT))
 
 
-@pytest.mark.parametrize("data", [gzip.compress(TEXT * 99)[:60], b"BZh9 not packed at all", zipped("a", TEXT)[:40], b"\x04\x22\x4d\x18lz4"])
+@pytest.mark.parametrize("data", [gzip.compress(bytes(range(256)) * 99)[:60], b"BZh9 not packed at all", zipped("a", TEXT)[:40], b"\x04\x22\x4d\x18lz4"])
 def test_a_file_that_cannot_be_unpacked_is_said(tmp_path, data):
     assert look(tmp_path, data) == ([], False)
 

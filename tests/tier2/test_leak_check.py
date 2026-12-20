@@ -10,8 +10,6 @@ from conftest import STUBS
 
 from servertools import leakcheck
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 WORD = "leakmark-7Q2x"
 ROOT = "49 1 253:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n"
 OTHERS = ("35 49 0:30 / /run rw,nosuid shared:13 - tmpfs tmpfs rw\n42 49 0:7 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw\n43 42 0:28 / /dev/shm rw shared:3 - tmpfs tmpfs rw\n"
@@ -19,7 +17,6 @@ OTHERS = ("35 49 0:30 / /run rw,nosuid shared:13 - tmpfs tmpfs rw\n42 49 0:7 / /
           "60 49 259:1 / /data/work rw,relatime shared:90 - ext4 /dev/nvme1n1p1 rw\n")
 LAYER = ("49 1 0:40 / / rw,relatime shared:1 - overlay LiveOS_rootfs rw,lowerdir=/run/rootfsbase,upperdir=/run/overlayfs\n"
          "70 35 253:1 / /run/rootfsbase ro,relatime shared:99 - ext4 /dev/vda1 ro\n")
-FORMS = ["its name", "text", "UTF-16", "hex", "gz", "xz", "zip"]
 STARTED = 1_800_000_000
 
 
