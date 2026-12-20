@@ -61,6 +61,11 @@ class _Opening:
         cleanroomsteps.remount(self.place, "rw")
         first = cleanroomsteps.own_folder(self.code, self.place)
         self.say(f"unlocked, and mounted at {self.place}")
+        try:
+            free, total = cleanroomsteps.free_space(self.place)
+            self.say(f"{self.code} has {free / 2**30:.1f} GiB free of {total / 2**30:.1f} GiB")
+        except OSError as error:
+            self.say(f"the free space of {self.code} could not be read: {error.strerror}")
         if first:
             self.say("the first time that this drive is opened here: its folder cleanroom was made")
 

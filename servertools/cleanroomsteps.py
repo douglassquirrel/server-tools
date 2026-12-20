@@ -183,6 +183,12 @@ LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound he
 HOLDS_AN_OVERLAY = ("ext4", "xfs")      # what the upper layer may lie on
 
 
+def free_space(place):
+    """(free, total) in bytes of the filesystem mounted at place: the free space is what a program may still write, as df says."""
+    held = os.statvfs(at(place))
+    return held.f_bavail * held.f_frsize, held.f_blocks * held.f_frsize
+
+
 def check_filesystem(code, place):
     """A Failed unless the filesystem on the drive can hold the upper layer of an overlay."""
     kind = next((found for _, where, found, _ in Machine().mounts if where == place), "")

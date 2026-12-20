@@ -64,7 +64,6 @@ def opened(capfd, code="c07", left=0):
 
 # Opened
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_steps_in_their_order(ready, capfd):
     lines, err = opened(capfd)
     assert err == "" and calls(ready) == OPENING
@@ -76,13 +75,11 @@ def test_the_steps_in_their_order(ready, capfd):
                      f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_free_space_of_the_drive_is_said_as_soon_as_it_is_mounted(ready, capfd):
     lines, _ = opened(capfd)
     assert lines[lines.index(f"unlocked, and mounted at {PLACE}") + 1] == "c07 has 40.0 GiB free of 100.0 GiB"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_free_space_cannot_be_read_is_still_opened_and_the_line_says_so(ready, capfd, monkeypatch):
     def broken(path):
         raise OSError(5, "Input/output error")
