@@ -3,7 +3,7 @@
 # is the folder $READONLY_TEST_DIR/root. Each call goes to $READONLY_TEST_DIR/calls, a line each, with the machine's folder left out of it. With NAME.code there,
 # the program says NAME.err on stderr and exits with that code, having done nothing.
 #   update-grub, and chroot R update-grub: make boot/grub/grub.cfg anew from the machine's (or R's) etc/default/grub.d, as GRUB's own does: the words of our file are
-#       in it or not. With own-boot there, /boot is a partition of its own, so it is the same one in a chroot.
+#       in it or not (with no-take there, never). With own-boot there, /boot is a partition of its own, so it is the same one in a chroot.
 #   mount --bind: fails with no-bind there.
 #   umount: is busy as many times as busy there has lines.
 #   mount -o remount,rw R and mount -o remount,ro R: R's etc/default/grub.d can be written, or not.
@@ -11,7 +11,8 @@ d=$READONLY_TEST_DIR; root=$d/root; name=${0##*/}
 echo "$name $*" | sed "s|$root||g" >> "$d/calls"
 if [ -e "$d/$name.code" ]; then cat "$d/$name.err" >&2 2>/dev/null; exit "$(cat "$d/$name.code")"; fi
 make_cfg() {
-  words=$(cat "$1"/etc/default/grub.d/*.cfg 2>/dev/null | grep -o 'rd\.overlay' | head -1)
+  words=$(cat "$1"/etc/default/grub.d/*.cfg 2>/dev/null | grep -oE 'rd\.overlay|systemd\.swap=0' | sort -u | tr '\n' ' ')
+  if [ -e "$d/no-take" ]; then words=; fi
   echo "linux /vmlinuz root=UUID=1 ro quiet $words" > "$2/boot/grub/grub.cfg"
 }
 case "$name" in
