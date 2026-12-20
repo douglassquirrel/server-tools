@@ -280,7 +280,7 @@ class _Run(serverplace.Place):
 
     def read(self):
         """The facts and 0, or None and the exit code, said."""
-        code, out, err = self.ask(READ, self.packages, TIME_LIMIT)
+        code, out, err = self.ask(READ, self.packages, TIME_LIMIT, keep_ssh_client=True)
         if code is None:
             print(f"server-setup: {self.name} did not answer within {TIME_LIMIT} seconds: nothing was read.", file=sys.stderr)
             return None, 203

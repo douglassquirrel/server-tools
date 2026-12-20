@@ -80,7 +80,7 @@ def test_a_user_who_is_not_root_reads_through_sudo(site, answers, dialog, capfd)
     as_user(site, "ana")
     answers.call(1, facts())
     assert first_boot("--dry-run") == 0
-    assert site.ssh_calls()[0][-1] == "sudo -n sh -s --"
+    assert site.ssh_calls()[0][-1] == 'sudo -n env "SSH_CLIENT=$SSH_CLIENT" sh -s --'
 
 
 def test_base_snaps_do_not_keep_snapd(site, answers, dialog, capfd):

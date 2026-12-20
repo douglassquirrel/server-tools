@@ -23,14 +23,17 @@ class Place:
         self.name, self.settings, self.server = name, settings, server
         self.here = server is None
 
-    def ask(self, script, words=(), limit=TIME_LIMIT):
-        """Run a script as root with these arguments: (exit code, stdout, stderr); the code is None past the limit."""
+    def ask(self, script, words=(), limit=TIME_LIMIT, keep_ssh_client=False):
+        """Run a script as root with these arguments: (exit code, stdout, stderr); the code is None past the limit. sudo drops SSH_CLIENT, the
+        address this ssh session comes from: with keep_ssh_client the script still sees it (the remote shell fills it in before sudo runs env)."""
         program = ["sh", "-s", "--", *words]
         if self.here:
-            argv = program if os.geteuid() == 0 else ["sudo", "-n", *program]
+            keep = ["env", f"SSH_CLIENT={os.environ.get('SSH_CLIENT', '')}"] if keep_ssh_client else []
+            argv = program if os.geteuid() == 0 else ["sudo", "-n", *keep, *program]
         else:
             command = servers.remote(program)
-            argv = servers.ssh_argv(self.settings, self.server, command if self.server["user"] == "root" else f"sudo -n {command}")
+            keep = 'env "SSH_CLIENT=$SSH_CLIENT" ' if keep_ssh_client else ""
+            argv = servers.ssh_argv(self.settings, self.server, command if self.server["user"] == "root" else f"sudo -n {keep}{command}")
         try:
             done = subprocess.run(argv, input=script, capture_output=True, text=True, timeout=limit, check=False)
         except subprocess.TimeoutExpired:

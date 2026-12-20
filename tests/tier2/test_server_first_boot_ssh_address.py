@@ -30,7 +30,6 @@ def dialog(tmp_path, monkeypatch):
     return found
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_user_who_is_not_root_reads_with_the_sessions_address_kept(site, answers, dialog, capfd):
     as_user(site, "ana")
     answers.call(1, with_ufw(done()))
@@ -38,7 +37,6 @@ def test_a_user_who_is_not_root_reads_with_the_sessions_address_kept(site, answe
     assert site.ssh_calls()[0][-1] == READ_AS_USER
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_guard_leaves_the_firewall_off_for_a_session_from_outside_the_home_network(site, answers, dialog, capfd):
     as_user(site, "ana")
     answers.call(1, with_ufw(done(), ssh_from="203.0.113.9"))
