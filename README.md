@@ -65,6 +65,9 @@ and no time limit, as a systemd unit of its own (a page that answers on 127.0.0.
 The fourteenth is **`leak-check`**, run on the machine itself after a private session: whether a marker word is anywhere on it, in memory or on its disks, and what was
 written to the disks that are kept since it started.
 
+The fifteenth is **`cleanroom`**, run on the machine itself: it opens and closes every encrypted private drive, so that a session's files, its command log and what programs write land on the drive, and
+nothing is left on the machine.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -784,7 +787,7 @@ For the box that has no network (Miao after `network off`): a project's committe
 stick and installed there with `card install-release` (below). It runs on the Mac, uses no ssh and no settings file, and writes
 `FOLDER/PROJECT-ID.release` (ID: the commit's first 12 characters), **never over a file** (144), written whole (a `.partial` renamed) and
 read back through the same checks `install-release` makes before it is kept. The first form is server-tools' own tools
-(`card`, `server-job`, `server-boot`, `servertools/`, from this checkout; changes not committed there refuse it, as `install` does);
+(`card`, `server-job`, `server-boot`, `server-setup`, `leak-check`, `cleanroom`, `servertools/`, from this checkout; changes not committed there refuse it, as `install` does);
 the second, another project's whole committed tree, from FOLDER's latest commit or `--commit REF` (a name `server-tools` is refused:
 the own tools are the first form). `--dry-run` says the file's name and writes nothing.
 
@@ -2014,6 +2017,93 @@ that something else is mounted over; other machines' disks (said as `not looked 
 | 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand |
 | 4 | refused: nothing was looked at |
 
+## cleanroom
+
+```
+cleanroom open CODE [--network-open] [--dry-run]
+cleanroom close [--when-done | --stop-now]
+cleanroom status
+```
+
+Opens and closes every private drive, at a machine itself, as root, so that nothing private is left on the machine. A private drive is encrypted (LUKS, with an ext4 filesystem on it) and
+its label is a code, such as `c07`: a letter and two or three digits, never a name. A code that begins with `i` is one's own and opens at `/mnt/identity`; any other opens at
+`/mnt/client/CODE`. One drive is open at a time, and after one was open the machine is restarted before another is. It needs `cryptsetup` and `lsblk`, which Ubuntu has.
+
+**The machine must be set up for it first:** `server-setup log on` and `log-folders`, `no-traces on`, `network off`, `read-only on`, and `/data/work` a disk of its own. And `/etc/cleanroom.conf`, written while
+the system disk can be written, names the folders that programs must write in during a session, each under `/data/work`:
+
+```
+CARD=/data/work/card-queue
+FOLDER=/data/work/in-house-tools/direct
+```
+
+`CARD` is card's own folder (its `card.conf` is brought along at each opening; a `SERVICES` in it must be a whole path), and there is one `FOLDER` line for each other.
+
+**`open`** looks first, at nine things, and says each: the system disk is read-only; what is in memory is kept off the disks; the network is closed (`--network-open` goes on all the same, for a
+test machine); the command log is kept; `/data/work` is a disk of its own; no other private drive was open since the start; the drive is in, once, and encrypted; card has no job; and no
+program writes on `/data/work`. If one is not so, nothing is changed. `--dry-run` stops there. Then, in this order:
+
+1. The passphrase, at `cryptsetup`'s own prompt, which shows nothing. `cleanroom` never holds it. It is asked for only at a terminal, with nothing piped in or out (no `| tail`, no `2> FILE`): with a pipe, `sudo` runs the program in the background, and what is typed is then shown.
+2. The drive is mounted. `server-boot`'s programs and the services that card has loaded are stopped.
+3. The command log goes to the drive from here on, and the journal stays in memory.
+4. `/data/work` is made read-only, **until the next start**.
+5. Each folder of `/etc/cleanroom.conf` gets the drive's own in its place, so programs write where they always do, and it lands on the drive. A program that writes anywhere else on `/data/work` fails at once.
+6. `/run/miao/client` holds the code (a client's drive only), and the programs of `server-boot` are started again, with their output on the drive.
+
+If a step fails, all is put back, last first, and the drive is locked. What `cleanroom` keeps on the drive is in its folder `cleanroom/`: `log/audit`, `boot`, `work` and `code`.
+
+**`close`** locks the drive. It never unmounts by force, and never says "unplug it" before the drive is locked.
+
+- **Plain:** refused while a job of card runs or waits, or a program has a file open on the drive or stands in one of its folders: it names them, and the drive stays open. Services that card has loaded may have been stopped by then, which it says.
+- **`--when-done`:** nothing new starts (`/run/miao/closing` says so to programs that look, and card is held), jobs that wait are taken off the queue, and what runs is let finish. Ctrl-C leaves the drive open.
+- **`--stop-now`:** the same, and card's jobs are stopped as `card stop` does. Other programs are only named.
+
+Then the services and programs are stopped, the command log goes to memory, the drive is unmounted and locked, and it says whether anything was written to the machine's own disks while the drive
+was open. Afterwards **restart the machine** before any other work: until then `/data/work` is read-only and what programs had in memory may still be there.
+
+**If it ends badly:** after a power cut, just start the machine: nothing of the session is on it, and the drive opens again as before. If the drive was pulled out, run `cleanroom close`, which lets it go, and
+restart.
+
+**What it does not do:** it does not make a drive, copy files to one, or close the network. Programs' leftovers in memory last until the restart. Terminal recordings (`log on`) are made for ssh sessions
+only, so what is typed at the machine's own keyboard is in the command log as programs started, and the screen is not recorded.
+
+On a throwaway Ubuntu 26.04 machine with a pretend USB drive, 20 December 2026 (its network open, so `--network-open`; the nine lines of the look left out; a job was running and one waiting when it was closed):
+
+```
+$ sudo ./cleanroom open c07 --network-open
+cleanroom: open c07 passed: 8 ok, 1 to note
+cleanroom: type the drive's passphrase: nothing is shown as you type
+Enter passphrase for /dev/sda:
+cleanroom: unlocked, and mounted at /mnt/client/c07
+cleanroom: the first time that this drive is opened here: its folder cleanroom was made
+cleanroom: stopped for now: in-house-tools/page
+cleanroom: the command log is on the drive now, and the journal in memory
+cleanroom: /data/work is read-only until the next start
+cleanroom: on the drive, in their place: /data/work/card-queue, /data/work/in-house-tools/direct
+cleanroom: started again, with its output on the drive: in-house-tools/page
+cleanroom: c07 is open at /mnt/client/c07. When you are done: sudo ./cleanroom close
+$ sudo ./cleanroom close
+cleanroom: c07 stays open: job 1 "scene" (film) runs, job 2 "later" (film) waits: let them end, or close with --when-done or --stop-now
+$ sudo ./cleanroom close --when-done
+cleanroom: job 2 "later" (film) was waiting, and is taken off the queue
+cleanroom: waiting for job 1 "scene" (film) to end; Ctrl-C leaves the drive open
+cleanroom: stopped: the card's service talk, in-house-tools/page
+cleanroom: the command log is in memory now, until the next start
+cleanroom: leak check: NOT OK: written to the machine's own disks while c07 was open:
+cleanroom: 2026-12-20T12:39:18Z /mnt/usb-images/pretend-usb-0.img
+cleanroom: c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot
+```
+
+(The file named there is the pretend drive itself, which that machine keeps on a disk of its own.)
+
+| Exit code | What |
+|---|---|
+| 0 | all is well |
+| 1 | `open`: the drive is open, but a program did not start again; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
+| 2 | bad arguments |
+| 3 | refused, not opened, or not closed: all is as it was |
+| 4 | stopped half way. `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
+
 ## server-boot
 
 ```
@@ -2719,6 +2809,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `cleanroom` is new, a command of its own for a machine with encrypted private drives: `open CODE`, `close` (`--when-done`, `--stop-now`) and `status`. While a drive is open the command log and the folders named in `/etc/cleanroom.conf` are on it, and `/data/work` is read-only. It goes with the release, beside `leak-check`. Tried on a throwaway machine with pretend drives, not yet on a real one.
 - 20 December 2026: `leak-check written` now looks at disks that are read-only by now too, the real system disk under `read-only on` (`/run/rootfsbase`) among them: it used to pass over them, so what was written to a disk before it was made read-only was not listed.
 - 20 December 2026: `server-setup read-only status` now says `writable: read-only is off` after `read-only off`, and `writable until the restart` between `read-only on` and the restart (cast-tools). Exit codes are as they were: 246 until the system disk is read-only now and at the next start.
 - 20 December 2026: `leak-check` is new, a command of its own, for a machine after a private session: `search` says whether a word is anywhere on it, in memory or on its disks, and `written` lists what was written since it started to the disks that are kept. It goes with the release, beside `server-setup`.
