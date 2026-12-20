@@ -100,7 +100,6 @@ def test_a_window_closed_after_a_reopening_is_judged_as_closed():
 
 # Found on the Lima circle try, 20 December 2026: after a reopening and a restart an address was taken, as it should be, and network status said NOT OK.
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 @pytest.mark.parametrize("started, found, verdict", [
     (["eth0: DHCPv4 address 192.0.2.5/24, gateway 192.0.2.1 acquired from 192.0.2.1"],
      "an address was taken: eth0: DHCPv4 address 192.0.2.5/24, gateway 192.0.2.1 acquired from 192.0.2.1", "ok"),

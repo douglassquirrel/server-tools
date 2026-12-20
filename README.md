@@ -1279,8 +1279,27 @@ the next start. If it stops part way (a file it cannot remove, a boot image that
 and it says the network may stay down at the next start), it ends 239, and **run again finishes the job**. With nothing of `network off`'s left, it says so
 and does nothing. It is the same program from the T7's `tools/` folder, so it is there if the box's own copy is damaged.
 
+On a throwaway Ubuntu 26.04 machine with one wired link, 20 December 2026 (the wrong word first, then the right one):
+
+```
+$ sudo ./server-setup network reopen --here
+server-setup: here: network reopen: found: closed by network off: /etc/modprobe.d/server-tools-no-radio.conf, /etc/systemd/network/00-server-tools-off.network, /etc/dracut.conf.d/90-server-tools-off.conf
+This opens every network of this machine again, undoing what network off did: it removes the 3 files that keep it closed. It does not touch the firewall, ssh or any network's name or password. Type reopen to go on: reopen
+server-setup: here: network reopen: removed /etc/modprobe.d/server-tools-no-radio.conf
+server-setup: here: network reopen: removed /etc/systemd/network/00-server-tools-off.network
+server-setup: here: network reopen: making the boot image anew without that file: about a minute
+server-setup: here: network reopen: removed /etc/dracut.conf.d/90-server-tools-off.conf, and made the boot image anew
+server-setup: here: network reopen: ok: the Wi-Fi and Bluetooth modules: free to load at the next start (expected free to load at the next start)
+server-setup: here: network reopen: ok: the links at the next start: free to come up (expected free to come up)
+server-setup: here: network reopen: network reopen passed: 2 ok, 0 to note
+server-setup: here: network reopen: restart now, so that the links come up and the radios and their modules are loaded
+```
+
+Typing `no` at the question said `not confirmed: nothing was changed` (238); run again at once, it said `nothing to do: nothing network off did is left`. After the
+restart the link was up with its address and route, and `network status` said `ok: the set-up window: reopened at 2026-12-20T01:43:25Z (expected open again)`.
+
 After the restart, `network status` reads the reopened record: each link up with an address, each radio on, a default route, the modules free to load,
-the links free to come up, and the window `open again`. `network open --days N` after a reopening starts or extends a window as before; `network off`
+the links free to come up, an address taken since the start (expected now, a note if none), and the window `open again`. `network open --days N` after a reopening starts or extends a window as before; `network off`
 after it closes everything again (and drops the reopening from the record).
 
 ### stick
@@ -2533,7 +2552,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
-- 20 December 2026: `server-setup network reopen --here` is new (qiang's Request 18): the way back from `network off`, at the machine's own keyboard only. It removes only the files `network off` wrote, unblocks the radios, turns NetworkManager's networking on where it runs, makes the boot image anew where `network off` had, writes the reopening in the set-up window's record, and says to restart; `network status` then reads the network as open again. It never touches the firewall, ssh or a network's name or password. Refused over ssh, in tmux or screen, and under the read-only root (238, with the lines to type first); run again after a part-way stop (239) it finishes. `network off` now names it before its long last-resort line, which is unchanged. The whole circle on a throwaway Ubuntu machine is being tried (result to follow); **not tried with Wi-Fi or Bluetooth**.
+- 20 December 2026: `server-setup network reopen --here` is new (qiang's Request 18): the way back from `network off`, at the machine's own keyboard only. It removes only the files `network off` wrote, unblocks the radios, turns NetworkManager's networking on where it runs, makes the boot image anew where `network off` had, writes the reopening in the set-up window's record, and says to restart; `network status` then reads the network as open again. It never touches the firewall, ssh or a network's name or password. Refused over ssh, in tmux or screen, and under the read-only root (238, with the lines to type first); run again after a part-way stop (239) it finishes. `network off` now names it before its long last-resort line, which is unchanged. Tried on a throwaway Ubuntu machine, the whole circle (off, restart, status, reopen, restart, status, off, status, reopen; `kept-scripts/try-network-circle.sh`); **not tried with Wi-Fi or Bluetooth** (the machine has no radio).
 - 20 December 2026: `accept --burn-in disks` (and `all`) now ends `NOT passed` when a disk's health cannot be read (no `smartctl`, or it says nothing): that disk's line is `NOT OK`, exit 236. It used to be `to note` and the run passed. Install `smartmontools` (the packages on the T7, `stick fill --programs`) before the disks' test. The memory and card parts and plain `accept` are unchanged.
 - 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
 - 20 December 2026: `server-setup first-boot`'s firewall step now refuses a session that comes from outside the home network, as it was meant to: its read ran under `sudo`, which drops `SSH_CLIENT`, so the guard had never seen an address. A session whose address sshd cannot tell (a Lima machine's tunnel says `UNKNOWN`) leaves the firewall off, with a note. The step itself was tried on a clone of the Lima machine: on, one rule, ssh answers, a restart keeps it, a second run changes nothing; `sudo ufw disable` at the keyboard turns it off.

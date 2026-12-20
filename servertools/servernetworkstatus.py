@@ -121,7 +121,7 @@ def status_checks(facts, now):
     reopened = "reopened" in window and "closed" not in window
     checks = servernetwork.open_checks(facts) if reopened else servernetwork.closed_checks(facts)
     checks.append(_connections_check(facts["connections"]))
-    checks.append(_started_check(facts["started"]))
+    checks.append(_started_check(facts["started"], reopened))
     checks.append(_outgoing_check(facts["block"], facts["blocked"], facts["last_blocked"]))
     checks.append(_window_check(facts["window"], now))
     if "exposure" in facts:
@@ -138,7 +138,10 @@ def _connections_check(conns):
     return Check("connections with other machines", "none", "none", "ok")
 
 
-def _started_check(started):
+def _started_check(started, reopened=False):
+    if reopened:
+        found_str = "an address was taken: " + "; ".join(started) if started else "no address was taken"
+        return Check("the network since this start", "an address", found_str, "ok" if started else "to note")
     if started:
         found_str = "an address was taken: " + "; ".join(started)
         return Check("the network since this start", "no address was taken", found_str, "not ok")
