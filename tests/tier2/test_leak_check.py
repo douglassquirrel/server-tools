@@ -15,7 +15,7 @@ ROOT = "49 1 253:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n"
 OTHERS = ("35 49 0:30 / /run rw,nosuid shared:13 - tmpfs tmpfs rw\n42 49 0:7 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw\n43 42 0:28 / /dev/shm rw shared:3 - tmpfs tmpfs rw\n"
           "45 49 0:27 / /sys rw shared:5 - sysfs sysfs rw\n54 49 0:26 / /proc rw shared:12 - proc proc rw\n31 49 0:36 / /tmp rw shared:16 - tmpfs tmpfs rw\n"
           "60 49 259:1 / /data/work rw,relatime shared:90 - ext4 /dev/nvme1n1p1 rw\n")
-LAYER = ("49 1 0:40 / / rw,relatime shared:1 - overlay LiveOS_rootfs rw,lowerdir=/run/rootfsbase,upperdir=/run/overlayfs\n"
+LAYER = ("49 1 0:40 / / rw,relatime shared:1 - overlay LiveOS_rootfs rw,lowerdir=/run/rootfsbase,upperdir=/run/initramfs/overlay/overlayfs\n"
          "70 35 253:1 / /run/rootfsbase ro,relatime shared:99 - ext4 /dev/vda1 ro\n")
 STARTED = 1_800_000_000
 
@@ -129,16 +129,31 @@ def test_several_words_one_a_line(machine, capfd):
     assert lines(capfd)[1:] == ["NOT OK: word 2: /data/work/a", "NOT OK: word 1: /data/work/b", "NOT OK: word 2: /data/work/b", SELF_WELL, "search NOT passed: 2 places hold a word"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_under_the_read_only_disk_the_layer_and_the_real_disk_are_looked_at(machine, capfd):
     machine.mounts(LAYER + OTHERS)
-    machine.write("run/overlayfs/etc/made", WORD)
+    for name in ("var/log", "var/tmp"):      # what is written there lands in the layer, and is found at its place in it
+        (machine.root / "run/initramfs/overlay/overlayfs" / name).mkdir(parents=True)
+        (machine.root / name).rmdir()
+        os.symlink(machine.root / "run/initramfs/overlay/overlayfs" / name, machine.root / name)
+    machine.write("run/initramfs/overlay/overlayfs/etc/made", WORD)
     machine.write("run/rootfsbase/etc/there", WORD)
     machine.write("etc/made", WORD)
     assert search() == 1
     said = lines(capfd)
     assert said[0] == "looking in /data/work, /dev/shm, /run, /run/rootfsbase, /tmp"
-    assert said[1:3] == ["NOT OK: word 1: /run/overlayfs/etc/made", "NOT OK: word 1: /run/rootfsbase/etc/there"]
+    assert said[1:3] == ["NOT OK: word 1: /run/initramfs/overlay/overlayfs/etc/made", "NOT OK: word 1: /run/rootfsbase/etc/there"]
+    assert SELF_WELL in said
     assert "NOT OK: word 1: /etc/made" not in said
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_small_folders_of_systemd_are_looked_in_and_counted(machine, capfd):
+    machine.mounts(ROOT + OTHERS + "".join(f"9{n} 35 0:9{n} / /run/credentials/{name}.service ro shared:9 - tmpfs none ro\n" for n, name in enumerate(("a", "b"))))
+    machine.write("run/credentials/b.service/key", WORD)
+    assert search() == 1
+    said = lines(capfd)
+    assert said[:2] == [f"looking in {PLACES}, and 2 places under /run/credentials", "NOT OK: word 1: /run/credentials/b.service/key"]
 
 
 def test_a_disk_mounted_twice_is_looked_at_once(machine, capfd):
