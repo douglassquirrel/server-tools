@@ -105,11 +105,12 @@ def do_backup(args):
         raise Failed("the passphrase must be typed at a terminal, with nothing piped into cleanroom or out of it, or it could be seen")
     if args.main == args.backup:
         raise Failed(f"the main drive and its backup must be two drives: {args.main} was given twice")
+    settings = cleanroomchecks.read_settings()
     machine = Machine()
     now = cleanroomchecks.open_now(machine)
     if now:
         raise Failed(f"{now[0]} is open at {now[1]}: close it first: sudo cleanroom close")
-    checks = cleanroomchecks.look_for_backup(args.main, args.backup, machine, args.network_open)
+    checks = cleanroomchecks.look_for_backup(args.main, args.backup, machine, args.network_open, settings)
     words, well = serverreport.total(f"backup {args.main} {args.backup}", checks)
     for line in (*map(serverreport.line, checks), words):
         say(line)
@@ -117,7 +118,7 @@ def do_backup(args):
         say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")
         return 0 if well else 3
     try:
-        return cleanroombackuprun.backup_drives(args.main, args.backup, args.adopt, args.allow_deletions, say)
+        return cleanroombackuprun.backup_drives(args.main, args.backup, args.adopt, args.allow_deletions, say, settings)
     except cleanroombackuprun.Stopped as stopped:
         return fail(str(stopped), stopped.code)
 

@@ -19,7 +19,6 @@ STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount
          "systemctl restart auditd", "systemctl restart systemd-journald", REAL, DRY, "systemctl restart auditd",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def drives(box, main="c07", backup="c08"):  # noqa: F811
@@ -53,12 +52,11 @@ def backed_up(capfd, *args, left=0, code="c07 c08"):
     assert cleanroom("backup", *code.split(), *args) == left
     heard = capfd.readouterr()
     lines = [line[len("cleanroom: "):] for line in heard.out.splitlines()]
-    return lines[8:] if lines[:1] != ["type the passphrase of c07, then that of c08: nothing is shown as you type"] else lines, heard.err
+    return lines[10:] if lines[:1] != ["type the passphrase of c07, then that of c08: nothing is shown as you type"] else lines, heard.err
 
 
 # Looked at
 
-@waiting
 def test_the_dry_run_looks_at_the_machine_and_the_two_drives_and_changes_nothing(pair, capfd):
     before = everything(pair)
     assert cleanroom("backup", "c07", "c08", "--dry-run") == 0
@@ -87,7 +85,6 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
-@waiting
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -220,7 +217,6 @@ def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
 
 # The first time
 
-@waiting
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
@@ -321,7 +317,6 @@ def with_a_service(pair):
     pair.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={services}\n")
 
 
-@waiting
 def test_the_dry_run_names_a_job_of_the_card_and_changes_nothing(pair, capfd):
     pair.write("data/work/card-queue/state.json", '{"next": 9, "jobs": [{"id": 7, "who": "film", "name": "x", "command": ["sleep"], "state": "running", "pid": 1, "limit": 60, "stoppable": false, "queued": 1.0, "started": 2.0, "uses": [], "keeps": []}], "reservation": null, "ended": []}')
     assert cleanroom("backup", "c07", "c08") == 3
@@ -330,7 +325,6 @@ def test_the_dry_run_names_a_job_of_the_card_and_changes_nothing(pair, capfd):
     assert lines[-1] == "nothing was changed" and calls(pair) == []
 
 
-@waiting
 def test_a_program_writing_on_the_work_disk_is_named_before_any_passphrase(pair, capfd):
     pair.program(812, "python3", "/data/work/film-director-tools/takes/one.mp4")
     assert cleanroom("backup", "c07", "c08") == 3
@@ -339,7 +333,6 @@ def test_a_program_writing_on_the_work_disk_is_named_before_any_passphrase(pair,
     assert calls(pair) == []
 
 
-@waiting
 def test_the_programs_of_server_boot_are_stopped_before_the_copy_and_stay_stopped_until_the_restart(pair, capfd):
     with_a_program(pair)
     lines, err = backed_up(capfd)
@@ -349,14 +342,12 @@ def test_the_programs_of_server_boot_are_stopped_before_the_copy_and_stay_stoppe
     assert PAGE not in active(pair) and f"systemctl start {PAGE}" not in steps
 
 
-@waiting
 def test_the_work_disk_is_read_only_before_the_copy_and_stays_so_until_the_restart(pair, capfd):
     lines, _ = backed_up(capfd)
     assert "/data/work is read-only until the next start" in lines
     assert WORK_RO in calls(pair) and WORK_RW not in calls(pair)
 
 
-@waiting
 def test_the_cards_loaded_services_are_stopped_and_it_is_said(pair, capfd):
     with_a_service(pair)
     lines, _ = backed_up(capfd)
@@ -371,7 +362,6 @@ def test_not_saying_yes_stops_nothing(pair, capfd):
     assert STOPPED not in calls(pair) and WORK_RO not in calls(pair) and PAGE in active(pair) and not (pair.folder / "stopped").exists()
 
 
-@waiting
 def test_when_the_work_disk_will_not_become_read_only_the_programs_start_again_and_all_is_put_back(pair, capfd):
     with_a_program(pair)
     (pair.folder / "fails").write_text(f"{WORK_RO}\n", encoding="utf-8")
@@ -380,7 +370,6 @@ def test_when_the_work_disk_will_not_become_read_only_the_programs_start_again_a
     assert steps.index(STOPPED) < steps.index(f"systemctl start {PAGE}") and PAGE in active(pair) and WORK_RW not in steps
 
 
-@waiting
 def test_a_service_of_the_card_that_was_stopped_is_still_stopped_when_the_run_is_refused_and_it_is_said(pair, capfd):
     with_a_service(pair)
     (pair.folder / "fails").write_text(f"{WORK_RO}\n", encoding="utf-8")
@@ -389,7 +378,6 @@ def test_a_service_of_the_card_that_was_stopped_is_still_stopped_when_the_run_is
     assert capfd.readouterr().err == "cleanroom: mount: for the test; c08 and c07 are locked, and all is as it was, but for the card's service talk, which is stopped\n"
 
 
-@waiting
 def test_a_program_that_still_writes_on_the_work_disk_after_it_was_stopped_is_named_and_all_is_put_back(pair, capfd):
     with_a_program(pair)
     pair.program(602, "python3", "/data/work/in-house-tools/boot/page.log", "0102001", f"system.slice/{PAGE}")
@@ -401,7 +389,6 @@ def test_a_program_that_still_writes_on_the_work_disk_after_it_was_stopped_is_na
     assert PAGE in active(pair) and REAL not in calls(pair)
 
 
-@waiting
 def test_the_leak_check_counts_from_the_moment_the_machine_was_quiet(pair, capfd, monkeypatch):
     from servertools import cleanroomsteps
     moments = {}

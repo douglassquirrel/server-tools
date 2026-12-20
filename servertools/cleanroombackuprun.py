@@ -4,7 +4,7 @@ import time
 
 from servertools import cleanroombackup, cleanroomchecks, cleanroomsteps, leakcheck
 from servertools.cleanroombackup import LOG, MARK
-from servertools.cleanroomchecks import OPENED, at
+from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.cleanroomclose import MEMORY_LOG
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
@@ -43,9 +43,9 @@ def _rsync(*flags, source, target):
 class _Run:
     """One run: what was done so far, and how to undo it."""
 
-    def __init__(self, main, backup, adopt, allow, say):
-        self.main, self.backup, self.adopt, self.allow, self.say = main, backup, adopt, allow, say
-        self.back, self.unlocked, self.mounted = [], [], []
+    def __init__(self, main, backup, adopt, allow, say, settings):
+        self.main, self.backup, self.adopt, self.allow, self.say, self.settings = main, backup, adopt, allow, say, settings
+        self.back, self.unlocked, self.mounted, self.services = [], [], [], []
         self.changes, self.how, self.record = None, None, []
 
     def undo(self):
@@ -120,6 +120,25 @@ class _Run:
         if ask(question).strip() != want:
             raise Failed(f"not copied: {want} was not typed")
 
+    def quiet(self):
+        """After the word is given: server-boot's programs and the card's services stopped, no one writing on /data/work, which is read-only until the restart; the leak check counts from here."""
+        running = cleanroomsteps.running_programs()
+        if running:
+            self.back.append(lambda: cleanroomsteps.run("systemctl", "start", *running))
+            cleanroomsteps.stop_programs(running)
+        if self.settings.card:
+            cleanroomsteps.stop_services(self.settings.card, self.services)
+        stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
+        if stopped:
+            self.say(f"stopped for now: {', '.join(stopped)}")
+        held = cleanroomchecks.holders(WORK)
+        if held:
+            raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
+        cleanroomsteps.make_work("ro")
+        self.back.append(lambda: cleanroomsteps.make_work("rw"))
+        self.say(f"{WORK} is read-only until the next start")
+        cleanroomsteps.write(OPENED, f"{self.backup}\n")
+
     def copy(self):
         """Make the backup writable, move the command log to it, copy, compare; the names that still differ afterwards."""
         cleanroomsteps.remount(COPY_AT, "rw")
@@ -184,15 +203,18 @@ def _not_done(run, why):
     left = run.undo()
     if left:
         return Stopped(f"{why}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
-    return Stopped(f"{why}; {ended}", 3)
+    many = len(run.services) > 1
+    but = f", but for the card's service{'s' if many else ''} {', '.join(run.services)}, which {'are' if many else 'is'} stopped" if run.services else ""
+    return Stopped(f"{why}; {ended}{but}", 3)
 
 
-def backup_drives(main, backup, adopt, allow, say):
+def backup_drives(main, backup, adopt, allow, say, settings):
     """Copy the main drive onto its backup; the exit code. A Stopped if it did not end well."""
-    run = _Run(main, backup, adopt, allow, say)
+    run = _Run(main, backup, adopt, allow, say, settings)
     say(f"type the passphrase of {main}, then that of {backup}: nothing is shown as you type")
     try:
         run.prepare()
+        run.quiet()
     except (Failed, OSError) as failed:
         raise _not_done(run, str(failed)) from None
     except KeyboardInterrupt:

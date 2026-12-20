@@ -241,6 +241,6 @@ def _no_drive_before():
     return _check("private drives since the start", "none", "none" if last is None else f"{last}: restart the machine first", last is None)
 
 
-def look_for_backup(main, backup, machine, network_may_be_open):
+def look_for_backup(main, backup, machine, network_may_be_open, settings):
     """All that must be so before a backup drive is brought up to date from its main drive."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup)]
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup), _jobs(settings.card), _writers()]
