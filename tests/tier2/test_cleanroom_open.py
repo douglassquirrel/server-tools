@@ -1,0 +1,236 @@
+"""Tier 2: cleanroom open, part 2 (question 88; PLAN.md, Settled 183): a private drive opened, with the logs and the folders that programs write in on it, and /data/work read-only; and, when a
+step fails, all put back and the drive locked. Stand-ins for cryptsetup, mount, umount and systemctl (tests/stubs/cleanroom); nothing is mounted, so what is on the drive lies at its place."""
+import io
+import os
+import sys
+
+import pytest
+from test_cleanroom_checks import AUDIT, box, cleanroom, everything  # noqa: F401
+
+pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+PAGE = "server-boot-in-house-tools.page.service"
+PLACE = "/mnt/client/c07"
+HELD = f"{PLACE}/cleanroom"
+DROP_IN = f"etc/systemd/system/{PAGE}.d/90-cleanroom.conf"
+JOURNAL = "etc/systemd/journald.conf.d/zz-cleanroom.conf"
+TAKES = "/data/work/film-director-tools/takes"
+OPENING = ["cryptsetup open /dev/sda c07", f"mount -o nosuid,nodev /dev/mapper/c07 {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", "systemctl restart systemd-journald",
+           "mount -o remount,ro /data/work", f"mount --bind {HELD}/work/card-queue /data/work/card-queue", f"mount --bind {HELD}/work/film-director-tools/takes {TAKES}",
+           "systemctl daemon-reload", f"systemctl start {PAGE}"]
+
+
+class Terminal:
+    def isatty(self):
+        return True
+
+
+@pytest.fixture
+def ready(box, monkeypatch, capfd):  # noqa: F811
+    """A machine that is ready, with one program of server-boot running, at its own keyboard."""
+    monkeypatch.setattr(sys, "stdin", Terminal())
+    box.write(f"etc/systemd/system/{PAGE}", "[Service]\nStandardOutput=append:/data/work/in-house-tools/boot/page.log\n")
+    with open(box.folder / "active", "a", encoding="utf-8") as active:
+        active.write(f"{PAGE}\n")
+    capfd.readouterr()
+    return box
+
+
+def calls(box):  # noqa: F811
+    """What was run, but for questions."""
+    path = box.folder / "calls"
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if " is-active " not in line] if path.exists() else []
+
+
+def active(box):  # noqa: F811
+    return sorted((box.folder / "active").read_text(encoding="utf-8").split())
+
+
+def opened(capfd, code="c07", left=0):
+    """Open it; what was said after the checks."""
+    assert cleanroom("open", code) == left
+    heard = capfd.readouterr()
+    lines = [line[len("cleanroom: "):] for line in heard.out.splitlines()]
+    return lines[10:], heard.err
+
+
+# Opened
+
+def test_the_steps_in_their_order(ready, capfd):
+    lines, err = opened(capfd)
+    assert err == "" and calls(ready) == OPENING
+    assert lines == ["type the drive's passphrase: nothing is shown as you type", f"unlocked, and mounted at {PLACE}", "the first time that this drive is opened here: its folder cleanroom was made",
+                     "stopped for now: in-house-tools/page", "the command log is on the drive now, and the journal in memory", "/data/work is read-only until the next start",
+                     f"on the drive, in their place: /data/work/card-queue, {TAKES}", "started again, with its output on the drive: in-house-tools/page",
+                     f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
+
+
+def test_the_command_log_goes_to_the_drive_and_keeps_its_other_settings(ready, capfd):
+    opened(capfd)
+    assert ready.read("etc/audit/auditd.conf") == AUDIT.replace("/data/work/log/audit", f"{HELD}/log/audit")
+    assert (ready.root / HELD.lstrip("/") / "log/audit").stat().st_mode & 0o777 == 0o750
+    assert ready.read(JOURNAL).endswith("[Journal]\nStorage=volatile\n")
+
+
+def test_a_log_setting_that_is_missing_is_added(ready, capfd):
+    ready.write("etc/audit/auditd.conf", "log_group = adm")
+    opened(capfd)
+    assert ready.read("etc/audit/auditd.conf") == f"log_group = adm\nlog_file = {HELD}/log/audit/audit.log\n"
+
+
+def test_the_folders_on_the_drive_are_as_those_they_stand_for(ready, capfd):
+    (ready.root / TAKES.lstrip("/")).chmod(0o770)
+    opened(capfd)
+    assert (ready.root / HELD.lstrip("/") / "work/film-director-tools/takes").stat().st_mode & 0o777 == 0o770
+    assert ready.read(f"{HELD.lstrip('/')}/work/card-queue/card.conf") == "OWNER=ana\n"
+    assert "state.json" not in os.listdir(ready.root / HELD.lstrip("/") / "work/card-queue")
+
+
+def test_what_a_program_says_goes_to_the_drive(ready, capfd):
+    opened(capfd)
+    assert ready.read(DROP_IN).endswith(f"[Service]\nStandardOutput=append:{HELD}/boot/in-house-tools.page.log\n")
+    assert (ready.root / HELD.lstrip("/") / "boot").is_dir() and active(ready) == sorted(["auditd", "systemd-journald", PAGE])
+
+
+def test_the_marks_say_which_drive_is_open(ready, capfd):
+    opened(capfd)
+    assert (ready.read("run/miao/client"), ready.read("run/miao/opened")) == ("c07\n", "c07\n")
+    assert cleanroom("status") == 0
+    assert capfd.readouterr().out == f"cleanroom: c07 is open at {PLACE}\n"
+
+
+def test_ones_own_drive_has_its_own_place_and_is_no_clients(ready, capfd):
+    ready.drives({"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "i01", "model": None, "serial": None})
+    lines, _ = opened(capfd, "i01")
+    assert lines[-1] == "i01 is open at /mnt/identity. When you are done: sudo ./cleanroom close"
+    assert "mount -o nosuid,nodev /dev/mapper/i01 /mnt/identity" in calls(ready)
+    assert not (ready.root / "run/miao/client").exists() and ready.read("run/miao/opened") == "i01\n"
+
+
+def test_the_second_time_the_drive_keeps_what_it_has(ready, capfd):
+    held = HELD.lstrip("/")
+    ready.write(f"{held}/code", "c07\n")
+    ready.write(f"{held}/log/audit/audit.log", "the session before\n")
+    ready.write(f"{held}/work/card-queue/state.json", "{}")
+    ready.write(f"{held}/work/card-queue/card.conf", "OWNER=old\n")
+    lines, _ = opened(capfd)
+    assert not any("first time" in line for line in lines)
+    assert (ready.read(f"{held}/log/audit/audit.log"), ready.read(f"{held}/work/card-queue/state.json")) == ("the session before\n", "{}")
+    assert ready.read(f"{held}/work/card-queue/card.conf") == "OWNER=ana\n"       # the machine's settings, not the old ones
+
+
+def test_the_cards_services_are_stopped_first(ready, capfd):
+    services = ready.root / "data/work/services"
+    services.mkdir()
+    ready.write("data/work/services/talk.conf", f"START=true\nSTOP=touch {ready.folder / 'stopped'}\nHEALTH=test ! -e {ready.folder / 'stopped'}\nMAINTAINER=us\n")
+    (services / "talk.conf").chmod(0o600)
+    ready.write("data/work/services/rest.conf", f"START=true\nSTOP=touch {ready.folder / 'wrong'}\nHEALTH=false\nMAINTAINER=us\n")
+    (services / "rest.conf").chmod(0o600)
+    ready.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={services}\n")
+    lines, _ = opened(capfd)
+    assert "stopped for now: in-house-tools/page, the card's service talk" in lines
+    assert (ready.folder / "stopped").exists() and not (ready.folder / "wrong").exists()
+
+
+def test_without_a_card_or_programs_there_is_less_to_do(ready, capfd):
+    (ready.root / f"etc/systemd/system/{PAGE}").unlink()
+    ready.write("etc/cleanroom.conf", "")
+    lines, _ = opened(capfd)
+    assert calls(ready) == [*OPENING[:2], *OPENING[3:6]]
+    assert not any("stopped" in line or "started" in line or "in their place" in line for line in lines)
+
+
+def test_a_program_that_does_not_start_again_is_said_and_the_drive_stays_open(ready, capfd):
+    (ready.folder / "fails").write_text(f"systemctl start {PAGE}\n", encoding="utf-8")
+    lines, err = opened(capfd, left=1)
+    assert err == "cleanroom: in-house-tools/page did not start again: systemctl: for the test\n"
+    assert lines[-1].startswith(f"c07 is open at {PLACE}.") and ready.read("run/miao/client") == "c07\n"
+
+
+# Not opened
+
+def not_opened(box, capfd, why, left=3, end="; c07 is locked, and all is as it was", heard=""):  # noqa: F811
+    before = {path: held for path, held in everything(box).items() if "/mnt/" not in path}
+    running = active(box)
+    _, err = opened(capfd, left=left)
+    assert err == f"{heard}cleanroom: {why}{end}\n"
+    assert {path: held for path, held in everything(box).items() if "/mnt/" not in path} == before
+    assert active(box) == running and not list(box.root.glob("dev/mapper/*"))
+
+
+def test_a_wrong_passphrase_changes_nothing(ready, capfd):
+    (ready.folder / "fails").write_text("cryptsetup open\n", encoding="utf-8")
+    not_opened(ready, capfd, "c07 was not unlocked", end="; nothing was changed", heard="cryptsetup: for the test\n")
+    assert calls(ready) == OPENING[:1]
+
+
+def test_a_look_that_is_not_passed_opens_nothing(ready, capfd):
+    ready.write("run/miao/opened", "c08\n")
+    assert cleanroom("open", "c07") == 3
+    assert "NOT OK: private drives since the start" in capfd.readouterr().out and calls(ready) == []
+
+
+def test_a_passphrase_is_never_taken_from_a_pipe(ready, capfd, monkeypatch):
+    """echo WORDS | cleanroom would put them in the command log."""
+    monkeypatch.setattr(sys, "stdin", io.StringIO("copper lantern"))
+    assert cleanroom("open", "c07") == 3
+    assert capfd.readouterr().err == "cleanroom: the passphrase must be typed at a terminal, never piped in; nothing was changed\n"
+    assert calls(ready) == []
+
+
+def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
+    ready.write(f"{HELD.lstrip('/')}/code", "c08\n")
+    not_opened(ready, capfd, "this drive says that it is c08, not c07")
+    assert calls(ready) == [*OPENING[:2], f"umount {PLACE}", "cryptsetup close c07"]
+
+
+@pytest.mark.parametrize("call", OPENING[1:8])
+def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
+    (ready.folder / "fails-once").write_text(call, encoding="utf-8")
+    not_opened(ready, capfd, f"{call.split()[0]}: for the test")
+    assert calls(ready)[-1] == "cryptsetup close c07"
+
+
+def test_the_way_back_is_the_way_there_backwards(ready, capfd):
+    (ready.folder / "fails-once").write_text(OPENING[7], encoding="utf-8")
+    not_opened(ready, capfd, "mount: for the test")
+    assert calls(ready)[8:] == ["umount /data/work/card-queue", "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd", f"systemctl start {PAGE}",
+                                f"umount {PLACE}", "cryptsetup close c07"]
+
+
+def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
+    ready.program(602, "python3", "/data/work/in-house-tools/boot/page.log", "0102001", f"system.slice/{PAGE}")
+    not_opened(ready, capfd, "still writing on /data/work: python3 (602): /data/work/in-house-tools/boot/page.log")
+
+
+def test_what_cannot_be_put_back_is_said_and_asks_for_a_restart(ready, capfd):
+    (ready.folder / "fails").write_text("systemctl restart auditd\n", encoding="utf-8")
+    _, err = opened(capfd, left=4)
+    assert err == ("cleanroom: systemctl: for the test; and not all could be put back (systemctl: for the test): restart the machine before anything else\n")
+    assert calls(ready)[-1] == "cryptsetup close c07"
+
+
+def test_a_drive_that_cannot_be_locked_again_is_said(ready, capfd):
+    (ready.folder / "fails").write_text(f"systemctl restart systemd-journald\numount {PLACE}\n", encoding="utf-8")
+    _, err = opened(capfd, left=4)
+    assert f"umount: for the test" in err and "restart the machine before anything else" in err  # noqa: F541
+
+
+def test_stopped_by_hand_half_way_all_is_put_back(ready, capfd, monkeypatch):
+    from servertools import cleanroomsteps
+
+    def stop(*_args):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(cleanroomsteps, "log_to", stop)
+    not_opened(ready, capfd, "stopped by hand")
+
+
+def test_the_cards_services_stay_stopped_and_it_says_so(ready, capfd):
+    services = ready.root / "data/work/services"
+    services.mkdir()
+    ready.write("data/work/services/talk.conf", "START=true\nSTOP=true\nHEALTH=true\nMAINTAINER=us\n")
+    (services / "talk.conf").chmod(0o600)
+    ready.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={services}\n")
+    (ready.folder / "fails-once").write_text("mount -o remount,ro", encoding="utf-8")
+    _, err = opened(capfd, left=3)
+    assert err == "cleanroom: mount: for the test; c07 is locked, and all is as it was, but for the card's service talk, which is stopped\n"

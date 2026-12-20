@@ -18,11 +18,13 @@ BOX = {"path": "/dev/nvme1n1p1", "fstype": "ext4", "label": "work", "model": Non
 WELL = ["ok: the system disk: read-only, under a layer in memory (expected read-only, under a layer in memory)",
         "ok: what is in memory: kept off the disks (expected kept off the disks)",
         "ok: the network: closed (expected closed)",
+        "ok: the command log: kept (expected kept)",
         "ok: /data/work: a disk of its own (expected a disk of its own)",
         "ok: private drives since the start: none (expected none but c07)",
         "ok: the drive c07: encrypted, PSSD T7, S5TXNS0T111111A (expected one, encrypted)",
         "ok: the card's jobs: none (expected none)",
         "ok: programs writing on /data/work: none (expected none)"]
+AUDIT = "log_file = /data/work/log/audit/audit.log\nlog_group = adm\nmax_log_file = 200\n"
 UNCHANGED = "--dry-run: nothing was changed"
 
 
@@ -64,6 +66,9 @@ def box(tmp_path, monkeypatch):
     shutil.copytree(found.root / "etc", found.root / REAL / "etc", symlinks=True)
     found.mounts(LAYER + IN_MEMORY)
     found.drives(DRIVE)
+    found.write("etc/audit/auditd.conf", AUDIT)
+    (tmp_path / "active").write_text("auditd\nsystemd-journald\n", encoding="utf-8")
+    (tmp_path / "calls").unlink()
     yield found
     for folder in found.root.rglob("grub.d"):
         folder.chmod(0o755)
@@ -92,7 +97,7 @@ def refused_for(capfd, line, *args, code="c07"):
     """The look is refused for this one line alone."""
     left, lines = look(capfd, *args, code=code)
     assert (left, [said for said in lines if said.startswith("NOT OK")]) == (3, [f"NOT OK: {line}"])
-    assert lines[-2:] == [f"open {code} NOT passed: 1 not ok, 7 ok, 0 to note", UNCHANGED]
+    assert lines[-2:] == [f"open {code} NOT passed: 1 not ok, 8 ok, 0 to note", UNCHANGED]
 
 
 def refused(capfd, words, *args):
@@ -104,9 +109,10 @@ def refused(capfd, words, *args):
 
 # A machine that is ready
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_ready_machine_passes_and_nothing_is_changed(box, capfd):
     before = everything(box)
-    assert look(capfd) == (0, [*WELL, "open c07 passed: 8 ok, 0 to note", UNCHANGED])
+    assert look(capfd) == (0, [*WELL, "open c07 passed: 9 ok, 0 to note", UNCHANGED])
     assert everything(box) == before
 
 
@@ -125,6 +131,7 @@ def test_a_writable_system_disk_is_refused(box, capfd):
     assert "NOT OK: the system disk: writable (expected read-only, under a layer in memory)" in lines
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("path, text, found", [("proc/swaps", "Filename\tType\n/swap.img file 1 0 -2\n", "swap: /swap.img"),
                                                ("proc/sys/kernel/core_pattern", "|/usr/share/apport/apport\n", "core dumps: go to |/usr/share/apport/apport")])
 def test_memory_that_could_reach_a_disk_is_refused_and_says_how(box, capfd, path, text, found):
@@ -132,6 +139,7 @@ def test_memory_that_could_reach_a_disk_is_refused_and_says_how(box, capfd, path
     refused_for(capfd, f"what is in memory: {found} (expected kept off the disks)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_open_network_is_refused_and_says_what_is_open(box, capfd):
     box.write("sys/class/net/eth0/flags", "0x1003\n")
     (box.folder / "ip.addr").write_text("2: eth0    inet 192.168.1.5/24 scope global eth0\n", encoding="utf-8")
@@ -145,33 +153,53 @@ def test_an_open_network_is_noted_where_it_is_told(box, capfd):
     assert "to note: the network: open, as told: the link eth0: up, no address" in lines
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_network_that_cannot_be_read_is_not_taken_for_closed(box, capfd):
     (box.folder / "ip.code").write_text("1", encoding="utf-8")
     refused_for(capfd, "the network: cannot be read (expected closed)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_folder_that_is_no_disk_is_refused(box, capfd):
     box.write("proc/mounts", box.read("proc/mounts").replace("/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n", ""))
     refused_for(capfd, "/data/work: a folder of the system disk (expected a disk of its own)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_machine_that_keeps_no_command_log_is_refused(box, capfd):
+    (box.folder / "active").write_text("systemd-journald\n", encoding="utf-8")
+    refused_for(capfd, "the command log: auditd does not run: server-setup log on sets it up (expected kept)")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("inner", ["/data/work/card-queue", "/data/work/card-queue/output"])
+def test_a_folder_inside_another_in_the_settings_is_refused(box, capfd, inner):
+    (box.root / inner.lstrip("/")).mkdir(exist_ok=True)
+    box.write("etc/cleanroom.conf", f"CARD=/data/work/card-queue\nFOLDER={inner}\n")
+    refused(capfd, f"/etc/cleanroom.conf: line 2: FOLDER: {inner} is in /data/work/card-queue, which is named already", "open", "c07", "--dry-run")
+
+
 # The drives
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_is_not_in_is_refused(box, capfd):
     box.drives()
     refused_for(capfd, "the drive c07: not there: is it plugged in? (expected one, encrypted)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_drives_with_one_code_are_refused(box, capfd):
     box.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "serial": "S5TXNS0T222222B"})
     refused_for(capfd, "the drive c07: 2 drives have this code: S5TXNS0T111111A, S5TXNS0T222222B: unplug one (expected one, encrypted)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_is_not_encrypted_is_refused(box, capfd):
     box.drives({**DRIVE, "fstype": "ext4"})
     refused_for(capfd, "the drive c07: NOT encrypted (ext4), PSSD T7, S5TXNS0T111111A (expected one, encrypted)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_another_drive_since_the_start_is_refused_until_a_restart(box, capfd):
     box.write("run/miao/opened", "c08\n")
     refused_for(capfd, "private drives since the start: c08: restart the machine first (expected none but c07)")
@@ -196,6 +224,7 @@ def job(number, state, pid=None):
     return {"id": number, "who": "film", "command": ["true"], "state": state, "pid": pid or os.getpid(), "added": 1, "started": 2 if state == "running" else None}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("jobs, words", [([job(7, "running"), job(8, "waiting")], "2 run or wait"), ([job(8, "waiting")], "1 runs or waits")])
 def test_a_job_of_the_card_is_refused_whether_it_runs_or_waits(box, capfd, jobs, words):
     box.write("data/work/card-queue/state.json", json.dumps({"next": 9, "jobs": jobs, "reservation": None, "ended": []}))
@@ -207,11 +236,13 @@ def test_a_job_that_a_power_cut_ended_is_no_hindrance(box, capfd):
     assert look(capfd)[0] == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_queue_that_cannot_be_read_is_not_taken_for_empty(box, capfd):
     box.write("data/work/card-queue/state.json", "{")
     refused_for(capfd, "the card's jobs: /data/work/card-queue/state.json cannot be read (expected none)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_that_writes_on_the_work_disk_is_named(box, capfd):
     box.program(812, "python3", "/data/work/film-director-tools/takes/one.mp4")
     refused_for(capfd, "programs writing on /data/work: python3 (812): /data/work/film-director-tools/takes/one.mp4 (expected none)")
@@ -225,6 +256,7 @@ def test_what_cleanroom_moves_or_stops_itself_is_no_hindrance(box, capfd):
     assert look(capfd)[0] == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_that_only_calls_itself_auditd_is_named(box, capfd):
     box.program(813, "auditd", "/data/work/x")
     refused_for(capfd, "programs writing on /data/work: auditd (813): /data/work/x (expected none)")
