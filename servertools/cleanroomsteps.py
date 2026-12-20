@@ -57,6 +57,11 @@ def umount(place):
     run("umount", str(at(place)))
 
 
+def remount(place, how):
+    """Make a mounted drive read-only ("ro") or writable ("rw")."""
+    run("mount", "-o", f"remount,{how}", str(at(place)))
+
+
 def make_work(how):
     """Make /data/work read-only ("ro"), or writable ("rw")."""
     run("mount", "-o", f"remount,{how}", str(at(WORK)))

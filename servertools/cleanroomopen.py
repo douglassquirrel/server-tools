@@ -58,9 +58,10 @@ class _Opening:
             self._main_now()
 
     def _mount(self):
-        cleanroomsteps.mount(self.code, self.place)
+        cleanroomsteps.mount(self.code, self.place, "ro,nosuid,nodev")
         self.back.append(lambda: cleanroomsteps.umount(self.place))
         self._not_a_backup()
+        cleanroomsteps.remount(self.place, "rw")
         first = cleanroomsteps.own_folder(self.code, self.place)
         self.say(f"unlocked, and mounted at {self.place}")
         if first:

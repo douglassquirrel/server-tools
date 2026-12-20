@@ -70,8 +70,8 @@ class _Run:
             if not cleanroomsteps.unlock(device, code):
                 raise Failed(f"{code} was not unlocked")
             self._lock(code)
-        for code, place, options in ((self.main, MAIN_AT, "ro,nosuid,nodev"), (self.backup, COPY_AT, "nosuid,nodev")):
-            cleanroomsteps.mount(code, place, options)
+        for code, place in ((self.main, MAIN_AT), (self.backup, COPY_AT)):
+            cleanroomsteps.mount(code, place, "ro,nosuid,nodev")
             self.back.append(lambda place=place: cleanroomsteps.umount(place))
             self.mounted.append(place)
         self.say(f"{self.main} is unlocked and mounted read-only at {MAIN_AT}; {self.backup} at {COPY_AT}")
@@ -121,7 +121,8 @@ class _Run:
             raise Failed(f"not copied: {want} was not typed")
 
     def copy(self):
-        """Move the command log to the backup, copy, compare; the words about how it ended, and whether it ended well."""
+        """Make the backup writable, move the command log to it, copy, compare; the names that still differ afterwards."""
+        cleanroomsteps.remount(COPY_AT, "rw")
         before = cleanroomsteps.read_audit_conf()
         self.back.append(lambda: cleanroomsteps.put_audit_conf(before))
         cleanroomsteps.log_to(f"{COPY_AT}/{LOG}/audit")

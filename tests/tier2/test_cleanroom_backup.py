@@ -8,8 +8,6 @@ import pytest
 from test_cleanroom_checks import DRIVE, box, cleanroom, everything  # noqa: F401
 from test_cleanroom_open import Terminal, calls
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 MAIN, COPY = "mnt/cleanroom-backup/main", "mnt/cleanroom-backup/copy"
 MARK = f"{COPY}/.cleanroom-pair"
 SOURCE, TARGET = f"/{MAIN}/", f"/{COPY}/"
@@ -87,7 +85,6 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
-@WAITING
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -219,7 +216,6 @@ def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
 
 # The first time
 
-@WAITING
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]

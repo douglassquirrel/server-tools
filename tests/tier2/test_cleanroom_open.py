@@ -13,7 +13,6 @@ HELD = f"{PLACE}/cleanroom"
 DROP_IN = f"etc/systemd/system/{PAGE}.d/90-cleanroom.conf"
 JOURNAL = "etc/systemd/journald.conf.d/zz-cleanroom.conf"
 TAKES = "/data/work/film-director-tools/takes"
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 OPENING = ["cryptsetup open /dev/sda c07", f"mount -o ro,nosuid,nodev /dev/mapper/c07 {PLACE}", f"mount -o remount,rw {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", "systemctl restart systemd-journald",
            "mount -o remount,ro /data/work", f"mount --bind {HELD}/work/card-queue /data/work/card-queue", f"mount --bind {HELD}/work/film-director-tools/takes {TAKES}",
            "systemctl daemon-reload", f"systemctl start {PAGE}"]
@@ -56,7 +55,6 @@ def opened(capfd, code="c07", left=0):
 
 # Opened
 
-@WAITING
 def test_the_steps_in_their_order(ready, capfd):
     lines, err = opened(capfd)
     assert err == "" and calls(ready) == OPENING
@@ -100,7 +98,6 @@ def test_the_marks_say_which_drive_is_open(ready, capfd):
     assert capfd.readouterr().out == f"cleanroom: c07 is open at {PLACE}\n"
 
 
-@WAITING
 def test_ones_own_drive_has_its_own_place_and_is_no_clients(ready, capfd):
     ready.drives({"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "i01", "model": None, "serial": None})
     lines, _ = opened(capfd, "i01")
@@ -134,7 +131,6 @@ def test_the_cards_services_are_stopped_first(ready, capfd):
     assert (ready.folder / "stopped").exists() and not (ready.folder / "wrong").exists()
 
 
-@WAITING
 def test_without_a_card_or_programs_there_is_less_to_do(ready, capfd):
     (ready.root / f"etc/systemd/system/{PAGE}").unlink()
     ready.write("etc/cleanroom.conf", "")
@@ -193,21 +189,19 @@ def test_a_terminal_is_one_at_all_three(monkeypatch, piped):
     assert found == (piped is None)
 
 
-@WAITING
 def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
     ready.write(f"{HELD.lstrip('/')}/code", "c08\n")
     not_opened(ready, capfd, "this drive says that it is c08, not c07")
     assert calls(ready) == [*OPENING[:3], f"umount {PLACE}", "cryptsetup close c07"]
 
 
-@pytest.mark.parametrize("call", [pytest.param(call, marks=WAITING) if call in OPENING[1:3] else call for call in OPENING[1:9]])
+@pytest.mark.parametrize("call", OPENING[1:9])
 def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
     (ready.folder / "fails-once").write_text(call, encoding="utf-8")
     not_opened(ready, capfd, f"{call.split()[0]}: for the test")
     assert calls(ready)[-1] == "cryptsetup close c07"
 
 
-@WAITING
 def test_the_way_back_is_the_way_there_backwards(ready, capfd):
     (ready.folder / "fails-once").write_text(OPENING[8], encoding="utf-8")
     not_opened(ready, capfd, "mount: for the test")
@@ -294,27 +288,23 @@ def refused_backup(box, capfd, code, words):  # noqa: F811
     assert "remount,rw" not in " ".join(calls(box))      # it was only read: the drive is as it was, byte for byte
 
 
-@WAITING
 def test_a_backup_drive_is_refused_and_the_main_drive_named(ready, capfd):
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
     refused_backup(ready, capfd, "c08", "c08 is the backup of c07: open c07, the main drive, instead (if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost)")
     assert ready.read("mnt/client/c08/.cleanroom-pair") == "MAIN=c07 BACKUP=c08\n"
 
 
-@WAITING
 def test_the_backup_of_ones_own_drive_is_refused_in_the_same_way(ready, capfd):
     a_drive_with(ready, "i02", "MAIN=i01 BACKUP=i02\n")
     refused_backup(ready, capfd, "i02", "i02 is the backup of i01: open i01, the main drive, instead (if the main drive is lost or broken: cleanroom open i02 --the-main-drive-is-lost)")
 
 
-@WAITING
 def test_a_mark_that_cannot_be_read_is_refused_too(ready, capfd):
     a_drive_with(ready, "c08", "garbage\n")
     refused_backup(ready, capfd, "c08", "c08 carries a mark that cannot be read (the mark 'garbage' is not MAIN=CODE BACKUP=CODE, two different codes such as c07 and c08): "
                    "a drive that may be a backup is not opened; ask whoever made it")
 
 
-@WAITING
 def test_a_mark_of_another_pair_is_refused_too(ready, capfd):
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c10\n")
     refused_backup(ready, capfd, "c08", "c08 carries the backup mark of another pair, c07 and c10: it is not opened; ask whoever made it")
