@@ -260,3 +260,75 @@ def test_killed_half_way_the_drive_still_counts_as_opened(ready, capfd, monkeypa
     capfd.readouterr()
     assert cleanroom("status") == 3
     assert "its opening was not finished" in capfd.readouterr().err
+
+
+# A backup drive is not opened (PLAN.md, question 117; qiang's Request 21: Squirrel, "be sure it knows ... not opening a backup")
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def a_drive_with(box, code, mark):  # noqa: F811
+    """A drive with this label, and this mark in its top folder (it lies at its place: nothing is mounted)."""
+    box.drives({"path": "/dev/sda", "fstype": "crypto_LUKS", "label": code, "model": None, "serial": None})
+    place = "mnt/identity" if code.startswith("i") else f"mnt/client/{code}"
+    if mark is not None:
+        box.write(f"{place}/.cleanroom-pair", mark)
+    return place
+
+
+def refused_backup(box, capfd, code, words):  # noqa: F811
+    """The opening is refused after the passphrase: the drive is locked again, nothing was started, and nothing was written on it."""
+    before = everything(box)
+    capfd.readouterr()
+    assert cleanroom("open", code) == 3
+    assert capfd.readouterr().err == f"cleanroom: {words}; {code} is locked, and all is as it was\n"
+    place = "/mnt/identity" if code.startswith("i") else f"/mnt/client/{code}"
+    assert calls(box) == [f"cryptsetup open /dev/sda {code}", f"mount -o nosuid,nodev /dev/mapper/{code} {place}", f"umount {place}", f"cryptsetup close {code}"]
+    assert everything(box) == before
+    assert not (box.root / "run/miao/opened").exists() and not (box.root / place.lstrip("/") / "cleanroom").exists()
+
+
+@WAITING
+def test_a_backup_drive_is_refused_and_the_main_drive_named(ready, capfd):
+    a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
+    refused_backup(ready, capfd, "c08", "c08 is the backup of c07: open c07, the main drive, instead (if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost)")
+    assert ready.read("mnt/client/c08/.cleanroom-pair") == "MAIN=c07 BACKUP=c08\n"
+
+
+@WAITING
+def test_the_backup_of_ones_own_drive_is_refused_in_the_same_way(ready, capfd):
+    a_drive_with(ready, "i02", "MAIN=i01 BACKUP=i02\n")
+    refused_backup(ready, capfd, "i02", "i02 is the backup of i01: open i01, the main drive, instead (if the main drive is lost or broken: cleanroom open i02 --the-main-drive-is-lost)")
+
+
+@WAITING
+def test_a_mark_that_cannot_be_read_is_refused_too(ready, capfd):
+    a_drive_with(ready, "c08", "garbage\n")
+    refused_backup(ready, capfd, "c08", "c08 carries a mark that cannot be read (the mark 'garbage' is not MAIN=CODE BACKUP=CODE, two different codes such as c07 and c08): "
+                   "a drive that may be a backup is not opened; ask whoever made it")
+
+
+@WAITING
+def test_a_mark_of_another_pair_is_refused_too(ready, capfd):
+    a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c10\n")
+    refused_backup(ready, capfd, "c08", "c08 carries the backup mark of another pair, c07 and c10: it is not opened; ask whoever made it")
+
+
+@WAITING
+def test_when_the_main_drive_is_lost_the_backup_can_be_opened_and_becomes_the_main_drive(ready, capfd):
+    a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
+    capfd.readouterr()
+    assert cleanroom("open", "c08", "--the-main-drive-is-lost") == 0
+    said = capfd.readouterr().out
+    assert "cleanroom: c08 was the backup of c07 and is the main drive now: it needs a backup of its own (cleanroom backup c08 NEWCODE --adopt)\n" in said
+    assert not (ready.root / "mnt/client/c08/.cleanroom-pair").exists()
+    assert ready.read("mnt/client/c08/cleanroom/was-a-backup") == "MAIN=c07 BACKUP=c08\n"
+
+
+@WAITING
+def test_the_option_for_a_lost_main_drive_changes_nothing_for_a_drive_that_is_no_backup(ready, capfd):
+    a_drive_with(ready, "c07", None)
+    capfd.readouterr()
+    assert cleanroom("open", "c07", "--the-main-drive-is-lost") == 0
+    assert "backup" not in capfd.readouterr().out
+    assert not (ready.root / "mnt/client/c07/cleanroom/was-a-backup").exists()
