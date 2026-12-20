@@ -90,11 +90,13 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
     (("log = server log\n", "log = server log\ncolour = red\n"),
      "[project] has an unknown key 'colour': it has log and known_hosts"),
     pytest.param(("user = root\n", ""), (
-        "[server gex] needs address, user and key, and may have port, card, stop, state, processes, aws_instance, "
-        "aws_region, aws_secret, hourly_cost and projects")),
+        "[server gex] needs address, user and key, and may have port, card, stop, state, processes, llama_swap, "
+        "aws_instance, aws_region, aws_secret, hourly_cost and projects"),
+        marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
     pytest.param(("user = root\n", "user = root\nhost = x\n"), (
         "[server gex] has an unknown key 'host': a server may have address, user, key, port, card, stop, state, "
-        "processes, aws_instance, aws_region, aws_secret, hourly_cost and projects")),
+        "processes, llama_swap, aws_instance, aws_region, aws_secret, hourly_cost and projects"),
+        marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
     (("[server gex]", "[server -gex]"),
      "[server -gex]: a name is letters, digits, '.', '_' and '-', beginning with a letter or digit"),
     (("203.0.113.7", "-oProxyCommand=x"),

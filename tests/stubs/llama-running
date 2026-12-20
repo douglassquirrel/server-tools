@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for the server's llama-swap command (curl -s -m 3 http://127.0.0.1:8090/running): prints the file
+# $CARD_VIEW_TEST_RUNNING if it is set and there, as llama-swap's /running would answer; prints nothing otherwise,
+# as curl does when nothing answers.
+[ -n "$CARD_VIEW_TEST_RUNNING" ] && [ -e "$CARD_VIEW_TEST_RUNNING" ] && cat "$CARD_VIEW_TEST_RUNNING"
+exit 0

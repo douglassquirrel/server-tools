@@ -72,6 +72,7 @@ def test_an_owners_section_is_refused_as_an_unknown_section(tmp_path):
         f"server-copy: {path}: unknown section [owners gex]: the sections are [project] and [server NAME]")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_install_line_is_refused_as_an_unknown_key(tmp_path):
     path = settings_with(tmp_path, GOOD.replace("projects = /data/work/", "projects = /data/work/\n"
                                                                             "install = /data/work/server-tools"))
@@ -79,4 +80,5 @@ def test_an_install_line_is_refused_as_an_unknown_key(tmp_path):
         servers.read_settings(path, "server-card")
     assert (caught.value.code, caught.value.message) == (
         120, (f"server-card: {path}: [server gex] has an unknown key 'install': a server may have address, user, key, "
-              "port, card, stop, state, processes, aws_instance, aws_region, aws_secret, hourly_cost and projects"))
+              "port, card, stop, state, processes, llama_swap, aws_instance, aws_region, aws_secret, hourly_cost and "
+              "projects"))
