@@ -12,7 +12,6 @@ def burnin():
     return serverburnin
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("before, after, found", [
     (None, None, "not looked at: smartctl says nothing of it"), (WELL, {**WELL, "passed": None}, "not said by smartctl"),
     (None, {**WELL, "passed": None}, "not said by smartctl")])
@@ -21,7 +20,6 @@ def test_an_unread_health_is_not_ok_when_the_disks_are_the_test(before, after, f
     assert (check.looked, check.expected, check.found, check.verdict) == (
         "the health of nvme0n1 afterwards", "passed, no new media errors", found, "not ok")
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("before, after, found", [
     (None, None, "not looked at: smartctl says nothing of it"), (WELL, {**WELL, "passed": None}, "not said by smartctl")])
 def test_an_unread_health_stays_a_note_when_the_disks_are_not_the_test(before, after, found):
@@ -30,7 +28,6 @@ def test_an_unread_health_stays_a_note_when_the_disks_are_not_the_test(before, a
         assert (check.found, check.verdict) == (found, "to note")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("after, found, verdict", [(WELL, "passed, no new media errors", "ok"),
                                                    ({**WELL, "media_errors": 5}, "passed, 1 new media error", "not ok")])
 def test_what_was_read_is_judged_as_before_when_it_must_be_read(after, found, verdict):

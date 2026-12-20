@@ -597,7 +597,6 @@ def test_a_hang_up_stops_it_as_ctrl_c_does(box, scratch, capfd):
 
 # A health that cannot be read (Squirrel, 20 December 2026: "Yes, not ok")
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_disks_run_whose_disk_health_cannot_be_read_does_not_pass(box, scratch, capfd):
     box.put("smartctl.out", "")
     assert burn_in("disks", "--scratch", scratch, "--time", "60s") == 236

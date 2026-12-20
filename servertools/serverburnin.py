@@ -196,21 +196,23 @@ def ready_folder(folder):
 
 # Afterwards
 
-def health_checks(before, after):
-    """Each disk's health after the loads, beside its health before them."""
+def health_checks(before, after, must_read=False):
+    """Each disk's health after the loads, beside its health before them. With must_read (the disks are the test) a health that cannot be read is
+    not ok; otherwise it is a note."""
     if not before:
         return [Check("the health of the disks afterwards", "", "not looked at: lsblk names no disk", "to note")]
-    return [_health_check(name, before[name], after[name]) for name in before]
+    return [_health_check(name, before[name], after[name], must_read) for name in before]
 
 
-def _health_check(name, before, after):
+def _health_check(name, before, after, must_read=False):
     looked, expected = f"the health of {name} afterwards", "passed, no new media errors"
+    unread = ("not ok", expected) if must_read else ("to note", "")
     if after is None:
         if before is None:
-            return Check(looked, "", "not looked at: smartctl says nothing of it", "to note")
+            return Check(looked, unread[1], "not looked at: smartctl says nothing of it", unread[0])
         return Check(looked, expected, "it no longer answers smartctl", "not ok")
     if after["passed"] is None:
-        return Check(looked, "", "not said by smartctl", "to note")
+        return Check(looked, unread[1], "not said by smartctl", unread[0])
     verdict = "passed" if after["passed"] else "FAILED"
     earlier = before["media_errors"] if before else None
     if after["media_errors"] is None or earlier is None:
@@ -301,7 +303,7 @@ class _BurnIn:
                     self.add(self.measured(load))
             if self.part == "memory" and loads[0].fault:
                 break
-        self.add([self.kernel_check(), *health_checks(before, healths(self.programs, names)), self.sensors_note()])
+        self.add([self.kernel_check(), *health_checks(before, healths(self.programs, names), self.part in ("disks", "all")), self.sensors_note()])
         words, well = serverreport.total(f"burn-in {self.part}", self.checks)
         self.say(words)
         return well

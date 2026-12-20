@@ -1115,7 +1115,10 @@ degrees or fewer are left, before the card has to slow itself (or at 80 C, if it
 the card reached 80 C, 5 C below its limit of 85 C`. A card that does not answer three times in a row is not left under load either. In `all`, the memory and the disks go on.
 
 Every part also says, afterwards: the hardware errors the kernel wrote down during it, each disk's health beside its health before
-(`smartctl`), and the hottest temperatures seen. What cannot be looked at is `to note`, never `ok`.
+(`smartctl`), and the hottest temperatures seen. What cannot be looked at is `to note`, never `ok`. **One exception (20 December 2026):** in the
+`disks` part, and in `all` at once, a disk whose health `smartctl` cannot say (the program is not there, or it says nothing) is **`NOT OK`** and the run
+does not pass (exit 236): the disks are what is being tested. In the `memory` and `card` parts it stays a note. `accept` without `--burn-in` is
+unchanged: the disks' health is to note there.
 
 **The disks are named**, each in one of three ways:
 
@@ -2498,6 +2501,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `accept --burn-in disks` (and `all`) now ends `NOT passed` when a disk's health cannot be read (no `smartctl`, or it says nothing): that disk's line is `NOT OK`, exit 236. It used to be `to note` and the run passed. Install `smartmontools` (the packages on the T7, `stick fill --programs`) before the disks' test. The memory and card parts and plain `accept` are unchanged.
 - 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
 - 20 December 2026: `server-setup first-boot`'s firewall step now refuses a session that comes from outside the home network, as it was meant to: its read ran under `sudo`, which drops `SSH_CLIENT`, so the guard had never seen an address. A session whose address sshd cannot tell (a Lima machine's tunnel says `UNKNOWN`) leaves the firewall off, with a note. The step itself was tried on a clone of the Lima machine: on, one rule, ssh answers, a restart keeps it, a second run changes nothing; `sudo ufw disable` at the keyboard turns it off.
 - 19 December 2026: `accept` and `network status` end with six more lines, read only: ssh logins with a password (a fault only after a login with a key is shown), ssh login as root, what listens on the network (ssh only), what listens on this machine only, the firewall, and the time in UTC with the time zone and network time (to note). Miao's tasks 125 to 129, tests first. `first-boot` has the firewall step (ufw, ssh from the home network only; Miao's task 130), not yet tried on a machine. Squirrel's yes, 10:35Z.
