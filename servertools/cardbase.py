@@ -68,10 +68,10 @@ def parse_conf(text):
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
         if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES",
-                       "LONG_WINDOW", "SCOPE"):
+                       "LONG_WINDOW", "SCOPE", "WORK_DISK"):
             raise CardError(
                 f"card: card.conf line {number}: unknown setting '{key}': the settings are OWNER, SHORT, GRACE, "
-                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW and SCOPE"
+                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW, SCOPE and WORK_DISK"
             )
         if key in ("OWNER", "SERVICES"):
             conf[key] = value
@@ -79,6 +79,8 @@ def parse_conf(text):
             conf[key] = parse_window(value, number)
         elif key == "SCOPE":
             conf[key] = parse_scope(value, number)
+        elif key == "WORK_DISK":
+            conf[key] = parse_work_disk(value, number)
         elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
             conf[key] = split_setting(raw.strip(), number, key)
         else:
@@ -93,6 +95,14 @@ def parse_conf(text):
             "card: card.conf names no OWNER: add a line OWNER=NAME, the name whose commands come first"
         )
     return conf
+
+
+def parse_work_disk(value, number):
+    """WORK_DISK's value: a full path starting with a slash; otherwise a CardError."""
+    if not value.startswith("/"):
+        raise CardError(f"card: card.conf line {number}: WORK_DISK: '{value}' is not a full path: give the folder as "
+                        "/data/work, starting with a slash")
+    return value
 
 
 def parse_window(value, number):
