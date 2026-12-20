@@ -1,0 +1,350 @@
+"""Tier 2: leak-check (PLAN.md, Settled 180): whether a word is anywhere on a machine after a session, and what was written since it started. The machine is an invented one under a
+folder, with stand-ins for logger and journalctl (tests/stubs/leaks). The mounts are in the shape the throwaway Ubuntu 26.04 machine gave on 20 December 2026."""
+import gzip
+import io
+import os
+import sys
+
+import pytest
+from conftest import STUBS
+
+from servertools import leakcheck
+
+pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+WORD = "leakmark-7Q2x"
+ROOT = "49 1 253:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n"
+OTHERS = ("35 49 0:30 / /run rw,nosuid shared:13 - tmpfs tmpfs rw\n42 49 0:7 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw\n43 42 0:28 / /dev/shm rw shared:3 - tmpfs tmpfs rw\n"
+          "45 49 0:27 / /sys rw shared:5 - sysfs sysfs rw\n54 49 0:26 / /proc rw shared:12 - proc proc rw\n31 49 0:36 / /tmp rw shared:16 - tmpfs tmpfs rw\n"
+          "60 49 259:1 / /data/work rw,relatime shared:90 - ext4 /dev/nvme1n1p1 rw\n")
+LAYER = ("49 1 0:40 / / rw,relatime shared:1 - overlay LiveOS_rootfs rw,lowerdir=/run/rootfsbase,upperdir=/run/overlayfs\n"
+         "70 35 253:1 / /run/rootfsbase ro,relatime shared:99 - ext4 /dev/vda1 ro\n")
+FORMS = ["its name", "text", "UTF-16", "hex", "gz", "xz", "zip"]
+STARTED = 1_800_000_000
+
+
+class Machine:
+    def __init__(self, folder, monkeypatch):
+        self.folder, self.root, self.monkeypatch = folder, folder / "root", monkeypatch
+        monkeypatch.setenv("LEAK_TEST_DIR", str(folder))
+        monkeypatch.setenv("PATH", f"{STUBS / 'leaks'}:/usr/bin:/bin")
+        monkeypatch.setattr(os, "geteuid", lambda: 0)
+        monkeypatch.setattr(leakcheck, "ROOT", str(self.root))
+        for name in ("data/work", "var/log", "var/tmp", "tmp", "dev/shm", "run", "proc/self", "sys"):
+            (self.root / name).mkdir(parents=True)
+        self.mounts(ROOT + OTHERS)
+        self.write("proc/swaps", "Filename\tType\tSize\tUsed\tPriority\n")
+        self.write("proc/stat", f"cpu 1 2 3\nbtime {STARTED}\n")
+        self.typed(f"{WORD}\n")
+
+    def write(self, path, data, when=None):
+        path = self.root / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode())
+        return path
+
+    def mounts(self, text):
+        self.write("proc/self/mountinfo", text)
+
+    def typed(self, text):
+        self.monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+
+    def fails(self, program, words, code=1):
+        (self.folder / f"{program}.code").write_text(str(code), encoding="utf-8")
+        (self.folder / f"{program}.err").write_text(words + "\n", encoding="utf-8")
+
+    def left(self):
+        """What leak-check left behind on the machine's disks and in its memory, but for the journal's line."""
+        return sorted(str(path.relative_to(self.root)) for path in self.root.rglob("*") if "leak-check" in path.name)
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch):
+    return Machine(tmp_path, monkeypatch)
+
+
+def search(*args):
+    return leakcheck.main(["search", *args])
+
+
+def lines(capfd):
+    heard = capfd.readouterr()
+    assert heard.err == ""
+    assert all(line.startswith("leak-check: ") for line in heard.out.splitlines())
+    return [line[len("leak-check: "):] for line in heard.out.splitlines()]
+
+
+PLACES = "/, /data/work, /dev/shm, /run, /tmp"
+SELF_WELL = "ok: the check itself: it found its own word in all 12 places and forms it had put it in"
+
+
+# Nothing there
+
+def test_a_clean_machine_passes_and_the_check_shows_that_it_can_find(machine, capfd):
+    assert search() == 0
+    said = lines(capfd)
+    assert said[:2] == [f"looking in {PLACES}", SELF_WELL]
+    assert said[2].startswith("search passed: the word is nowhere in the ") and said[2].endswith(" looked at")
+    assert len(said) == 3 and machine.left() == []
+
+
+def test_the_word_itself_is_never_said(machine, capfd):
+    machine.write(f"data/work/{WORD}/{WORD}.txt", WORD)
+    search()
+    assert WORD not in capfd.readouterr().out
+
+
+# What it finds, and where
+
+@pytest.mark.parametrize("path, data, said", [
+    ("data/work/notes.txt", WORD, "/data/work/notes.txt"),
+    ("data/work/a b/é.txt", WORD, "/data/work/a b/é.txt"),
+    (f"tmp/{WORD}.txt", "x", "/tmp/[word 1].txt, in its name"),
+    (f"var/log/{WORD}/x", "x", "/var/log/[word 1], in its name"),
+    ("var/log/syslog.2.gz", gzip.compress(WORD.encode()), "/var/log/syslog.2.gz, unpacked"),
+    ("dev/shm/cache", WORD.encode("utf-16-le"), "/dev/shm/cache, as UTF-16"),
+    ("run/state", WORD + WORD.encode().hex(), "/run/state, as it is and as hex"),
+])
+def test_a_word_is_found_wherever_it_is(machine, capfd, path, data, said):
+    machine.write(path, data)
+    assert search() == 1
+    assert lines(capfd)[1:] == [f"NOT OK: word 1: {said}", SELF_WELL, "search NOT passed: 1 place holds a word"]
+
+
+def test_a_link_that_leads_to_the_word_is_found(machine, capfd):
+    os.symlink(f"/mnt/{WORD}", machine.root / "data/work/last")
+    assert search() == 1
+    assert "NOT OK: word 1: /data/work/last, in its name" in lines(capfd)
+
+
+def test_the_journal_is_read_as_journalctl_reads_it(machine, capfd):
+    machine.write("run/log/journal/system.journal", b"LPKSHHRH")
+    (machine.folder / "journal.text").write_text(f"MESSAGE=opened {WORD}\n", encoding="utf-8")
+    assert search() == 1
+    assert "NOT OK: word 1: /run/log/journal/system.journal, unpacked" in lines(capfd)
+
+
+def test_several_words_one_a_line(machine, capfd):
+    machine.typed(f"{WORD}\n\nsecond-mark-4\n")
+    machine.write("data/work/a", "second-mark-4")
+    machine.write("data/work/b", f"second-mark-4 {WORD}")
+    assert search() == 1
+    assert lines(capfd)[1:] == ["NOT OK: word 2: /data/work/a", "NOT OK: word 1: /data/work/b", "NOT OK: word 2: /data/work/b", SELF_WELL, "search NOT passed: 2 places hold a word"]
+
+
+def test_under_the_read_only_disk_the_layer_and_the_real_disk_are_looked_at(machine, capfd):
+    machine.mounts(LAYER + OTHERS)
+    machine.write("run/overlayfs/etc/made", WORD)
+    machine.write("run/rootfsbase/etc/there", WORD)
+    machine.write("etc/made", WORD)
+    assert search() == 1
+    said = lines(capfd)
+    assert said[0] == "looking in /data/work, /dev/shm, /run, /run/rootfsbase, /tmp"
+    assert said[1:3] == ["NOT OK: word 1: /run/overlayfs/etc/made", "NOT OK: word 1: /run/rootfsbase/etc/there"]
+    assert "NOT OK: word 1: /etc/made" not in said
+
+
+def test_a_disk_mounted_twice_is_looked_at_once(machine, capfd):
+    machine.mounts(ROOT + OTHERS + "61 49 259:1 /films /srv/films rw shared:90 - ext4 /dev/nvme1n1p1 rw\n")
+    machine.write("srv/films/a", WORD)
+    assert search() == 0
+    assert "/srv/films" not in lines(capfd)[0]
+
+
+def test_swap_on_a_partition_is_read_as_it_is(machine, capfd, monkeypatch):
+    machine.write("proc/swaps", "Filename Type Size Used Priority\n/dev/vda9 partition 100 5 -2\n/swap.img file 100 5 -3\n")
+    machine.write("dev/vda9", b"." * 50 + WORD.encode())
+    machine.write("swap.img", WORD)
+    assert search() == 1
+    said = lines(capfd)
+    assert "NOT OK: word 1: the disk /dev/vda9, from byte 50" in said and "NOT OK: word 1: /swap.img" in said
+
+
+def test_a_whole_disk_is_read_for_what_deleted_files_left(machine, capfd, monkeypatch):
+    monkeypatch.setattr(leakcheck, "is_disk", lambda path: True)
+    machine.write("dev/nvme1n1", b"." * 4096 + WORD.encode())
+    assert search("--raw", "/dev/nvme1n1") == 1
+    said = lines(capfd)
+    assert said[0] == f"looking in {PLACES}, and at the whole of /dev/nvme1n1"
+    assert "NOT OK: word 1: the disk /dev/nvme1n1, from byte 4096" in said
+
+
+# What it does not look at
+
+def test_a_folder_left_out_is_said(machine, capfd):
+    machine.write("data/work/models/a", WORD)
+    assert search("--not-in", "/data/work/models") == 0
+    assert "to note: not looked at, as asked: /data/work/models" in lines(capfd)
+
+
+def test_the_private_drive_may_be_left_out_whole(machine, capfd):
+    (machine.root / "mnt/identity").mkdir(parents=True)
+    machine.mounts(ROOT + OTHERS + "88 49 252:0 / /mnt/identity rw shared:91 - ext4 /dev/mapper/identity rw\n")
+    machine.write("mnt/identity/a", WORD)
+    assert search("--not-in", "/mnt/identity") == 0
+    assert lines(capfd)[0] == f"looking in {PLACES}"
+
+
+def test_a_place_that_is_no_disk_of_this_machine_is_said(machine, capfd):
+    machine.mounts(ROOT + OTHERS + "90 49 0:77 / /Users/ana rw shared:92 - virtiofs mount0 rw\n")
+    (machine.root / "Users/ana").mkdir(parents=True)
+    machine.write("Users/ana/a", WORD)
+    assert search() == 0
+    assert "to note: not looked at: /Users/ana (virtiofs, no disk of this machine)" in lines(capfd)
+
+
+def test_the_file_the_words_come_from_is_not_a_find(machine, capfd, monkeypatch):
+    path = machine.write("data/work/words", f"{WORD}\n")
+    with open(path, encoding="utf-8") as words:
+        monkeypatch.setattr(sys, "stdin", words)
+        assert search() == 0
+
+
+def test_a_packed_file_that_cannot_be_unpacked_is_noted(machine, capfd):
+    machine.write("data/work/broken.gz", gzip.compress(b"x" * 999)[:15])
+    assert search() == 0
+    assert "to note: 1 packed file could not be unpacked, and was looked at as it is: /data/work/broken.gz" in lines(capfd)
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root may read anything")
+def test_a_file_that_cannot_be_read_makes_it_not_complete(machine, capfd):
+    machine.write("data/work/shut", "x").chmod(0)
+    assert search() == 3
+    assert lines(capfd)[1:] == ["NOT OK: /data/work/shut cannot be read: Permission denied", SELF_WELL, "search NOT complete: the word was not found, but not everything could be looked at"]
+
+
+def test_a_journal_that_cannot_be_read_makes_it_not_complete(machine, capfd):
+    machine.fails("journalctl", "journalctl: no")
+    assert search() == 3
+    said = lines(capfd)
+    assert "NOT OK: /run/log/journal/system.journal cannot be read: journalctl: no" in said
+    assert "NOT OK: the check itself: it did not find its own word in the journal" in said
+
+
+# The check itself
+
+def test_it_is_not_complete_when_it_does_not_find_its_own_word(machine, capfd, monkeypatch):
+    from servertools import leaksearch
+    real = leaksearch.forms
+    monkeypatch.setattr(leaksearch, "forms", lambda words: [form for form in real(words) if form[0][1] != "as UTF-16"])
+    assert search() == 3
+    assert "NOT OK: the check itself: it did not find its own word in UTF-16 in /data/work" in lines(capfd)
+    assert machine.left() == []
+
+
+def test_a_machine_without_a_journal_is_said(machine, capfd):
+    machine.fails("logger", "logger: no journal here")
+    assert search() == 3
+    assert "NOT OK: the check itself: it did not find its own word in the journal" in lines(capfd)
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root may write anywhere")
+def test_a_place_it_cannot_write_to_is_noted_and_the_rest_tried(machine, capfd):
+    (machine.root / "data/work").chmod(0o555)
+    assert search() == 0
+    (machine.root / "data/work").chmod(0o755)
+    said = lines(capfd)
+    assert "to note: the check itself: no word put in /data/work: Permission denied" in said
+    assert "ok: the check itself: it found its own word in all 11 places and forms it had put it in" in said
+
+
+def test_stopped_by_hand_it_leaves_nothing(machine, capfd, monkeypatch):
+    def stop(*args):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(leakcheck, "look_in", stop)
+    assert search() == 3
+    assert capfd.readouterr().err == "leak-check: stopped by hand: the search is not complete\n"
+    assert machine.left() == []
+
+
+# The words
+
+@pytest.mark.parametrize("text, why", [
+    ("", "no word to look for: type one, or give a file of them, one a line, with < FILE"),
+    ("short\n", "line 1 is not a word that can be looked for: 8 to 64 letters, digits, - and _"),
+    (f"{WORD}\ntwo words here\n", "line 2 is not a word that can be looked for: 8 to 64 letters, digits, - and _"),
+])
+def test_a_word_that_cannot_be_looked_for_is_refused(machine, capfd, text, why):
+    machine.typed(text)
+    assert search() == 4
+    assert capfd.readouterr() == ("", f"leak-check: {why}; nothing was looked at\n")
+
+
+def test_at_a_terminal_the_word_is_asked_for_and_not_shown(machine, capfd, monkeypatch):
+    asked = []
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setattr(sys, "stdin", Terminal())
+    monkeypatch.setattr(leakcheck, "getpass", lambda words: asked.append(words) or WORD)
+    machine.write("tmp/a", WORD)
+    assert search() == 1
+    assert asked == ["The word to look for (nothing is shown as you type): "]
+
+
+# Written since the start
+
+def test_written_lists_what_was_written_to_the_kept_disks_since_the_start(machine, capfd, monkeypatch):
+    for path in ("data/work/new.txt", "data/work/old.txt", "etc/changed", "tmp/gone", "run/gone"):
+        machine.write(path, "x")
+    real = os.lstat
+
+    def lstat(path, **more):
+        found = real(path, **more)
+        name = str(path)
+        changed = STARTED + 60 if name.endswith(("new.txt", "changed", "gone")) else STARTED - 60
+        return os.stat_result((*found[:9], changed))
+    monkeypatch.setattr(os, "lstat", lstat)
+    assert leakcheck.main(["written"]) == 1
+    assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: 2 files on /, /data/work",
+                            "2027-01-15T08:01:00Z /data/work/new.txt", "2027-01-15T08:01:00Z /etc/changed"]
+    assert leakcheck.main(["written", "--not-in", "/etc", "--not-in", "/data/work"]) == 0
+    assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: nothing on /"]
+
+
+def test_written_looks_at_no_disk_that_is_read_only(machine, capfd):
+    machine.mounts(LAYER + OTHERS)
+    machine.write("run/rootfsbase/etc/x", "x")
+    (machine.root / "data/work").rmdir()
+    (machine.root / "data/work").mkdir()
+    assert leakcheck.main(["written"]) == 0
+    assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: nothing on /data/work"]
+
+
+# Refusals and flags
+
+@pytest.mark.parametrize("verb", ["search", "written"])
+def test_not_root_is_refused(machine, capfd, monkeypatch, verb):
+    monkeypatch.setattr(os, "geteuid", lambda: 501)
+    assert leakcheck.main([verb]) == 4
+    assert capfd.readouterr() == ("", "leak-check: it needs root: run it with sudo in front; nothing was looked at\n")
+
+
+@pytest.mark.parametrize("args, why", [
+    (["search", "--not-in", "data/work"], "--not-in: 'data/work' is not a whole path"),
+    (["search", "--not-in", "/data/wrok"], "--not-in: /data/wrok is not there"),
+    (["search", "--raw", "/data/work"], "--raw: /data/work is not a disk"),
+    (["search", "--raw", "/dev/nvme7n1"], "--raw: /dev/nvme7n1 is not a disk"),
+])
+def test_a_place_that_is_wrong_is_refused(machine, capfd, args, why):
+    assert leakcheck.main(args) == 4
+    assert capfd.readouterr() == ("", f"leak-check: {why}; nothing was looked at\n")
+
+
+def test_mounts_that_cannot_be_read_are_refused(machine, capfd):
+    (machine.root / "proc/self/mountinfo").unlink()
+    assert search() == 4
+    assert capfd.readouterr() == ("", "leak-check: /proc/self/mountinfo cannot be read: No such file or directory; nothing was looked at\n")
+
+
+@pytest.mark.parametrize("args", [[], ["search", "--not", "/tmp"], ["search", WORD], ["written", "--raw", "/dev/vda"], ["look"]])
+def test_bad_arguments_are_refused(machine, capfd, args):
+    assert leakcheck.main(args) == 2
+    assert capfd.readouterr().out == ""
+
+
+def test_the_help_says_why_no_word_is_taken_as_an_argument(capfd):
+    assert leakcheck.main(["--help"]) == 0
+    out = capfd.readouterr().out
+    assert "The words are never arguments" in out and "  3  " in out

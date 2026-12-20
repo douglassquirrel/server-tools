@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stand-in for leak-check's programs (logger and journalctl: each a link to this file, on PATH only in those tests). The machine is the folder $LEAK_TEST_DIR/root. Its journal
+# is run/log/journal/system.journal there: only the sign of a journal and nothing to be read in it, as its own is compressed; what it holds is in $LEAK_TEST_DIR/journal.text.
+# Each call goes to $LEAK_TEST_DIR/calls. With NAME.code there, the program says NAME.err on stderr and exits with that code.
+d=$LEAK_TEST_DIR; name=${0##*/}
+echo "$name $*" >> "$d/calls"
+if [ -e "$d/$name.code" ]; then cat "$d/$name.err" >&2 2>/dev/null; exit "$(cat "$d/$name.code")"; fi
+case "$name" in
+  logger) mkdir -p "$d/root/run/log/journal"; printf 'LPKSHHRH' > "$d/root/run/log/journal/system.journal"; cat >> "$d/journal.text" ;;
+  journalctl) case "$*" in --sync) ;; *--file*) cat "$d/journal.text" ;; *) echo "stand-in journalctl: no answer for $*" >&2; exit 99 ;; esac ;;
+esac
