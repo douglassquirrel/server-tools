@@ -26,11 +26,17 @@ class Terminal:
         return True
 
 
+class Space:
+    """What statvfs says of the drive: 100 GiB, 40 GiB of it free for a program."""
+    f_frsize, f_blocks, f_bavail = 4096, 26214400, 10485760
+
+
 @pytest.fixture
 def ready(box, monkeypatch, capfd):  # noqa: F811
     """A machine that is ready, with one program of server-boot running, at its own keyboard."""
     monkeypatch.setattr("servertools.cleanroom.at_a_terminal", lambda: True, raising=False)
     monkeypatch.setattr(sys, "stdin", Terminal())
+    monkeypatch.setattr("os.statvfs", lambda path: Space())
     box.write(f"etc/systemd/system/{PAGE}", "[Service]\nStandardOutput=append:/data/work/in-house-tools/boot/page.log\n")
     with open(box.folder / "active", "a", encoding="utf-8") as active:
         active.write(f"{PAGE}\n")
@@ -58,14 +64,31 @@ def opened(capfd, code="c07", left=0):
 
 # Opened
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_steps_in_their_order(ready, capfd):
     lines, err = opened(capfd)
     assert err == "" and calls(ready) == OPENING
-    assert lines == ["type the drive's passphrase: nothing is shown as you type", f"unlocked, and mounted at {PLACE}", "the first time that this drive is opened here: its folder cleanroom was made",
+    assert lines == ["type the drive's passphrase: nothing is shown as you type", f"unlocked, and mounted at {PLACE}", "c07 has 40.0 GiB free of 100.0 GiB",
+                     "the first time that this drive is opened here: its folder cleanroom was made",
                      "stopped for now: in-house-tools/page", "the command log is on the drive now, and the journal in memory", "/data/work is read-only until the next start",
                      "from now on everything written under /data/work lands on the drive", "the FOLDER lines of /etc/cleanroom.conf are not used any more: they can be taken out",
                      "started again, with its output on the drive: in-house-tools/page",
                      f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_free_space_of_the_drive_is_said_as_soon_as_it_is_mounted(ready, capfd):
+    lines, _ = opened(capfd)
+    assert lines[lines.index(f"unlocked, and mounted at {PLACE}") + 1] == "c07 has 40.0 GiB free of 100.0 GiB"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_whose_free_space_cannot_be_read_is_still_opened_and_the_line_says_so(ready, capfd, monkeypatch):
+    def broken(path):
+        raise OSError(5, "Input/output error")
+    monkeypatch.setattr("os.statvfs", broken)
+    lines, _ = opened(capfd)
+    assert lines[lines.index(f"unlocked, and mounted at {PLACE}") + 1] == "the free space of c07 could not be read: Input/output error"
 
 
 def test_the_command_log_goes_to_the_drive_and_keeps_its_other_settings(ready, capfd):
