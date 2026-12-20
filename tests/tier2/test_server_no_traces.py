@@ -7,8 +7,6 @@ from test_server_read_only import LAYER, PLAIN, REAL, Machine
 
 from servertools import serverbox, servernotraces, serverreadonly, serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 GRUB = "etc/default/grub.d/80-server-tools-no-traces.cfg"
 SLEEP = "etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf"
 SYSCTL = "etc/sysctl.d/90-server-tools-no-traces.conf"

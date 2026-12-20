@@ -55,5 +55,5 @@ def test_another_action_is_refused(calls, capfd):
 
 
 def test_the_help_says_the_action_and_its_exit_code():
-    assert serverbox.USAGE.endswith("\nserver-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\nserver-setup log-folders status --here")
-    assert serverbox.EXIT_CODES.endswith("\n  251  log-folders status: the log is not kept on /data/work as it should be, or it could not be read")
+    assert "\nserver-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\nserver-setup log-folders status --here\n" in serverbox.USAGE
+    assert "\n  251  log-folders status: the log is not kept on /data/work as it should be, or it could not be read\n" in serverbox.EXIT_CODES

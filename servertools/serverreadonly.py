@@ -40,18 +40,18 @@ class _Voice:
         return Place("here").fail(f"read-only {self.verb}: {words}", code)
 
 
-class _Failed(Exception):
+class Failed(Exception):
     """A step that could not be done: why, in words."""
 
 
-class _Machine:
+class Machine:
     """What /proc/mounts and GRUB's settings say of this machine."""
 
     def __init__(self):
         try:
             text = (ROOT / "proc/mounts").read_text(encoding="utf-8")
         except OSError as error:
-            raise _Failed(f"/proc/mounts cannot be read: {error.strerror}; nothing was changed") from None
+            raise Failed(f"/proc/mounts cannot be read: {error.strerror}; nothing was changed") from None
         rows = [line.split() for line in text.splitlines()]
         self.mounts = [(row[0], row[1].replace("\\040", " "), row[2], row[3].split(",")) for row in rows if len(row) >= 4]
         self.layered = any(place == "/" and kind == "overlay" for _, place, kind, _ in self.mounts)
@@ -62,13 +62,13 @@ class _Machine:
         self.config = ROOT / REAL / CONFIG if self.layered and "/boot" not in self.boots else ROOT / CONFIG
         self.work_disk = any(place == "/data/work" and device.startswith("/dev/") for device, place, _, _ in self.mounts)
 
-    def is_set(self):
-        """Whether the next start has the layer."""
+    def is_set(self, word="rd.overlay"):
+        """Whether the next start has this word on the kernel's command line: the one for the layer, if none is named."""
         try:
             text = self.config.read_text(encoding="utf-8")
         except OSError:
             return False
-        return any(words and words[0].startswith("linux") and "rd.overlay" in words for words in map(str.split, text.splitlines()))
+        return any(words and words[0].startswith("linux") and word in words for words in map(str.split, text.splitlines()))
 
 
 def usage(path):
@@ -76,32 +76,32 @@ def usage(path):
     return shutil.disk_usage(path)
 
 
-def _run(*argv, name=None):
-    """Run a program; a _Failed with what it said if it fails."""
+def run(*argv, name=None):
+    """Run a program; a Failed with what it said if it fails."""
     name = name or argv[0]
     try:
         done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
     except OSError as error:
-        raise _Failed(f"{name}: {error.strerror}") from None
+        raise Failed(f"{name}: {error.strerror}") from None
     if done.returncode != 0:
         why = last_line(done.stderr)
-        raise _Failed(why if why.startswith(f"{name}:") else f"{name}: {why}")
+        raise Failed(why if why.startswith(f"{name}:") else f"{name}: {why}")
 
 
 def _open_step(*argv):
     """One step of opening the real disk."""
     try:
-        _run(*argv)
-    except _Failed as failed:
-        raise _Failed(f"{failed}; nothing was changed") from None
+        run(*argv)
+    except Failed as failed:
+        raise Failed(f"{failed}; nothing was changed") from None
 
 
 def _close_step(step, tries, left_open):
     """One step of closing the real disk, tried again each second while it is busy, as long as there are tries left for all the steps together."""
     while True:
         try:
-            return _run(*step)
-        except _Failed as failed:
+            return run(*step)
+        except Failed as failed:
             if "busy" not in str(failed) or not tries[0]:
                 return left_open.append(str(failed))
         tries[0] -= 1
@@ -132,7 +132,7 @@ def _why_not_on(even_open, work_on_system=False):
     """What keeps the layer from being put on, in words; None if nothing does."""
     if not any((ROOT / "usr/lib/dracut/modules.d").glob("*overlayfs")):
         return "this machine's boot image is not made by a dracut that has the module overlayfs (Ubuntu 26.04 has it); nothing was changed"
-    if not work_on_system and not _Machine().work_disk:
+    if not work_on_system and not Machine().work_disk:
         return ("/data/work is not a disk of its own: what is written there is in the memory layer, and gone at the next start; mount its disk first "
                 "(to go on all the same: --work-on-the-system-disk); nothing was changed")
     if not even_open and not (ROOT / servernetwork.LINKS_FILE.lstrip("/")).exists():
@@ -165,8 +165,8 @@ def turn_on(even_open, dry_run, work_on_system=False):
     if os.geteuid() != 0:
         return voice.fail(NEEDS_ROOT, 244)
     try:
-        machine = _Machine()
-    except _Failed as failed:
+        machine = Machine()
+    except Failed as failed:
         return voice.fail(str(failed), 244)
     if machine.layered and machine.is_set():
         return voice.say("nothing to do: the system disk is read-only already")
@@ -180,24 +180,24 @@ def turn_on(even_open, dry_run, work_on_system=False):
     if not dry_run:
         try:
             _put_on(machine)
-        except _Failed as failed:
+        except Failed as failed:
             return voice.fail(str(failed), 245)
     return voice.say(*_on_lines(machine, dry_run))
 
 
 def _put_on(machine):
-    """Write our file and have GRUB take it; a _Failed if it did not, with nothing changed."""
+    """Write our file and have GRUB take it; a Failed if it did not, with nothing changed."""
     try:
         machine.ours.write_text(OURS_TEXT, encoding="utf-8")
     except OSError as error:
-        raise _Failed(f"/{OURS} cannot be written: {error.strerror}; nothing was changed") from None
+        raise Failed(f"/{OURS} cannot be written: {error.strerror}; nothing was changed") from None
     try:
-        _run("update-grub")
+        run("update-grub")
         if not machine.is_set():
-            raise _Failed("GRUB's settings do not have rd.overlay after update-grub")
-    except _Failed as failed:
+            raise Failed("GRUB's settings do not have rd.overlay after update-grub")
+    except Failed as failed:
         machine.ours.unlink()
-        raise _Failed(f"{failed}; our file was taken back, so nothing is changed") from None
+        raise Failed(f"{failed}; our file was taken back, so nothing is changed") from None
 
 
 def _checks(machine):
@@ -220,8 +220,8 @@ def status():
     if os.geteuid() != 0:
         return voice.fail(NEEDS_ROOT, 246)
     try:
-        checks = _checks(_Machine())
-    except _Failed as failed:
+        checks = _checks(Machine())
+    except Failed as failed:
         return voice.fail(str(failed), 246)
     words, well = serverreport.total("read-only status", checks)
     voice.say(*map(serverreport.line, checks), words)
@@ -234,8 +234,8 @@ def turn_off(dry_run):
     if os.geteuid() != 0:
         return voice.fail(NEEDS_ROOT, 244)
     try:
-        machine = _Machine()
-    except _Failed as failed:
+        machine = Machine()
+    except Failed as failed:
         return voice.fail(str(failed), 244)
     if not machine.is_set():
         return voice.say("nothing to do: the system disk is writable " + ("from the next start on: sudo reboot" if machine.layered else "already"))
@@ -244,7 +244,7 @@ def turn_off(dry_run):
         try:
             with _opened(machine) as left_open:
                 _take_off(machine)
-        except _Failed as failed:
+        except Failed as failed:
             return voice.fail("; ".join([str(failed), *left_open]), 245)
     voice.say(*_off_lines(machine, dry_run))
     if left_open:
@@ -253,19 +253,19 @@ def turn_off(dry_run):
 
 
 def _take_off(machine):
-    """Take our file away and have GRUB see it, on the opened disk; a _Failed if it did not, with our file there again."""
+    """Take our file away and have GRUB see it, on the opened disk; a Failed if it did not, with our file there again."""
     try:
         before = machine.ours.read_text(encoding="utf-8")
         machine.ours.unlink()
     except OSError as error:
-        raise _Failed(f"/{OURS} cannot be taken away: {error.strerror}; nothing was changed") from None
+        raise Failed(f"/{OURS} cannot be taken away: {error.strerror}; nothing was changed") from None
     try:
         if machine.layered:
-            _run("chroot", str(ROOT / REAL), "update-grub", name="update-grub")
+            run("chroot", str(ROOT / REAL), "update-grub", name="update-grub")
         else:
-            _run("update-grub")
+            run("update-grub")
         if machine.is_set():
-            raise _Failed("GRUB's settings still have rd.overlay after update-grub")
-    except _Failed as failed:
+            raise Failed("GRUB's settings still have rd.overlay after update-grub")
+    except Failed as failed:
         machine.ours.write_text(before, encoding="utf-8")
-        raise _Failed(f"{failed}; our file was put back, so the system disk stays read-only") from None
+        raise Failed(f"{failed}; our file was put back, so the system disk stays read-only") from None

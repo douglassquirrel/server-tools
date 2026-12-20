@@ -936,6 +936,8 @@ server-setup read-only off --here [--dry-run]
 server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]
 server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
 server-setup log-folders status --here
+server-setup no-traces on|off --here [--dry-run]
+server-setup no-traces status --here
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -1021,6 +1023,9 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 249 | `log-folders`: refused: nothing was changed |
 | 250 | `log-folders`: the change failed, as it says: what was done before it is kept; run it again |
 | 251 | `log-folders status`: the log is not kept on /data/work as it should be, or it could not be read |
+| 252 | `no-traces on` or `off`: refused: nothing was changed |
+| 253 | `no-traces on` or `off`: it went part way, as it says: run it again |
+| 254 | `no-traces status`: something could still reach the disk, now or after the next start, or the read failed |
 
 ### first-boot
 
@@ -1480,6 +1485,68 @@ server-setup: here: log-folders status: log-folders status NOT passed: 1 not ok,
 ```
 
 Before `log-folders` it said five not ok (the place, the settings, the journal as a folder on the system disk, the drop-ins missing, the ceiling); with the machine started without the `/data/work` disk it said `auditd is not running`, `/data/work: the system disk` and `kept there: nothing yet`.
+
+### no-traces
+
+```
+server-setup no-traces on|off --here [--dry-run]
+server-setup no-traces status --here
+```
+
+Keeps what is in a machine's memory off its disk: without it, Ubuntu can write memory to the disk by itself, as swap, in a sleep or as a crash dump, also under a read-only
+system disk. At the machine itself, as root. Nothing is installed. **Run `on` before `read-only on`**: what it writes is on the system disk. All of it takes hold **at the next start**.
+
+| What | How |
+|---|---|
+| no swap | `systemd.swap=0` on the kernel's command line: the swap lines of `/etc/fstab` are passed over |
+| no sleep, no hibernation | `/etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf` |
+| no core dumps | `/etc/sysctl.d/90-server-tools-no-traces.conf` hands every core dump to `/bin/false`; apport, which would set it back, is not started, and its switch for Python programs is off (our lines in `/etc/default/apport`, where that file is there) |
+| no crash dump of the kernel | `kdump-tools` is not started: where it is installed, it writes memory to `/var/crash` when the kernel fails |
+| no bash history, for anyone, ever | our lines at the end of `/etc/bash.bashrc` |
+| `/var/tmp` in memory, up to half of it | a mount, `var-tmp.mount`; Ubuntu 26.04 has `/tmp` in memory already |
+
+- **`on`** says each file as it is written. Run again, it writes only what is missing. **It looks first and changes nothing (252)** when it is not root, when the system disk is read-only
+  now (`read-only off` and a restart come first), or when a file of the same name is there that is not ours. A step that fails (253) is said, and what was done before it is kept: run it
+  again.
+- **`status`** looks at what is so now (swap, sleep, core dumps, the kernel's crash dump, bash history, `/tmp` and `/var/tmp`) and at whether all of it is set for the next start. Exit 0 when
+  all is well, 254 when not. Under the read-only system disk it looks at the real disk, which the next start uses.
+- **`off`** takes our files and our lines away and leaves what is others'.
+- **It deletes nothing from before**: an old swap file (`/swap.img`) or an old `~/.bash_history` stays as it was, with what it held. On a machine that has held anything private, delete them
+  by hand.
+- It is not a check that nothing was written: a program may still write what it likes to the disk, and other programs than bash keep histories of their own (`less`, `python3`, `vim`). Under
+  `read-only on` all of that is in memory, and gone at the next start.
+
+On a throwaway Ubuntu 26.04 machine given a swap file and `kdump-tools`, 20 December 2026:
+
+```
+$ sudo ./server-setup no-traces on --here
+server-setup: here: no-traces on: wrote /etc/default/grub.d/80-server-tools-no-traces.cfg: swap stays off, whatever /etc/fstab says
+server-setup: here: no-traces on: wrote /etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf: no sleep and no hibernation
+server-setup: here: no-traces on: wrote /etc/sysctl.d/90-server-tools-no-traces.conf: core dumps are thrown away
+server-setup: here: no-traces on: wrote /etc/systemd/system/apport.service.d/90-server-tools-no-traces.conf: Ubuntu's crash reports (apport) are not started
+server-setup: here: no-traces on: wrote /etc/systemd/system/kdump-tools.service.d/90-server-tools-no-traces.conf: the kernel's own crash dump (kdump-tools) is not started
+server-setup: here: no-traces on: added to /etc/default/apport: no crash reports of Python programs
+server-setup: here: no-traces on: wrote /etc/systemd/system/var-tmp.mount: /var/tmp is in memory
+server-setup: here: no-traces on: wrote /etc/systemd/system/local-fs.target.wants/var-tmp.mount: and so from every start on
+server-setup: here: no-traces on: added to /etc/bash.bashrc: bash keeps no history
+server-setup: here: no-traces on: made GRUB's settings anew
+server-setup: here: no-traces on: restart now: sudo reboot; then: sudo ./server-setup no-traces status --here
+$ sudo reboot
+$ sudo ./server-setup no-traces status --here
+server-setup: here: no-traces status: ok: swap: none (expected none)
+server-setup: here: no-traces status: ok: sleep and hibernation: refused (expected refused)
+server-setup: here: no-traces status: ok: core dumps: thrown away (expected thrown away)
+server-setup: here: no-traces status: ok: the kernel's own crash dump: not loaded (expected not loaded)
+server-setup: here: no-traces status: ok: bash history: not kept (expected not kept)
+server-setup: here: no-traces status: ok: /tmp: in memory (expected in memory)
+server-setup: here: no-traces status: ok: /var/tmp: in memory (expected in memory)
+server-setup: here: no-traces status: ok: the next start: all of it set (expected all of it set)
+server-setup: here: no-traces status: no-traces status passed: 8 ok, 0 to note
+```
+
+Before it, `status` said seven not ok, and a program that crashed left a 62 KB dump of its memory in `/var/crash`; after the restart the same crash left nothing, `systemctl suspend`
+was refused and a shell kept no history. `status` said the same with `read-only on` over it, where `off` was refused; after `read-only off`, a restart and `off`, Ubuntu's two files were
+byte for byte as before.
 
 ### hold
 
@@ -2558,6 +2625,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `server-setup no-traces on|status|off --here` is new: what is in a machine's memory is kept off its disk (no swap, no sleep or hibernation, no core dumps, no crash dump of the kernel, no bash history, `/var/tmp` in memory), from the next start on. Run it before `read-only on`. Tried across five restarts on a throwaway Ubuntu 26.04 machine.
 - 20 December 2026: `server-card install` and `server-card bundle` of server-tools' own tools now take `server-setup` too (Squirrel, qiang's sheet): an installed release, on the box too, holds `server-setup` beside `card`, `server-job` and `server-boot`, so `sudo /data/work/server-tools/current/server-setup accept --here` works once the T7 is away. Written by Miao (tasks 146 and 147); before this a release held only the programs that run on the server.
 - 20 December 2026: `server-boot status`, `start` and `restart` now say when `/data/work` did not mount: a program that systemd refused for the disk (its unit needs `/data/work`) shows "not running: /data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), then server-boot --here start", where `status` said "stopped" and `start` passed on systemctl's "A dependency job failed". Written by Miao (task 145), tried before on Lima: nothing runs when the disk is missing.
 - 20 December 2026: `accept` (and so `accept --here`) ends with seven more lines for the monthly look at the box (qiang's Request 19, part 2; Miao wrote the code, tests here): `/data/work` a disk of its own and its room, the system disk read-only, the card's errors and temperature at rest, each disk's wear and temperature. See "The monthly look" under accept. `smartctl` has to be on the box for the disks; the package waits for Scan's list.
