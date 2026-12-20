@@ -924,6 +924,7 @@ server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scra
 server-setup [--settings FILE] [--server NAME] network status [--here]
 server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup network off --here [--dry-run]
+server-setup network reopen --here [--dry-run]
 server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
 server-setup stick check --to FOLDER
 server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]
@@ -1003,8 +1004,8 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 235 | `accept`: the expected values cannot be read, or the report cannot be written |
 | 236 | `accept --burn-in`: something was not ok, or it was stopped by hand |
 | 237 | `accept --burn-in`: refused before anything was started, or its report cannot be written |
-| 238 | `network off`: refused or not confirmed: nothing was changed |
-| 239 | `network off`: something is still open, or what keeps it closed cannot be written |
+| 238 | `network off` or `network reopen`: refused or not confirmed: nothing was changed |
+| 239 | `network off`: something is still open, or what keeps it closed cannot be written; `network reopen`: it went part way (run it again), or a file of the same name is not ours |
 | 240 | `network status`: something is open, or the read failed |
 | 241 | `network open`: its record cannot be written |
 | 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
@@ -1250,6 +1251,37 @@ server-setup: here: network off: reboot now, so that the Wi-Fi and Bluetooth mod
 
 After the restart the link was down, no address had been taken since the start, and none of the three modules could be loaded; the undo line
 brought the network back. It has not yet been tried on a machine with Wi-Fi or Bluetooth.
+
+Since 20 December 2026 it names the better way back first: `to open it again, at this keyboard: server-setup network reopen --here; if that will not
+run, the last resort follows`, and then the long line above, which stays as the last resort.
+
+### network reopen
+
+```
+server-setup network reopen --here [--dry-run]
+```
+
+The way back from `network off` (qiang's Request 18; Squirrel: a line of some 250 characters copied by hand from a photograph is a poor failsafe).
+At the machine's own keyboard only, as root: over ssh, or inside tmux or screen, it is refused (238), as `network off` is (`--dry-run` works anywhere).
+It says what it found, asks you to type `reopen`, and **undoes exactly what `network off` did, and nothing else:**
+
+1. **Removes the files `network off` wrote,** `/etc/modprobe.d/server-tools-no-radio.conf`, `/etc/systemd/network/00-server-tools-off.network` and
+   `/etc/dracut.conf.d/90-server-tools-off.conf`, **only those that carry its own first line**: a file of the same name that is not ours is left, said, and
+   the run ends 239. Where the third was there, `update-initramfs` makes the boot image anew (about a minute).
+2. **Unblocks every radio** (`/sys/class/rfkill/*/soft` to 0), turns NetworkManager's networking on where it runs, and tells networkd to read its files again.
+3. Reads the machine again and says a line for each radio, for the modules and for the links at the next start; writes the reopening in the set-up
+   window's record (`closed=` out, `reopened=TIME` in), so that `network status` goes on to say the network is open again, not NOT OK; and says to
+   **restart**: the links come up, and the radios' modules load, at the next start. It does not bring a link up now.
+
+It does **not** touch the firewall, the ssh settings or any network's name or password. Under the read-only root (`read-only on`) it is refused (238),
+nothing changed, and says what to type first: `sudo ./server-setup read-only off --here`, then `sudo reboot`, since what it does in `/etc` would be lost at
+the next start. If it stops part way (a file it cannot remove, a boot image that cannot be made: the file is put back so that the next run makes it again,
+and it says the network may stay down at the next start), it ends 239, and **run again finishes the job**. With nothing of `network off`'s left, it says so
+and does nothing. It is the same program from the T7's `tools/` folder, so it is there if the box's own copy is damaged.
+
+After the restart, `network status` reads the reopened record: each link up with an address, each radio on, a default route, the modules free to load,
+the links free to come up, and the window `open again`. `network open --days N` after a reopening starts or extends a window as before; `network off`
+after it closes everything again (and drops the reopening from the record).
 
 ### stick
 
@@ -2501,6 +2533,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `server-setup network reopen --here` is new (qiang's Request 18): the way back from `network off`, at the machine's own keyboard only. It removes only the files `network off` wrote, unblocks the radios, turns NetworkManager's networking on where it runs, makes the boot image anew where `network off` had, writes the reopening in the set-up window's record, and says to restart; `network status` then reads the network as open again. It never touches the firewall, ssh or a network's name or password. Refused over ssh, in tmux or screen, and under the read-only root (238, with the lines to type first); run again after a part-way stop (239) it finishes. `network off` now names it before its long last-resort line, which is unchanged. The whole circle on a throwaway Ubuntu machine is being tried (result to follow); **not tried with Wi-Fi or Bluetooth**.
 - 20 December 2026: `accept --burn-in disks` (and `all`) now ends `NOT passed` when a disk's health cannot be read (no `smartctl`, or it says nothing): that disk's line is `NOT OK`, exit 236. It used to be `to note` and the run passed. Install `smartmontools` (the packages on the T7, `stick fill --programs`) before the disks' test. The memory and card parts and plain `accept` are unchanged.
 - 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
 - 20 December 2026: `server-setup first-boot`'s firewall step now refuses a session that comes from outside the home network, as it was meant to: its read ran under `sudo`, which drops `SSH_CLIENT`, so the guard had never seen an address. A session whose address sshd cannot tell (a Lima machine's tunnel says `UNKNOWN`) leaves the firewall off, with a note. The step itself was tried on a clone of the Lima machine: on, one rule, ssh answers, a restart keeps it, a second run changes nothing; `sudo ufw disable` at the keyboard turns it off.
