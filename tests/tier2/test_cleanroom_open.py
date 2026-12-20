@@ -26,6 +26,7 @@ class Terminal:
 @pytest.fixture
 def ready(box, monkeypatch, capfd):  # noqa: F811
     """A machine that is ready, with one program of server-boot running, at its own keyboard."""
+    monkeypatch.setattr("servertools.cleanroom.at_a_terminal", lambda: True, raising=False)
     monkeypatch.setattr(sys, "stdin", Terminal())
     box.write(f"etc/systemd/system/{PAGE}", "[Service]\nStandardOutput=append:/data/work/in-house-tools/boot/page.log\n")
     with open(box.folder / "active", "a", encoding="utf-8") as active:
@@ -168,12 +169,26 @@ def test_a_look_that_is_not_passed_opens_nothing(ready, capfd):
     assert "NOT OK: private drives since the start" in capfd.readouterr().out and calls(ready) == []
 
 
-def test_a_passphrase_is_never_taken_from_a_pipe(ready, capfd, monkeypatch):
-    """echo WORDS | cleanroom would put them in the command log."""
-    monkeypatch.setattr(sys, "stdin", io.StringIO("copper lantern"))
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_passphrase_is_never_asked_for_away_from_a_terminal(ready, capfd, monkeypatch):
+    """echo WORDS | cleanroom would put them in the command log; and with cleanroom | tail, sudo runs it in the background, where cryptsetup cannot keep what is typed off the screen (seen on
+    the throwaway machine, 20 December 2026)."""
+    monkeypatch.setattr("servertools.cleanroom.at_a_terminal", lambda: False, raising=False)
     assert cleanroom("open", "c07") == 3
-    assert capfd.readouterr().err == "cleanroom: the passphrase must be typed at a terminal, never piped in; nothing was changed\n"
+    assert capfd.readouterr() == ("", "cleanroom: the passphrase must be typed at a terminal, with nothing piped into cleanroom or out of it, or it could be seen; nothing was changed\n")
     assert calls(ready) == []
+    assert cleanroom("open", "c07", "--dry-run") == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("piped", ["stdin", "stdout", "stderr", None])
+def test_a_terminal_is_one_at_all_three(monkeypatch, piped):
+    from servertools import cleanroom as command
+    for name in ("stdin", "stdout", "stderr"):
+        monkeypatch.setattr(sys, name, io.StringIO() if name == piped else Terminal())
+    found = command.at_a_terminal()
+    monkeypatch.undo()
+    assert found == (piped is None)
 
 
 def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
