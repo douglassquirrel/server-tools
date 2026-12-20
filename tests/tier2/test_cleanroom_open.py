@@ -369,3 +369,12 @@ def test_the_option_for_a_lost_main_drive_changes_nothing_for_a_drive_that_is_no
     assert cleanroom("open", "c07", "--the-main-drive-is-lost") == 0
     assert "backup" not in capfd.readouterr().out
     assert not (ready.root / "mnt/client/c07/cleanroom/was-a-backup").exists()
+
+
+@waiting
+def test_a_witness_exists_only_while_a_drive_is_open(ready, capfd):
+    """For programs that must start only with a private drive open (model-manager's request 46): /run/miao/open holds the code from the opening to the closing, own drives included."""
+    opened(capfd)
+    assert ready.read("run/miao/open") == "c07\n"
+    assert cleanroom("close") == 0
+    assert not (ready.root / "run/miao/open").exists() and (ready.root / "run/miao/opened").exists()
