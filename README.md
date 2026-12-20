@@ -62,6 +62,9 @@ and stopped from the Mac.
 The thirteenth is **`server-boot`**, run on the machine itself: one program of a project's kept running from the machine's start, with nobody logged in
 and no time limit, as a systemd unit of its own (a page that answers on 127.0.0.1, say), and looked at, stopped, started again after a release and taken away.
 
+The fourteenth is **`leak-check`**, run on the machine itself after a private session: whether a marker word is anywhere on it, in memory or on its disks, and what was
+written to the disks that are kept since it started.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -1652,6 +1655,19 @@ so that the hold never has to be broken by hand. In order, stopping at the first
 8. It reads the server again: the kernel running must be the one it expected, the driver running the one installed,
    and the hold complete (218 if not). Then it says to run `server-setup check`.
 
+**Under `read-only on` it is refused** (244; `driver install` and `first-boot` too): what it installs would be in the memory layer and gone at the next start, while a new kernel would stay on
+`/boot`, which is writable. The whole way:
+
+1. At the machine: `sudo ./server-setup read-only off --here`, then restart.
+2. From the Mac: `server-setup update` (it restarts the machine), then `server-setup check`.
+3. At the machine: `sudo ./server-setup read-only on --here`, restart, then `read-only status --here` and `no-traces status --here`.
+
+Tried so on a throwaway machine with a real kernel update in it, 20 December 2026: the new kernel ran, the hold was back on, and both `status` passed. **Never run `apt` by hand under `read-only
+on`.** Tried too: the upgrade broke off, the new kernel stayed on `/boot`, and after `read-only off` the machine started it with only the boot image's few drivers, laid over
+`/usr/lib/modules` in memory; a second upgrade then seemed to go well and was gone at the restart. The way out, with the disk writable: `sudo umount -l /usr/lib/modules`, then `sudo apt-get
+install --reinstall` with the installed packages that have the running kernel's number in their names (`dpkg -l "linux-*$(uname -r | sed s/-generic//)*"`, the lines that start with `ii`),
+then restart.
+
 On the throwaway Ubuntu machine, 13 December 2026, after an update the night before:
 
 ```
@@ -1919,6 +1935,84 @@ server-job: this server: server-tools/here-b: ended 2026-12-14T02:28:08Z by stop
 
 and from the Mac, `server-job status --who server-tools --name here-b` said `server-job: vmiao: server-tools/here-b: ended
 2026-12-14T02:28:08Z by stop (started 2026-12-14T02:28:07Z)`.
+
+## leak-check
+
+```
+leak-check search [--not-in FOLDER]... [--raw DEVICE]...
+leak-check written [--not-in FOLDER]...
+```
+
+Run at a machine itself, as root, after a private session. Nothing is installed, and only Python and the machine's own `logger` and `journalctl` are used.
+
+**`search`: is a word anywhere on this machine?** For tests: a made-up marker word is put in a session's documents, and afterwards it must be nowhere.
+
+- **The words are never arguments.** `sudo` and the command log write every command down, and the search would then find its own command. Type one at the prompt, which shows nothing, or give
+  a file of them, one a line: `sudo ./leak-check search < FILE` (that file itself is not counted). A word is 8 to 64 letters, digits, `-` and `_`: take one that occurs nowhere else.
+- **It looks in** every disk that is mounted, the real disk and the layer in memory under `read-only on`, every folder in memory (`/tmp`, `/run`, `/dev/shm`), swap on a partition, and the
+  journal as `journalctl` reads it. At names, at where links lead, and in files: as it is, as UTF-16, as hex (so the command log writes an argument with a space in it), and unpacked from gz, xz,
+  bz2, zst and zip (a Word document is a zip).
+- **It proves itself each time.** It puts a random word of its own in each of those places and forms, and takes it away again. If it does not find them all, the search is *not complete* (3).
+  One line with that random word stays in the journal.
+- **The word is never printed**: a path that has it in its name says `[word 1]`, since a recording of the terminal would keep it.
+- **`--raw DEVICE`** also reads a whole disk from end to end, for what deleted files left. It cannot unpack what it reads that
+  way, and on an encrypted drive it finds nothing, rightly. It takes as long as the disk takes to read.
+- **`--not-in FOLDER`** leaves a folder out, and says so: the open private drive, where the word belongs, or the models, which are large and never change.
+
+**`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`;
+each file is listed with its time. `/boot/grub/grubenv` is there after every start: GRUB writes it.
+
+On a throwaway Ubuntu 26.04 machine with the command log on, 20 December 2026, the word left by real programs in every way we could think of:
+
+```
+$ sudo ./leak-check search
+The word to look for (nothing is shown as you type):
+leak-check: looking in /, /boot, /boot/efi, /data/work, /dev/shm, /mnt/lima-cidata, /run, /run/user/501, /tmp, and 6 places under /run/credentials
+leak-check: NOT OK: word 1: /var/log/old.gzip, unpacked
+leak-check: NOT OK: word 1: /var/log/old.xz, unpacked
+leak-check: NOT OK: word 1: /var/log/old.zstd, unpacked
+leak-check: NOT OK: word 1: /var/log/syslog
+leak-check: NOT OK: word 1: /var/log/audit/audit.log, as it is and as hex
+leak-check: NOT OK: word 1: /var/log/journal/2a0fc5a6ab9c49efbedbec6cbc15217f/system.journal
+leak-check: NOT OK: word 1: /var/tmp/last, in its name
+leak-check: NOT OK: word 1: /data/work/chats.db
+leak-check: NOT OK: word 1: /data/work/for [word 1], in its name
+leak-check: NOT OK: word 1: /data/work/plain.txt
+leak-check: NOT OK: word 1: /data/work/report.docx, unpacked
+leak-check: NOT OK: word 1: /data/work/wide.txt, as UTF-16
+leak-check: NOT OK: word 1: /dev/shm/cache
+leak-check: NOT OK: word 1: /tmp/[word 1].txt, in its name
+leak-check: to note: 1 packed file could not be unpacked, and was looked at as it is: /var/lib/fwupd/metadata/lvfs/firmware.xml.zst.jcat
+leak-check: ok: the check itself: it found its own word in all 12 places and forms it had put it in
+leak-check: search NOT passed: 14 places hold a word
+```
+
+Then `no-traces on`, `read-only on`, a restart, and a session that wrote the word to `/etc`, `/home`, `/var/tmp` and the journal (found in all of them); and after one more restart:
+
+```
+$ sudo ./leak-check search
+leak-check: looking in /boot, /boot/efi, /data/work, /dev/shm, /mnt/lima-cidata, /run, /run/rootfsbase, /run/user/501, /tmp, /var/tmp, and 4 places under /run/credentials
+leak-check: to note: 1 packed file could not be unpacked, and was looked at as it is: /run/rootfsbase/var/lib/fwupd/metadata/lvfs/firmware.xml.zst.jcat
+leak-check: ok: the check itself: it found its own word in all 12 places and forms it had put it in
+leak-check: search passed: the word is nowhere in the 133711 files and 5.4 GiB looked at
+$ sudo ./leak-check written
+leak-check: written since the start, 2026-12-20T11:07:22Z, and kept: 1 file on /boot, /boot/efi, /data/work
+leak-check: 2026-12-20T11:07:25Z /boot/grub/grubenv
+```
+
+That took 26 seconds for 5.4 GiB. After the files were deleted on a plain disk, `search` passed, and `search --raw /dev/vdb1` still found the word twice: **a deleted file is not gone from an
+unencrypted disk.** Under `read-only on` nothing but `/data/work` can hold such remains.
+
+**What it cannot see:** a word split in two (a terminal recording may break a line anywhere), packed inside a packed file, or written in another way (a picture, base64); files under a folder
+that something else is mounted over; other machines' disks (said as `not looked at`).
+
+| Code | Meaning |
+|---|---|
+| 0 | `search`: the word is nowhere; `written`: nothing was written |
+| 1 | `search`: a word was found; `written`: something was written |
+| 2 | bad arguments |
+| 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand |
+| 4 | refused: nothing was looked at |
 
 ## server-boot
 
@@ -2625,6 +2719,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `leak-check` is new, a command of its own, for a machine after a private session: `search` says whether a word is anywhere on it, in memory or on its disks, and `written` lists what was written since it started to the disks that are kept. It goes with the release, beside `server-setup`.
+- 20 December 2026: `server-setup update`, `driver install` and `first-boot` are refused (244) while the server's system disk is read-only under `read-only on`: what they install would be gone at the next start, and a new kernel would stay on `/boot` without its modules. See "update" for the whole way, tried.
 - 20 December 2026: `server-setup no-traces on|status|off --here` is new: what is in a machine's memory is kept off its disk (no swap, no sleep or hibernation, no core dumps, no crash dump of the kernel, no bash history, `/var/tmp` in memory), from the next start on. Run it before `read-only on`. Tried across five restarts on a throwaway Ubuntu 26.04 machine.
 - 20 December 2026: `server-card install` and `server-card bundle` of server-tools' own tools now take `server-setup` too (Squirrel, qiang's sheet): an installed release, on the box too, holds `server-setup` beside `card`, `server-job` and `server-boot`, so `sudo /data/work/server-tools/current/server-setup accept --here` works once the T7 is away. Written by Miao (tasks 146 and 147); before this a release held only the programs that run on the server.
 - 20 December 2026: `server-boot status`, `start` and `restart` now say when `/data/work` did not mount: a program that systemd refused for the disk (its unit needs `/data/work`) shows "not running: /data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), then server-boot --here start", where `status` said "stopped" and `start` passed on systemctl's "A dependency job failed". Written by Miao (task 145), tried before on Lima: nothing runs when the disk is missing.
