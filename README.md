@@ -2031,36 +2031,35 @@ its label is a code, such as `c07`: a letter and two or three digits, never a na
 `/mnt/client/CODE`. One drive is open at a time, and after one was open the machine is restarted before another is. It needs `cryptsetup` and `lsblk`, which Ubuntu has.
 
 **The machine must be set up for it first:** `server-setup log on` and `log-folders`, `no-traces on`, `network off`, `read-only on`, and `/data/work` a disk of its own. And `/etc/cleanroom.conf`, written while
-the system disk can be written, names the folders that programs must write in during a session, each under `/data/work`:
+the system disk can be written, names the card's folder (a file with only `CARD=` is enough):
 
 ```
 CARD=/data/work/card-queue
-FOLDER=/data/work/in-house-tools/direct
 ```
 
-`CARD` is card's own folder (its `card.conf` is brought along at each opening; a `SERVICES` in it must be a whole path), and there is one `FOLDER` line for each other.
+`CARD` is card's own folder: its `card.conf` is brought along at each opening into a folder of its own in the drive's layer (a `SERVICES` in it must be a whole path), and the machine's own card state does not show in the session. **No other line is needed:** everything that programs write anywhere under `/data/work` lands on the drive (below). `FOLDER=` lines, which older files hold (the first design swapped one folder at a time), are still read and are not used: `open` says so, and they can be taken out when `read-only off` is next on.
 
 **`open`** looks first, at nine things, and says each: the system disk is read-only; what is in memory is kept off the disks; the network is closed (`--network-open` goes on all the same, for a
 test machine); the command log is kept; `/data/work` is a disk of its own; no other private drive was open since the start; the drive is in, once, and encrypted; card has no job; and no
 program writes on `/data/work`. If one is not so, nothing is changed. `--dry-run` stops there. Then, in this order:
 
 1. The passphrase, at `cryptsetup`'s own prompt, which shows nothing. `cleanroom` never holds it. It is asked for only at a terminal, with nothing piped in or out (no `| tail`, no `2> FILE`): with a pipe, `sudo` runs the program in the background, and what is typed is then shown.
-2. The drive is mounted. `server-boot`'s programs and the services that card has loaded are stopped.
+2. The drive is mounted. Its filesystem must be **ext4 or xfs** (the overlay's layer cannot lie on exFAT or NTFS: it is refused). `server-boot`'s programs and the services that card has loaded are stopped.
 3. The command log goes to the drive from here on, and the journal stays in memory.
-4. `/data/work` is made read-only, **until the next start**.
-5. Each folder of `/etc/cleanroom.conf` gets the drive's own in its place, so programs write where they always do, and it lands on the drive. A program that writes anywhere else on `/data/work` fails at once.
-6. `/run/miao/client` holds the code (a client's drive only), and the programs of `server-boot` are started again, with their output on the drive.
+4. The machine's own `/data/work` is made read-only, **until the next start**: the disk itself, so that a program that had a file open from before gets an error and cannot write to it.
+5. **The overlay.** The machine's own `/data/work` is bound at `/run/cleanroom-lower` (private and read-only), and an overlay is mounted on `/data/work` with that below and the drive's folders `cleanroom/work-upper` and `cleanroom/work-wd` on top (`metacopy=on`). **Everything that programs write anywhere under `/data/work` lands on the drive, at the same path, and nothing on the machine's disk**; what is not written shows through from the machine's own. A program does not need to know of it, and no list of folders is needed (a `chown` or `chmod` of a big file copies none of it; writing to it copies the whole file onto the drive first, so mind the drive's space; a rename of a folder costs nothing).
+6. `/run/miao/open` holds the code of the drive for as long as it is open (**the witness**: a program that must start only then tests for it), `/run/miao/client` too for a client's drive, and the programs of `server-boot` are started again, with their output on the drive.
 
-If a step fails, all is put back, last first, and the drive is locked. What `cleanroom` keeps on the drive is in its folder `cleanroom/`: `log/audit`, `boot`, `work` and `code`.
+If a step fails, all is put back, last first, and the drive is locked. What `cleanroom` keeps on the drive is in its folder `cleanroom/`: `log/audit`, `boot`, `work-upper` (what the sessions wrote, at the paths under `/data/work`), `work-wd` (the overlay's own) and `code`.
 
 **`close`** locks the drive. It never unmounts by force, and never says "unplug it" before the drive is locked.
 
-- **Plain:** refused while a job of card runs or waits, or a program has a file open on the drive or stands in one of its folders: it names them, and the drive stays open. Services that card has loaded may have been stopped by then, which it says.
+- **Plain:** refused while a job of card runs or waits, or a program has a file open on the drive or on `/data/work` or stands in one of its folders: it names them, and the drive stays open. Services that card has loaded may have been stopped by then, which it says.
 - **`--when-done`:** nothing new starts (`/run/miao/closing` says so to programs that look, and card is held), jobs that wait are taken off the queue, and what runs is let finish. Ctrl-C leaves the drive open.
 - **`--stop-now`:** the same, and card's jobs are stopped as `card stop` does. Other programs are only named.
 
-Then the services and programs are stopped, the command log goes to memory, the drive is unmounted and locked, and it says whether anything was written to the machine's own disks while the drive
-was open. Afterwards **restart the machine** before any other work: until then `/data/work` is read-only and what programs had in memory may still be there.
+Then the services and programs are stopped, the command log goes to memory, **it names the machine's own files that the session changed or deleted** (the drive's copy of a changed file hides a newer version of the machine's own, and a deleted one stays hidden, until it is taken off the drive: `the machine's own files that this session changed or deleted ... : film.txt (changed), gone.txt (deleted)`), the overlay and the lower layer are unmounted, the drive is unmounted and locked, and it says whether anything was written to the machine's own disks while the drive
+was open. Afterwards **restart the machine** before any other work: until then `/data/work` is read-only and what programs had in memory may still be there. The witness `/run/miao/open` is gone.
 
 **If it ends badly:** after a power cut, just start the machine: nothing of the session is on it, and the drive opens again as before. If the drive was pulled out, run `cleanroom close`, which lets it go, and
 restart.
@@ -2868,6 +2867,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: **`cleanroom open` now puts an overlay on `/data/work`** in place of the list of folders: the machine's own `/data/work` (its disk made read-only, bound at `/run/cleanroom-lower`) is the layer below, and the drive's folders `cleanroom/work-upper` and `cleanroom/work-wd` the layer above, so that everything written anywhere under `/data/work` lands on the drive and nothing on the machine's disk; `server-job` starts with a drive open (its `chown` of `/data/work/WHO` lands on the drive). **`/etc/cleanroom.conf` needs only `CARD=`;** `FOLDER=` lines are read and not used. The drive must hold ext4 or xfs. `close` names the machine's own files that the session changed or deleted. `/run/miao/open` exists only while a drive is open (a witness for programs that must start only then). A drive opened with the old design has its work under `cleanroom/work/`; it is not read any more (no real drive was in use). Tried on a throwaway machine before it was built (PLAN.md, question 118).
 - 20 December 2026: `cleanroom backup MAIN BACKUP` is new (qiang's Request 21): it brings a private drive's backup up to date from the main drive, which is mounted read-only, with a mark on the backup, a count of what would change that stops at too many deletions, a comparison afterwards and a record on the backup. **Like `open`, it makes the machine quiet before it copies:** `server-boot`'s programs and the card's loaded services are stopped, nothing may write on `/data/work`, which is read-only until the restart; it needs `/etc/cleanroom.conf`, and its look now includes the card's jobs and programs writing on `/data/work`. `open` refuses a drive that carries a backup's mark (`--the-main-drive-is-lost` opens it).
 - 20 December 2026: `cleanroom` is new, a command of its own for a machine with encrypted private drives: `open CODE`, `close` (`--when-done`, `--stop-now`) and `status`. While a drive is open the command log and the folders named in `/etc/cleanroom.conf` are on it, and `/data/work` is read-only. It goes with the release, beside `leak-check`. Tried on a throwaway machine with pretend drives, not yet on a real one.
 - 20 December 2026: `leak-check written` now looks at disks that are read-only by now too, the real system disk under `read-only on` (`/run/rootfsbase`) among them: it used to pass over them, so what was written to a disk before it was made read-only was not listed.

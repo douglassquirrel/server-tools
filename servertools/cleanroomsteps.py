@@ -1,15 +1,17 @@
 """The steps by which cleanroom opens and closes a private drive: the programs, the logs, the disks and the marks. PLAN.md, Settled 183."""
+import os
 import shutil
+import stat
 import subprocess
 import time
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from servertools import cardload, serverreadonly
 from servertools.cardbase import CardError
 from servertools.cardservices import get_services_list
 from servertools.cardstate import Folder, looking
 from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
-from servertools.serverreadonly import Failed
+from servertools.serverreadonly import Failed, Machine
 
 AUDIT_CONF = "/etc/audit/auditd.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/zz-cleanroom.conf"   # read after log-folders' own, so it wins
@@ -18,6 +20,7 @@ UNITS = "/etc/systemd/system"
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\n"
 MARKS = "/run/miao"
 CLIENT = f"{MARKS}/client"
+OPEN = f"{MARKS}/open"                # exists only while a private drive is open: for programs that must start only then
 PROGRAMS = f"{MARKS}/programs"       # the units that ran when a drive was first opened since the start, for the next opening
 
 
@@ -174,30 +177,92 @@ def journal_as_before():
     run("systemctl", "restart", "systemd-journald")
 
 
-# The folders that programs write in
+# The overlay on /data/work: the machine's own, below and read-only; the drive's, on top and writable
 
-def put_in_place(folder, place):
-    """Mount the drive's own folder over one of /data/work's, made as that one is if the drive has none yet."""
-    own = f"{place}/cleanroom/work/{PurePosixPath(folder).relative_to(WORK)}"
+LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound here, private and read-only, as the layer below
+HOLDS_AN_OVERLAY = ("ext4", "xfs")      # what the upper layer may lie on
+
+
+def check_filesystem(code, place):
+    """A Failed unless the filesystem on the drive can hold the upper layer of an overlay."""
+    kind = next((found for _, where, found, _ in Machine().mounts if where == place), "")
+    if kind not in HOLDS_AN_OVERLAY:
+        an = "an" if kind[:1] in ("a", "e", "i", "o", "u") else "a"
+        raise Failed(f"{code} holds {an} {kind or 'unknown'} filesystem: the overlay under {WORK} needs {' or '.join(HOLDS_AN_OVERLAY)}")
+
+
+def _mounted(target, kind=None):
+    return any(where == target and (kind is None or found == kind) for _, where, found, _ in Machine().mounts)
+
+
+def lower_bind():
+    """The machine's own /data/work, bound at LOWER and private (a shared bind would show the overlay in it, too), read-only."""
+    at(LOWER).mkdir(parents=True, exist_ok=True)
+    run("mount", "--bind", str(at(WORK)), str(at(LOWER)))
+    run("mount", "--make-private", str(at(LOWER)))
+    run("mount", "-o", "remount,bind,ro", str(at(LOWER)))
+
+
+def release_lower():
+    """Unmount the lower layer, if it is mounted."""
+    if _mounted(LOWER):
+        umount(LOWER)
+
+
+def mount_overlay(place):
+    """Everything written under /data/work from now on lands in the drive's folders, which are made if the drive has none yet."""
+    upper, work = f"{place}/cleanroom/work-upper", f"{place}/cleanroom/work-wd"
     try:
-        if not at(own).is_dir():
-            at(own).mkdir(parents=True)
-            _as(at(folder), at(own))
+        at(upper).mkdir(parents=True, exist_ok=True)
+        at(work).mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        raise Failed(f"{own} cannot be made: {error.strerror}") from None
-    run("mount", "--bind", str(at(own)), str(at(folder)))
+        raise Failed(f"the drive's layer cannot be made: {error.strerror}") from None
+    run("mount", "-t", "overlay", "overlay", "-o", f"lowerdir={at(LOWER)},upperdir={at(upper)},workdir={at(work)},metacopy=on", str(at(WORK)))
+
+
+def release_overlay():
+    """Unmount the overlay, if it is the overlay that is mounted on /data/work, never the machine's own disk."""
+    if _mounted(WORK, "overlay"):
+        umount(WORK)
 
 
 def bring_card_conf(card, place):
-    """Put the machine's card.conf on the drive: the settings are the machine's, not a session's."""
-    own = at(f"{place}/cleanroom/work/{PurePosixPath(card).relative_to(WORK)}")
+    """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's."""
+    own = at(f"{place}/cleanroom/work-upper/{PurePosixPath(card).relative_to(WORK)}")
     try:
         own.mkdir(parents=True, exist_ok=True)
         _as(at(card), own)
         shutil.copyfile(at(card) / "card.conf", own / "card.conf")
         _as(at(card) / "card.conf", own / "card.conf")
+        os.setxattr(own, "trusted.overlay.opaque", b"y")
     except OSError as error:
         raise Failed(f"card.conf cannot be brought to the drive: {error.strerror}") from None
+
+
+def is_whiteout(path):
+    """A file that the overlay uses to say that the machine's own file below is deleted: a character device with no number."""
+    held = os.lstat(path)
+    return stat.S_ISCHR(held.st_mode) and held.st_rdev == 0
+
+
+def changed_in_session(place, card):
+    """The machine's own files that the drive's layer changes or hides: (changed, deleted), as paths under /data/work. The card's folder is left out: cleanroom made it."""
+    top = at(f"{place}/cleanroom/work-upper")
+    skip = PurePosixPath(card).relative_to(WORK) if card else None
+    changed, deleted = [], []
+    for folder, names, files in os.walk(top):
+        here = PurePosixPath(folder).relative_to(top)
+        if skip is not None and (here == skip or skip in here.parents):
+            names[:] = []
+            continue
+        for name in sorted([*files, *names]):
+            path, mine = Path(folder) / name, here / name
+            if os.path.lexists(at(LOWER) / mine):
+                if is_whiteout(path):
+                    deleted.append(str(mine))
+                elif path.is_file():
+                    changed.append(str(mine))
+    return sorted(changed), sorted(deleted)
 
 
 def _as(one, other):

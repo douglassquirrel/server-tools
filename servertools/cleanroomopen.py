@@ -1,4 +1,4 @@
-"""cleanroom open: a private drive opened, with the logs and the folders that programs write in on it, and /data/work read-only. Each step leaves its way back; when one fails, all that was
+"""cleanroom open: a private drive opened, with the logs on it, /data/work read-only, and an overlay on /data/work whose layer is a folder of the drive, so that all that programs write under /data/work lands on the drive. Each step leaves its way back; when one fails, all that was
 done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
 import signal
 
@@ -48,11 +48,7 @@ class _Opening:
         self._stop()
         self._move_logs()
         self._close_work()
-        for folder in self.settings.folders:
-            cleanroomsteps.put_in_place(folder, self.place)
-            self.back.append(lambda folder=folder: cleanroomsteps.umount(folder))
-        if self.settings.folders:
-            self.say(f"on the drive, in their place: {', '.join(self.settings.folders)}")
+        self._overlay()
         self._mark()
         if self.was_backup:
             self._main_now()
@@ -61,6 +57,7 @@ class _Opening:
         cleanroomsteps.mount(self.code, self.place, "ro,nosuid,nodev")
         self.back.append(lambda: cleanroomsteps.umount(self.place))
         self._not_a_backup()
+        cleanroomsteps.check_filesystem(self.code, self.place)
         cleanroomsteps.remount(self.place, "rw")
         first = cleanroomsteps.own_folder(self.code, self.place)
         self.say(f"unlocked, and mounted at {self.place}")
@@ -116,6 +113,14 @@ class _Opening:
         self.back.append(lambda: cleanroomsteps.make_work("rw"))
         self.say(f"{WORK} is read-only until the next start")
 
+    def _overlay(self):
+        """The machine's own /data/work below, bound read-only; the drive's layer on top, so that all that is written under /data/work lands on the drive."""
+        self.step(cleanroomsteps.release_lower, cleanroomsteps.lower_bind)
+        self.step(cleanroomsteps.release_overlay, cleanroomsteps.mount_overlay, self.place)
+        self.say(f"from now on everything written under {WORK} lands on the drive")
+        if [folder for folder in self.settings.folders if folder != self.settings.card]:
+            self.say(f"the FOLDER lines of {cleanroomchecks.SETTINGS} are not used any more: they can be taken out")
+
     def _mark_opened(self):
         """At once, not at the end: if we are killed half way, another drive must still wait for a restart."""
         before = cleanroomchecks.opened_before()
@@ -125,6 +130,7 @@ class _Opening:
     def _mark(self):
         """The marks for programs, and the moment from which the leak check counts: only now can a program see the drive."""
         cleanroomsteps.write(OPENED, f"{self.code}\n")
+        cleanroomsteps.write(cleanroomsteps.OPEN, f"{self.code}\n")
         if self.units:
             cleanroomsteps.write(cleanroomsteps.PROGRAMS, "".join(f"{unit}\n" for unit in self.units))
         if self.place.startswith("/mnt/client/"):
@@ -132,7 +138,7 @@ class _Opening:
 
     @staticmethod
     def _unmark(before):
-        for path in (cleanroomsteps.CLIENT, *([] if before else [OPENED, cleanroomsteps.PROGRAMS])):
+        for path in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, *([] if before else [OPENED, cleanroomsteps.PROGRAMS])):
             if at(path).exists():
                 at(path).unlink()
 

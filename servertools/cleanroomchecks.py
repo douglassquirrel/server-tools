@@ -46,11 +46,11 @@ def _folder(value):
 
 
 def read_settings():
-    """The folders that programs must write in; a Failed that names a wrong line."""
+    """The card's folder (CARD) and the folders of older files (FOLDER, not used any more); a Failed that names a wrong line."""
     try:
         text = at(SETTINGS).read_text(encoding="utf-8")
     except FileNotFoundError:
-        raise Failed(f"there is no {SETTINGS}: it names the folders that programs must write in") from None
+        raise Failed(f"there is no {SETTINGS}: it names the card's folder (CARD=/data/work/card-queue, say)") from None
     except (OSError, UnicodeDecodeError) as error:
         raise Failed(f"{SETTINGS} cannot be read: {getattr(error, 'strerror', None) or 'it is not text'}") from None
     card, folders = None, []

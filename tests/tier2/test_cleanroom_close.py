@@ -15,7 +15,6 @@ from test_cleanroom_open import (  # noqa: F401
     active,
     calls,
     ready,
-    waiting,
 )
 
 STATE = "data/work/card-queue/state.json"
@@ -66,7 +65,6 @@ def ends(box, number):  # noqa: F811
 
 # Closed
 
-@waiting
 def test_the_steps_in_their_order(private, capfd):
     lines, err = close(capfd)
     assert (err, calls(private), lines) == ("", CLOSING, CLOSED)
@@ -152,7 +150,6 @@ def test_a_service_stopped_before_it_was_refused_is_said(private, capfd):
 
 # When done
 
-@waiting
 def test_when_done_waits_for_the_job_and_starts_no_other(private, capfd):
     queue(private, job(7, "running"), job(8, "waiting"))
     seen = []
@@ -234,7 +231,6 @@ def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(pr
 
 # Pulled out
 
-@waiting
 def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, capfd):
     private.drives()
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
@@ -267,7 +263,6 @@ def the_session_changed(private, monkeypatch):
     monkeypatch.setattr(cleanroomsteps, "is_whiteout", lambda path: str(path).endswith("/gone.txt"), raising=False)
 
 
-@waiting
 def test_the_machines_own_files_that_the_session_changed_or_deleted_are_listed_at_the_close(private, capfd, monkeypatch):
     the_session_changed(private, monkeypatch)
     lines, err = close(capfd)
@@ -280,3 +275,10 @@ def test_the_machines_own_files_that_the_session_changed_or_deleted_are_listed_a
 def test_a_close_that_changed_nothing_of_the_machines_says_nothing_of_it(private, capfd):
     lines, _ = close(capfd)
     assert not any("this session changed or deleted" in line for line in lines)
+
+
+def test_a_witness_exists_only_while_a_drive_is_open(private, capfd):
+    """For programs that must start only with a private drive open (model-manager's request 46): /run/miao/open holds the code from the opening to the closing, own drives included."""
+    assert private.read("run/miao/open") == "c07\n"
+    close(capfd)
+    assert not (private.root / "run/miao/open").exists() and (private.root / "run/miao/opened").exists()

@@ -20,13 +20,13 @@ cleanroom close [--when-done | --stop-now]
 cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--network-open] [--dry-run]
 cleanroom status
 
-open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log and the
-         folders that programs write in are put on it, and /data/work is made read-only until the next start. If a step fails, all is put back and the drive is locked.
+open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log goes on it, and an
+         overlay on /data/work puts everything that programs write there on it; the machine's own /data/work is read-only until the next start. If a step fails, all is put back and the drive is locked.
 close    Closes the drive that is open: nothing runs on it then, and it is locked; it is never unmounted by force. Plain, it is refused while a job of card runs or waits, or a program
          uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
 status   Says which private drive is open.
 
-At the machine itself, as root. The folders that programs must write in are named in /etc/cleanroom.conf."""
+At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CARD=)."""
 EXIT_CODES = """\
 exit codes:
   0  all is well

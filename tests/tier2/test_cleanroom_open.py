@@ -19,7 +19,6 @@ OPENING = ["cryptsetup open /dev/sda c07", f"mount -o ro,nosuid,nodev /dev/mappe
            "mount -o remount,ro /data/work", f"mount --bind /data/work {LOWER}", f"mount --make-private {LOWER}", f"mount -o remount,bind,ro {LOWER}",
            f"mount -t overlay overlay -o lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on /data/work",
            "systemctl daemon-reload", f"systemctl start {PAGE}"]
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 class Terminal:
@@ -59,7 +58,6 @@ def opened(capfd, code="c07", left=0):
 
 # Opened
 
-@waiting
 def test_the_steps_in_their_order(ready, capfd):
     lines, err = opened(capfd)
     assert err == "" and calls(ready) == OPENING
@@ -83,7 +81,6 @@ def test_a_log_setting_that_is_missing_is_added(ready, capfd):
     assert ready.read("etc/audit/auditd.conf") == f"log_group = adm\nlog_file = {HELD}/log/audit/audit.log\n"
 
 
-@waiting
 def test_the_overlay_has_its_layers_on_the_drive_and_the_machines_disk_below_it_read_only(ready, capfd):
     opened(capfd)
     held = ready.root / HELD.lstrip("/")
@@ -93,7 +90,6 @@ def test_the_overlay_has_its_layers_on_the_drive_and_the_machines_disk_below_it_
     assert f"/dev/work {LOWER} ext4" in mounts
 
 
-@waiting
 def test_the_card_folder_in_the_layer_holds_only_the_machines_card_conf_and_hides_the_machines_own_state(ready, capfd, monkeypatch):
     marked = []
     monkeypatch.setattr("os.setxattr", lambda path, name, value: marked.append((str(path).replace(str(ready.root), ""), name, value)), raising=False)
@@ -106,13 +102,11 @@ def test_the_card_folder_in_the_layer_holds_only_the_machines_card_conf_and_hide
     assert marked == [(f"{HELD}/work-upper/card-queue", "trusted.overlay.opaque", b"y")]
 
 
-@waiting
 def test_a_drive_whose_filesystem_cannot_hold_an_overlay_is_refused_and_locked(ready, capfd):
     (ready.folder / "fstype").write_text("exfat", encoding="utf-8")
     not_opened(ready, capfd, "c07 holds an exfat filesystem: the overlay under /data/work needs ext4 or xfs")
 
 
-@waiting
 def test_folder_lines_in_the_settings_are_read_and_not_used(ready, capfd):
     lines, _ = opened(capfd)
     assert "the FOLDER lines of /etc/cleanroom.conf are not used any more: they can be taken out" in lines
@@ -146,7 +140,6 @@ def test_ones_own_drive_has_its_own_place_and_is_no_clients(ready, capfd):
     assert not (ready.root / "run/miao/client").exists() and ready.read("run/miao/opened") == "i01\n"
 
 
-@waiting
 def test_the_second_time_the_drive_keeps_what_it_has(ready, capfd):
     held = HELD.lstrip("/")
     ready.write(f"{held}/code", "c07\n")
@@ -172,7 +165,6 @@ def test_the_cards_services_are_stopped_first(ready, capfd):
     assert (ready.folder / "stopped").exists() and not (ready.folder / "wrong").exists()
 
 
-@waiting
 def test_without_a_card_or_programs_there_is_less_to_do(ready, capfd):
     (ready.root / f"etc/systemd/system/{PAGE}").unlink()
     ready.write("etc/cleanroom.conf", "")
@@ -237,14 +229,13 @@ def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
     assert calls(ready) == [*OPENING[:3], f"umount {PLACE}", "cryptsetup close c07"]
 
 
-@pytest.mark.parametrize("call", [pytest.param(c, marks=waiting) if c.startswith(("mount --bind /data/work", "mount --make-private", "mount -o remount,bind", "mount -t overlay")) else c for c in OPENING[1:11]])
+@pytest.mark.parametrize("call", [c for c in OPENING[1:11]])
 def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
     (ready.folder / "fails-once").write_text(call, encoding="utf-8")
     not_opened(ready, capfd, f"{call.split()[0]}: for the test")
     assert calls(ready)[-1] == "cryptsetup close c07"
 
 
-@waiting
 def test_the_way_back_is_the_way_there_backwards(ready, capfd):
     (ready.folder / "fails-once").write_text(OPENING[10], encoding="utf-8")
     not_opened(ready, capfd, "mount: for the test")
@@ -369,12 +360,3 @@ def test_the_option_for_a_lost_main_drive_changes_nothing_for_a_drive_that_is_no
     assert cleanroom("open", "c07", "--the-main-drive-is-lost") == 0
     assert "backup" not in capfd.readouterr().out
     assert not (ready.root / "mnt/client/c07/cleanroom/was-a-backup").exists()
-
-
-@waiting
-def test_a_witness_exists_only_while_a_drive_is_open(ready, capfd):
-    """For programs that must start only with a private drive open (model-manager's request 46): /run/miao/open holds the code from the opening to the closing, own drives included."""
-    opened(capfd)
-    assert ready.read("run/miao/open") == "c07\n"
-    assert cleanroom("close") == 0
-    assert not (ready.root / "run/miao/open").exists() and (ready.root / "run/miao/opened").exists()

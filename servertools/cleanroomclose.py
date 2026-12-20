@@ -12,6 +12,7 @@ from servertools.serverreadonly import Failed, Machine
 
 CLOSING = f"{cleanroomsteps.MARKS}/closing"     # programs that know of cleanroom start nothing new while it is there
 MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
+LISTED = 20                                     # files of the machine's that are named when the session changed them
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
 
 
@@ -29,12 +30,17 @@ class _Closing:
     def __init__(self, code, place, say):
         self.code, self.place, self.say = code, place, say
         device = f"/dev/mapper/{code}"
-        self.mounted = [where for found, where, _, _ in Machine().mounts if found == device]
+        mounts = Machine().mounts
+        self.mounted = [where for found, where, _, _ in mounts if found == device]
+        over = any(where == cleanroomchecks.WORK and found == "overlay" and any(option.startswith(f"upperdir={place}/") for option in options) for found, where, _, options in mounts)
+        if over:
+            self.mounted += [*(where for _, where, _, _ in mounts if where == cleanroomsteps.LOWER), cleanroomchecks.WORK]
         try:
             settings = cleanroomchecks.read_settings()
         except Failed:
             settings = cleanroomchecks.Settings(None, [])
-        self.card = settings.card if settings.card in self.mounted else None
+        self.card_path = settings.card
+        self.card = settings.card if over else None
         self.held_card, self.services = False, []
 
     # What still runs
@@ -128,11 +134,23 @@ class _Closing:
         """Stop our own programs, move the log off the drive, unmount and lock it."""
         self.let_card_go()
         self._stop_our_own()
+        self._changed()
         for where in reversed(self.mounted[1:]):
             cleanroomsteps.umount(where)
         cleanroomsteps.umount(self.place)
         self.mounted = []
         cleanroomsteps.lock(self.code)
+
+    def _changed(self):
+        """Say which of the machine's own files the session changed or deleted: the drive's version of them hides the machine's until it is taken off the drive."""
+        try:
+            changed, deleted = cleanroomsteps.changed_in_session(self.place, self.card_path)
+        except OSError:
+            return
+        found = [*(f"{name} (changed)" for name in changed), *(f"{name} (deleted)" for name in deleted)]
+        if found:
+            more = f", and {len(found) - LISTED} more" if len(found) > LISTED else ""
+            self.say(f"the machine's own files that this session changed or deleted (the drive's version hides the machine's until it is taken off the drive): {', '.join(found[:LISTED])}{more}")
 
     def _stop_our_own(self):
         units = cleanroomsteps.running_programs()
@@ -176,7 +194,7 @@ def _was_unlocked():
 
 def _end(code, say):
     """The last words, and the marks away."""
-    for mark in (cleanroomsteps.CLIENT, CLOSING):
+    for mark in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, CLOSING):
         at(mark).unlink(missing_ok=True)
     say(f"{code} is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot")
 
@@ -184,7 +202,7 @@ def _end(code, say):
 def _pulled_out(closing):
     closing.say(f"{closing.code} was pulled out while it was open: what was written in its last moments may be lost")
     closing.let_go()
-    for mark in (cleanroomsteps.CLIENT, CLOSING):
+    for mark in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, CLOSING):
         at(mark).unlink(missing_ok=True)
     closing.say(f"{closing.code} is let go. Restart the machine now, before anything else: sudo reboot; then open {closing.code} again and look at its files")
     return 1

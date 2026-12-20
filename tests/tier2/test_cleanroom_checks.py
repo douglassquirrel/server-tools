@@ -46,6 +46,7 @@ class Box(Machine):
 def box(tmp_path, monkeypatch):
     from servertools import cleanroom
     found = Box(tmp_path, monkeypatch)
+    monkeypatch.setattr("os.setxattr", lambda path, name, value: None, raising=False)     # Linux only, and for root: tests that look at it set their own
     for name in ("CLEANROOM_TEST_DIR", "NETWORK_TEST_DIR"):
         monkeypatch.setenv(name, str(tmp_path))
     monkeypatch.setenv("PATH", ":".join(str(STUBS / name) for name in ("cleanroom", "readonly", "network")) + ":/usr/bin:/bin")
@@ -256,7 +257,6 @@ def test_reading_there_and_writing_elsewhere_are_no_hindrance(box, capfd):
 
 # The settings
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_settings_it_is_refused(box, capfd):
     (box.root / "etc/cleanroom.conf").unlink()
     refused(capfd, "there is no /etc/cleanroom.conf: it names the card's folder (CARD=/data/work/card-queue, say)", "open", "c07", "--dry-run")
