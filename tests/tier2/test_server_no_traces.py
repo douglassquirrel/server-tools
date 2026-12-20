@@ -105,6 +105,16 @@ def test_a_file_without_a_last_newline_gets_one_first(machine):
     assert machine.read(BASHRC) == f"shopt -s checkwinsize\n{BEGIN}unset HISTFILE\n{END}"
 
 
+def test_a_file_of_others_that_is_a_link_keeps_what_it_holds(machine):
+    machine.write("etc/shared/bashrc", "shopt -s checkwinsize\n")
+    (machine.root / BASHRC).unlink()
+    os.symlink("shared/bashrc", machine.root / BASHRC)
+    assert no_traces("on") == 0
+    assert machine.read("etc/shared/bashrc") == f"shopt -s checkwinsize\n{BEGIN}unset HISTFILE\n{END}"
+    assert no_traces("off") == 0
+    assert machine.read("etc/shared/bashrc") == "shopt -s checkwinsize\n" and (machine.root / BASHRC).is_symlink()
+
+
 def test_on_twice_changes_nothing_the_second_time(machine, capfd):
     no_traces("on")
     before = everything(machine)
