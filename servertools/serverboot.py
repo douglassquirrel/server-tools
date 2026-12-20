@@ -24,6 +24,7 @@ PREFIX = "# server-boot "
 SHOW = "ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MainPID,NRestarts,ExecMainCode,ExecMainStatus"
 AGAIN = "server-boot --here start"
 NOT_THERE = "there is no such program: server-boot --here list says what there is"
+NOT_MOUNTED = "/data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), then server-boot --here start"
 ESCAPES = {"\\": "\\\\", '"': '\\"', "%": "%%", "\n": "\\n", "\t": "\\t"}
 
 
@@ -189,6 +190,21 @@ def _running_words(fields):
     return words
 
 
+def _mount_failed():
+    """True if the data-work.mount unit is failed."""
+    try:
+        code, out, _ = _systemctl("show", "data-work.mount", "-p", "ActiveState")
+    except _Failed:
+        return False
+    if code != 0:
+        return False
+    for line in out.splitlines():
+        key, equals, value = line.partition("=")
+        if equals and key == "ActiveState" and value == "failed":
+            return True
+    return False
+
+
 def _how_words(fields):
     """How a unit is doing, in words, and whether it runs."""
     active, sub = fields.get("ActiveState", ""), fields.get("SubState", "")
@@ -350,6 +366,8 @@ def status(who, name):
     meta = _parse_meta(_there(who, name))
     fields = _show_unit(_unit_name(who, name))
     words, running = _how_words(fields)
+    if not running and _mount_failed():
+        words = f"not running: {NOT_MOUNTED}"
     enabled = fields.get("UnitFileState", "") == "enabled"
     _say("status", who, name, words)
     if enabled:
@@ -386,7 +404,12 @@ def start(who, name):
         _say("start", who, name, "nothing to do: it runs already")
         return 0
     _quiet("reset-failed", unit)
-    _called("start", unit)
+    try:
+        _called("start", unit)
+    except _Failed:
+        if _mount_failed():
+            raise _Failed(NOT_MOUNTED) from None
+        raise
     _say("start", who, name, _after_start(who, name))
     return 0
 
@@ -398,7 +421,12 @@ def restart(who, name):
     _there(who, name)
     unit = _unit_name(who, name)
     _quiet("reset-failed", unit)
-    _called("restart", unit)
+    try:
+        _called("restart", unit)
+    except _Failed:
+        if _mount_failed():
+            raise _Failed(NOT_MOUNTED) from None
+        raise
     _say("restart", who, name, _after_start(who, name))
     return 0
 

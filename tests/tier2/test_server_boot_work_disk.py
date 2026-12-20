@@ -9,7 +9,6 @@ from test_server_boot import ENDED, RUNNING, STOPPED, added, machine  # noqa: F4
 
 from servertools import serverboot
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WORDS = ("/data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), "
          "then server-boot --here start")
 MOUNT = "data-work.mount"
@@ -26,7 +25,6 @@ def said(call, *args):
     return code, out.getvalue(), err.getvalue()
 
 
-@WAITING
 def test_status_of_a_program_that_was_refused_for_the_disk_says_so(added):  # noqa: F811
     added.shows(STOPPED)
     failed_mount(added)
@@ -49,7 +47,6 @@ def test_status_of_a_program_that_runs_is_as_before_whatever_the_mount_says(adde
     assert code == 0 and "running since" in out.splitlines()[0]
 
 
-@WAITING
 @pytest.mark.parametrize("verb", ["start", "restart"])
 def test_a_start_that_systemd_refuses_for_the_disk_says_so(added, verb):  # noqa: F811
     added.shows(STOPPED)
