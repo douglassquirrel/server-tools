@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import sys
 
-from servertools import serverhold, servers
+from servertools import serverhold, serverplace, servers
 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 1800
@@ -15,7 +15,7 @@ DIALOG = ['on run argv',
           ('display dialog (item 1 of argv) buttons {"Cancel", (item 2 of argv)} default button "Cancel" '
            'cancel button "Cancel" with icon caution giving up after 300'),
           'end run']
-READ = ("echo \"@@tool@@ $(command -v ubuntu-drivers >/dev/null 2>&1 && echo yes || echo no)\"; "
+READ = (serverplace.LAYER_READ + "; echo \"@@tool@@ $(command -v ubuntu-drivers >/dev/null 2>&1 && echo yes || echo no)\"; "
         "ubuntu-drivers list --gpgpu 2>/dev/null; "
         "echo \"@@running@@ $(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null "
         "| head -1)\"; echo @@installed@@; dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' "
@@ -156,10 +156,12 @@ def _run_read(settings, server, name):
     return done.stdout, 0
 
 
-def _read_facts(settings, server, name):
+def _read_facts(settings, server, name, action):
     out, code = _run_read(settings, server, name)
     if code != 0:
         return None, None, code
+    if action == "install" and serverplace.refused_under_layer(name, "driver install", out):
+        return None, None, 244
     facts = read_drivers(out)
     hold_facts = serverhold.read_hold(out)
     if not facts["tool"]:
@@ -325,10 +327,10 @@ def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run):
 
 def driver(settings, server, name, action, wanted=None, dry_run=False):
     """Run driver list or install on the server; returns the exit code."""
-    facts, hold_facts, code = _read_facts(settings, server, name)
+    facts, hold_facts, code = _read_facts(settings, server, name, action)
     if code != 0:
         return code
-        
+
     if action == "list":
         return _do_list(name, facts)
     elif action == "install":

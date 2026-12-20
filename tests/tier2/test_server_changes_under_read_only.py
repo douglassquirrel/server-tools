@@ -9,8 +9,6 @@ from test_server_log import Answers
 
 from servertools import serverdriver, serverfirstboot, serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 LAYER, PLAIN = "@@layer@@ overlay\n", "@@layer@@ ext4\n"
 WHY = ("the system disk is read-only under a layer in memory: what is installed now is gone at the next start, but a new kernel stays on /boot without its modules: at the "
        "machine, run server-setup read-only off --here and restart it first; nothing was changed")

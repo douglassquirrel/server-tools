@@ -8,12 +8,24 @@ import sys
 from servertools import servers
 
 TIME_LIMIT = 120
+# What a read asks, and what is said, where a change must not be made under server-setup read-only on.
+LAYER_READ = 'echo "@@layer@@ $(findmnt -no FSTYPE / 2>/dev/null)"'
+LAYERED = ("the system disk is read-only under a layer in memory: what is installed now is gone at the next start, but a new kernel stays on /boot without its modules: "
+           "at the machine, run server-setup read-only off --here and restart it first; nothing was changed")
 
 
 def last_line(text):
     """The last line that says anything."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return lines[-1] if lines else "it said nothing"
+
+
+def refused_under_layer(name, verb, answer):
+    """Whether the read's answer says that the system disk is under its layer in memory, which is then said."""
+    if "@@layer@@ overlay" not in answer.splitlines():
+        return False
+    print(f"server-setup: {name}: {verb}: {LAYERED}", file=sys.stderr)
+    return True
 
 
 class Place:

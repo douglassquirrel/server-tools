@@ -21,6 +21,7 @@ TIMERS = ("apt-daily.timer", "apt-daily-upgrade.timer", "fwupd-refresh.timer", "
 
 # Its arguments are the packages asked for.
 READ = f"""\
+{serverplace.LAYER_READ}
 . /etc/os-release; echo "@@release@@ $PRETTY_NAME"
 if [ -e {serverhold.HOLD_FILE} ]; then echo '@@hold@@ yes'; else echo '@@hold@@ no'; fi
 echo "@@snapd@@ $(dpkg-query -W -f='${{db:Status-Abbrev}}' snapd 2>/dev/null)"
@@ -288,6 +289,8 @@ class _Run(serverplace.Place):
             print(f"server-setup: {self.name} is not answering over ssh: it may be stopped, starting, or unreachable from here; nothing "
                   "was read.", file=sys.stderr)
             return None, 203
+        if serverplace.refused_under_layer(self.name, "first-boot", out):
+            return None, 244
         facts = read_facts(out)
         if code != 0 or facts is None:
             return None, self.fail(f"first-boot: the read failed on the server (exit {code}): {serverplace.last_line(err)}; nothing was changed", 232)

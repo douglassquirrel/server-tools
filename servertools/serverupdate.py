@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from servertools import serverdriver, serverhold, servers
+from servertools import serverdriver, serverhold, serverplace, servers
 
 TIME_LIMIT = 120
 UPGRADE_TIME_LIMIT = 1800
@@ -143,6 +143,8 @@ def _get_facts(settings, server, name, quiet=False):
     out, code = _run_read(settings, server, name, quiet)
     if code != 0:
         return None, None, None, code
+    if serverplace.refused_under_layer(name, "update", out):
+        return None, None, None, 244
     u_facts = read_update(out)
     d_facts = serverdriver.read_drivers(out)
     h_facts = serverhold.read_hold(out)

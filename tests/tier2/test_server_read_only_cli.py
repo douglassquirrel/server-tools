@@ -59,6 +59,6 @@ def test_a_shortened_flag_is_refused(calls, capfd):
 def test_the_help_says_the_verbs_and_their_exit_codes():
     assert ("server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\nserver-setup read-only status --here\n"
             "server-setup read-only off --here [--dry-run]") in serverbox.USAGE
-    assert ("  244  read-only on or off: refused: nothing was changed\n"
+    assert ("  244  read-only on or off: refused: nothing was changed; update, driver install or first-boot: refused while the system disk is read-only\n"
             "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
             "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed") in serverbox.EXIT_CODES
