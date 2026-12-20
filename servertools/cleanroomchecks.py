@@ -16,6 +16,7 @@ from servertools.serverreport import Check
 
 WORK = "/data/work"
 SETTINGS = "/etc/cleanroom.conf"
+AUDIT = "auditd"
 OPENED = "/run/miao/opened"          # the code of the drive opened last, gone at the next start
 CODE = re.compile(r"[a-z][0-9]{2,3}")
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.
@@ -65,6 +66,10 @@ def read_settings():
             folder = _folder(value)
         except Failed as failed:
             raise Failed(f"{SETTINGS}: line {number}: {key}: {failed}") from None
+        for other in filter(None, [card, *folders]):
+            if f"{folder}/".startswith(f"{other}/") or other.startswith(f"{folder}/"):
+                inner, outer = (folder, other) if len(folder) >= len(other) else (other, folder)
+                raise Failed(f"{SETTINGS}: line {number}: {key}: {inner} is in {outer}, which is named already")
         if key == "CARD":
             card = folder
         else:
@@ -133,6 +138,19 @@ def _network(may_be_open):
     if wrong and may_be_open:
         return Check("the network", "", f"open, as told: {wrong}", "to note")
     return _check("the network", "closed", wrong or "closed", not wrong)
+
+
+def is_active(unit):
+    """Whether systemd says that a unit runs."""
+    try:
+        return subprocess.run(["systemctl", "is-active", unit], capture_output=True, stdin=subprocess.DEVNULL, check=False).returncode == 0
+    except OSError as error:
+        raise Failed(f"systemctl: {error.strerror}") from None
+
+
+def _command_log():
+    well = is_active(AUDIT)
+    return _check("the command log", "kept", "kept" if well else "auditd does not run: server-setup log on sets it up", well)
 
 
 def _work_disk(machine):
@@ -215,4 +233,4 @@ def _writers():
 
 def look(code, settings, machine, network_may_be_open):
     """All that must be so before this drive is opened."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers()]
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers()]

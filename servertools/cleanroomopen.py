@@ -1,0 +1,151 @@
+"""cleanroom open: a private drive opened, with the logs and the folders that programs write in on it, and /data/work read-only. Each step leaves its way back; when one fails, all that was
+done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
+import signal
+
+from servertools import cleanroomchecks, cleanroomsteps
+from servertools.cleanroomchecks import OPENED, WORK, at
+from servertools.serverreadonly import Failed
+
+
+class NotOpened(Exception):
+    """The drive was not opened: why, in words, and the exit code."""
+
+    def __init__(self, words, code):
+        super().__init__(words)
+        self.code = code
+
+
+class _Opening:
+    """One opening: what was done so far, and how to undo it."""
+
+    def __init__(self, code, settings, say):
+        self.code, self.settings, self.say = code, settings, say
+        self.place = cleanroomchecks.place_of(code)
+        self.held = f"{self.place}/cleanroom"
+        self.back, self.services, self.units = [], [], []
+
+    def step(self, back, work, *args):
+        """Do a step whose way back is known before it begins: half of it may be done when it fails."""
+        self.back.append(back)
+        return work(*args)
+
+    def undo(self):
+        """Undo all that was done, last first; what could not be undone, in words."""
+        left = []
+        for back in reversed(self.back):
+            try:
+                back()
+            except (Failed, OSError) as failed:
+                left.append(str(failed))
+        return left
+
+    def open(self):
+        """Every step, once the drive is unlocked."""
+        self.back.append(lambda: cleanroomsteps.lock(self.code))
+        self._mount()
+        self._stop()
+        self._move_logs()
+        self._close_work()
+        for folder in self.settings.folders:
+            cleanroomsteps.put_in_place(folder, self.place)
+            self.back.append(lambda folder=folder: cleanroomsteps.umount(folder))
+        if self.settings.folders:
+            self.say(f"on the drive, in their place: {', '.join(self.settings.folders)}")
+        self._mark()
+
+    def _mount(self):
+        cleanroomsteps.mount(self.code, self.place)
+        self.back.append(lambda: cleanroomsteps.umount(self.place))
+        first = cleanroomsteps.own_folder(self.code, self.place)
+        self.say(f"unlocked, and mounted at {self.place}")
+        if first:
+            self.say("the first time that this drive is opened here: its folder cleanroom was made")
+
+    def _stop(self):
+        self.units = cleanroomsteps.running_programs()
+        if self.units:
+            self.step(lambda: cleanroomsteps.run("systemctl", "start", *self.units), cleanroomsteps.stop_programs, self.units)
+        if self.settings.card:
+            cleanroomsteps.stop_services(self.settings.card, self.services)
+        stopped = [*map(cleanroomsteps.program_name, self.units), *(f"the card's service {name}" for name in self.services)]
+        if stopped:
+            self.say(f"stopped for now: {', '.join(stopped)}")
+
+    def _move_logs(self):
+        before = cleanroomsteps.read_audit_conf()
+        self.step(lambda: cleanroomsteps.put_audit_conf(before), cleanroomsteps.log_to, f"{self.held}/log/audit")
+        self.step(cleanroomsteps.journal_as_before, cleanroomsteps.journal_in_memory)
+        self.say("the command log is on the drive now, and the journal in memory")
+
+    def _close_work(self):
+        held = cleanroomchecks.holders(WORK)
+        if held:
+            raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
+        if self.settings.card:
+            cleanroomsteps.bring_card_conf(self.settings.card, self.place)
+        cleanroomsteps.make_work("ro")
+        self.back.append(lambda: cleanroomsteps.make_work("rw"))
+        self.say(f"{WORK} is read-only until the next start")
+
+    def _mark(self):
+        before = cleanroomchecks.opened_before()
+        self.back.append(lambda: self._unmark(before))
+        cleanroomsteps.write(OPENED, f"{self.code}\n")
+        if self.place.startswith("/mnt/client/"):
+            cleanroomsteps.write(cleanroomsteps.CLIENT, f"{self.code}\n")
+
+    @staticmethod
+    def _unmark(before):
+        for path in (cleanroomsteps.CLIENT, *([] if before else [OPENED])):
+            if at(path).exists():
+                at(path).unlink()
+
+    def start_again(self):
+        """Start the programs that ran, with what they say on the drive; those that did not start, with why."""
+        wrong = []
+        if not self.units:
+            return wrong
+        cleanroomsteps.output_to(self.units, f"{self.held}/boot")
+        for unit in self.units:
+            try:
+                cleanroomsteps.run("systemctl", "start", unit)
+            except Failed as failed:
+                wrong.append(f"{cleanroomsteps.program_name(unit)} did not start again: {failed}")
+        well = [cleanroomsteps.program_name(unit) for unit in self.units if cleanroomchecks.is_active(unit)]
+        if well:
+            self.say(f"started again, with {'its' if len(well) == 1 else 'their'} output on the drive: {', '.join(well)}")
+        return wrong
+
+
+def _not_opened(opening, why):
+    """Undo what was done; the NotOpened that says how it ended."""
+    heard = signal.signal(signal.SIGINT, signal.SIG_IGN)      # the way back is not stopped by hand
+    try:
+        left = opening.undo()
+    finally:
+        signal.signal(signal.SIGINT, heard)
+    if left:
+        return NotOpened(f"{why}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+    services = ", ".join(opening.services)
+    but = f", but for the card's service{'s' if len(opening.services) > 1 else ''} {services}, which {'are' if len(opening.services) > 1 else 'is'} stopped" if services else ""
+    return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{but}", 3)
+
+
+def open_drive(code, settings, say):
+    """Unlock the drive and take every step; what is wrong though the drive is open, as a list. A NotOpened if it is not."""
+    say("type the drive's passphrase: nothing is shown as you type")
+    device = cleanroomchecks.find_drives(code)[0].device
+    opening = _Opening(code, settings, say)
+    try:
+        unlocked = cleanroomsteps.unlock(device, code)
+    except KeyboardInterrupt:
+        unlocked = False
+    if not unlocked:
+        raise NotOpened(f"{code} was not unlocked; nothing was changed", 3)
+    try:
+        opening.open()
+        return opening.start_again()
+    except (Failed, OSError) as failed:
+        raise _not_opened(opening, str(failed)) from None
+    except KeyboardInterrupt:
+        raise _not_opened(opening, "stopped by hand") from None

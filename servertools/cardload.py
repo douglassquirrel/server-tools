@@ -106,6 +106,19 @@ def run_stop(folder, job, service, name, clock):
         state.setdefault("loaded", {}).pop(name, None)
 
 
+def stop_service(service):
+    """Run a service's STOP, with no job; a CardError if it does not stop."""
+    name = service["name"]
+    try:
+        code = _run_limited(service["stop"], STOP_LIMIT)
+    except subprocess.TimeoutExpired:
+        raise CardError(f"card: {name}'s STOP did not end within {format_duration(STOP_LIMIT)}", 130) from None
+    except OSError as error:
+        raise CardError(f"card: {name}'s STOP could not be started ({error.strerror})", 130) from None
+    if code != 0:
+        raise CardError(f"card: {name}'s STOP failed (exit {code})", 130)
+
+
 def keep_on_record(folder, name, clock):
     """Ensure the service is on the loaded record, adding it if missing."""
     now = clock.now()

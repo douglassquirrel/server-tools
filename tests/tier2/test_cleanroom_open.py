@@ -7,8 +7,6 @@ import sys
 import pytest
 from test_cleanroom_checks import AUDIT, box, cleanroom, everything  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 PAGE = "server-boot-in-house-tools.page.service"
 PLACE = "/mnt/client/c07"
 HELD = f"{PLACE}/cleanroom"
