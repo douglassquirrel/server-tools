@@ -211,7 +211,11 @@ def close_drive(way, say):
         closing.empty(way)
     except (StaysOpen, Failed, KeyboardInterrupt) as why:
         closing.give_up()
-        raise StaysOpen(f"{closing.code} stays open: {'stopped by hand' if isinstance(why, KeyboardInterrupt) else why}") from None
+        words = "stopped by hand" if isinstance(why, KeyboardInterrupt) else str(why)
+        if closing.services:
+            one = len(closing.services) == 1
+            words += f" (the card's service{'' if one else 's'} {', '.join(closing.services)} {'was' if one else 'were'} stopped; card starts {'it' if one else 'them'} when a job needs {'it' if one else 'them'})"
+        raise StaysOpen(f"{closing.code} stays open: {words}") from None
     try:
         closing.shut()
     except Failed as failed:

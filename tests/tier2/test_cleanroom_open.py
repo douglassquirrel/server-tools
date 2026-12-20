@@ -247,7 +247,6 @@ def test_the_cards_services_stay_stopped_and_it_says_so(ready, capfd):
     assert err == "cleanroom: mount: for the test; c07 is locked, and all is as it was, but for the card's service talk, which is stopped\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_killed_half_way_the_drive_still_counts_as_opened(ready, capfd, monkeypatch):
     """A terminal window that is closed kills cleanroom: another drive must still wait for a restart."""
     from servertools import cleanroomsteps

@@ -128,7 +128,6 @@ def test_the_logs_and_the_page_are_its_own_business(private, capfd):
     assert close(capfd)[0] == CLOSED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_service_stopped_before_it_was_refused_is_said(private, capfd):
     services = private.root / "data/work/services"
     services.mkdir()

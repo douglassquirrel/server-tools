@@ -42,6 +42,7 @@ class _Opening:
     def open(self):
         """Every step, once the drive is unlocked."""
         self.back.append(lambda: cleanroomsteps.lock(self.code))
+        self._mark_opened()
         self._mount()
         self._stop()
         self._move_logs()
@@ -88,9 +89,14 @@ class _Opening:
         self.back.append(lambda: cleanroomsteps.make_work("rw"))
         self.say(f"{WORK} is read-only until the next start")
 
-    def _mark(self):
+    def _mark_opened(self):
+        """At once, not at the end: if we are killed half way, another drive must still wait for a restart."""
         before = cleanroomchecks.opened_before()
         self.back.append(lambda: self._unmark(before))
+        cleanroomsteps.write(OPENED, f"{self.code}\n")
+
+    def _mark(self):
+        """The marks for programs, and the moment from which the leak check counts: only now can a program see the drive."""
         cleanroomsteps.write(OPENED, f"{self.code}\n")
         if self.units:
             cleanroomsteps.write(cleanroomsteps.PROGRAMS, "".join(f"{unit}\n" for unit in self.units))
