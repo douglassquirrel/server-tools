@@ -275,13 +275,19 @@ def _checks(disk):
             _check("the next start", "all of it set", f"not set: {', '.join(missing)}" if missing else "all of it set")]
 
 
+def look():
+    """The checks of status, for another command; a Failed if something cannot be read."""
+    return _checks(_Disk())
+
+
+
 def status():
     """Say whether anything in memory could still reach the disk by itself, now or after the next start; the exit code."""
     voice = _Voice("status")
     if os.geteuid() != 0:
         return voice.fail(NEEDS_ROOT, 254)
     try:
-        checks = _checks(_Disk())
+        checks = look()
     except Failed as failed:
         return voice.fail(_why(failed), 254)
     words, well = serverreport.total("no-traces status", checks)

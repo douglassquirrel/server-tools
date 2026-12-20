@@ -11,8 +11,6 @@ from test_server_read_only import LAYER, REAL, Machine
 
 from servertools import serverreadonly, serversetup
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 IN_MEMORY = "tmpfs /tmp tmpfs rw,nosuid,nodev 0 0\ntmpfs /var/tmp tmpfs rw,nosuid,nodev 0 0\n"
 RADIOS_OFF = "".join(f"install {name} /bin/false\n" for name in ("bluetooth", "btusb", "cfg80211"))
 DRIVE = {"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "c07", "model": "PSSD T7", "serial": "S5TXNS0T111111A"}
