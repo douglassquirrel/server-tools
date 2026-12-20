@@ -153,6 +153,9 @@ LONG_WINDOW=00:00-06:30
 # Optional: yes runs each service's START in a systemd scope of its own (systemd-run --scope), so that only its STOP
 # ends it, not the end of the unit or ssh session of whatever card run started it; no, or no line: as before.
 SCOPE=yes
+# Optional: a folder that must be a disk of its own (a device under /dev/ mounted exactly there) for a job to run: with no such disk, card refuses a job, both
+# when it is taken and when its turn comes, saying that what is written there would be lost at the next restart (exit 130). No line: nothing is checked.
+WORK_DISK=/data/work
 ```
 
 ### card run
@@ -2485,7 +2488,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
-| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; the job was not run | the message names the service; stop it by hand, or mend its STOP, and run the job again |
+| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; or `WORK_DISK` in card.conf is not a disk of its own (nothing is started, nothing queued if it is refused when taken; a job that waited is taken off); the job was not run | the message names the service, or the folder: stop the service by hand, or mend its STOP, or restart the machine so that the disk is mounted, and run the job again |
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`) | run card as the user that owns the queue folder, or ask that user |
 | 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, or there is no release to go back to: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
@@ -2552,6 +2555,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: card.conf has a new setting, `WORK_DISK=/data/work` (qiang's Request 19, part 1; written by Miao, tests here): with it, `card run` refuses a job (exit 130) when that folder is not a disk of its own, when the job is taken and again when its turn comes, before any service of the job is started; a job already waiting is kept. No line, no check, so virtual Miao is unchanged. Miao's card.conf needs the line at set-up.
 - 20 December 2026: `server-setup network reopen --here` is new (qiang's Request 18): the way back from `network off`, at the machine's own keyboard only. It removes only the files `network off` wrote, unblocks the radios, turns NetworkManager's networking on where it runs, makes the boot image anew where `network off` had, writes the reopening in the set-up window's record, and says to restart; `network status` then reads the network as open again. It never touches the firewall, ssh or a network's name or password. Refused over ssh, in tmux or screen, and under the read-only root (238, with the lines to type first); run again after a part-way stop (239) it finishes. `network off` now names it before its long last-resort line, which is unchanged. Tried on a throwaway Ubuntu machine, the whole circle (off, restart, status, reopen, restart, status, off, status, reopen; `kept-scripts/try-network-circle.sh`); **not tried with Wi-Fi or Bluetooth** (the machine has no radio).
 - 20 December 2026: `accept --burn-in disks` (and `all`) now ends `NOT passed` when a disk's health cannot be read (no `smartctl`, or it says nothing): that disk's line is `NOT OK`, exit 236. It used to be `to note` and the run passed. Install `smartmontools` (the packages on the T7, `stick fill --programs`) before the disks' test. The memory and card parts and plain `accept` are unchanged.
 - 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
