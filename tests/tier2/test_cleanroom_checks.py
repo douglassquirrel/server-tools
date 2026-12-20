@@ -290,8 +290,15 @@ def test_status_after_a_drive_was_closed(box, capfd):
 
 def test_status_with_a_drive_open(box, capfd):
     box.write("run/miao/opened", "c07\n")
-    box.write("proc/mounts", box.read("proc/mounts") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
+    box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
     assert status(capfd) == (0, ("cleanroom: c07 is open at /mnt/client/c07\n", ""))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_with_a_drive_that_was_opened_only_half_way(box, capfd):
+    """cleanroom was killed before /data/work was made read-only: the log and the programs may still be on the machine's own disk."""
+    box.write("proc/mounts", box.read("proc/mounts") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
+    assert status(capfd) == (3, ("", "cleanroom: c07 is at /mnt/client/c07, but its opening was not finished, and /data/work can still be written: do no private work; run sudo ./cleanroom close, and restart\n"))
 
 
 # Refusals and flags
