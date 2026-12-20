@@ -15,10 +15,11 @@ EXCLUDES = "--exclude=/.cleanroom-pair --exclude=/.cleanroom-backup-log/"
 DRY = f"rsync -aHAXnci --delete {EXCLUDES} {SOURCE} {TARGET}"
 REAL = f"rsync -aHAX --delete {EXCLUDES} {SOURCE} {TARGET}"
 LISTED = ">f+++++++++ new.txt\n>fc.t...... changed.txt\n*deleting   gone.txt\n.d..t...... ./\n.f..t...... kept.txt\n"
-STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o ro,nosuid,nodev /dev/mapper/c08 /{COPY}", DRY, "mount -o remount,ro /data/work", f"mount -o remount,rw /{COPY}",
-         "systemctl restart auditd", "systemctl restart systemd-journald", REAL, DRY, "systemctl restart auditd",
+STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o ro,nosuid,nodev /dev/mapper/c08 /{COPY}", DRY, f"mount -o remount,rw /{COPY}",
+         "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, DRY, "systemctl restart auditd",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def drives(box, main="c07", backup="c08"):  # noqa: F811
@@ -85,6 +86,7 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
+@waiting
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -93,8 +95,8 @@ def test_the_whole_run_in_its_order(pair, capfd):
                      "c08 is the backup of c07, as its mark says",
                      "to copy c07 onto c08: 1 new, 1 changed, 1 deleted, 2 only touched",
                      "  new: new.txt", "  changed: changed.txt", "  deleted: gone.txt",
-                     "/data/work is read-only until the next start",
                      "the command log is on c08 now, and the journal in memory",
+                     "/data/work is read-only until the next start",
                      "copying c07 onto c08 ...",
                      "copied, and compared: the two are the same",
                      "the record of this run is on c08, in .cleanroom-backup-log",
@@ -217,6 +219,7 @@ def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
 
 # The first time
 
+@waiting
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
@@ -333,12 +336,13 @@ def test_a_program_writing_on_the_work_disk_is_named_before_any_passphrase(pair,
     assert calls(pair) == []
 
 
+@waiting
 def test_the_programs_of_server_boot_are_stopped_before_the_copy_and_stay_stopped_until_the_restart(pair, capfd):
     with_a_program(pair)
     lines, err = backed_up(capfd)
     assert err == "" and "stopped for now: in-house-tools/page" in lines
     steps = calls(pair)
-    assert steps.index(DRY) < steps.index(STOPPED) < steps.index(WORK_RO) < steps.index(f"mount -o remount,rw /{COPY}")
+    assert steps.index(DRY) < steps.index(STOPPED) < steps.index(f"mount -o remount,rw /{COPY}") < steps.index(WORK_RO)
     assert PAGE not in active(pair) and f"systemctl start {PAGE}" not in steps
 
 
@@ -401,3 +405,20 @@ def test_the_leak_check_counts_from_the_moment_the_machine_was_quiet(pair, capfd
     monkeypatch.setattr(cleanroomsteps, "make_work", quiet)
     backed_up(capfd)
     assert moments["old"] == 1_000_000 and (pair.root / "run/miao/opened").stat().st_mtime > 1_000_000
+
+
+@waiting
+def test_the_command_log_is_moved_off_the_work_disk_before_anyone_is_asked_whether_it_still_writes(pair, capfd, monkeypatch):
+    """Found by trying it on a real machine: auditd writes in /data/work/log until the command log is moved, and the run was refused for it."""
+    import shutil
+
+    from servertools import cleanroomsteps
+    pair.program(1485, "auditd", "/data/work/log/audit/audit.log", "0102001", "system.slice/auditd.service")
+    move = cleanroomsteps.log_to
+
+    def moved(folder):
+        move(folder)
+        shutil.rmtree(pair.root / "proc/1485")           # auditd opens its file in the new place
+    monkeypatch.setattr(cleanroomsteps, "log_to", moved)
+    lines, err = backed_up(capfd)
+    assert err == "" and "/data/work is read-only until the next start" in lines
