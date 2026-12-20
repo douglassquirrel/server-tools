@@ -313,7 +313,6 @@ def test_written_lists_what_was_written_to_the_kept_disks_since_the_start(machin
     assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: nothing on /"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_written_looks_at_a_disk_that_is_read_only_now(machine, capfd, monkeypatch):
     """/data/work is made read-only when a private drive is opened: what was written there between the start and then is still there, and is said."""
     machine.mounts(LAYER + OTHERS.replace("/data/work rw,", "/data/work ro,"))

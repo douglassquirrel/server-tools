@@ -47,7 +47,7 @@ exit codes:
   3  search: not complete: something could not be looked at, or the check did not find its own word
   4  refused: nothing was looked at"""
 
-Mount = namedtuple("Mount", "place device kind number root writable")
+Mount = namedtuple("Mount", "place device kind number root")
 
 
 class Refused(Exception):
@@ -81,7 +81,7 @@ def read_mounts():
         first, _, last = line.partition(" - ")
         words, rest = first.split(), last.split()
         place = re.sub(r"\\([0-7]{3})", lambda code: chr(int(code[1], 8)), words[4])
-        found[place] = Mount(place, rest[1], rest[0], words[2], words[3], "rw" in words[5].split(","))
+        found[place] = Mount(place, rest[1], rest[0], words[2], words[3])
     return found
 
 
@@ -350,7 +350,7 @@ def do_written(left_out):
     """Say what was written since the machine started to the disks that are kept; the exit code."""
     mounts = read_mounts()
     started = int(re.search(r"^btime (\d+)$", _read("/proc/stat"), re.MULTILINE)[1])
-    kept = [mount for mount in choose(mounts, left_out)[0] if mount.writable and mount.kind not in IN_MEMORY]
+    kept = [mount for mount in choose(mounts, left_out)[0] if mount.kind not in IN_MEMORY]
     found, unread = [], []
     for mount in kept:
         for path, entry in walk(mount.place, mounts, left_out, unread):
@@ -363,7 +363,7 @@ def do_written(left_out):
             if changed >= started:
                 found.append((path, changed))
     number = counted(len(found), "file") if found else "nothing"
-    say(f"written since the start, {_moment(started)}, and kept: {number} on {', '.join(mount.place for mount in kept) or 'no disk: none is writable'}")
+    say(f"written since the start, {_moment(started)}, and kept: {number} on {', '.join(mount.place for mount in kept) or 'no disk'}")
     for path, changed in sorted(found):
         say(f"{_moment(changed)} {shown(path, [])}")
     for path, why in unread:

@@ -1959,7 +1959,7 @@ Run at a machine itself, as root, after a private session. Nothing is installed,
   way, and on an encrypted drive it finds nothing, rightly. It takes as long as the disk takes to read.
 - **`--not-in FOLDER`** leaves a folder out, and says so: the open private drive, where the word belongs, or the models, which are large and never change.
 
-**`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`;
+**`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`; a disk that is read-only by now is looked at too, for what was written there before;
 each file is listed with its time. `/boot/grub/grubenv` is there after every start: GRUB writes it.
 
 On a throwaway Ubuntu 26.04 machine with the command log on, 20 December 2026, the word left by real programs in every way we could think of:
@@ -2719,6 +2719,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: `leak-check written` now looks at disks that are read-only by now too, the real system disk under `read-only on` (`/run/rootfsbase`) among them: it used to pass over them, so what was written to a disk before it was made read-only was not listed.
 - 20 December 2026: `server-setup read-only status` now says `writable: read-only is off` after `read-only off`, and `writable until the restart` between `read-only on` and the restart (cast-tools). Exit codes are as they were: 246 until the system disk is read-only now and at the next start.
 - 20 December 2026: `leak-check` is new, a command of its own, for a machine after a private session: `search` says whether a word is anywhere on it, in memory or on its disks, and `written` lists what was written since it started to the disks that are kept. It goes with the release, beside `server-setup`.
 - 20 December 2026: `server-setup update`, `driver install` and `first-boot` are refused (244) while the server's system disk is read-only under `read-only on`: what they install would be gone at the next start, and a new kernel would stay on `/boot` without its modules. See "update" for the whole way, tried.
