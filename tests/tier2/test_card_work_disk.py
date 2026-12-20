@@ -3,7 +3,7 @@ open question 114). Without that line nothing changes (virtual Miao). A job alre
 import pytest
 from conftest import STUBS, card_main, other_job, read_state, write_state
 
-from servertools import cardstate
+from servertools import cardworkdisk
 
 WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 REFUSED = ("card: the job is not run: /data/work is not a disk of its own, so anything written there would be lost at the next restart: "
@@ -18,7 +18,7 @@ def disk(monkeypatch):
     def mounted(place, path=None):
         found["asked"].append(place)
         return found["mounted"]
-    monkeypatch.setattr(cardstate, "work_disk_mounted", mounted, raising=False)
+    monkeypatch.setattr(cardworkdisk, "work_disk_mounted", mounted)
     return found
 
 
