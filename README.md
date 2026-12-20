@@ -524,7 +524,7 @@ code it started with.** Whether it must be stopped before `current` is switched 
 - `--dry-run` says what would be done and changes nothing.
 
 ```
-$ card install-release /mnt/stick/releases/film-try-92712a2e2c7b.release
+$ card install-release /mnt/t7/film-try/releases/film-try-92712a2e2c7b.release
 card: installed film-try 92712a2e2c7b (made 2026-12-19T11:02:44Z): /data/work/film-try/current now points to releases/92712a2e2c7b (it pointed nowhere).
 $ card install-release --back film-try
 card: went back: /data/work/film-try/current now points to releases/7c8452c0ac5c (film-try 7c8452c0ac5c, installed 2026-12-19T11:03:07Z; it pointed to releases/1fe2d0179eab).
@@ -786,8 +786,8 @@ The file is a text header (`format: 1`, `project`, `id`, `commit`, `made`, `size
 of `git archive`. `size` and `sha256` are the tar's.
 
 ```
-$ server-card bundle --out /Volumes/T7/releases/server-tools
-server-card: wrote /Volumes/T7/releases/server-tools/server-tools-87be082cb4d2.release: server-tools 87be082cb4d2 (made 2026-12-19T11:00:56Z), 788692 bytes, SHA-256 efb8ca89...cfead50da849 of the file; install it on the box with card install-release.
+$ server-card bundle --out /Volumes/miao-models/server-tools/releases
+server-card: wrote /Volumes/miao-models/server-tools/releases/server-tools-87be082cb4d2.release: server-tools 87be082cb4d2 (made 2026-12-19T11:00:56Z), 788692 bytes, SHA-256 efb8ca89...cfead50da849 of the file; install it on the box with card install-release.
 ```
 
 (Tried on a throwaway Ubuntu machine, with a second disk as the stick: `kept-scripts/try-install-release.sh`; not yet on the real box or a real stick.)
@@ -2498,6 +2498,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
 - 20 December 2026: `server-setup first-boot`'s firewall step now refuses a session that comes from outside the home network, as it was meant to: its read ran under `sudo`, which drops `SSH_CLIENT`, so the guard had never seen an address. A session whose address sshd cannot tell (a Lima machine's tunnel says `UNKNOWN`) leaves the firewall off, with a note. The step itself was tried on a clone of the Lima machine: on, one rule, ssh answers, a restart keeps it, a second run changes nothing; `sudo ufw disable` at the keyboard turns it off.
 - 19 December 2026: `accept` and `network status` end with six more lines, read only: ssh logins with a password (a fault only after a login with a key is shown), ssh login as root, what listens on the network (ssh only), what listens on this machine only, the firewall, and the time in UTC with the time zone and network time (to note). Miao's tasks 125 to 129, tests first. `first-boot` has the firewall step (ufw, ssh from the home network only; Miao's task 130), not yet tried on a machine. Squirrel's yes, 10:35Z.
 - 19 December 2026: `server-card bundle` and `card install-release` are new (qiang's Request 14): a project's committed files as one checked release file for the T7 and, at the box, by hand, its install with the old release kept, `--allow-older` and `--back NAME`; they work with the read-only root on (only `/data/work` is written) and need no card folder. Written by Miao through `lmt-code` (tasks 119 to 124, tests first; one mending round). Tried on a throwaway Ubuntu machine with a second disk as the stick, across two restarts with the read-only root on (`kept-scripts/try-install-release.sh`); not yet on the real box or a real stick. `server-card install` is unchanged.
