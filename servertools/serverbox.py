@@ -12,6 +12,7 @@ from servertools import (
     serverlogfolders,
     serverlogstatus,
     servernetworkoff,
+    servernetworkreopen,
     servernetworkstatus,
     serverreadonly,
     serverstick,
@@ -31,6 +32,7 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup [--settings FILE] [--server NAME] network status [--here]\n"
          "server-setup [--settings FILE] [--server NAME] network open --days N [--here]\n"
          "server-setup network off --here [--dry-run]\n"
+         "server-setup network reopen --here [--dry-run]\n"
          "server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]\n"
          "server-setup stick check --to FOLDER\n"
          "server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\n"
@@ -48,8 +50,8 @@ EXIT_CODES = (
     "  235  accept: the expected values cannot be read, or the report cannot be written\n"
     "  236  accept --burn-in: something was not ok, or it was stopped by hand\n"
     "  237  accept --burn-in: refused before anything was started, or its report cannot be written\n"
-    "  238  network off: refused or not confirmed: nothing was changed\n"
-    "  239  network off: something is still open, or what keeps it closed cannot be written\n"
+    "  238  network off or reopen: refused or not confirmed: nothing was changed\n"
+    "  239  network off: something is still open, or what keeps it closed cannot be written; network reopen: it went part way, run it again\n"
     "  240  network status: something is open, or the read failed\n"
     "  241  network open: its record cannot be written\n"
     "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
@@ -123,8 +125,8 @@ def add_verbs(subparsers):
     _add_burn_in_flags(p_accept)
     p_accept.add_argument("--out", metavar="FOLDER", help="write the report there too, in a file of its own")
     p_accept.add_argument("--dry-run", action="store_true", help="say what would be run, and run none of it")
-    p_network = subparsers.add_parser("network", allow_abbrev=False, help="close a machine's network at the end of its set-up")
-    p_network.add_argument("action", choices=["open", "status", "off"])
+    p_network = subparsers.add_parser("network", allow_abbrev=False, help="close a machine's network at the end of its set-up, or open it again")
+    p_network.add_argument("action", choices=["open", "status", "off", "reopen"])
     p_network.add_argument("--days", metavar="N", help="in how many days the set-up must be done, 1 to 365; on a window that is open already "
                            "it moves the limit")
     p_network.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
@@ -196,10 +198,10 @@ def _wrong_network(args):
     """What is wrong with network's flags, in words; None if nothing."""
     if args.days and args.action != "open":
         return "--days is for network open"
-    if args.dry_run and args.action != "off":
-        return "--dry-run is for network off"
-    if args.action == "off" and not args.here:
-        return "network off runs at the machine's own keyboard: add --here there"
+    if args.dry_run and args.action not in ("off", "reopen"):
+        return "--dry-run is for network off and network reopen"
+    if args.action in ("off", "reopen") and not args.here:
+        return f"network {args.action} runs at the machine's own keyboard: add --here there"
     if args.here and (args.server or args.settings):
         return NOT_HERE
     if args.action == "open":
@@ -287,6 +289,8 @@ def run_here(args, now):
             return serveraccept.accept(Place("here"), args.expect, args.out, now())
         args.now = now
         return None
+    if args.action == "reopen":
+        return servernetworkreopen.network_reopen(args.dry_run, now())
     if args.action == "off":
         return servernetworkoff.network_off(args.dry_run, now())
     if args.here:

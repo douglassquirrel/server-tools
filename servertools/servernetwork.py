@@ -108,5 +108,41 @@ def stamp(moment):
 
 def close_window(text, now):
     """The window's record, with its closing written; text is the record so far, empty if there is none."""
-    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("closed=")]
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith(("closed=", "reopened="))]
     return "".join(f"{line}\n" for line in [*lines, f"closed={stamp(now)}"])
+
+
+def reopen_window(text, now):
+    """The window's record, with its closing taken out and the reopening written; text is the record so far, empty if there is none."""
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith(("closed=", "reopened="))]
+    return "".join(f"{line}\n" for line in [*lines, f"reopened={stamp(now)}"])
+
+
+def open_checks(facts):
+    """One check a link, a radio, the route, and what else could keep the machine closed: for a network that was reopened and has been restarted."""
+    checks = []
+    for link in facts["links"]:
+        found = f"{'up' if link['up'] else 'down'}, {' '.join(link['addresses']) or 'no address'}"
+        checks.append(_check(f"the link {link['name']}", "up, with an address", found, link["up"] and bool(link["addresses"])))
+    for radio in facts["radios"]:
+        checks.append(_check(f"the radio {radio['name']} ({radio['type']})", "on", "blocked" if radio["blocked"] else "on", not radio["blocked"]))
+    checks.append(_check("the default route", "one", "; ".join(facts["routes"]) or "none", bool(facts["routes"])))
+    checks.append(_check("the Wi-Fi and Bluetooth modules", "free to load", _kept_words(facts, "free to load"), not facts["kept"]))
+    checks.append(_check("the links at the next start", "free to come up", "kept down" if facts["kept_down"] else "free to come up",
+                         not facts["kept_down"]))
+    return checks
+
+
+def reopened_checks(facts, image_there):
+    """What network reopen itself changes, judged before the restart: the radios, what keeps the modules and the links down at the next start."""
+    checks = [_check(f"the radio {radio['name']} ({radio['type']})", "not blocked", "blocked" if radio["blocked"] else "not blocked",
+                     not radio["blocked"]) for radio in facts["radios"]]
+    free = "free to load at the next start"
+    checks.append(_check("the Wi-Fi and Bluetooth modules", free, _kept_words(facts, free), not facts["kept"]))
+    kept = "kept down" if facts["kept_down"] else "kept down in the boot image" if image_there else "free to come up"
+    checks.append(_check("the links at the next start", "free to come up", kept, kept == "free to come up"))
+    return checks
+
+
+def _kept_words(facts, free):
+    return f"kept from loading: {', '.join(sorted(facts['kept']))}" if facts["kept"] else free

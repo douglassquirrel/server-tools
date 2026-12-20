@@ -134,6 +134,7 @@ def test_everything_is_closed_and_said(machine, capfd):
         "ok: the Wi-Fi and Bluetooth modules: kept from loading, still loaded until a reboot (expected kept from loading)",
         "ok: the links at the next start: kept down (expected kept down)",
         "network off passed: 7 ok, 0 to note",
+        "to open it again, at this keyboard: server-setup network reopen --here; if that will not run, the last resort follows",
         ("to undo it, at this keyboard: sudo rm /etc/modprobe.d/server-tools-no-radio.conf /etc/systemd/network/00-server-tools-off.network; "
         "for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; sudo reboot"),
         "reboot now, so that the Wi-Fi and Bluetooth modules are gone too"]

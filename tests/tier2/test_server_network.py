@@ -300,7 +300,7 @@ def test_a_long_window_is_taken(here, capfd, days, limit):
 @pytest.mark.parametrize("args, words", [
     (("open",), "network open needs --days N: in how many days the set-up must be done"),
     (("status", "--days", "3"), "--days is for network open"), (("off", "--here", "--days", "3"), "--days is for network open"),
-    (("status", "--dry-run"), "--dry-run is for network off"), (("open", "--days", "3", "--dry-run"), "--dry-run is for network off")])
+    (("status", "--dry-run"), "--dry-run is for network off and network reopen"), (("open", "--days", "3", "--dry-run"), "--dry-run is for network off and network reopen")])
 def test_flags_that_do_not_belong_are_refused(site, capfd, args, words):
     assert network(*args) == 2
     assert capfd.readouterr().err == f"server-setup: {words}\n"

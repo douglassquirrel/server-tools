@@ -185,6 +185,7 @@ class _Off:
             self.close_window()
         manager = "sudo nmcli networking on; " if self.manager else ""
         files, image = (f" {servernetwork.IMAGE_FILE}", "sudo update-initramfs -u -k all; ") if self.image else ("", "")
+        self.say("to open it again, at this keyboard: server-setup network reopen --here; if that will not run, the last resort follows")
         self.say(f"to undo it, at this keyboard: sudo rm {servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
                  f"for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; {image}sudo reboot")
         self.say("reboot now, so that the Wi-Fi and Bluetooth modules are gone too")

@@ -117,7 +117,9 @@ def _sections(text):
 
 def status_checks(facts, now):
     """The closed checks plus four more: connections, addresses taken, outgoing blocks, and the window."""
-    checks = servernetwork.closed_checks(facts)
+    window = facts["window"]
+    reopened = "reopened" in window and "closed" not in window
+    checks = servernetwork.open_checks(facts) if reopened else servernetwork.closed_checks(facts)
     checks.append(_connections_check(facts["connections"]))
     checks.append(_started_check(facts["started"]))
     checks.append(_outgoing_check(facts["block"], facts["blocked"], facts["last_blocked"]))
@@ -157,6 +159,8 @@ def _window_check(window, now):
     looked = "the set-up window"
     if not window:
         return Check(looked, "", "no window was opened here", "to note")
+    if "reopened" in window and "closed" not in window:
+        return Check(looked, "open again", f"reopened at {window['reopened']}", "ok")
     if "closed" in window:
         return Check(looked, "closed", f"closed at {window['closed']}", "ok")
     opened = window.get("opened", "")

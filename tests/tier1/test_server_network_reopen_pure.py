@@ -21,7 +21,6 @@ def said(checks):
 
 # The window's record
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 @pytest.mark.parametrize("before, after", [
     ("opened=2027-01-12T08:00:00Z\nlimit=2027-01-15T08:00:00Z\nclosed=2027-01-14T10:00:00Z\n",
      "opened=2027-01-12T08:00:00Z\nlimit=2027-01-15T08:00:00Z\nreopened=2027-01-15T08:00:00Z\n"),
@@ -31,7 +30,6 @@ def test_the_reopening_is_written_and_the_closing_taken_out(before, after):
     assert servernetwork.reopen_window(before, NOW) == after
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_closing_again_takes_the_reopening_out():
     before = "opened=2027-01-12T08:00:00Z\nlimit=2027-01-15T08:00:00Z\nreopened=2027-01-14T10:00:00Z\n"
     assert servernetwork.close_window(before, NOW) == "opened=2027-01-12T08:00:00Z\nlimit=2027-01-15T08:00:00Z\nclosed=2027-01-15T08:00:00Z\n"
@@ -39,7 +37,6 @@ def test_closing_again_takes_the_reopening_out():
 
 # A network that is open again, as network status shows it
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_network_open_again_is_judged_as_open():
     assert said(servernetwork.open_checks(facts())) == [
         ("the link eth0", "up, with an address", "up, 192.0.2.5/24", "ok"),
@@ -49,7 +46,6 @@ def test_a_network_open_again_is_judged_as_open():
         ("the links at the next start", "free to come up", "free to come up", "ok")]
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_what_is_still_closed_is_not_ok_when_it_should_be_open():
     closed = facts(links=[{"name": "eth0", "up": False, "wifi": False, "driver": "r8169", "addresses": []}],
                    radios=[{"name": "phy0", "type": "wlan", "blocked": True}], routes=[], kept={"btusb", "cfg80211"}, kept_down=True)
@@ -63,7 +59,6 @@ def test_what_is_still_closed_is_not_ok_when_it_should_be_open():
 
 # What reopen changes before the restart
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_what_reopen_changes_is_judged_before_the_restart():
     still_down = facts(links=[{"name": "eth0", "up": False, "wifi": False, "driver": "r8169", "addresses": []}], routes=[])
     assert said(servernetwork.reopened_checks(still_down, image_there=False)) == [
@@ -72,7 +67,6 @@ def test_what_reopen_changes_is_judged_before_the_restart():
         ("the links at the next start", "free to come up", "free to come up", "ok")]
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 @pytest.mark.parametrize("changes, image, looked, found", [
     ({"radios": [{"name": "phy0", "type": "wlan", "blocked": True}]}, False, "the radio phy0 (wlan)", "blocked"),
     ({"kept": {"btusb"}}, False, "the Wi-Fi and Bluetooth modules", "kept from loading: btusb"),
@@ -85,7 +79,6 @@ def test_what_reopen_could_not_change_is_not_ok(changes, image, looked, found):
 
 # The window, as network status reads it
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_reopened_window_reads_as_open_again():
     window = {"opened": "2027-01-12T08:00:00Z", "limit": "2027-01-15T09:00:00Z", "reopened": "2027-01-15T07:00:00Z"}
     status = {**facts(), "connections": [], "started": [], "block": False, "blocked": 0, "last_blocked": "", "window": window}

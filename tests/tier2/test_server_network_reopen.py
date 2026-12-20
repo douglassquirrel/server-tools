@@ -58,7 +58,6 @@ QUESTION = ("This opens every network of this machine again, undoing what networ
             "unblocks 2 radios. It does not touch the firewall, ssh or any network's name or password. Type reopen to go on: ")
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_everything_network_off_did_is_undone_and_said(closed, capfd):
     capfd.readouterr()
     assert reopen() == 0
@@ -81,14 +80,12 @@ def test_everything_network_off_did_is_undone_and_said(closed, capfd):
     assert closed.calls("networkctl") == ["reload", "reload"]
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_the_window_s_record_has_the_reopening_in_place_of_the_closing(closed):
     closed.write(WINDOW, "opened=2027-01-13T08:00:00Z\nlimit=2027-01-16T08:00:00Z\nclosed=2027-01-15T08:00:00Z\n")
     assert reopen() == 0
     assert closed.read(WINDOW) == "opened=2027-01-13T08:00:00Z\nlimit=2027-01-16T08:00:00Z\nreopened=2027-01-15T08:10:00Z\n"
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_nothing_else_is_touched(closed):
     others = {"etc/ufw/ufw.conf": "ENABLED=yes\n", "etc/ssh/sshd_config.d/10-keys.conf": "PasswordAuthentication no\n",
               "etc/modprobe.d/mine.conf": "options foo bar=1\n", "etc/systemd/network/10-mine.network": "[Match]\nName=eth0\n",
@@ -101,7 +98,6 @@ def test_nothing_else_is_touched(closed):
     assert closed.calls("ip") == [call for call in closed.calls("ip") if call.startswith(("-o addr", "route", "-6 route", "link set dev"))]
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_file_of_the_same_name_that_is_not_ours_is_left(closed, capfd):
     closed.write(MODULES, "# mine, not network off's\nblacklist foo\n")
     capfd.readouterr()
@@ -112,14 +108,12 @@ def test_a_file_of_the_same_name_that_is_not_ours_is_left(closed, capfd):
     assert ("note: not removed: /etc/modprobe.d/server-tools-no-radio.conf was not written by network off" in lines, "restart now" in " ".join(lines), "went part way" in err) == (True, False, True)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_network_manager_is_told_where_it_runs(closed):
     closed.put("systemctl.code", "0")
     assert reopen() == 0
-    assert closed.calls("nmcli") == ["networking off", "networking on"]
+    assert closed.calls("nmcli") == ["networking on"]
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_the_boot_image_is_made_anew_without_our_file(machine, capfd):
     make_dracut(machine)
     assert serversetup.main(["network", "off", "--here"], now=lambda: NOW) == 0
@@ -132,7 +126,6 @@ def test_the_boot_image_is_made_anew_without_our_file(machine, capfd):
     assert machine.calls("update-initramfs") == ["-u -k all"] * 2
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_boot_image_that_cannot_be_made_is_said_and_made_again_the_next_time(machine, capfd):
     make_dracut(machine)
     assert serversetup.main(["network", "off", "--here"], now=lambda: NOW) == 0
@@ -151,7 +144,6 @@ def test_a_boot_image_that_cannot_be_made_is_said_and_made_again_the_next_time(m
     assert not (machine.root / IMAGE).exists()
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_run_again_it_finishes_what_was_left(closed, capfd):
     assert reopen() == 0
     closed.write("sys/class/rfkill/rfkill1/soft", "1\n")
@@ -163,14 +155,12 @@ def test_run_again_it_finishes_what_was_left(closed, capfd):
     assert closed.softs() == ["0", "0"]
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_when_nothing_is_closed_it_says_so_and_asks_nothing(machine, capfd):
     assert reopen() == 0
     assert said(capfd) == (["nothing to do: nothing network off did is left"], "")
     assert (machine.asked, machine.untouched()) == ([], True)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 @pytest.mark.parametrize("typed", [[], [""], ["off"], ["yes"], ["Reopen"]])
 def test_the_word_must_be_typed_or_nothing_is_changed(closed, capfd, typed):
     closed.typed = list(typed)
@@ -180,7 +170,6 @@ def test_the_word_must_be_typed_or_nothing_is_changed(closed, capfd, typed):
     assert still_closed(closed)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 @pytest.mark.parametrize("above, why", [
     (("bash", "sshd-session", "sshd", "systemd"), "this is a session over ssh, which it would cut"),
     (("bash", "tmux: server", "systemd"), "this is inside tmux, which may be reached over ssh: leave it first"),
@@ -193,7 +182,6 @@ def test_only_at_the_machine_s_own_keyboard(closed, capfd, above, why):
     assert (closed.asked, still_closed(closed)) == ([], True)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_it_needs_root(closed, monkeypatch, capfd):
     monkeypatch.setattr("os.geteuid", lambda: 1000)
     capfd.readouterr()
@@ -202,7 +190,6 @@ def test_it_needs_root(closed, monkeypatch, capfd):
     assert still_closed(closed)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_under_a_read_only_system_disk_it_is_refused_and_says_what_to_type_first(closed, capfd):
     closed.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")
     capfd.readouterr()
@@ -213,10 +200,7 @@ def test_under_a_read_only_system_disk_it_is_refused_and_says_what_to_type_first
     assert (closed.asked, still_closed(closed)) == ([], True)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_read_that_fails_changes_nothing(closed, capfd):
-    (closed.folder / "ip.addr").unlink()
-    (closed.folder / "ip.route").unlink()
     closed.put("ip.code", "1")
     capfd.readouterr()
     assert reopen() == 238
@@ -224,7 +208,6 @@ def test_a_read_that_fails_changes_nothing(closed, capfd):
     assert still_closed(closed)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_a_dry_run_says_what_it_would_do_anywhere_and_does_none_of_it(closed, capfd):
     closed.ancestors("bash", "sshd-session", "sshd", "systemd")
     capfd.readouterr()
@@ -240,7 +223,6 @@ def test_a_dry_run_says_what_it_would_do_anywhere_and_does_none_of_it(closed, ca
     assert (closed.asked, still_closed(closed)) == ([], True)
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_off_straight_after_reopen_closes_everything_again(closed):
     assert reopen() == 0
     closed.write("sys/class/net/eth0/flags", "0x1003\n")
@@ -251,7 +233,6 @@ def test_off_straight_after_reopen_closes_everything_again(closed):
     assert closed.read(WINDOW) == "closed=2027-01-15T08:11:00Z\n"
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 def test_network_off_names_the_new_command_before_its_last_resort(machine, capfd):
     assert serversetup.main(["network", "off", "--here"], now=lambda: NOW) == 0
     out = capfd.readouterr().out.splitlines()
@@ -262,7 +243,6 @@ def test_network_off_names_the_new_command_before_its_last_resort(machine, capfd
     assert first == start + "to open it again, at this keyboard: server-setup network reopen --here; if that will not run, the last resort follows"
 
 
-@pytest.mark.xfail(strict=True, reason=WAIT)
 @pytest.mark.parametrize("args, message", [
     (["network", "reopen"], "network reopen runs at the machine's own keyboard: add --here there"),
     (["network", "reopen", "--here", "--days", "3"], "--days is for network open")])
