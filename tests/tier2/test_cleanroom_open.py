@@ -141,7 +141,6 @@ def metacopy_in_the_layer(ready, monkeypatch, rel, size=3):
     return file
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_layer_that_holds_only_part_of_a_file_the_machine_has_since_deleted_says_so_and_the_drive_still_opens(ready, capfd, monkeypatch):
     metacopy_in_the_layer(ready, monkeypatch, "proj/big.bin")
     lines, _ = opened(capfd)

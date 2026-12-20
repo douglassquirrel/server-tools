@@ -2,7 +2,7 @@
 done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
 import signal
 
-from servertools import cleanroombackup, cleanroomchecks, cleanroomsteps
+from servertools import cleanroombackup, cleanroomchecks, cleanroomlayer, cleanroomsteps
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.serverreadonly import Failed
 
@@ -116,6 +116,8 @@ class _Opening:
     def _overlay(self):
         """The machine's own /data/work below, bound read-only; the drive's layer on top, so that all that is written under /data/work lands on the drive."""
         self.step(cleanroomsteps.release_lower, cleanroomsteps.lower_bind)
+        for line in cleanroomlayer.sayings(cleanroomlayer.look(at(f"{self.place}/cleanroom/work-upper"), at(WORK))):
+            self.say(line)
         self.step(cleanroomsteps.release_overlay, cleanroomsteps.mount_overlay, self.place)
         self.say(f"from now on everything written under {WORK} lands on the drive")
         if [folder for folder in self.settings.folders if folder != self.settings.card]:

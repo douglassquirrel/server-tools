@@ -71,41 +71,35 @@ def tree(tmp_path, monkeypatch):
 
 # Files that hold only the machine's data
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_machine_has_not_touched_since_is_not_named(tree):
     tree.metacopy("proj/big.bin", size=60, mtime=OLD)
     tree.file(tree.lower, "proj/big.bin", size=60, mtime=OLD)
     assert tree.look() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_machine_has_replaced_by_one_of_another_size_is_named(tree):
     tree.metacopy("proj/big.bin", size=60, mtime=OLD)
     tree.file(tree.lower, "proj/big.bin", size=70, mtime=NEW)
     assert tree.look() == [("proj/big.bin", "file", "changed")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_machine_has_replaced_by_one_of_the_same_size_is_named_too(tree):
     tree.metacopy("big.bin", size=60, mtime=OLD)
     tree.file(tree.lower, "big.bin", size=60, mtime=NEW)
     assert tree.look() == [("big.bin", "file", "changed")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_machine_has_deleted_is_named_as_gone(tree):
     tree.metacopy("big.bin")
     assert tree.look() == [("big.bin", "file", "gone")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_session_wrote_is_never_named_whatever_the_machine_did(tree):
     tree.file(tree.upper, "copied.txt", size=18, mtime=NEW)                 # no metacopy mark: the layer holds all of it
     tree.file(tree.lower, "copied.txt", size=30, mtime=NEW + 5)
     assert tree.look() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_the_session_renamed_is_looked_for_where_it_came_from(tree):
     tree.metacopy("new-name.bin", redirect="/old/place.bin")
     tree.file(tree.lower, "old/place.bin")
@@ -116,13 +110,11 @@ def test_a_file_the_session_renamed_is_looked_for_where_it_came_from(tree):
 
 # Folders the session renamed
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_the_machine_has_removed_is_named_as_gone(tree):
     tree.redirected("dirB-moved", "/dirB")
     assert tree.look() == [("dirB-moved", "folder", "gone")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_the_machine_has_changed_since_the_rename_is_named(tree):
     tree.redirected("dirC-moved", "/dirC")
     tree.whiteout("dirC", mtime=NEW)                      # the session's deletion mark of the old name, made at the rename
@@ -130,7 +122,6 @@ def test_a_folder_the_machine_has_changed_since_the_rename_is_named(tree):
     assert tree.look() == [("dirC-moved", "folder", "changed")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_the_machine_has_not_changed_since_the_rename_is_not_named(tree):
     tree.redirected("dirA-moved", "/dirA")
     tree.whiteout("dirA", mtime=NEW)
@@ -138,14 +129,12 @@ def test_a_folder_the_machine_has_not_changed_since_the_rename_is_not_named(tree
     assert tree.look() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_renamed_folder_with_no_deletion_mark_to_compare_with_is_named_only_when_gone(tree):
     tree.redirected("moved", "/place")
     tree.folder(tree.lower, "place", mtime=NEW + 10)
     assert tree.look() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_inside_a_renamed_folder_is_looked_for_inside_the_folder_it_came_from(tree):
     tree.redirected("dirA-moved", "/dirA")
     tree.metacopy("dirA-moved/f.bin", size=5, mtime=OLD)
@@ -155,7 +144,6 @@ def test_a_file_inside_a_renamed_folder_is_looked_for_inside_the_folder_it_came_
     assert tree.look() == [("dirA-moved/f.bin", "file", "gone")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_redirect_that_is_not_from_the_top_is_taken_from_the_folder_it_lies_in(tree):
     tree.folder(tree.upper, "proj")
     tree.redirected("proj/new", "old")                    # no leading slash: next to the layer's own folder, in the machine's proj
@@ -167,19 +155,16 @@ def test_a_redirect_that_is_not_from_the_top_is_taken_from_the_folder_it_lies_in
 
 # Where the look does nothing
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_that_cannot_read_such_attributes_names_nothing(tree, monkeypatch):
     tree.metacopy("big.bin")
     monkeypatch.delattr("os.getxattr")
     assert tree.look() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_empty_layer_names_nothing(tree):
     assert tree.look() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_cannot_be_read_is_passed_over(tree):
     tree.metacopy("ok/big.bin")
     locked = tree.folder(tree.upper, "locked")
@@ -190,7 +175,6 @@ def test_a_folder_that_cannot_be_read_is_passed_over(tree):
         locked.chmod(stat.S_IRWXU)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_names_come_in_order(tree):
     tree.metacopy("b.bin")
     tree.metacopy("a/z.bin")
@@ -200,12 +184,10 @@ def test_the_names_come_in_order(tree):
 
 # What is said
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nothing_named_says_nothing(tree):
     assert layer().sayings([]) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_kind_of_change_is_said_in_plain_words_with_the_path_on_the_machine(tree):
     said = layer().sayings([("proj/a.bin", "file", "gone"), ("proj/b.bin", "file", "changed"), ("c-moved", "folder", "gone"), ("d-moved", "folder", "changed")])
     assert said[0] == "4 of the drive's entries hold only part of a file or folder of the machine, and the machine has changed it since the last session:"
@@ -217,7 +199,6 @@ def test_each_kind_of_change_is_said_in_plain_words_with_the_path_on_the_machine
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_entry_is_said_in_the_singular_and_a_long_list_is_cut(tree):
     assert layer().sayings([("a.bin", "file", "gone")])[0].startswith("1 of the drive's entries holds only part of a file or folder of the machine, and the machine has changed it since")
     long = layer().sayings([(f"f{n:02d}.bin", "file", "gone") for n in range(25)])
