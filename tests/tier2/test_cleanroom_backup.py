@@ -8,8 +8,6 @@ import pytest
 from test_cleanroom_checks import DRIVE, box, cleanroom, everything  # noqa: F401
 from test_cleanroom_open import Terminal, calls
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 MAIN, COPY = "mnt/cleanroom-backup/main", "mnt/cleanroom-backup/copy"
 MARK = f"{COPY}/.cleanroom-pair"
 SOURCE, TARGET = f"/{MAIN}/", f"/{COPY}/"
@@ -17,8 +15,8 @@ EXCLUDES = "--exclude=/.cleanroom-pair --exclude=/.cleanroom-backup-log/"
 DRY = f"rsync -aHAXnci --delete {EXCLUDES} {SOURCE} {TARGET}"
 REAL = f"rsync -aHAX --delete {EXCLUDES} {SOURCE} {TARGET}"
 LISTED = ">f+++++++++ new.txt\n>fc.t...... changed.txt\n*deleting   gone.txt\n.d..t...... ./\n.f..t...... kept.txt\n"
-STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o nosuid,nodev /dev/mapper/c08 /{COPY}",
-         "systemctl restart auditd", "systemctl restart systemd-journald", DRY, REAL, DRY, "systemctl restart auditd",
+STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o nosuid,nodev /dev/mapper/c08 /{COPY}", DRY,
+         "systemctl restart auditd", "systemctl restart systemd-journald", REAL, DRY, "systemctl restart auditd",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
 
@@ -30,6 +28,9 @@ def drives(box, main="c07", backup="c08"):  # noqa: F811
 @pytest.fixture
 def pair(box, monkeypatch, capfd):  # noqa: F811
     """Two drives, c07 and c08, the second marked as the backup of the first, at its own keyboard; the answers given are the ones to the questions asked."""
+    from servertools import leakcheck
+    monkeypatch.setattr(leakcheck, "ROOT", str(box.root))
+    box.write("proc/self/mountinfo", "49 1 0:40 / / rw shared:1 - overlay LiveOS_rootfs rw\n60 49 259:1 / /data/work ro shared:90 - ext4 /dev/nvme1n1p1 ro\n")
     monkeypatch.setattr("servertools.cleanroom.at_a_terminal", lambda: True, raising=False)
     monkeypatch.setattr(sys, "stdin", Terminal())
     drives(box)
@@ -37,6 +38,8 @@ def pair(box, monkeypatch, capfd):  # noqa: F811
     box.write(f"{MAIN}/kept.txt", "kept\n")
     box.write(f"{COPY}/kept.txt", "kept\n")
     box.write(f"{COPY}/gone.txt", "gone\n")
+    for path in (f"{MAIN}/kept.txt", f"{COPY}/kept.txt", f"{COPY}/gone.txt"):
+        os.utime(box.root / path, (1_000_000, 1_000_000))
     (box.folder / "rsync-dry-1").write_text(LISTED, encoding="utf-8")
     box.asked, box.answers = [], ["yes"]
     monkeypatch.setattr("servertools.cleanroombackuprun.ask", lambda question: (box.asked.append(question), box.answers.pop(0))[1], raising=False)
@@ -54,7 +57,6 @@ def backed_up(capfd, *args, left=0, code="c07 c08"):
 
 # Looked at
 
-@WAITING
 def test_the_dry_run_looks_at_the_machine_and_the_two_drives_and_changes_nothing(pair, capfd):
     before = everything(pair)
     assert cleanroom("backup", "c07", "c08", "--dry-run") == 0
@@ -64,21 +66,18 @@ def test_the_dry_run_looks_at_the_machine_and_the_two_drives_and_changes_nothing
     assert everything(pair) == before and calls(pair) == []
 
 
-@WAITING
 def test_a_drive_opened_since_the_start_is_refused_for_a_restart(pair, capfd):
     pair.write("run/miao/opened", "c09\n")
     assert cleanroom("backup", "c07", "c08", "--dry-run") == 3
     assert "NOT OK: private drives since the start: c09: restart the machine first (expected none)" in capfd.readouterr().out
 
 
-@WAITING
 def test_it_needs_a_terminal_for_the_passphrases(pair, capfd, monkeypatch):
     monkeypatch.setattr("servertools.cleanroom.at_a_terminal", lambda: False)
     assert cleanroom("backup", "c07", "c08") == 3
     assert capfd.readouterr().err == "cleanroom: the passphrase must be typed at a terminal, with nothing piped into cleanroom or out of it, or it could be seen; nothing was changed\n"
 
 
-@WAITING
 def test_a_shortened_flag_is_refused(pair, capfd):
     assert cleanroom("backup", "c07", "c08", "--adop") == 2
     assert "unrecognized arguments: --adop" in capfd.readouterr().err
@@ -86,16 +85,15 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
-@WAITING
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
     assert lines == ["type the passphrase of c07, then that of c08: nothing is shown as you type",
                      "c07 is unlocked and mounted read-only at /mnt/cleanroom-backup/main; c08 at /mnt/cleanroom-backup/copy",
                      "c08 is the backup of c07, as its mark says",
-                     "the command log is on c08 now, and the journal in memory",
                      "to copy c07 onto c08: 1 new, 1 changed, 1 deleted, 2 only touched",
                      "  new: new.txt", "  changed: changed.txt", "  deleted: gone.txt",
+                     "the command log is on c08 now, and the journal in memory",
                      "copying c07 onto c08 ...",
                      "copied, and compared: the two are the same",
                      "the record of this run is on c08, in .cleanroom-backup-log",
@@ -105,7 +103,6 @@ def test_the_whole_run_in_its_order(pair, capfd):
     assert pair.asked == [ASKED]
 
 
-@WAITING
 def test_the_command_log_goes_to_the_backup_for_the_run_and_back_to_memory(pair, capfd):
     pair.write("etc/audit/auditd.conf", "log_file = /data/work/log/audit/audit.log\nlog_group = adm\n")
     backed_up(capfd)
@@ -113,7 +110,6 @@ def test_the_command_log_goes_to_the_backup_for_the_run_and_back_to_memory(pair,
     assert (pair.root / COPY / ".cleanroom-backup-log/audit").is_dir()
 
 
-@WAITING
 def test_the_record_of_the_run_is_kept_on_the_backup_and_outside_the_copy(pair, capfd):
     backed_up(capfd)
     records = sorted(os.listdir(pair.root / COPY / ".cleanroom-backup-log"))
@@ -123,14 +119,12 @@ def test_the_record_of_the_run_is_kept_on_the_backup_and_outside_the_copy(pair, 
     assert "to copy c07 onto c08: 1 new, 1 changed, 1 deleted, 2 only touched" in text and "  new: new.txt" in text and text.rstrip().endswith("result: the two are the same")
 
 
-@WAITING
 def test_the_main_drive_is_only_read_and_the_mark_stays_on_the_backup(pair, capfd):
     backed_up(capfd)
     assert (pair.read(f"{MAIN}/kept.txt"), pair.read(MARK)) == ("kept\n", "MAIN=c07 BACKUP=c08\n")
     assert not (pair.root / MAIN / ".cleanroom-pair").exists()
 
 
-@WAITING
 def test_opening_is_refused_after_it_until_the_restart(pair, capfd):
     backed_up(capfd)
     assert pair.read("run/miao/opened") == "c08\n"
@@ -138,7 +132,6 @@ def test_opening_is_refused_after_it_until_the_restart(pair, capfd):
     assert "NOT OK: private drives since the start: c08: restart the machine first (expected none but c07)" in capfd.readouterr().out
 
 
-@WAITING
 def test_a_list_of_many_names_is_cut_short(pair, capfd):
     (pair.folder / "rsync-dry-1").write_text("".join(f">f+++++++++ new{number:02d}.txt\n" for number in range(25)), encoding="utf-8")
     lines, _ = backed_up(capfd)
@@ -158,52 +151,45 @@ def refused(pair, capfd, words, args=(), code="c07 c08", locked=("c08", "c07")):
     assert everything(pair) == before and not (pair.root / "run/miao/opened").exists()
 
 
-@WAITING
 def test_a_drive_that_is_not_known_to_be_the_backup_is_refused(pair, capfd):
     (pair.root / MARK).unlink()
     refused(pair, capfd, "c08 has no backup mark, so it is not known to be the backup of c07: if it is, give --adopt")
     assert calls(pair)[-4:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 
 
-@WAITING
 def test_the_backup_given_first_is_refused_and_the_right_order_said(pair, capfd):
     drives(pair, "c08", "c07")
-    refused(pair, capfd, "c08 is the backup of c07, so it cannot be copied from: the main drive goes first: cleanroom backup c07 c08", code="c08 c07")
+    (pair.root / MARK).rename(pair.root / MAIN / ".cleanroom-pair")      # the mark is on c08, which is now given first
+    refused(pair, capfd, "c08 is the backup of c07, so it cannot be copied from: the main drive goes first: cleanroom backup c07 c08", code="c08 c07", locked=("c07", "c08"))
 
 
-@WAITING
 def test_the_backup_of_another_drive_is_refused(pair, capfd):
     pair.write(MARK, "MAIN=c05 BACKUP=c08\n")
     refused(pair, capfd, "c08 is the backup of c05, not of c07")
 
 
-@WAITING
 def test_a_mark_that_cannot_be_read_is_refused(pair, capfd):
     pair.write(MARK, "garbage\n")
     refused(pair, capfd, "c08 carries a mark that cannot be read (the mark 'garbage' is not MAIN=CODE BACKUP=CODE, two different codes such as c07 and c08)")
 
 
-@WAITING
 def test_too_many_deletions_are_refused_unless_they_are_allowed(pair, capfd):
     (pair.folder / "rsync-dry-1").write_text("".join(f"*deleting   old{number}.txt\n" for number in range(30)), encoding="utf-8")
-    refused(pair, capfd, "stopped, before anything was copied: 30 of the backup's 3 files would be deleted: more than 5 in 100 (--allow-deletions goes on all the same)")
+    refused(pair, capfd, "stopped, before anything was copied: 30 of the backup's 2 files would be deleted: more than 5 in 100 (--allow-deletions goes on all the same)")
 
 
-@WAITING
 def test_allow_deletions_goes_on(pair, capfd):
     (pair.folder / "rsync-dry-1").write_text("".join(f"*deleting   old{number}.txt\n" for number in range(30)), encoding="utf-8")
     lines, _ = backed_up(capfd, "--allow-deletions")
     assert "to copy c07 onto c08: 0 new, 0 changed, 30 deleted, 0 only touched" in lines and REAL in calls(pair)
 
 
-@WAITING
 def test_a_file_on_the_backup_newer_than_all_on_the_main_drive_is_refused(pair, capfd):
     os.utime(pair.root / MAIN / "kept.txt", (1_000_000, 1_000_000))
     os.utime(pair.root / COPY / "gone.txt", (2_000_000, 2_000_000))
     refused(pair, capfd, "stopped, before anything was copied: the backup holds a file newer than any on the main drive (gone.txt): work done on the backup would be lost (--allow-deletions goes on all the same)")
 
 
-@WAITING
 def test_the_mark_and_the_record_folder_of_the_backup_are_not_counted_as_work(pair, capfd):
     os.utime(pair.root / MAIN / "kept.txt", (1_000_000, 1_000_000))
     os.utime(pair.root / COPY / "kept.txt", (1_000_000, 1_000_000))
@@ -215,24 +201,21 @@ def test_the_mark_and_the_record_folder_of_the_backup_are_not_counted_as_work(pa
     assert REAL in calls(pair)
 
 
-@WAITING
 def test_not_saying_yes_copies_nothing(pair, capfd):
     pair.answers = ["no"]
     refused(pair, capfd, "not copied: yes was not typed")
 
 
-@WAITING
 def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
     (pair.folder / "fails").write_text("cryptsetup open /dev/sdb\n", encoding="utf-8")
     capfd.readouterr()
     assert cleanroom("backup", "c07", "c08") == 3
-    assert capfd.readouterr().err == "cleanroom: c08 was not unlocked; c07 is locked, and all is as it was\n"
+    assert capfd.readouterr().err == "cryptsetup: for the test\ncleanroom: c08 was not unlocked; c07 is locked, and all is as it was\n"
     assert calls(pair)[-2:] == [f"umount /{MAIN}", "cryptsetup close c07"] or calls(pair)[-1] == "cryptsetup close c07"
 
 
 # The first time
 
-@WAITING
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
@@ -242,14 +225,12 @@ def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compare
     assert pair.read(MARK) == "MAIN=c07 BACKUP=c08\n" and calls(pair) == STEPS
 
 
-@WAITING
 def test_adopt_asks_for_the_two_codes_and_yes_is_not_enough(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["yes"]
     refused(pair, capfd, "not copied: c07 c08 was not typed", args=("--adopt",))
 
 
-@WAITING
 def test_a_failed_first_copy_leaves_the_drive_without_a_mark(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
@@ -260,7 +241,6 @@ def test_a_failed_first_copy_leaves_the_drive_without_a_mark(pair, capfd):
 
 # When it goes wrong half way
 
-@WAITING
 def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair, capfd):
     (pair.folder / "fails").write_text("rsync -aHAX --delete\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
@@ -269,7 +249,6 @@ def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair
     assert pair.read("run/miao/opened") == "c08\n"
 
 
-@WAITING
 def test_a_difference_after_the_copy_is_said_and_the_run_is_not_called_well(pair, capfd):
     (pair.folder / "rsync-dry-2").write_text(">fc.t...... changed.txt\n", encoding="utf-8")
     lines, _err = backed_up(capfd, left=1)

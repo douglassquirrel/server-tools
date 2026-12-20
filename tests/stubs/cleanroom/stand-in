@@ -19,7 +19,7 @@ case "$name $1" in
       remount,*) sed "s|\( $3 [a-z0-9]* \)r[ow]|\1${2#remount,}|" "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
       *) echo "$3 $4 ext4 rw,$2 0 0" >> "$mounts" ;;
     esac ;;
-  "rsync "*) case "$1" in -aHAXnci) n=$(cat "$d/rsync-n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$d/rsync-n"; cat "$d/rsync-dry-$n" 2>/dev/null ;; esac ;;
+  "rsync "*) case "$1" in -aHAXnci) n=$(cat "$d/rsync-n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$d/rsync-n"; cat "$d/rsync-dry-$n" 2>/dev/null || true ;; esac ;;
   "umount "*) if [ "$1" = -l ]; then shift; fi; grep -v " $1 " "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
   "systemctl is-active") if grep -qxF -- "$2" "$d/active"; then echo active; else echo inactive; exit 3; fi ;;
   "systemctl stop") shift; for u; do off "$u"; done ;;

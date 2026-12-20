@@ -1,4 +1,5 @@
 """cleanroom backup, and the mark that tells a backup drive from a main one. PLAN.md, question 117 (qiang's Request 21)."""
+import os
 from collections import namedtuple
 
 from servertools.cleanroomchecks import CODE, at
@@ -96,3 +97,25 @@ def judge(changes, total, newer, allow):
     if newer:
         reasons.append(f"the backup holds a file newer than any on the main drive ({newer}): work done on the backup would be lost")
     return reasons
+
+
+# What is on a drive
+
+LOG = ".cleanroom-backup-log"
+KEPT = (MARK, LOG)          # at the top of a backup, and not copied: the mark and the records of the runs
+
+
+def scan(place):
+    """The files on the drive at this place, but for what a backup keeps of its own: how many, and the newest one as (modified, name); (0, None) if there is none."""
+    top, count, newest = at(place), 0, (-1, None)
+    for folder, folders, files in os.walk(top):
+        here = os.path.relpath(folder, top)
+        if here == ".":
+            folders[:] = [name for name in folders if name not in KEPT]
+            files = [name for name in files if name not in KEPT]
+        for name in files:
+            count += 1
+            modified = os.lstat(os.path.join(folder, name)).st_mtime
+            if modified > newest[0]:
+                newest = (modified, name if here == "." else os.path.join(here, name))
+    return count, newest

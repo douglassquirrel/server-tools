@@ -47,9 +47,9 @@ def lock(code):
     run("cryptsetup", "close", code)
 
 
-def mount(code, place):
+def mount(code, place, options="nosuid,nodev"):
     at(place).mkdir(parents=True, exist_ok=True)
-    run("mount", "-o", "nosuid,nodev", f"/dev/mapper/{code}", str(at(place)))
+    run("mount", "-o", options, f"/dev/mapper/{code}", str(at(place)))
 
 
 def umount(place):

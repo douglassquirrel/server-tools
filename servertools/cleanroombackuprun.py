@@ -1,6 +1,229 @@
-"""cleanroom backup: the main drive copied onto its backup, both opened for the run and locked after it. PLAN.md, question 117 (qiang's Request 21)."""
+"""cleanroom backup: the main drive, opened so that it can only be read, copied onto its backup; both locked after it. PLAN.md, question 117 (qiang's Request 21)."""
+import subprocess
+import time
+
+from servertools import cleanroombackup, cleanroomchecks, cleanroomsteps, leakcheck
+from servertools.cleanroombackup import LOG, MARK
+from servertools.cleanroomchecks import OPENED, at
+from servertools.cleanroomclose import MEMORY_LOG
+from servertools.serverplace import last_line
+from servertools.serverreadonly import Failed
+
+PLACES = "/mnt/cleanroom-backup"
+MAIN_AT, COPY_AT = f"{PLACES}/main", f"{PLACES}/copy"
+LISTED = 20                      # names of each kind that are said; the record has all of them
+KEEP = (f"--exclude=/{MARK}", f"--exclude=/{LOG}/")
+
+
+class Stopped(Exception):
+    """The run is over, and was not well: why, in words, and the exit code."""
+
+    def __init__(self, words, code):
+        super().__init__(words)
+        self.code = code
 
 
 def ask(question):
     """Ask a question at the terminal; the answer."""
     return input(question)
+
+
+def _rsync(*flags, source, target):
+    """Run rsync; what it said, or a Failed with its last line."""
+    argv = ["rsync", *flags, "--delete", *KEEP, f"{at(source)}/", f"{at(target)}/"]
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    except OSError as error:
+        raise Failed(f"rsync: {error.strerror}") from None
+    if done.returncode != 0:
+        raise Failed(last_line(done.stderr) or f"rsync ended with exit {done.returncode}")
+    return done.stdout
+
+
+class _Run:
+    """One run: what was done so far, and how to undo it."""
+
+    def __init__(self, main, backup, adopt, allow, say):
+        self.main, self.backup, self.adopt, self.allow, self.say = main, backup, adopt, allow, say
+        self.back, self.unlocked, self.mounted = [], [], []
+        self.changes, self.how, self.record = None, None, []
+
+    def undo(self):
+        """Undo all that was done, last first; what could not be undone, in words."""
+        left = []
+        for back in reversed(self.back):
+            try:
+                back()
+            except (Failed, OSError) as failed:
+                left.append(str(failed))
+        return left
+
+    def _lock(self, code):
+        self.back.append(lambda: cleanroomsteps.lock(code))
+        self.unlocked.append(code)
+
+    def prepare(self):
+        """Everything up to the copy: nothing is written on a drive until the word is given."""
+        self._mark_opened()
+        for code in (self.main, self.backup):
+            device = cleanroomchecks.find_drives(code)[0].device
+            if not cleanroomsteps.unlock(device, code):
+                raise Failed(f"{code} was not unlocked")
+            self._lock(code)
+        for code, place, options in ((self.main, MAIN_AT, "ro,nosuid,nodev"), (self.backup, COPY_AT, "nosuid,nodev")):
+            cleanroomsteps.mount(code, place, options)
+            self.back.append(lambda place=place: cleanroomsteps.umount(place))
+            self.mounted.append(place)
+        self.say(f"{self.main} is unlocked and mounted read-only at {MAIN_AT}; {self.backup} at {COPY_AT}")
+        self.how = cleanroombackup.check_pair(self.main, self.backup, self._mark_of(self.main, MAIN_AT), self._mark_of(self.backup, COPY_AT), self.adopt)
+        if self.how == "ok":
+            self.say(f"{self.backup} is the backup of {self.main}, as its mark says")
+        else:
+            self.say(f"{self.backup} has no mark yet: --adopt was given, so it is taken as the backup of {self.main} once the copy is made and compared")
+        self._look()
+
+    def _mark_opened(self):
+        """At once: if we are killed half way, another drive must still wait for a restart. The backup's code is put, so that not even the main drive is opened before it."""
+        before = cleanroomchecks.opened_before()
+        self.back.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
+        cleanroomsteps.write(OPENED, f"{self.backup}\n")
+
+    @staticmethod
+    def _mark_of(code, place):
+        try:
+            return cleanroombackup.read_mark(place)
+        except Failed as failed:
+            raise Failed(f"{code} carries a mark that cannot be read ({failed})") from None
+
+    def _look(self):
+        """What would change; refused, with nothing copied, if it is too much."""
+        total, (modified, name) = cleanroombackup.scan(COPY_AT)
+        _, (newest_main, _) = cleanroombackup.scan(MAIN_AT)
+        newer = name if modified > newest_main else None
+        c = self.changes = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
+        self.record = [f"to copy {self.main} onto {self.backup}: {len(c.new)} new, {len(c.changed)} changed, {len(c.deleted)} deleted, {len(c.touched)} only touched"]
+        for kind in ("new", "changed", "deleted"):
+            self.record += [f"  {kind}: {name}" for name in getattr(c, kind)]
+        self.say(self.record[0])
+        for kind in ("new", "changed", "deleted"):
+            names = getattr(c, kind)
+            for name in names[:LISTED]:
+                self.say(f"  {kind}: {name}")
+            if len(names) > LISTED:
+                self.say(f"  {kind}: and {len(names) - LISTED} more (the record has them all)")
+        reasons = cleanroombackup.judge(c, total, newer, self.allow)
+        if reasons:
+            raise Failed(f"stopped, before anything was copied: {'; '.join(reasons)} (--allow-deletions goes on all the same)")
+        want = f"{self.main} {self.backup}" if self.how == "adopt" else "yes"
+        question = (f"Copy {self.main} onto {self.backup} now, and take {self.backup} as its backup? Type the two codes, {want}: " if self.how == "adopt"
+                    else f"Copy {self.main} onto {self.backup} now? Type yes: ")
+        if ask(question).strip() != want:
+            raise Failed(f"not copied: {want} was not typed")
+
+    def copy(self):
+        """Move the command log to the backup, copy, compare; the words about how it ended, and whether it ended well."""
+        before = cleanroomsteps.read_audit_conf()
+        self.back.append(lambda: cleanroomsteps.put_audit_conf(before))
+        cleanroomsteps.log_to(f"{COPY_AT}/{LOG}/audit")
+        self.back.append(cleanroomsteps.journal_as_before)
+        cleanroomsteps.journal_in_memory()
+        self.say(f"the command log is on {self.backup} now, and the journal in memory")
+        self.say(f"copying {self.main} onto {self.backup} ...")
+        _rsync("-aHAX", source=MAIN_AT, target=COPY_AT)
+        left = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
+        names = [*left.new, *left.changed, *left.deleted, *left.touched]
+        if self.how == "adopt" and not names:
+            cleanroomsteps.write(f"{COPY_AT}/{MARK}", cleanroombackup.mark_text(self.main, self.backup))
+        return names
+
+    def write_record(self, result):
+        """Keep the record of the run on the backup; it is not copied, and never over another."""
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        text = f"cleanroom backup of {self.main} onto {self.backup}, {stamp}\n" + "\n".join(self.record) + f"\nresult: {result}\n"
+        cleanroomsteps.write(f"{COPY_AT}/{LOG}/backup-{stamp}.txt", text)
+        self.say(f"the record of this run is on {self.backup}, in {LOG}")
+
+    def shut(self):
+        """The command log back in memory; both drives unmounted and locked, the backup first."""
+        cleanroomsteps.log_to(MEMORY_LOG)
+        self.say("the command log is in memory now, until the next start")
+        for place in reversed(self.mounted):
+            cleanroomsteps.umount(place)
+        self.mounted = []
+        for code in reversed(self.unlocked):
+            cleanroomsteps.lock(code)
+        self.unlocked = []
+
+    def written(self):
+        """Say whether anything was written to the machine's own disks while the drives were open; whether nothing was."""
+        try:
+            since = at(OPENED).stat().st_mtime
+        except OSError:
+            return True
+        found, unread = leakcheck.written_since(since, [])
+        both = f"{self.main} and {self.backup}"
+        if not found and not unread:
+            self.say(f"leak check: nothing was written to the machine's own disks while {both} were open")
+            return True
+        self.say(f"leak check: NOT OK: written to the machine's own disks while {both} were open:")
+        for line in leakcheck.written_lines(found, unread):
+            self.say(line)
+        return False
+
+
+def _locked(run):
+    """Words for the drives that were unlocked, and are locked again."""
+    drives = list(reversed(run.unlocked))
+    return "nothing was changed" if not drives else f"{' and '.join(drives)} {'is' if len(drives) == 1 else 'are'} locked, and all is as it was"
+
+
+def _not_done(run, why):
+    """Undo what was done; the Stopped that says how it ended."""
+    ended = _locked(run)
+    left = run.undo()
+    if left:
+        return Stopped(f"{why}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+    return Stopped(f"{why}; {ended}", 3)
+
+
+def backup_drives(main, backup, adopt, allow, say):
+    """Copy the main drive onto its backup; the exit code. A Stopped if it did not end well."""
+    run = _Run(main, backup, adopt, allow, say)
+    say(f"type the passphrase of {main}, then that of {backup}: nothing is shown as you type")
+    try:
+        run.prepare()
+    except (Failed, OSError) as failed:
+        raise _not_done(run, str(failed)) from None
+    except KeyboardInterrupt:
+        raise _not_done(run, "stopped by hand") from None
+    try:
+        names = run.copy()
+    except (Failed, OSError, KeyboardInterrupt) as failed:
+        words = "stopped by hand" if isinstance(failed, KeyboardInterrupt) else str(failed)
+        _end_anyway(run)
+        raise Stopped(f"{words}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and run cleanroom backup {main} {backup} again", 4) from None
+    same = not names
+    result = "the two are the same" if same else f"NOT the same after the copy: {', '.join(names)}"
+    if same:
+        say("copied, and compared: the two are the same")
+    else:
+        say(f"NOT the same after the copy: {', '.join(names)}: run cleanroom backup {main} {backup} again after the restart")
+    try:
+        run.write_record(result)
+        run.shut()
+    except (Failed, OSError) as failed:
+        _end_anyway(run)
+        raise Stopped(f"{failed}; {main} and {backup} may still be unlocked: run cleanroom close, and restart the machine", 4) from None
+    clean = run.written()
+    say(f"{main} and {backup} are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot")
+    return 0 if same and clean else 1
+
+
+def _end_anyway(run):
+    """Whatever has been done, lock the drives: every step that can be taken, whatever fails."""
+    for step in (lambda: cleanroomsteps.log_to(MEMORY_LOG), *(lambda place=place: cleanroomsteps.umount(place) for place in reversed(run.mounted)),
+                 *(lambda code=code: cleanroomsteps.lock(code) for code in reversed(run.unlocked))):
+        try:
+            step()
+        except (Failed, OSError):
+            continue

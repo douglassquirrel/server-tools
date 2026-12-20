@@ -3,7 +3,13 @@ import argparse
 import os
 import sys
 
-from servertools import cleanroomchecks, cleanroomclose, cleanroomopen, serverreport
+from servertools import (
+    cleanroombackuprun,
+    cleanroomchecks,
+    cleanroomclose,
+    cleanroomopen,
+    serverreport,
+)
 from servertools.serverreadonly import Failed, Machine
 
 NEEDS_ROOT = "it needs root: run it with sudo in front"
@@ -11,6 +17,7 @@ NEEDS_ROOT = "it needs root: run it with sudo in front"
 DESCRIPTION = """\
 cleanroom open CODE [--network-open] [--the-main-drive-is-lost] [--dry-run]
 cleanroom close [--when-done | --stop-now]
+cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--network-open] [--dry-run]
 cleanroom status
 
 open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log and the
@@ -92,6 +99,29 @@ def do_close(args):
         return fail(str(not_locked), 4)
 
 
+def do_backup(args):
+    """Bring a backup drive up to date from its main drive, or with --dry-run only look whether it may be; the exit code."""
+    if not args.dry_run and not at_a_terminal():
+        raise Failed("the passphrase must be typed at a terminal, with nothing piped into cleanroom or out of it, or it could be seen")
+    if args.main == args.backup:
+        raise Failed(f"the main drive and its backup must be two drives: {args.main} was given twice")
+    machine = Machine()
+    now = cleanroomchecks.open_now(machine)
+    if now:
+        raise Failed(f"{now[0]} is open at {now[1]}: close it first: sudo cleanroom close")
+    checks = cleanroomchecks.look_for_backup(args.main, args.backup, machine, args.network_open)
+    words, well = serverreport.total(f"backup {args.main} {args.backup}", checks)
+    for line in (*map(serverreport.line, checks), words):
+        say(line)
+    if args.dry_run or not well:
+        say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")
+        return 0 if well else 3
+    try:
+        return cleanroombackuprun.backup_drives(args.main, args.backup, args.adopt, args.allow_deletions, say)
+    except cleanroombackuprun.Stopped as stopped:
+        return fail(str(stopped), stopped.code)
+
+
 def do_status(_args):
     """Say which private drive is open; the exit code."""
     machine, before = Machine(), cleanroomchecks.opened_before()
@@ -117,6 +147,14 @@ def build_parser():
     opening.add_argument("--network-open", action="store_true", help="go on although the network is open: for a test machine")
     opening.add_argument("--the-main-drive-is-lost", action="store_true", help="open a backup drive because its main drive is lost or broken: it becomes the main drive")
     opening.set_defaults(work=do_open)
+    backing = verbs.add_parser("backup", help="bring a backup drive up to date from its main drive", allow_abbrev=False)
+    backing.add_argument("main", metavar="MAIN", type=_code, help="the main drive's label, such as i01 or c07: it is only read")
+    backing.add_argument("backup", metavar="BACKUP", type=_code, help="its backup's label, such as i02 or c08")
+    backing.add_argument("--adopt", action="store_true", help="take a backup that has no mark yet as the backup of MAIN, once the copy is made and compared")
+    backing.add_argument("--allow-deletions", action="store_true", help="go on although many files would be deleted from the backup, or it holds a file newer than any on MAIN")
+    backing.add_argument("--network-open", action="store_true", help="go on although the network is open: for a test machine")
+    backing.add_argument("--dry-run", action="store_true", help="look at the machine and the drives' labels, and change nothing")
+    backing.set_defaults(work=do_backup)
     verbs.add_parser("status", help="which private drive is open", allow_abbrev=False).set_defaults(work=do_status)
     closing = verbs.add_parser("close", help="close the private drive that is open", usage="cleanroom open CODE | status | close [--when-done | --stop-now]", allow_abbrev=False)
     ways = closing.add_mutually_exclusive_group()
