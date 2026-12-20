@@ -111,7 +111,27 @@ def memory_html(look):
         parts.append(row("Note", "memory held with no job running", "warn"))
     if len(parts) == 1:
         parts.append(row("Memory in use", "not known: card.conf has no MEMORY, and the server no processes line"))
+    if look.get("loading") is not None:
+        parts.append(row("llama-swap", loading_words(look)))
     return "".join(parts) + "</section>"
+
+
+def loading_words(look):
+    """What llama-swap's /running said, in a line: each model with its state ("starting" is said as loading) and
+    since when this page first saw that state; never an error of the page."""
+    loading = look["loading"]
+    if loading is False:
+        return "not answering"
+    if not loading:
+        return "nothing loaded"
+    seen = look.get("loading_seen", {})
+    parts = []
+    for model, state in loading:
+        words = f"{e(model)} {e('loading' if state == 'starting' else state)}"
+        if (model, state) in seen:
+            words += f", seen since {clock_time(seen[(model, state)])}"
+        parts.append(words)
+    return ("; " if seen else ", ").join(parts)
 
 
 def ended_html(status):

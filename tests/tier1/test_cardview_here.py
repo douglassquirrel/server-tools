@@ -9,10 +9,7 @@ from test_cardview_page import NOW, answer
 
 from servertools import cardview
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@WAITING
 def test_here_takes_the_folder_and_two_optional_commands_split_into_words(monkeypatch):
     monkeypatch.delenv("CARD_DIR", raising=False)
     args = cardview.arguments(["--here", "--dir", "/data/card queue", "--processes", "nvidia-smi --x 'a b'",
@@ -25,20 +22,17 @@ def test_here_takes_the_folder_and_two_optional_commands_split_into_words(monkey
     assert server["address"] == "this machine"
 
 
-@WAITING
 def test_here_without_the_optional_commands_asks_for_neither(monkeypatch):
     monkeypatch.delenv("CARD_DIR", raising=False)
     server = cardview.here_server(cardview.arguments(["--here", "--dir", "/q"]))
     assert server["processes"] is None and server["llama_swap"] is None
 
 
-@WAITING
 def test_the_card_program_is_the_one_beside_card_view():
     assert cardview.CARD_PROGRAM == Path(cardview.__file__).resolve().parent.parent / "card"
     assert cardview.CARD_PROGRAM.is_file()
 
 
-@WAITING
 def test_here_takes_the_folder_from_card_dir_when_dir_is_not_given(monkeypatch):
     monkeypatch.setenv("CARD_DIR", "/data/from env")
     assert cardview.arguments(["--here"]).dir == "/data/from env"
@@ -54,7 +48,6 @@ def not_split(flag):
     return f"card-view: {flag} \"it's\" cannot be split into words: No closing quotation {FORM}"
 
 
-@WAITING
 @pytest.mark.parametrize("argv, message", [
     (["--here"], f"card-view: --here needs --dir DIR (the folder holding card.conf), or CARD_DIR set to it {FORM}"),
     (["--here", "--dir", "/q", "--settings", "s.conf"], NO_SETTINGS),
@@ -78,7 +71,6 @@ def here_panel(run, times=(NOW,)):
     return cardview.Panel(None, "this machine", server, lambda: next(clock), run=run, here=True)
 
 
-@WAITING
 def test_a_look_here_runs_the_one_command_in_sh_here_and_not_ssh():
     calls = []
 
@@ -93,21 +85,18 @@ def test_a_look_here_runs_the_one_command_in_sh_here_and_not_ssh():
     assert look["reachable"] is True and look["status"] is not None
 
 
-@WAITING
 def test_a_look_here_that_exits_255_is_what_the_command_said_not_a_lost_connection():
     def run(argv, **given):
         return subprocess.CompletedProcess(argv, 255, answer(), "")
     assert here_panel(run).look()["reachable"] is True
 
 
-@WAITING
 def test_a_look_here_that_takes_too_long_is_not_reachable():
     def too_slow(argv, **given):
         raise subprocess.TimeoutExpired(argv, given["timeout"])
     assert here_panel(too_slow).look()["problem"] == "the server did not answer within 60 seconds"
 
 
-@WAITING
 def test_the_page_here_names_this_machine_and_does_no_settings_reread():
     def run(argv, **given):
         return subprocess.CompletedProcess(argv, 0, answer(), "")

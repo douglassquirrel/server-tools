@@ -15,9 +15,9 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
-SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes",
+SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes", "llama_swap",
                "aws_instance", "aws_region", "aws_secret", "hourly_cost", "projects")
-COMMAND_KEYS = ("card", "stop", "state", "processes")
+COMMAND_KEYS = ("card", "stop", "state", "processes", "llama_swap")
 AWS_KEYS = ("aws_instance", "aws_region", "aws_secret", "hourly_cost")   # aws-server's; it checks them
 
 

@@ -8,27 +8,64 @@ import errno
 import hmac
 import http.server
 import json
+import os
 import secrets
+import shlex
+import shutil
 import subprocess
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 
 from servertools import servers
 from servertools.cardviewpage import page, view_html
 
 MARK = "@@card-view@@"
+LLAMA_MARK = "@@llama-swap@@"
+HERE = "this machine"
+CARD_PROGRAM = Path(__file__).resolve().parent.parent / "card"   # the card beside this program, for --here
 
 
 def remote_command(server):
-    """The one command for the server's shell that a look runs: card's status (and its exit code), the up time, and,
-    with a processes line, the processes using the card and their command lines. It reads only."""
+    """The one command for the server's shell that a look runs: card's status (and its exit code), the up time, with
+    a processes line the processes using the card and their command lines, and with a llama_swap line what that
+    command prints (llama-swap's /running), after a mark of its own. It reads only."""
     parts = [servers.remote(server["card"] + ["status", "--json"]), f'echo "{MARK} $?"', "cat /proc/uptime",
              f"echo {MARK}"]
     if server.get("processes"):
         parts += [f"found=$({servers.remote(server['processes'])})", 'printf "%s\\n" "$found"', f"echo {MARK}",
                   'for pid in $(printf "%s\\n" "$found" | cut -d, -f1); do ps -o pid=,args= -p "$pid"; done']
+    if server.get("llama_swap"):
+        parts += [f"echo {LLAMA_MARK}", servers.remote(server["llama_swap"])]
     return "; ".join(parts)
+
+
+def split_llama(stdout):
+    """(what the server printed before the llama-swap mark, what the llama-swap command printed or None if there was
+    no mark: the settings have no llama_swap line)."""
+    lines = stdout.splitlines()
+    if LLAMA_MARK not in lines:
+        return stdout, None
+    at = lines.index(LLAMA_MARK)
+    return "\n".join(lines[:at]) + "\n", "\n".join(lines[at + 1:])
+
+
+def loading_of(text):
+    """The models llama-swap's /running names, as [(model, state)]; False if the text is not an answer of that form."""
+    try:
+        found = json.loads(text)
+    except ValueError:
+        return False
+    running = found.get("running") if isinstance(found, dict) else None
+    if not isinstance(running, list):
+        return False
+    models = []
+    for entry in running:
+        if not (isinstance(entry, dict) and isinstance(entry.get("model"), str) and isinstance(entry.get("state"), str)):
+            return False
+        models.append((entry["model"], entry["state"]))
+    return models
 
 
 def sections_of(stdout):
@@ -44,8 +81,10 @@ def sections_of(stdout):
 
 
 def read_answer(stdout, stderr):
-    """One look's facts from what the server printed: card's status, the up time, the processes using the card."""
+    """One look's facts from what the server printed: card's status, the up time, the processes using the card, and
+    (only when the settings have a llama_swap line) look["loading"]: [(model, state)], or False if it did not answer."""
     look = {"reachable": True, "problem": None, "status": None, "uptime": None, "processes": []}
+    stdout, llama = split_llama(stdout)
     sections, codes = sections_of(stdout)
     if not codes:
         look["problem"] = "the server's answer was cut short"
@@ -64,6 +103,8 @@ def read_answer(stdout, stderr):
         pid, comma, memory = line.partition(",")
         if comma and pid.strip().isdigit():
             look["processes"].append({"pid": int(pid), "memory": memory.strip(), "command": commands.get(int(pid))})
+    if llama is not None:
+        look["loading"] = loading_of(llama)
     return look
 
 
@@ -93,13 +134,20 @@ EXIT_CODES = """card-view serves on 127.0.0.1 only, only while this command runs
 token in the link it prints. It reads only: on the server, card status --json, /proc/uptime, and with
 a processes line in the server's section of the settings file (a command printing each process's
 number, a comma and its memory on the card, such as nvidia-smi
---query-compute-apps=pid,used_memory --format=csv,noheader), those processes' command lines.
+--query-compute-apps=pid,used_memory --format=csv,noheader), those processes' command lines, and
+with a llama_swap line (a command printing llama-swap's /running, such as
+curl -s -m 3 http://127.0.0.1:8090/running) which models llama-swap is loading or has ready.
+
+With --here, card-view runs on the server itself (this machine): it looks at the card program beside it
+in the folder --dir names (or CARD_DIR), with no ssh and no settings file, and --processes and
+--llama-swap give the two commands as the settings file's lines would. It is still on 127.0.0.1 with
+a token, still read only; from another machine reach it through an ssh tunnel.
 
 exit codes:
   0    stopped with Ctrl-C
   2    bad arguments
   160  the settings file is missing or wrong, names no card for the server, or names several
-       servers and --server names none
+       servers and --server names none; with --here, the card program beside card-view is missing
   161  the server is refused: not in the settings file, or not in known_hosts
   162  the server's key cannot be read
   164  it could not serve on 127.0.0.1 at the port"""
@@ -121,11 +169,12 @@ def unreachable(why):
 class Panel:
     """What the page shows: one look at the server each time it is asked, one look at a time."""
 
-    def __init__(self, settings, name, server, clock, run=subprocess.run, path=None, every=30):
+    def __init__(self, settings, name, server, clock, run=subprocess.run, path=None, every=30, here=False):
         self.settings, self.name, self.server, self.clock, self.run = settings, name, server, clock, run
-        self.path, self.every = path, every
+        self.path, self.every, self.here = path, every, here
         self.lock = threading.Lock()
         self.last_seen = self.down_since = None
+        self.seen = {}   # (model, state) -> when this Panel first saw llama-swap say it, as long as it goes on
 
     def reread(self):
         """The settings file read afresh (the server's address changes at each start); None, or what is wrong."""
@@ -140,18 +189,22 @@ class Panel:
         return None
 
     def look(self):
-        """One look: the settings read again, then a single ssh call that reads only."""
+        """One look: the settings read again, then a single ssh call that reads only (here: the same command, in sh on
+        this machine)."""
         if self.path is not None:
             wrong = self.reread()
             if wrong:
                 return {"settings": wrong}
-        argv = servers.ssh_argv(self.settings, self.server, remote_command(self.server))
+        if self.here:
+            argv = ["sh", "-c", remote_command(self.server)]
+        else:
+            argv = servers.ssh_argv(self.settings, self.server, remote_command(self.server))
         try:
             done = self.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
                             timeout=LOOK_SECONDS, check=False)
         except subprocess.TimeoutExpired:
             return unreachable(f"the server did not answer within {LOOK_SECONDS} seconds")
-        if done.returncode == 255:
+        if done.returncode == 255 and not self.here:
             said = [line for line in done.stderr.splitlines() if line.strip()]
             return unreachable(said[-1] if said else "ssh failed (exit 255)")
         return read_answer(done.stdout, done.stderr)
@@ -164,6 +217,9 @@ class Panel:
                 self.last_seen, self.down_since = now, None
             elif "reachable" in look and self.down_since is None:
                 self.down_since = now
+            if isinstance(look.get("loading"), list):
+                self.seen = {key: self.seen.get(key, now) for key in look["loading"]}
+                look["loading_seen"] = dict(self.seen)
             return view_html(look, self.name, self.server["address"], now, self.last_seen, self.down_since,
                              self.every)
 
@@ -235,7 +291,30 @@ def build_parser():
     parser.add_argument("--no-open", action="store_true", help="do not open the page in the browser")
     parser.add_argument("--every", default="30", metavar="SECONDS",
                         help="how often the page looks again (default 30, at least 10)")
+    parser.add_argument("--here", action="store_true",
+                        help="run on the server itself: look at card on this machine, with no ssh and no settings "
+                             "file (needs --dir; reads only; the page is still on 127.0.0.1 with a token)")
+    parser.add_argument("--dir", metavar="DIR", help="with --here: the folder holding card.conf and card's state "
+                                                     "(default: CARD_DIR)")
+    parser.add_argument("--processes", metavar="COMMAND", help="with --here: the command printing each process using "
+                                                               "the card, as the settings file's processes line")
+    parser.add_argument("--llama-swap", metavar="COMMAND", help="with --here: the command printing llama-swap's "
+                                                                "/running, as the settings file's llama_swap line")
     return parser
+
+
+FORM = "(card-view --help shows the form)"
+
+
+def command_words(args, flag, name):
+    """The words of a command given with --here, split as a shell would and never run by one; None if not given."""
+    value = getattr(args, name)
+    if not value:
+        return None
+    try:
+        return shlex.split(value)
+    except ValueError as error:
+        raise Refused(f'card-view: {flag} "{value}" cannot be split into words: {error} {FORM}', 2) from None
 
 
 def arguments(argv):
@@ -246,7 +325,26 @@ def arguments(argv):
     if not (args.port.isdigit() and int(args.port) <= 65535):
         raise Refused("card-view: --port must be a number from 0 to 65535", 2)
     args.every, args.port = int(args.every), int(args.port)
+    if args.here:
+        if args.settings or args.server:
+            raise Refused("card-view: --here reads no settings file and names no server: leave out --settings and "
+                          f"--server {FORM}", 2)
+        args.dir = args.dir or os.environ.get("CARD_DIR")
+        if not args.dir:
+            raise Refused("card-view: --here needs --dir DIR (the folder holding card.conf), or CARD_DIR set to it "
+                          f"{FORM}", 2)
+        args.processes = command_words(args, "--processes", "processes")
+        args.llama_swap = command_words(args, "--llama-swap", "llama_swap")
+    elif args.dir or args.processes or args.llama_swap:
+        raise Refused("card-view: --dir, --processes and --llama-swap are for --here: add --here, or name the server "
+                      f"in the settings file {FORM}", 2)
     return args
+
+
+def here_server(args):
+    """The server card-view looks at with --here: the card beside this program, on this machine."""
+    return {"address": HERE, "card": [str(CARD_PROGRAM), "--dir", args.dir], "processes": args.processes or None,
+            "llama_swap": args.llama_swap or None}
 
 
 def server_for(args):
@@ -298,10 +396,15 @@ def main(argv, out, err, token=None, serve=None, clock=None, make_server=Server)
         return 0
     try:
         args = arguments(argv)
-        settings, name, server = server_for(args)
+        if args.here:
+            if not CARD_PROGRAM.is_file():
+                raise Refused(f"card-view: --here: there is no card program at {CARD_PROGRAM}", 160)
+            settings, name, server, path = None, HERE, here_server(args), None
+        else:
+            settings, name, server = server_for(args)
+            path = servers.settings_path(args.settings)
         token = token or secrets.token_urlsafe(32)
-        panel = Panel(settings, name, server, clock or time.time, path=servers.settings_path(args.settings),
-                      every=args.every)
+        panel = Panel(settings, name, server, clock or time.time, path=path, every=args.every, here=args.here)
         serving, busy = listen(args.port, handler_for(token, panel, args.every), make_server)
     except Refused as refused:
         err.write(refused.message + "\n")
@@ -314,7 +417,7 @@ def main(argv, out, err, token=None, serve=None, clock=None, make_server=Server)
         out.write(f"card-view is serving {name}'s card at {link}\n"
                   "It runs only while this command runs: stop it with Ctrl-C.\n")
         out.flush()
-        if not args.no_open:
+        if not args.no_open and not (args.here and shutil.which("open") is None):   # a server has no browser
             open_in_browser(link, err)
         try:
             (serve or (lambda running: running.serve_forever()))(serving)

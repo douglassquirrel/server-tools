@@ -575,6 +575,8 @@ stop = ./stop-my-server
 state = ./say-server-state
 # optional: the command on the server listing the processes using the card (for card-view)
 processes = nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader
+# optional: the command on the server printing llama-swap's /running (for card-view's llama-swap line)
+llama_swap = curl -s -m 3 http://127.0.0.1:8090/running
 ```
 
 A server's section may also name `projects = FOLDER`, an absolute folder on the server under which
@@ -2248,6 +2250,7 @@ written. With the read-only root too (`server-setup read-only on`, then a restar
 
 ```
 card-view [--settings FILE] [--server NAME] [--port N] [--no-open] [--every SECONDS]
+card-view --here --dir DIR [--processes COMMAND] [--llama-swap COMMAND] [--port N] [--no-open] [--every SECONDS]
 ```
 
 Run on the Mac, in Terminal, to keep a page of the card's queue open in your browser. It prints the
@@ -2285,6 +2288,27 @@ a phone's width.
   (values after `--api-key`, `--token` and `--password`, `NAME=` values whose name ends in KEY,
   TOKEN, PASSWORD or SECRET, and Hugging Face tokens). Without the line the page shows only the
   card's memory in use.
+- **What llama-swap is loading**, optional: give the server a `llama_swap` line, a command on the
+  server that prints llama-swap's `/running` (read only), such as:
+
+  ```
+  llama_swap = curl -s -m 3 http://127.0.0.1:8090/running
+  ```
+
+  The card's section then has one more line, `llama-swap`: `q27-fp8 loading` (llama-swap's
+  `starting`) or `q27-fp8 ready`, each with `seen since 08:00Z`, the time this page first saw that
+  state (`/running` gives no times of its own; the page starts counting when card-view starts);
+  `nothing loaded`; or `not answering` when the command printed nothing or something that is not
+  `/running`'s answer, which is never an error of the page. Without the line there is no such line.
+  Another state is said in llama-swap's own word.
+- **On the server itself: `--here`.** Run on the server, `card-view --here --dir DIR` looks at the
+  `card` program beside it, in the folder DIR holds `card.conf` in (or `CARD_DIR`), by running the
+  same one command in `sh` there: no ssh, no settings file (so `--settings` and `--server` are
+  refused), and the page says `this machine`. `--processes COMMAND` and `--llama-swap COMMAND` give
+  the commands the settings file's `processes` and `llama_swap` lines would. It is still read only,
+  still on 127.0.0.1 with a token, still in the foreground until Ctrl-C; it opens no browser where
+  the server has no `open` program. To see the page from the Mac, reach its port through an ssh
+  tunnel yourself.
 - **On this Mac only.** It serves on 127.0.0.1, never on the network, and every address needs the
   random token in the link it printed (403 without it). It runs no background process: the page
   stops answering when the command stops, and says so.
@@ -2294,8 +2318,8 @@ a phone's width.
 | Code | Meaning |
 |---|---|
 | 0 | stopped with Ctrl-C |
-| 2 | bad arguments (`--every` under 10, a port that is not one) |
-| 160 | the settings file is missing or wrong, names no `card` for the server, or names several servers and `--server` names none |
+| 2 | bad arguments (`--every` under 10, a port that is not one; `--here` without `--dir`, with `--settings` or `--server`, or `--dir`, `--processes` or `--llama-swap` without `--here`) |
+| 160 | the settings file is missing or wrong, names no `card` for the server, or names several servers and `--server` names none; with `--here`, the `card` program beside card-view is missing |
 | 161 | the server is refused: not in the settings file, or not in known_hosts |
 | 162 | the server's key cannot be read |
 | 164 | it could not serve on 127.0.0.1 at the port |
@@ -2885,6 +2909,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 20 December 2026: `server-setup network reopen --here` is new (qiang's Request 18): the way back from `network off`, at the machine's own keyboard only. It removes only the files `network off` wrote, unblocks the radios, turns NetworkManager's networking on where it runs, makes the boot image anew where `network off` had, writes the reopening in the set-up window's record, and says to restart; `network status` then reads the network as open again. It never touches the firewall, ssh or a network's name or password. Refused over ssh, in tmux or screen, and under the read-only root (238, with the lines to type first); run again after a part-way stop (239) it finishes. `network off` now names it before its long last-resort line, which is unchanged. Tried on a throwaway Ubuntu machine, the whole circle (off, restart, status, reopen, restart, status, off, status, reopen; `kept-scripts/try-network-circle.sh`); **not tried with Wi-Fi or Bluetooth** (the machine has no radio).
 - 20 December 2026: `accept --burn-in disks` (and `all`) now ends `NOT passed` when a disk's health cannot be read (no `smartctl`, or it says nothing): that disk's line is `NOT OK`, exit 236. It used to be `to note` and the run passed. Install `smartmontools` (the packages on the T7, `stick fill --programs`) before the disks' test. The memory and card parts and plain `accept` are unchanged.
 - 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
+- 20 December 2026: `card-view` has two new things (model-manager's asks). A server in the settings file may have a `llama_swap` line (a command printing llama-swap's `/running`), and the page then shows one more line, `llama-swap: q27-fp8 loading` / `ready` / `nothing loaded` / `not answering`, with since when it first saw that state; and `card-view --here --dir DIR` runs on the server itself with no ssh and no settings file. The new key is in the list the settings error message gives (`... processes, llama_swap, aws_instance ...`). A `card-view` started before this change refuses a `llama_swap` line until it is started again; the other commands read the line and leave it alone. Nothing else changes; card-view still reads only.
 - 20 December 2026: `server-setup first-boot`'s firewall step now refuses a session that comes from outside the home network, as it was meant to: its read ran under `sudo`, which drops `SSH_CLIENT`, so the guard had never seen an address. A session whose address sshd cannot tell (a Lima machine's tunnel says `UNKNOWN`) leaves the firewall off, with a note. The step itself was tried on a clone of the Lima machine: on, one rule, ssh answers, a restart keeps it, a second run changes nothing; `sudo ufw disable` at the keyboard turns it off.
 - 19 December 2026: `accept` and `network status` end with six more lines, read only: ssh logins with a password (a fault only after a login with a key is shown), ssh login as root, what listens on the network (ssh only), what listens on this machine only, the firewall, and the time in UTC with the time zone and network time (to note). Miao's tasks 125 to 129, tests first. `first-boot` has the firewall step (ufw, ssh from the home network only; Miao's task 130), not yet tried on a machine. Squirrel's yes, 10:35Z.
 - 19 December 2026: `server-card bundle` and `card install-release` are new (qiang's Request 14): a project's committed files as one checked release file for the T7 and, at the box, by hand, its install with the old release kept, `--allow-older` and `--back NAME`; they work with the read-only root on (only `/data/work` is written) and need no card folder. Written by Miao through `lmt-code` (tasks 119 to 124, tests first; one mending round). Tried on a throwaway Ubuntu machine with a second disk as the stick, across two restarts with the read-only root on (`kept-scripts/try-install-release.sh`); not yet on the real box or a real stick. `server-card install` is unchanged.

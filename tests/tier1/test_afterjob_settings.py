@@ -59,7 +59,7 @@ def test_reads_the_project_and_each_server_with_paths_from_the_settings_folder(t
         "address": "203.0.113.7", "user": "root", "key": folder / "keys" / "id_example", "port": 22,
         "card": ["/srv/card/card", "--dir", "/srv/card queue"],
         "stop": ["secrets", "run", "aws", "--", "python3", "tools/stop.py", "stop"],
-        "state": ["python3", "tools/stop.py", "state"], "processes": None,
+        "state": ["python3", "tools/stop.py", "state"], "processes": None, "llama_swap": None,
         "aws_instance": None, "aws_region": None, "aws_secret": None, "hourly_cost": None,
         "projects": "/srv/work",
     }
@@ -91,12 +91,10 @@ def test_refuses_a_settings_file_that_is_not_settings(tmp_path):
      "[project] has an unknown key 'colour': it has log and known_hosts"),
     pytest.param(("user = root\n", ""), (
         "[server gex] needs address, user and key, and may have port, card, stop, state, processes, llama_swap, "
-        "aws_instance, aws_region, aws_secret, hourly_cost and projects"),
-        marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+        "aws_instance, aws_region, aws_secret, hourly_cost and projects")),
     pytest.param(("user = root\n", "user = root\nhost = x\n"), (
         "[server gex] has an unknown key 'host': a server may have address, user, key, port, card, stop, state, "
-        "processes, llama_swap, aws_instance, aws_region, aws_secret, hourly_cost and projects"),
-        marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
+        "processes, llama_swap, aws_instance, aws_region, aws_secret, hourly_cost and projects")),
     (("[server gex]", "[server -gex]"),
      "[server -gex]: a name is letters, digits, '.', '_' and '-', beginning with a letter or digit"),
     (("203.0.113.7", "-oProxyCommand=x"),
