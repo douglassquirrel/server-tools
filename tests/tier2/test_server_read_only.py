@@ -222,21 +222,35 @@ def test_status_passes_when_it_is_on(machine, capfd):
     assert machine.calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_a_writable_system_disk(machine, capfd):
     assert read_only("status") == 246
     assert capfd.readouterr() == (said(
-        "NOT OK: the system disk: writable (expected read-only, under a layer in memory)", "NOT OK: the next start: writable (expected read-only too)",
+        "NOT OK: the system disk: writable: read-only is off (expected read-only, under a layer in memory)",
+        "NOT OK: the next start: writable: read-only is off (expected read-only too)",
         "to note: writable besides it, and kept: /boot, /boot/efi, /data/my films, /data/work",
         "read-only status NOT passed: 2 not ok, 0 ok, 1 to note", verb="status"), "")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_between_on_and_the_restart(machine, capfd):
     read_only("on")
     capfd.readouterr()
     assert read_only("status") == 246
     out = capfd.readouterr().out
-    assert "NOT OK: the system disk: writable (expected read-only, under a layer in memory)" in out
+    assert "NOT OK: the system disk: writable until the restart (expected read-only, under a layer in memory)" in out
     assert "ok: the next start: read-only too (expected read-only too)" in out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_between_off_and_the_restart(machine, capfd):
+    machine.layered()
+    read_only("off")
+    capfd.readouterr()
+    assert read_only("status") == 246
+    out = capfd.readouterr().out
+    assert "ok: the system disk: read-only, under a layer in memory (expected read-only, under a layer in memory)" in out
+    assert "NOT OK: the next start: writable: read-only is off (expected read-only too)" in out
 
 
 def test_status_says_a_layer_that_is_nearly_full(machine, capfd):
