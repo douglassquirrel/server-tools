@@ -36,3 +36,63 @@ def read_mark(place):
     except (OSError, UnicodeDecodeError) as error:
         raise Failed(f"the mark cannot be read: {getattr(error, 'strerror', None) or 'it is not text'}") from None
     return parse_mark(text)
+
+
+# The pair
+
+def check_pair(main, backup, main_mark, backup_mark, adopt):
+    """Whether the second drive is known to be the backup of the first: "ok", or "adopt" (no mark yet, and told to take it over); a Failed in words if not."""
+    if main == backup:
+        raise Failed(f"the main drive and its backup must be two drives: {main} was given twice")
+    if main_mark is not None:
+        if main_mark.main == backup:
+            raise Failed(f"{main} is the backup of {backup}, so it cannot be copied from: the main drive goes first: cleanroom backup {backup} {main}")
+        raise Failed(f"{main} is the backup of {main_mark.main}, so it cannot be copied from")
+    if backup_mark is None:
+        if adopt:
+            return "adopt"
+        raise Failed(f"{backup} has no backup mark, so it is not known to be the backup of {main}: if it is, give --adopt")
+    if backup_mark.backup != backup:
+        raise Failed(f"{backup} carries the backup mark of another pair, {backup_mark.main} and {backup_mark.backup}")
+    if backup_mark.main != main:
+        raise Failed(f"{backup} is the backup of {backup_mark.main}, not of {main}")
+    return "ok"
+
+
+# What would change
+
+Changes = namedtuple("Changes", "new changed deleted touched")
+_DELETING = "*deleting   "
+_NEW = "+++++++++"
+
+
+def parse_changes(text):
+    """The files that rsync's -i list says would be new, changed, deleted, or only touched (time, mode, owner); a Failed if a line is none of these."""
+    new, changed, deleted, touched = [], [], [], []
+    for line in text.splitlines():
+        if line.startswith(_DELETING):
+            deleted.append(line[len(_DELETING):])
+        elif len(line) > 12 and line[11] == " " and line[0] in "<>ch.":
+            kind, name = line[2:11], line[12:]
+            if kind == _NEW:
+                new.append(name)
+            elif line[0] in "<>" and line[1] == "f":
+                changed.append(name)
+            else:
+                touched.append(name)
+        elif line.strip():
+            raise Failed(f"rsync said something that is not a list of changes: {line.strip()!r}")
+    return Changes(new, changed, deleted, touched)
+
+
+def judge(changes, total, newer, allow):
+    """The reasons not to go on without a word; none if allow. total: the backup's files; newer: the backup's file that is newer than any on the main drive, or None."""
+    if allow:
+        return []
+    reasons = []
+    gone = len(changes.deleted)
+    if gone >= 20 and gone * 100 > 5 * total:
+        reasons.append(f"{gone} of the backup's {total} files would be deleted: more than 5 in 100")
+    if newer:
+        reasons.append(f"the backup holds a file newer than any on the main drive ({newer}): work done on the backup would be lost")
+    return reasons

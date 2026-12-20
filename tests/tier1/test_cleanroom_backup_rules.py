@@ -5,24 +5,19 @@ from servertools import cleanroombackup
 from servertools.cleanroombackup import Pair
 from servertools.serverreadonly import Failed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 # The pair
 
 OK, ADOPT = "ok", "adopt"
 
 
-@WAITING
 def test_a_backup_that_carries_the_mark_of_the_pair_is_the_pair():
     assert cleanroombackup.check_pair("i01", "i02", None, Pair("i01", "i02"), adopt=False) == OK
 
 
-@WAITING
 def test_giving_adopt_for_a_backup_that_is_marked_already_changes_nothing():
     assert cleanroombackup.check_pair("i01", "i02", None, Pair("i01", "i02"), adopt=True) == OK
 
 
-@WAITING
 def test_a_drive_with_no_mark_is_not_known_to_be_the_backup_and_adopt_says_that_it_is():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i01", "i02", None, None, adopt=False)
@@ -30,42 +25,36 @@ def test_a_drive_with_no_mark_is_not_known_to_be_the_backup_and_adopt_says_that_
     assert cleanroombackup.check_pair("i01", "i02", None, None, adopt=True) == ADOPT
 
 
-@WAITING
 def test_the_main_drive_given_second_is_refused_and_the_right_order_said():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i02", "i01", Pair("i01", "i02"), None, adopt=False)
     assert str(refused.value) == "i02 is the backup of i01, so it cannot be copied from: the main drive goes first: cleanroom backup i01 i02"
 
 
-@WAITING
 def test_a_main_drive_that_is_the_backup_of_some_other_drive_is_refused():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i02", "i04", Pair("i01", "i02"), None, adopt=False)
     assert str(refused.value) == "i02 is the backup of i01, so it cannot be copied from"
 
 
-@WAITING
 def test_a_backup_of_another_drive_is_refused():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i01", "i02", None, Pair("i05", "i02"), adopt=False)
     assert str(refused.value) == "i02 is the backup of i05, not of i01"
 
 
-@WAITING
 def test_adopt_never_takes_over_a_backup_that_belongs_to_another_drive():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i01", "i02", None, Pair("i05", "i02"), adopt=True)
     assert str(refused.value) == "i02 is the backup of i05, not of i01"
 
 
-@WAITING
 def test_a_mark_that_names_another_code_for_the_drive_is_refused():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i01", "i02", None, Pair("i01", "i03"), adopt=False)
     assert str(refused.value) == "i02 carries the backup mark of another pair, i01 and i03"
 
 
-@WAITING
 def test_a_drive_cannot_be_its_own_backup():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("i01", "i01", None, None, adopt=True)
@@ -86,7 +75,6 @@ cd+++++++++ a folder/
 """
 
 
-@WAITING
 def test_the_list_is_sorted_into_new_changed_deleted_and_touched():
     changes = cleanroombackup.parse_changes(LIST)
     assert changes.new == ["new.txt", "a folder/a name with spaces.txt", "a folder/"]
@@ -95,13 +83,11 @@ def test_the_list_is_sorted_into_new_changed_deleted_and_touched():
     assert changes.touched == ["./", "kept.txt", "mode.txt"]
 
 
-@WAITING
 def test_nothing_listed_is_nothing_to_do():
     changes = cleanroombackup.parse_changes("")
     assert (changes.new, changes.changed, changes.deleted, changes.touched) == ([], [], [], [])
 
 
-@WAITING
 def test_a_line_that_is_no_change_is_not_taken_for_one():
     with pytest.raises(Failed) as refused:
         cleanroombackup.parse_changes("sending incremental file list\n")
@@ -114,30 +100,25 @@ def changes_of(deleted=0):
     return cleanroombackup.parse_changes("".join(f"*deleting   old{n}.txt\n" for n in range(deleted)))
 
 
-@WAITING
 @pytest.mark.parametrize("deleted, total", [(0, 100), (3, 100), (19, 100), (20, 400), (5, 10)])
 def test_a_few_deletions_or_under_5_in_100_are_no_reason_to_stop(deleted, total):
     assert cleanroombackup.judge(changes_of(deleted), total, None, allow=False) == []
 
 
-@WAITING
 @pytest.mark.parametrize("deleted, total", [(20, 100), (21, 400), (200, 3000)])
 def test_20_or_more_deletions_and_over_5_in_100_stop_it(deleted, total):
     assert cleanroombackup.judge(changes_of(deleted), total, None, allow=False) == [
         f"{deleted} of the backup's {total} files would be deleted: more than 5 in 100"]
 
 
-@WAITING
 def test_a_file_on_the_backup_newer_than_all_on_the_main_drive_stops_it():
     assert cleanroombackup.judge(changes_of(0), 100, "notes/today.txt", allow=False) == [
         "the backup holds a file newer than any on the main drive (notes/today.txt): work done on the backup would be lost"]
 
 
-@WAITING
 def test_both_reasons_are_given_together():
     assert len(cleanroombackup.judge(changes_of(30), 100, "x", allow=False)) == 2
 
 
-@WAITING
 def test_allow_deletions_goes_on_all_the_same():
     assert cleanroombackup.judge(changes_of(30), 100, "x", allow=True) == []
