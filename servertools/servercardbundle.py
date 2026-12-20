@@ -9,7 +9,7 @@ from servertools import serverrelease
 
 BUNDLE_USAGE = ("server-card: bundle takes only --out FOLDER, --dry-run, --commit REF and --who PROJECT --checkout FOLDER: "
                 "server-card bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
-OWN_PATHS = ("card", "server-job", "server-boot", "servertools")
+OWN_PATHS = ("card", "server-job", "server-boot", "server-setup", "servertools")
 
 def parse_bundle_args(tools, arguments):
     """Parse bundle arguments; return (dry_run, ref, who, out, checkout). Raise Refused on error."""
