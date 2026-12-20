@@ -313,13 +313,16 @@ def test_written_lists_what_was_written_to_the_kept_disks_since_the_start(machin
     assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: nothing on /"]
 
 
-def test_written_looks_at_no_disk_that_is_read_only(machine, capfd):
-    machine.mounts(LAYER + OTHERS)
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_written_looks_at_a_disk_that_is_read_only_now(machine, capfd, monkeypatch):
+    """/data/work is made read-only when a private drive is opened: what was written there between the start and then is still there, and is said."""
+    machine.mounts(LAYER + OTHERS.replace("/data/work rw,", "/data/work ro,"))
     machine.write("run/rootfsbase/etc/x", "x")
-    (machine.root / "data/work").rmdir()
-    (machine.root / "data/work").mkdir()
-    assert leakcheck.main(["written"]) == 0
-    assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: nothing on /data/work"]
+    machine.write("data/work/before", "x")
+    real = os.lstat
+    monkeypatch.setattr(os, "lstat", lambda path, **more: os.stat_result((*real(path, **more)[:9], STARTED + 60 if str(path).endswith("before") else STARTED - 60)))
+    assert leakcheck.main(["written"]) == 1
+    assert lines(capfd) == ["written since the start, 2027-01-15T08:00:00Z, and kept: 1 file on /data/work, /run/rootfsbase", "2027-01-15T08:01:00Z /data/work/before"]
 
 
 # Refusals and flags
