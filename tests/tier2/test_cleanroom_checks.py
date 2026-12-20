@@ -294,7 +294,6 @@ def test_status_with_a_drive_open(box, capfd):
     assert status(capfd) == (0, ("cleanroom: c07 is open at /mnt/client/c07\n", ""))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_with_a_drive_that_was_opened_only_half_way(box, capfd):
     """cleanroom was killed before /data/work was made read-only: the log and the programs may still be on the machine's own disk."""
     box.write("proc/mounts", box.read("proc/mounts") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")

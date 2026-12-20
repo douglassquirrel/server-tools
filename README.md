@@ -2101,7 +2101,7 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | 0 | all is well |
 | 1 | `open`: the drive is open, but a program did not start again; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
 | 2 | bad arguments |
-| 3 | refused, not opened, or not closed: all is as it was |
+| 3 | refused, not opened, or not closed: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
 | 4 | stopped half way. `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
 
 ## server-boot

@@ -25,7 +25,7 @@ exit codes:
   0  all is well
   1  open: the drive is open, but a program did not start again; close: closed, but look at what it says
   2  bad arguments
-  3  refused, not opened, or not closed: all is as it was
+  3  refused, not opened, or not closed: all is as it was; status: a drive was opened only half way
   4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again"""
 
 
@@ -94,7 +94,10 @@ def do_close(args):
 
 def do_status(_args):
     """Say which private drive is open; the exit code."""
-    now, before = cleanroomchecks.open_now(Machine()), cleanroomchecks.opened_before()
+    machine, before = Machine(), cleanroomchecks.opened_before()
+    now = cleanroomchecks.open_now(machine)
+    if now and cleanroomchecks.WORK in machine.writable:
+        return fail(f"{now[0]} is at {now[1]}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run sudo ./cleanroom close, and restart", 3)
     if now:
         say(f"{now[0]} is open at {now[1]}")
     elif before:

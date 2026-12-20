@@ -258,5 +258,5 @@ def test_killed_half_way_the_drive_still_counts_as_opened(ready, capfd, monkeypa
         cleanroom("open", "c07")
     assert ready.read("run/miao/opened") == "c07\n"
     capfd.readouterr()
-    assert cleanroom("status") == 0
-    assert capfd.readouterr().out == f"cleanroom: c07 is open at {PLACE}\n"
+    assert cleanroom("status") == 3
+    assert "its opening was not finished" in capfd.readouterr().err
