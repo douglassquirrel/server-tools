@@ -346,13 +346,16 @@ def _moment(seconds):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
 
 
-def do_written(left_out):
-    """Say what was written since the machine started to the disks that are kept; the exit code."""
+def kept_disks(mounts, left_out):
+    """The disks of the machine itself that outlive a restart."""
+    return [mount for mount in choose(mounts, left_out)[0] if mount.kind not in IN_MEMORY]
+
+
+def written_since(moment, left_out):
+    """What was written to the kept disks since a moment: the files, each with its time, and what could not be read."""
     mounts = read_mounts()
-    started = int(re.search(r"^btime (\d+)$", _read("/proc/stat"), re.MULTILINE)[1])
-    kept = [mount for mount in choose(mounts, left_out)[0] if mount.kind not in IN_MEMORY]
     found, unread = [], []
-    for mount in kept:
+    for mount in kept_disks(mounts, left_out):
         for path, entry in walk(mount.place, mounts, left_out, unread):
             if entry.is_dir(follow_symlinks=False):
                 continue
@@ -360,14 +363,24 @@ def do_written(left_out):
                 changed = os.lstat(entry.path).st_ctime
             except OSError:
                 continue
-            if changed >= started:
+            if changed >= moment:
                 found.append((path, changed))
+    return sorted(found), unread
+
+
+def written_lines(found, unread):
+    """What written_since found, a line each."""
+    return [*(f"{_moment(changed)} {shown(path, [])}" for path, changed in found), *(f"NOT OK: {shown(path, [])} cannot be read: {why}" for path, why in unread)]
+
+
+def do_written(left_out):
+    """Say what was written since the machine started to the disks that are kept; the exit code."""
+    started = int(re.search(r"^btime (\d+)$", _read("/proc/stat"), re.MULTILINE)[1])
+    found, unread = written_since(started, left_out)
     number = counted(len(found), "file") if found else "nothing"
-    say(f"written since the start, {_moment(started)}, and kept: {number} on {', '.join(mount.place for mount in kept) or 'no disk'}")
-    for path, changed in sorted(found):
-        say(f"{_moment(changed)} {shown(path, [])}")
-    for path, why in unread:
-        say(f"NOT OK: {shown(path, [])} cannot be read: {why}")
+    say(f"written since the start, {_moment(started)}, and kept: {number} on {', '.join(mount.place for mount in kept_disks(read_mounts(), left_out)) or 'no disk'}")
+    for line in written_lines(found, unread):
+        say(line)
     return 1 if found or unread else 0
 
 

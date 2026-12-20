@@ -18,6 +18,7 @@ UNITS = "/etc/systemd/system"
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\n"
 MARKS = "/run/miao"
 CLIENT = f"{MARKS}/client"
+PROGRAMS = f"{MARKS}/programs"       # the units that ran when a drive was first opened since the start, for the next opening
 
 
 def run(*argv):
@@ -86,6 +87,14 @@ def program_name(unit):
 def running_programs():
     """The units of server-boot's programs that run."""
     return [unit for unit in sorted(path.name for path in at(UNITS).glob("server-boot-*.service")) if is_active(unit)]
+
+
+def programs_before():
+    """The units that ran when a drive was opened before, since the start, and are there still."""
+    try:
+        return [unit for unit in at(PROGRAMS).read_text(encoding="utf-8").split() if at(f"{UNITS}/{unit}").exists()]
+    except OSError:
+        return []
 
 
 def stop_programs(units):

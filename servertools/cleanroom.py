@@ -3,27 +3,30 @@ import argparse
 import os
 import sys
 
-from servertools import cleanroomchecks, cleanroomopen, serverreport
+from servertools import cleanroomchecks, cleanroomclose, cleanroomopen, serverreport
 from servertools.serverreadonly import Failed, Machine
 
 NEEDS_ROOT = "it needs root: run it with sudo in front"
 
 DESCRIPTION = """\
 cleanroom open CODE [--network-open] [--dry-run]
+cleanroom close [--when-done | --stop-now]
 cleanroom status
 
 open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log and the
          folders that programs write in are put on it, and /data/work is made read-only until the next start. If a step fails, all is put back and the drive is locked.
+close    Closes the drive that is open: nothing runs on it then, and it is locked; it is never unmounted by force. Plain, it is refused while a job of card runs or waits, or a program
+         uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
 status   Says which private drive is open.
 
 At the machine itself, as root. The folders that programs must write in are named in /etc/cleanroom.conf."""
 EXIT_CODES = """\
 exit codes:
   0  all is well
-  1  open: the drive is open, but a program did not start again
+  1  open: the drive is open, but a program did not start again; close: closed, but look at what it says
   2  bad arguments
-  3  refused, or not opened: all is as it was
-  4  open: not opened, and not all could be put back: restart the machine"""
+  3  refused, not opened, or not closed: all is as it was
+  4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again"""
 
 
 def say(line):
@@ -74,6 +77,16 @@ def do_open(args):
     return 1 if wrong else 0
 
 
+def do_close(args):
+    """Close the drive that is open; the exit code."""
+    try:
+        return cleanroomclose.close_drive("when done" if args.when_done else "stop now" if args.stop_now else "plain", say)
+    except cleanroomclose.StaysOpen as open_still:
+        return fail(str(open_still), 3)
+    except cleanroomclose.NotLocked as not_locked:
+        return fail(str(not_locked), 4)
+
+
 def do_status(_args):
     """Say which private drive is open; the exit code."""
     now, before = cleanroomchecks.open_now(Machine()), cleanroomchecks.opened_before()
@@ -87,7 +100,7 @@ def do_status(_args):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="cleanroom", usage="cleanroom open CODE | status", description=DESCRIPTION, epilog=EXIT_CODES,
+    parser = argparse.ArgumentParser(prog="cleanroom", usage="cleanroom open CODE | status | close [--when-done | --stop-now]", description=DESCRIPTION, epilog=EXIT_CODES,
                                      formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     verbs = parser.add_subparsers(dest="verb", required=True)
     opening = verbs.add_parser("open", help="open a private drive", allow_abbrev=False)
@@ -96,6 +109,11 @@ def build_parser():
     opening.add_argument("--network-open", action="store_true", help="go on although the network is open: for a test machine")
     opening.set_defaults(work=do_open)
     verbs.add_parser("status", help="which private drive is open", allow_abbrev=False).set_defaults(work=do_status)
+    closing = verbs.add_parser("close", help="close the private drive that is open", usage="cleanroom open CODE | status | close [--when-done | --stop-now]", allow_abbrev=False)
+    ways = closing.add_mutually_exclusive_group()
+    ways.add_argument("--when-done", action="store_true", help="let what runs end, start nothing new, then close")
+    ways.add_argument("--stop-now", action="store_true", help="stop the jobs of card, then close")
+    closing.set_defaults(work=do_close)
     return parser
 
 

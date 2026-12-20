@@ -7,8 +7,6 @@ import pytest
 from test_cleanroom_checks import box, cleanroom, job  # noqa: F401
 from test_cleanroom_open import AUDIT, HELD, PAGE, PLACE, TAKES, active, calls, ready  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 STATE = "data/work/card-queue/state.json"
 CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", f"umount {TAKES}", "umount /data/work/card-queue", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
@@ -20,8 +18,7 @@ def private(ready, capfd, monkeypatch):  # noqa: F811
     """The machine with c07 open, and nothing running but the page."""
     from servertools import cleanroomclose, leakcheck
     monkeypatch.setattr(leakcheck, "ROOT", str(ready.root))
-    ready.write("proc/self/mountinfo", "49 1 0:40 / / rw shared:1 - overlay LiveOS_rootfs rw\n60 49 259:1 / /data/work ro shared:90 - ext4 /dev/nvme1n1p1 ro\n"
-                                       f"61 49 253:9 / {PLACE} rw shared:91 - ext4 /dev/mapper/c07 rw\n")
+    ready.write("proc/self/mountinfo", "49 1 0:40 / / rw shared:1 - overlay LiveOS_rootfs rw\n60 49 259:1 / /data/work ro shared:90 - ext4 /dev/nvme1n1p1 ro\n")
     ready.slept = []
     monkeypatch.setattr(cleanroomclose, "sleep", ready.slept.append)
     assert cleanroom("open", "c07") == 0

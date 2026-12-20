@@ -201,19 +201,19 @@ def _read_proc(folder, name):
 
 
 def holders(top, writing=True):
-    """The programs that have a file open under a folder, as (number, name, path, control group); only those that may write to it, unless told otherwise."""
+    """The programs that have a file open under a folder, as (number, name, path, control group): those that may write to it, or, if told so, all, and those that stand in it."""
     found = []
     for folder in sorted((path for path in at("/proc").iterdir() if path.name.isdigit()), key=lambda path: int(path.name)):
         try:
             links = sorted((folder / "fd").iterdir())
         except OSError:
             continue                         # it has ended
-        for link in links:
+        for link in links if writing else [folder / "cwd", *links]:
             try:
                 path = os.readlink(link)
             except OSError:
                 continue
-            if not path.startswith(f"{top}/"):
+            if path != top and not path.startswith(f"{top}/"):
                 continue
             flags = re.search(r"^flags:\s*([0-7]+)$", _read_proc(folder, f"fdinfo/{link.name}"), re.MULTILINE)
             if not writing or (flags and int(flags[1], 8) & 3):

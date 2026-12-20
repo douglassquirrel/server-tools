@@ -210,7 +210,8 @@ def test_a_drive_that_is_open_now_is_refused(box, capfd, code, place):
 
 def job(number, state, pid=None):
     """A job as card keeps it; of this test's own process, which lives, unless told."""
-    return {"id": number, "who": "film", "command": ["true"], "state": state, "pid": pid or os.getpid(), "added": 1, "started": 2 if state == "running" else None}
+    return {"id": number, "who": "film", "command": ["true"], "state": state, "pid": pid or os.getpid(), "added": 1, "started": 2 if state == "running" else None, "limit": 3600,
+            "name": None, "expect": None, "uses": [], "keeps": []}
 
 
 @pytest.mark.parametrize("jobs, words", [([job(7, "running"), job(8, "waiting")], "2 run or wait"), ([job(8, "waiting")], "1 runs or waits")])

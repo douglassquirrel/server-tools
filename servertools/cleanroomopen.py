@@ -62,12 +62,13 @@ class _Opening:
             self.say("the first time that this drive is opened here: its folder cleanroom was made")
 
     def _stop(self):
-        self.units = cleanroomsteps.running_programs()
-        if self.units:
-            self.step(lambda: cleanroomsteps.run("systemctl", "start", *self.units), cleanroomsteps.stop_programs, self.units)
+        running = cleanroomsteps.running_programs()
+        self.units = sorted({*running, *cleanroomsteps.programs_before()})
+        if running:
+            self.step(lambda: cleanroomsteps.run("systemctl", "start", *running), cleanroomsteps.stop_programs, running)
         if self.settings.card:
             cleanroomsteps.stop_services(self.settings.card, self.services)
-        stopped = [*map(cleanroomsteps.program_name, self.units), *(f"the card's service {name}" for name in self.services)]
+        stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
 
@@ -91,12 +92,14 @@ class _Opening:
         before = cleanroomchecks.opened_before()
         self.back.append(lambda: self._unmark(before))
         cleanroomsteps.write(OPENED, f"{self.code}\n")
+        if self.units:
+            cleanroomsteps.write(cleanroomsteps.PROGRAMS, "".join(f"{unit}\n" for unit in self.units))
         if self.place.startswith("/mnt/client/"):
             cleanroomsteps.write(cleanroomsteps.CLIENT, f"{self.code}\n")
 
     @staticmethod
     def _unmark(before):
-        for path in (cleanroomsteps.CLIENT, *([] if before else [OPENED])):
+        for path in (cleanroomsteps.CLIENT, *([] if before else [OPENED, cleanroomsteps.PROGRAMS])):
             if at(path).exists():
                 at(path).unlink()
 
