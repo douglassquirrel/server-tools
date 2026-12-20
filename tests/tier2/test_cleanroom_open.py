@@ -102,6 +102,33 @@ def test_the_card_folder_in_the_layer_holds_only_the_machines_card_conf_and_hide
     assert marked == [(f"{HELD}/work-upper/card-queue", "trusted.overlay.opaque", b"y")]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_top_folder_of_the_layer_has_the_rights_of_the_machines_work_folder(ready, capfd):
+    """The overlay shows the upper layer's top folder as /data/work's own (kernel: for a folder in both layers only the upper one's owner and rights show): so it must be made like the machine's."""
+    (ready.root / "data/work").chmod(0o750)
+    opened(capfd)
+    assert (ready.root / HELD.lstrip("/") / "work-upper").stat().st_mode & 0o7777 == 0o750
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_top_folder_of_the_layer_has_the_owner_of_the_machines_work_folder(ready, capfd, monkeypatch):
+    given = []
+    monkeypatch.setattr("shutil.chown", lambda path, user=None, group=None: given.append((str(path).replace(str(ready.root), ""), user, group)))
+    own = (ready.root / "data/work").stat()
+    opened(capfd)
+    assert (f"{HELD}/work-upper", own.st_uid, own.st_gid) in given
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_second_time_the_top_folder_takes_the_rights_the_machines_work_folder_has_now(ready, capfd):
+    held = ready.root / HELD.lstrip("/")
+    (held / "work-upper").mkdir(parents=True)
+    (held / "work-upper").chmod(0o700)
+    (ready.root / "data/work").chmod(0o755)
+    opened(capfd)
+    assert (held / "work-upper").stat().st_mode & 0o7777 == 0o755
+
+
 def test_a_drive_whose_filesystem_cannot_hold_an_overlay_is_refused_and_locked(ready, capfd):
     (ready.folder / "fstype").write_text("exfat", encoding="utf-8")
     not_opened(ready, capfd, "c07 holds an exfat filesystem: the overlay under /data/work needs ext4 or xfs")
