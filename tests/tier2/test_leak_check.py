@@ -129,7 +129,6 @@ def test_several_words_one_a_line(machine, capfd):
     assert lines(capfd)[1:] == ["NOT OK: word 2: /data/work/a", "NOT OK: word 1: /data/work/b", "NOT OK: word 2: /data/work/b", SELF_WELL, "search NOT passed: 2 places hold a word"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_under_the_read_only_disk_the_layer_and_the_real_disk_are_looked_at(machine, capfd):
     machine.mounts(LAYER + OTHERS)
     for name in ("var/log", "var/tmp"):      # what is written there lands in the layer, and is found at its place in it
@@ -147,7 +146,6 @@ def test_under_the_read_only_disk_the_layer_and_the_real_disk_are_looked_at(mach
     assert "NOT OK: word 1: /etc/made" not in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_small_folders_of_systemd_are_looked_in_and_counted(machine, capfd):
     machine.mounts(ROOT + OTHERS + "".join(f"9{n} 35 0:9{n} / /run/credentials/{name}.service ro shared:9 - tmpfs none ro\n" for n, name in enumerate(("a", "b"))))
     machine.write("run/credentials/b.service/key", WORD)

@@ -26,6 +26,7 @@ IN_MEMORY = ("tmpfs", "ramfs")
 NO_FILES = ("proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securityfs", "debugfs", "tracefs", "bpf", "pstore", "mqueue", "hugetlbfs", "configfs", "fusectl", "efivarfs",
             "autofs", "binfmt_misc", "nsfs", "rpc_pipefs", "overlay")
 OWN_PLACES = ("/data/work", "/var/log", "/var/tmp", "/tmp", "/dev/shm")
+SMALL = "/run/credentials"   # where systemd mounts a small folder in memory for each service
 NOTED = 5                    # how many files that could not be unpacked are named
 
 DESCRIPTION = """\
@@ -181,6 +182,11 @@ def look_in(search, place, mounts, left_out):
                 search.unread.append((path, getattr(error, "strerror", None) or str(error)))
 
 
+def _tail(path):
+    """A path from the check's own folder on: a folder under a read-only disk's layer is found at its place in the layer, not where it was made."""
+    return path[path.find("/leak-check-"):]
+
+
 class _OwnWord:
     """The check's own word: put in each place in each form, found again by the search, and taken away."""
 
@@ -202,7 +208,7 @@ class _OwnWord:
                 with open(os.path.join(folder, name), "wb") as file:
                     file.write(data)
                 how = "in its name" if form == "its name" else None
-                self.put[(os.path.join(folder, name)[len(ROOT):], how)] = f"{form} in {place}"
+                self.put[(_tail(os.path.join(folder, name)), how)] = f"{form} in {place}"
             every = False
         self._tell_the_journal()
         os.sync()
@@ -226,8 +232,8 @@ class _OwnWord:
 
     def missed(self, hits, number):
         """Where it was put and not found, in words."""
-        found = {(path, how) for path, words in hits.items() for how in words.get(number, ())}
-        paths = {path for path, _ in found}
+        paths = [path for path, words in hits.items() if number in words]
+        found = {(_tail(path), how) for path in paths for how in hits[path][number]}
         journal = any(path.endswith((".journal", ".journal~")) for path in paths)
         return [words for (path, how), words in self.put.items()
                 if not (journal if path == "journal" else (path, how) in found if how else any(at == path and form != "in its name" for at, form in found))]
@@ -319,7 +325,9 @@ def do_search(left_out, raw):
     words, source = read_words()
     own = _OwnWord()
     search = _Search([*words, own.word], source)
-    say(f"looking in {', '.join(mount.place for mount in looked)}" + (f", and at the whole of {', '.join(disks)}" if disks else ""))
+    places = [mount.place for mount in looked if not is_in(mount.place, [SMALL])]
+    small = len(looked) - len(places)
+    say(f"looking in {', '.join(places)}" + (f", and {counted(small, 'place')} under {SMALL}" if small else "") + (f", and at the whole of {', '.join(disks)}" if disks else ""))
     try:
         own.put_in([place for place in OWN_PLACES if os.path.isdir(ROOT + place) and not is_in(place, left_out)])
         for mount in looked:
