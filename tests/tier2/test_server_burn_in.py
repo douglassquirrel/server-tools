@@ -593,3 +593,24 @@ def test_a_hang_up_stops_it_as_ctrl_c_does(box, scratch, capfd):
     assert burn_in("disks", "--scratch", scratch, "--time", "60s") == 236
     assert said(capfd)[1] == "server-setup: here: accept: burn-in disks: stopped by hand: nothing was judged\n"
     assert (signal.getsignal(signal.SIGHUP), list(scratch.iterdir())) == (before, [])
+
+
+# A health that cannot be read (Squirrel, 20 December 2026: "Yes, not ok")
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_disks_run_whose_disk_health_cannot_be_read_does_not_pass(box, scratch, capfd):
+    box.put("smartctl.out", "")
+    assert burn_in("disks", "--scratch", scratch, "--time", "60s") == 236
+    lines, _ = said(capfd)
+    assert ("NOT OK: the health of nvme0n1 afterwards: not looked at: smartctl says nothing of it "
+            "(expected passed, no new media errors)") in lines
+    assert lines[-1].startswith("burn-in disks NOT passed: 2 not ok")
+
+
+def test_a_memory_run_whose_disk_health_cannot_be_read_still_passes_with_a_note(box, capfd):
+    box.holds_memory()
+    box.put("smartctl.out", "")
+    assert burn_in("memory", "--time", "60s") == 0
+    lines, _ = said(capfd)
+    assert "to note: the health of nvme0n1 afterwards: not looked at: smartctl says nothing of it" in lines
+    assert lines[-1].startswith("burn-in memory passed:")
