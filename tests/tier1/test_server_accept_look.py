@@ -26,7 +26,6 @@ def judged(**changes):
     return [tuple(check) for check in serveraccept.judge(facts, EXPECTED)]
 
 
-@WAITING
 def test_the_read_asks_for_the_look_once_after_the_clock_and_before_its_own_end_marker():
     text = serveraccept.READ
     assert text.count(serverlook.READ) == 1
@@ -34,7 +33,6 @@ def test_the_read_asks_for_the_look_once_after_the_clock_and_before_its_own_end_
     assert text.rstrip().endswith("echo @@end@@")
 
 
-@WAITING
 def test_the_facts_hold_the_look_when_its_section_is_there():
     facts = serveraccept.read_accept(LITTLE + CLOCK + LOOK + END)
     assert facts == {**LITTLE_FACTS, "clock": serverclock.read_clock(CLOCK), "look": serverlook.read_look(LOOK)}
