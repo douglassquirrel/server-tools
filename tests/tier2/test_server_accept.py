@@ -8,7 +8,7 @@ from test_server_accept_read import answer
 from test_server_job_here import Here
 from test_server_log import NOT_ANSWERING, Answers
 
-from servertools import serverclock, serverexposure, serversetup
+from servertools import serverclock, serverexposure, serverlook, serversetup
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 EXPECT = "PROCESSOR=Example 9000X\nCARD=Example RTX 9\nCARD_POWER=600W\nMEMORY=250G\n"
@@ -50,7 +50,7 @@ for r in /sys/class/rfkill/*; do if [ -e "$r/type" ]; then echo "$(cat "$r/name"
 echo @@end@@
 """.lstrip("\n")
 # What a box shows to the network and its clock are read too, before the end marker (Settled 164).
-READ = READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + "echo @@end@@\n")
+READ = READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + "echo @@end@@\n")
 
 
 @pytest.fixture
@@ -84,6 +84,7 @@ def lines(out, place):
     return [line[len(start):] for line in out.splitlines()]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path, monkeypatch, capfd):
     monkeypatch.chdir(tmp_path)
     here.answers.call(1, answer())
@@ -95,6 +96,7 @@ def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path,
     assert (here.sh_calls(), here.answers.sent(1)) == ([["-s", "--"]], READ)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     here.answers.call(1, answer())
     accept("--here", "--expect", expect)
@@ -105,6 +107,7 @@ def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     assert (site.ssh_calls()[0][-1], answers.sent(1)) == ("sh -s --", READ)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_read_only_reads():
     from servertools import serveraccept
     assert serveraccept.READ == READ
@@ -207,3 +210,34 @@ def test_the_burn_in_s_flags_are_refused_without_it(here, capfd, flags):
     assert accept("--here", *flags) == 2
     assert capfd.readouterr().err == f"server-setup: {flags[0]} is for --burn-in\n"
     assert here.sh_calls() == []
+
+
+LOOK = ('@@look@@\n@@lookwork@@ /dev/nvme1n1p1\n@@lookfull@@ 41%\n@@lookroot@@ overlay\n@@lookcard@@\n43, 0, 0, 0\n@@lookxid@@ 0\n'
+        '@@lookdisk@@ nvme0n1\n{"nvme_smart_health_information_log": {"percentage_used": 12, "temperature": 38}, "temperature": {"current": 38}}\n'
+        "@@look_end@@\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_monthly_look_is_said_after_the_rest_and_counted(here, expect, capfd):
+    here.answers.call(1, answer().replace("@@end@@\n", LOOK + "@@end@@\n"))
+    assert accept("--here", "--expect", expect) == 0
+    said = lines(capfd.readouterr().out, "here")
+    assert said[-8:-1] == [
+        "ok: /data/work a disk of its own: yes: on /dev/nvme1n1p1 (expected yes)",
+        "ok: room on /data/work: 41% used (expected under 90% used)",
+        "ok: the system disk: read-only: changes go to memory (overlay) (expected read-only)",
+        "ok: the card's errors: none: no Xid in the kernel's log, no memory errors (expected none)",
+        "ok: the card's temperature at rest: 43 °C (expected under 70 °C)",
+        "ok: wear of nvme0n1: 12% used (expected under 80% used)",
+        "ok: temperature of nvme0n1: 38 °C (expected under 70 °C)"]
+    assert said[-1] == "accept passed: 14 ok, 12 to note"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_work_disk_that_is_not_one_fails_the_whole_accept(here, expect, capfd):
+    here.answers.call(1, answer().replace("@@end@@\n", LOOK.replace("@@lookwork@@ /dev/nvme1n1p1", "@@lookwork@@ ") + "@@end@@\n"))
+    assert accept("--here", "--expect", expect) == 234
+    said = lines(capfd.readouterr().out, "here")
+    assert ("NOT OK: /data/work a disk of its own: no: nothing is mounted there, so what is written is lost at the next restart (expected yes)"
+            in said)
+    assert said[-1] == "accept NOT passed: 1 not ok, 13 ok, 12 to note"
