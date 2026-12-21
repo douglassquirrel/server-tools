@@ -3,6 +3,7 @@ The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS
 scripts below are the server's side, proved on a test machine (13 December 2026) before they were written here; the
 answers are invented in the shape they gave there."""
 import json
+import os
 import shlex
 
 import pytest
@@ -420,3 +421,39 @@ def test_messages_name_the_server_they_are_given(site, answers, capfd, text):
     serverjob.status(settings, server, "lab", "in-house-tools", "ctl")
     out, err = capfd.readouterr()
     assert (out + err).startswith("server-job: lab: ") and "gex" not in out + err
+
+
+# --run-as: the user the run goes as, in place of the login (qiang's Request 22, the survey; Settled 191): on Miao the jobs belong to `miao`, not to the login `squirrel`.
+# The user is the fifth word of what the start script is given: it chowns the run's folder to it and runs the unit with --uid. Waiting for Miao (task 162).
+
+waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+
+
+@waiting_for_miao
+def test_run_as_names_the_user_the_run_goes_as_in_place_of_the_login(site, answers):
+    as_user(site, "ubuntu")
+    answers.call(1, f"@@started@@ {T0}\n")
+    assert start(site, argv=["/bin/true"], run_as="miao") == 0
+    assert shlex.split(command(site)) == ["sudo", "-n", "sh", "-s", "in-house-tools", "ctl", "3600", "30", "miao", "/bin/true"]
+
+
+@waiting_for_miao
+def test_run_as_also_with_a_login_that_is_root(site, answers):
+    answers.call(1, f"@@started@@ {T0}\n")
+    start(site, argv=["/bin/true"], run_as="miao")
+    assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools", "ctl", "3600", "30", "miao", "/bin/true"]
+
+
+@waiting_for_miao
+def test_without_run_as_the_login_is_the_user_as_before(site, answers):
+    as_user(site, "ubuntu")
+    answers.call(1, f"@@started@@ {T0}\n")
+    start(site, argv=["/bin/true"], run_as=None)
+    assert shlex.split(command(site))[8] == "ubuntu"
+
+
+@waiting_for_miao
+def test_a_dry_run_with_run_as_says_who_and_starts_nothing(site, answers, capfd):
+    assert start(site, argv=["/bin/true"], dry_run=True, run_as="miao") == 0
+    assert capfd.readouterr() == (said("in-house-tools/ctl: would start, limit 3600s, grace 30s, as miao: /bin/true; nothing was started"), "")
+    assert site.ssh_calls() == []

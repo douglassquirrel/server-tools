@@ -1,6 +1,7 @@
 """Tier 2: server-job's command line (Miao task 77c; Settled 115; PLAN.md "server-job"): its flags and their refusals,
 the settings and the server checked first, each verb handed to serverjob or serverjobwait (here replaced by recorders),
 and the help. What the verbs do is in test_server_job.py and test_server_job_wait.py."""
+import os
 import subprocess
 
 import pytest
@@ -35,14 +36,18 @@ def job(*args):
 
 
 WHO = ("--who", "in-house-tools", "--name", "ctl")
+WAITING = os.environ.get("LMT_MIAO_TESTS") != "1"
+waiting_for_miao = pytest.mark.skipif(WAITING, reason="waiting for Miao")
+# Until Miao has written --run-as (task 163), the call carries no run_as; after it, run_as=None when the flag is not given.
+NO_RUN_AS = {} if WAITING else {"run_as": None}
 
 
 @pytest.mark.parametrize("argv, call", [
     (("start", *WHO, "--limit", "2h", "--", "/usr/bin/python3", "-u", "ctl.py", "--film", "a b"),
      ("start", ("in-house-tools", "ctl", 7200, 30, ["/usr/bin/python3", "-u", "ctl.py", "--film", "a b"]),
-      {"dry_run": False})),
+      {"dry_run": False, **NO_RUN_AS})),
     (("start", *WHO, "--limit", "90s", "--grace", "2m", "--dry-run", "--", "/bin/true"),
-     ("start", ("in-house-tools", "ctl", 90, 120, ["/bin/true"]), {"dry_run": True})),
+     ("start", ("in-house-tools", "ctl", 90, 120, ["/bin/true"]), {"dry_run": True, **NO_RUN_AS})),
     (("status", *WHO), ("status", ("in-house-tools", "ctl"), {"as_json": False})),
     (("status", *WHO, "--json"), ("status", ("in-house-tools", "ctl"), {"as_json": True})),
     (("output", *WHO), ("output", ("in-house-tools", "ctl", 20), {})),
@@ -67,7 +72,7 @@ def test_the_server_is_named_by_server_when_given(site, calls):
 def test_the_programs_own_flags_after_the_double_dash_are_its_own(site, calls):
     job("start", *WHO, "--limit", "1m", "--", "/bin/sh", "-c", "echo --dry-run --who x", "--limit")
     assert calls[0][2][4] == ["/bin/sh", "-c", "echo --dry-run --who x", "--limit"]
-    assert calls[0][3] == {"dry_run": False}
+    assert calls[0][3] == {"dry_run": False, **NO_RUN_AS}
 
 
 @pytest.mark.parametrize("argv, message", [
@@ -185,3 +190,36 @@ def test_a_duration_with_a_fraction_is_passed_as_such(site, calls):
 def test_a_program_given_without_the_double_dash_is_passed_as_it_is(site, calls):
     job("start", *WHO, "--limit", "1m", "/bin/true")
     assert calls[0][2][4] == ["/bin/true"]
+
+
+# --run-as USER (qiang's Request 22, the survey; Settled 191): the user a run goes as, in place of the login. Waiting for Miao (task 163).
+
+@waiting_for_miao
+def test_run_as_is_handed_to_start(site, calls):
+    assert job("start", *WHO, "--limit", "2h", "--run-as", "miao", "--", "/bin/true") == 7
+    assert calls[0][:3] == ("start", "gex", ("in-house-tools", "ctl", 7200, 30, ["/bin/true"]))
+    assert calls[0][3] == {"dry_run": False, "run_as": "miao"}
+
+
+@waiting_for_miao
+@pytest.mark.parametrize("name", ["Mi ao", "-x", "miao;x", "$HOME", "a" * 32, "", "0miao", "é"])
+def test_a_run_as_that_is_not_a_user_name_is_refused_with_2_before_the_settings_are_read(site, calls, capfd, name):
+    site.settings.write_text("not a settings file\n", encoding="utf-8")
+    assert job("start", *WHO, "--limit", "1m", "--run-as", name, "--", "/bin/true") == 2
+    assert capfd.readouterr() == ("", f"server-job: --run-as {name}: give 1 to 31 of a-z, 0-9, _ and -, beginning with a letter\n")
+    assert calls == []
+
+
+@waiting_for_miao
+def test_run_as_is_only_for_start(site, calls, capfd):
+    assert job("status", *WHO, "--run-as", "miao") == 2
+    assert "unrecognized arguments: --run-as miao" in capfd.readouterr().err
+    assert calls == []
+
+
+@waiting_for_miao
+def test_help_gives_the_run_as_flag(capfd, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "300")
+    assert job("--help") == 0
+    assert ("start --who WHO --name NAME --limit DURATION [--grace DURATION] [--run-as USER] [--dry-run] -- PROGRAM [ARG...]"
+            in capfd.readouterr().out)
