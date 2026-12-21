@@ -291,5 +291,5 @@ def test_a_server_it_cannot_reach_is_143(site, claw, capfd):
 def test_help_names_both_forms_of_install(capfd):
     assert server_card("--help") == 0
     out = capfd.readouterr().out
-    assert "install [--commit REF] [--dry-run]" in out
-    assert "install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]" in out
+    assert "install [--commit REF] [--sudo] [--dry-run]" in out
+    assert "install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--dry-run]" in out

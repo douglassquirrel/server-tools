@@ -719,7 +719,7 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 ### server-card install
 
 ```
-server-card [--settings FILE] [--server NAME] install [--commit REF] [--dry-run]
+server-card [--settings FILE] [--server NAME] install [--commit REF] [--sudo] [--dry-run]
 server-card [--settings FILE] [--server NAME] install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]
 ```
 
@@ -1874,7 +1874,7 @@ minute ending by itself).
 ## server-job
 
 ```
-server-job [--settings FILE] [--server NAME] start --who WHO --name NAME --limit DURATION [--grace DURATION] [--dry-run] -- PROGRAM [ARG...]
+server-job [--settings FILE] [--server NAME] start --who WHO --name NAME --limit DURATION [--grace DURATION] [--run-as USER] [--dry-run] -- PROGRAM [ARG...]
 server-job [--settings FILE] [--server NAME] status --who WHO --name NAME [--json]
 server-job [--settings FILE] [--server NAME] output --who WHO --name NAME [--lines N | --all]
 server-job [--settings FILE] [--server NAME] wait --who WHO --name NAME [--every DURATION]
@@ -2949,6 +2949,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 21 December 2026: **`cleanroom open` and `close` run card as the owner of card's folder** when that is a user other than root (the service account `miao`): card refuses a services folder that is not its own user's, and files made by root in `miao`'s folder would have locked `miao` out. A card folder that is root's is as before.
+- 21 December 2026: **`server-job start --run-as USER`** (qiang's Request 22): the run goes as that user (its folder is chowned to it, the unit runs with `--uid`) in place of the ssh login; without the flag it is the login, as before.
+- 21 December 2026: **card refuses `SCOPE=yes` plainly when it is not root** (written by Miao, task 164): "SCOPE=yes in card.conf cannot start NAME: card runs as miao, not root, and systemd lets only root start a scope: take SCOPE out of card.conf" (exit 130), before turning linger on. On Miao leave `SCOPE` and `SHUTDOWN` out of card.conf.
+- 21 December 2026: **`server-card install --sudo`** (qiang's Request 22): every call the install makes on the server goes through `sudo -n env TAR_OPTIONS=--no-same-owner sh -c ...`, for a server whose folder belongs to a service account and a login that is not it: the release is made by root, readable by everyone, and its files are not given the number of the Mac's user. Without `--sudo` nothing changes.
 - 21 December 2026: **`server-setup service-account` is new** (qiang's Request 22; Squirrel: the service account is `miao`, his login `squirrel`, the group `miao-logs`): it makes the account, the group and the sudoers rule that lets the login run card as the account, at the machine itself, before `read-only on`. See "service-account". Nothing of it is on the T7 yet.
 - 21 December 2026: **card, run by a user who is not root, says why it cannot start a service with a `SANDBOX=` line** (written by Miao, task 161): "card runs as miao, not root: systemd lets only root start such a unit. Start the service with server-boot (server-boot --here add --sandbox casual --user miao), not with card: the job is not run." (exit 130). It used to say only "START failed (exit 1)". A service with no `SANDBOX=` line is not changed.
 - 20 December 2026: **`cleanroom open` says how much free space the drive has**, one line right after "unlocked, and mounted" (`c07 has 40.0 GiB free of 100.0 GiB`; model-manager's request, Squirrel: "yes do it"). It says only: no refusal for little space (a program's write fails with "No space left on device" by itself); if the space cannot be read, the line says so and the drive still opens.

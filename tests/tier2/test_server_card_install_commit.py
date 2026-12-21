@@ -97,4 +97,4 @@ def test_arguments_install_does_not_take_are_refused_before_git_or_ssh(site, ins
 
 def test_help_names_commit(capfd):
     assert server_card("--help") == 0
-    assert "install [--commit REF] [--dry-run]" in capfd.readouterr().out
+    assert "install [--commit REF] [--sudo] [--dry-run]" in capfd.readouterr().out

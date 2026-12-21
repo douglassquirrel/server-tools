@@ -41,6 +41,7 @@ class Refused(Exception):
 
 
 def build_parser():
+    """Build the argument parser for server-card."""
     parser = argparse.ArgumentParser(
         prog="server-card",
         description="Take and release the card on a server from the Mac: runs card's own verbs "
@@ -54,8 +55,8 @@ def build_parser():
     parser.add_argument("verb", metavar="VERB", help="one of card's verbs: " + ", ".join(VERBS))
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
-    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--dry-run]\n"
-                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]\n"
+    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--sudo] [--dry-run]\n"
+                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--dry-run]\n"
                      "  bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
     return parser
 
@@ -88,8 +89,9 @@ def server_for(args):
 
 
 def parse_install_args(arguments):
-    """Parse install arguments; return (dry_run, ref, who, checkout). Raise Refused on error."""
+    """Parse install arguments; return (dry_run, ref, who, checkout, sudo). Raise Refused on error."""
     dry_run = False
+    sudo = False
     values = {"--commit": None, "--who": None, "--checkout": None}
     i = 0
     while i < len(arguments):
@@ -98,6 +100,11 @@ def parse_install_args(arguments):
             if dry_run:
                 raise Refused(INSTALL_USAGE, 2)
             dry_run = True
+            i += 1
+        elif arg == "--sudo":
+            if sudo:
+                raise Refused(INSTALL_USAGE, 2)
+            sudo = True
             i += 1
         elif arg in values:
             if values[arg] is not None:
@@ -116,7 +123,7 @@ def parse_install_args(arguments):
     who, checkout = values["--who"], values["--checkout"]
     if (who is None) != (checkout is None):
         raise Refused(INSTALL_USAGE, 2)
-    return dry_run, values["--commit"], who, checkout
+    return dry_run, values["--commit"], who, checkout, sudo
 
 
 def get_commit(checkout, ref=None, own=False):
@@ -173,9 +180,17 @@ def cannot_reach(name):
                    "this network not let in. server-card never starts a server.", 143)
 
 
-def do_dry_run(settings, server, name, base, id_, project):
+def remote_command(script, sudo):
+    """Return the script to send to the server, wrapped in sudo if requested."""
+    if not sudo:
+        return script
+    return "sudo -n env TAR_OPTIONS=--no-same-owner sh -c " + shlex.quote(script)
+
+
+def do_dry_run(settings, server, name, base, id_, project, sudo=False):
     """Do a dry run: print what would happen, or raise Refused."""
-    cmd = servers.ssh_argv(settings, server, "readlink " + shlex.quote(base + "/current") + " || true")
+    script = "readlink " + shlex.quote(base + "/current") + " || true"
+    cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
@@ -218,10 +233,10 @@ def _print_installed_line(project, id_, name, base, before):
           f"releases/{id_} {pointed}")
 
 
-def run_install_script(settings, server, name, base, id_, when, archive_bytes, project):
+def run_install_script(settings, server, name, base, id_, when, archive_bytes, project, sudo=False):
     """Run the install script on the server, or raise Refused."""
     script = install_script(base, id_, when, project)
-    cmd = servers.ssh_argv(settings, server, script)
+    cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=archive_bytes, stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
@@ -233,10 +248,10 @@ def run_install_script(settings, server, name, base, id_, when, archive_bytes, p
     return 0
 
 
-def get_manifest(settings, server, name, base):
+def get_manifest(settings, server, name, base, sudo=False):
     """Ask the server what it holds; return manifest dict or None."""
     script = servercarddelta.manifest_script(base)
-    cmd = servers.ssh_argv(settings, server, script)
+    cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
@@ -245,10 +260,10 @@ def get_manifest(settings, server, name, base):
     return servercarddelta.parse_manifest(proc.stdout)
 
 
-def run_delta_install(settings, server, name, base, id_, when, delta, current, project):
+def run_delta_install(settings, server, name, base, id_, when, delta, current, project, sudo=False):
     """Run the delta install script on the server, or raise Refused."""
     script = servercarddelta.delta_install_script(base, id_, when, project, current)
-    cmd = servers.ssh_argv(settings, server, script)
+    cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=delta["tar"], stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
@@ -306,7 +321,7 @@ def setup_project(name, server, who, checkout_arg):
 
 def install(settings, name, server, args):
     """Install this checkout onto the server, or raise Refused."""
-    dry_run, ref, who, checkout_arg = parse_install_args(args.arguments)
+    dry_run, ref, who, checkout_arg, sudo = parse_install_args(args.arguments)
     if who is None:
         projects = get_projects_folder(name, server)
         base = projects + "/server-tools"
@@ -319,10 +334,10 @@ def install(settings, name, server, args):
         check_clean(checkout, paths if who is None else None)
     id_ = commit[:12]
     if dry_run:
-        return do_dry_run(settings, server, name, base, id_, project)
+        return do_dry_run(settings, server, name, base, id_, project, sudo)
     archive = make_archive(checkout, commit, paths)
     when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return send_install(settings, server, name, base, id_, when, archive, project)
+    return send_install(settings, server, name, base, id_, when, archive, project, sudo)
 
 
 def _usable(manifest, project):
@@ -332,18 +347,18 @@ def _usable(manifest, project):
     return manifest["current"] is not None and manifest["project"] == project
 
 
-def send_install(settings, server, name, base, id_, when, archive, project):
+def send_install(settings, server, name, base, id_, when, archive, project, sudo=False):
     """Send the install to the server, using a delta if possible; return exit code."""
-    manifest = get_manifest(settings, server, name, base)
+    manifest = get_manifest(settings, server, name, base, sudo)
     if manifest is None:
         print("server-card: sending the whole commit: the release now live could not be read.")
-        return run_install_script(settings, server, name, base, id_, when, archive, project)
+        return run_install_script(settings, server, name, base, id_, when, archive, project, sudo)
     if not _usable(manifest, project):
-        return run_install_script(settings, server, name, base, id_, when, archive, project)
+        return run_install_script(settings, server, name, base, id_, when, archive, project, sudo)
     delta = servercarddelta.plan_delta(archive, manifest["files"])
     if delta is None:
-        return run_install_script(settings, server, name, base, id_, when, archive, project)
-    return run_delta_install(settings, server, name, base, id_, when, delta, manifest["current"], project)
+        return run_install_script(settings, server, name, base, id_, when, archive, project, sudo)
+    return run_delta_install(settings, server, name, base, id_, when, delta, manifest["current"], project, sudo)
 
 
 def main(argv):
