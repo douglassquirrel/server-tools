@@ -121,7 +121,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--no-wait] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -209,6 +209,9 @@ card: job 1 ended with exit 0 after 0s.
   is the command's own business. Without it, `card` says before the job starts that it cannot be
   stopped, and a reservation waits for it.
 - `--no-wait`: if it cannot start at once, refuse (exit 121) rather than wait.
+- `--no-output`: the job's output goes nowhere: its stdout and stderr go to `/dev/null`, nothing of them is kept in `output/N.log` and nothing is copied to card's own
+  streams (for a job that serves private words). Card's own lines about the job (queued, starts, ended) are said and kept as for any job, and its end is recorded as
+  for any job (21 December 2026).
 - `--uses NAME` (again for more): a service the job uses (see "card services"). `--keeps NAME` (again for
   more): a service to be left loaded although the job does not use it. Each name must be a service
   card can use: one that is not there, or cannot be used, or a name given to both, is refused before
@@ -450,6 +453,13 @@ learn that from `card services --json`; each line is optional:
 - `ENDPOINT`: the URL it answers at; it must begin `http://` or `https://` and hold no space.
 - `MODEL`: the name a request sends, as any text.
 - `CONTEXT`: the context window in tokens it was started with, a whole number (the digits 0 to 9, not 0).
+
+- `SANDBOX` (21 December 2026; model-manager's Request 49): the name of a sandbox set (1 to 40 of `a-z`, `0-9` and `-`). The service's START then runs in a transient
+  systemd unit `card-svc-NAME` (`systemd-run --collect -p Type=oneshot -p RemainAfterExit=yes`, with the set's fixed sandbox lines: see `server-boot add --sandbox`), not as a plain
+  child or in a `SCOPE=` scope (the sandbox wins). The set is `/etc/card-sandbox/SET.conf`, read afresh at each start; one with no file or a wrong one makes the service
+  unusable (said by `services`, `services --check` and `run --uses`), and a start whose memory disk is not mounted is refused (130) before anything is started. STOP
+  runs `systemctl stop card-svc-NAME` first, then the service's own STOP, also when the set has gone since (a loaded service is always stoppable); a unit that is not there
+  is harmless. `services` shows `sandbox: SET`, and `--json` has `sandbox`. **Tried only by the tests so far.**
 
 A bad one makes the file unusable, with the line and why (`chat.conf line 9: CONTEXT: 'lots' is not a whole number
 of tokens: give one such as 131072`). `services` shows each one given after `health:`; `--json` gives `endpoint`,
@@ -2168,12 +2178,16 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 ## server-boot
 
 ```
-server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--dry-run] -- PROGRAM [ARG...]
+server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--dry-run] -- PROGRAM [ARG...]
 server-boot --here list [--who WHO]
 server-boot --here status --who WHO --name NAME
 server-boot --here stop|start|restart --who WHO --name NAME
 server-boot --here log --who WHO --name NAME [--lines N]
 server-boot --here remove --who WHO --name NAME [--dry-run]
+server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--dry-run]
+server-boot --here mount remove --path /run/NAME [--dry-run]
+server-boot --here mount status --path /run/NAME
+server-boot --here mount list
 ```
 
 Keeps one program of a project's running from a machine's start, with nobody logged in and no time limit: a page that answers on 127.0.0.1, say. Run it on the
@@ -2195,6 +2209,18 @@ graphics card, a service of `card`'s.
 - `add`, `stop`, `start`, `restart` and `remove` need root (`sudo` in front). `add` and `remove` are refused while the system disk is read-only
   (`server-setup read-only`), since they would be undone at the next start.
 - WHO and NAME are 1 to 40 of `a-z`, `0-9` and `-`, beginning with a letter or digit. `/data/work/WHO` must be there.
+- **`mount`: a memory disk** (21 December 2026; model-manager's Request 49). `mount add` writes a systemd mount unit `/etc/systemd/system/run-NAME.mount` (a tmpfs of
+  `--size`, such as `512M` or `4G`, never more than half the machine's memory, `--mode` four octal digits, owned by `--owner`; `nosuid,nodev`, never `noexec`), made at each
+  start of the machine before the programs that need it, and mounts it now. What is written in it is gone when the machine stops, or when `mount remove` runs; `mount
+  remove` is refused while a program of `server-boot` still needs it. `mount list` and `mount status --path` say whether it is mounted and made at each start (`status`
+  is 0 only then). The path is always `/run/NAME`, NAME of `a-z`, `0-9` and `_`. `mount add` and `mount remove` need root and are refused on a read-only system disk.
+- **`add --sandbox SET`**: the program's unit gets systemd's sandbox: `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=yes`, `NoNewPrivileges=yes`,
+  `PrivateDevices=no`, and `ReadWritePaths=` the set's memory disk and each path the set allows. The set is the file `/etc/card-sandbox/SET.conf` (root's, writable by no
+  one else; read afresh at each `add`), which holds only `MEMORY=/run/NAME` (a memory disk `server-boot mount` made) and one `ALLOW=PATH` line for each path that may be written
+  besides; the sandbox's lines themselves are fixed in the code, so no file can weaken them. Its output goes to `MEMORY/WHO-NAME.log` in memory, not to the work disk; `log`,
+  `status` and `remove` follow it, and `status` says when the program does not run because the memory disk is not mounted. `add` refuses (247, nothing changed) a set with no
+  file or a wrong one, a memory disk that is not mounted or not one `server-boot mount` made, and an `ALLOW` path that is not a directory. **Tried only by the tests so far;
+  the rehearsal on a Lima machine and on virtual Miao is still to do.**
 
 On a throwaway Ubuntu 26.04 machine, 19 December 2026 (a page, `python3 -m http.server`, as `nobody`; a program with odd arguments; one that keeps ending), with a restart of
 the machine between the first part and the second, nobody logged in:
@@ -2910,6 +2936,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 20 December 2026: `accept --burn-in disks` (and `all`) now ends `NOT passed` when a disk's health cannot be read (no `smartctl`, or it says nothing): that disk's line is `NOT OK`, exit 236. It used to be `to note` and the run passed. Install `smartmontools` (the packages on the T7, `stick fill --programs`) before the disks' test. The memory and card parts and plain `accept` are unchanged.
 - 20 December 2026: on the T7 every project's releases go in `NAME/releases/` (qiang's sheets say so): `server-card bundle --out /Volumes/miao-models/NAME/releases`, and at the box `card install-release /mnt/t7/NAME/releases/FILE`. The examples in "card install-release" and "server-card bundle" said `releases/` and `/mnt/stick/releases/`; they now agree. Nothing in the commands changed.
 - 20 December 2026: `card-view` has two new things (model-manager's asks). A server in the settings file may have a `llama_swap` line (a command printing llama-swap's `/running`), and the page then shows one more line, `llama-swap: q27-fp8 loading` / `ready` / `nothing loaded` / `not answering`, with since when it first saw that state; and `card-view --here --dir DIR` runs on the server itself with no ssh and no settings file. The new key is in the list the settings error message gives (`... processes, llama_swap, aws_instance ...`). A `card-view` started before this change refuses a `llama_swap` line until it is started again; the other commands read the line and leave it alone. Nothing else changes; card-view still reads only.
+- 21 December 2026: **a casual sandbox (model-manager's Request 49), written by Miao and tested here, not yet tried on a machine:** `server-boot --here mount add|remove|list|status` (a memory disk), `server-boot --here add --sandbox SET` (the program's unit sandboxed, its output in the memory disk), a service file's `SANDBOX=SET` line in card (START in a transient unit, STOP of the unit first), and `card run --no-output`. The set is `/etc/card-sandbox/SET.conf` (`MEMORY=` and `ALLOW=` lines only). Nothing changes for a program or a service without them.
 - 20 December 2026: `server-setup first-boot`'s firewall step now refuses a session that comes from outside the home network, as it was meant to: its read ran under `sudo`, which drops `SSH_CLIENT`, so the guard had never seen an address. A session whose address sshd cannot tell (a Lima machine's tunnel says `UNKNOWN`) leaves the firewall off, with a note. The step itself was tried on a clone of the Lima machine: on, one rule, ssh answers, a restart keeps it, a second run changes nothing; `sudo ufw disable` at the keyboard turns it off.
 - 19 December 2026: `accept` and `network status` end with six more lines, read only: ssh logins with a password (a fault only after a login with a key is shown), ssh login as root, what listens on the network (ssh only), what listens on this machine only, the firewall, and the time in UTC with the time zone and network time (to note). Miao's tasks 125 to 129, tests first. `first-boot` has the firewall step (ufw, ssh from the home network only; Miao's task 130), not yet tried on a machine. Squirrel's yes, 10:35Z.
 - 19 December 2026: `server-card bundle` and `card install-release` are new (qiang's Request 14): a project's committed files as one checked release file for the T7 and, at the box, by hand, its install with the old release kept, `--allow-older` and `--back NAME`; they work with the read-only root on (only `/data/work` is written) and need no card folder. Written by Miao through `lmt-code` (tasks 119 to 124, tests first; one mending round). Tried on a throwaway Ubuntu machine with a second disk as the stick, across two restarts with the read-only root on (`kept-scripts/try-install-release.sh`); not yet on the real box or a real stick. `server-card install` is unchanged.
