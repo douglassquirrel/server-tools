@@ -78,3 +78,20 @@ def test_any_command_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_b
     assert [account(*FLAGS, "--any-command"), account(*FLAGS, "--read-journal", "--any-command"), account(*FLAGS)] == [230, 230, 230]
     args = ("miao", "miao-logs", "squirrel", "/opt/server-tools/current/card", False)
     assert found == [(args, {"any_command": True}), (args, {"read_journal": True, "any_command": True}), (args, {})]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_home_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_before(site, monkeypatch):
+    found = []
+    monkeypatch.setattr(serveraccount, "service_account", lambda *args, **kw: found.append((args, kw)) or 230)
+    site.settings.unlink()
+    assert [account(*FLAGS, "--home", "/data/work/miao-home"), account(*FLAGS, "--read-journal", "--home", "/it's"), account(*FLAGS)] == [230, 230, 230]
+    args = ("miao", "miao-logs", "squirrel", "/opt/server-tools/current/card", False)
+    assert found == [(args, {"home": "/data/work/miao-home"}), (args, {"read_journal": True, "home": "/it's"}), (args, {})]
+
+
+def test_home_needs_a_folder_and_a_shortened_flag_is_refused(calls, capfd):
+    assert account(*FLAGS, "--home") == 2
+    assert account(*FLAGS, "--hom", "/x") == 2
+    assert calls == []
+    assert "--home" in capfd.readouterr().err
