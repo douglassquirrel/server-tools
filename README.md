@@ -372,6 +372,17 @@ A job whose `card run` process has gone (killed, say) is taken off the queue the
 looks, and shown as gone. So is every job, and every reservation waiting, queued before the machine last started: card keeps the
 boot's id with each, so that another process with the same number cannot keep a gone job on the queue.
 
+### card log
+
+```
+card [--dir DIR] log JOB
+```
+
+Prints the kept output of a job (`output/N.log` in card's folder) on stdout, exactly as it was kept, **whether the job waits, runs or has ended, and never waits**: `wait JOB --output` prints it only
+after the job has ended. A job that kept no output says so on stderr (`card: job 3 kept no output.`), and exits 0; a job that is not there is refused (125, as `wait` refuses it). It writes and changes
+nothing. It is for the login that may run card as the service account (the sudoers rule of `server-setup service-account` names card, so every verb is allowed) and cannot read `output/`, which only the
+account enters: `sudo -n -u miao /data/work/server-tools/current/card --dir /data/card-queue log 3`. (Built 21 December 2026 by Miao, tasks 173 and 174; not yet tried on a machine.)
+
 ### card stop
 
 `stop JOB` stops a job on purpose: one waiting is taken off the queue, and one running is stopped by
@@ -2966,6 +2977,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 21 December 2026: **card has a new verb `log JOB`** (qiang's Request 24, round 1; Squirrel: "verb for a log"): the kept output of a job, at once, whether it waits, runs or has ended (`wait JOB --output` waits for the end first). **And card, run as a user who is not root, now uses a `SERVICES` folder and service files that root owns** (no group or other may write them): a release's own `services/` folder can be named in `card.conf` as it is. **`cleanroom open` refuses a `SERVICES=` that is relative or inside card's own folder** (3, nothing changed), and `cleanroom close` goes on, saying that no service was stopped, when card cannot list its services. Not yet in a release on any machine.
 - 21 December 2026: **logs readable by a group, and a program that starts only while a file is there** (qiang's Request 22 and model-manager's ask; `server-boot`, `server-setup` and `cleanroom`).
   New, all optional: `server-boot add --log-group GROUP` (the log folder gets the group and 2750, the unit `UMask=0027`) and `--only-if-exists PATH` (the unit starts only while the file is there: the
   private page and `/run/miao/open`); `server-boot mount add --group GROUP` (a memory disk of that group, with `--mode 2750`); `server-setup log-folders --log-group GROUP` (auditd's log); `server-setup

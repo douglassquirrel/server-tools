@@ -34,7 +34,13 @@ from servertools.cardrelease import command_install_release
 from servertools.cardreserve import command_release, command_reserve
 from servertools.cardservices import command_services, parse_service
 from servertools.cardstate import Folder, whose_turn
-from servertools.cardstatus import command_status, command_usage, command_wait, job_line
+from servertools.cardstatus import (
+    command_log,
+    command_status,
+    command_usage,
+    command_wait,
+    job_line,
+)
 from servertools.cardstopafter import command_cancel_stop, command_stop_after
 from servertools.cardwindow import command_window
 
@@ -116,6 +122,8 @@ def build_parser():
     wait.add_argument("job", type=int, help="the job's number")
     wait.add_argument("--output", action="store_true",
                       help="print the job's kept output on stdout, and the line on stderr")
+    log = verbs.add_parser("log", help="print a job's kept output, whether it waits, runs or has ended; never waits")
+    log.add_argument("job", type=int, help="the job's number")
     stop_verb = verbs.add_parser("stop", help="take a job off the queue, or stop it if it runs")
     stop_verb.add_argument("job", type=int, help="the job's number")
     stop_verb.add_argument("--who", help="stop it only if it is this name's")
@@ -151,7 +159,7 @@ def build_parser():
 
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
-         "release": command_release, "wait": command_wait, "usage": command_usage,
+         "release": command_release, "wait": command_wait, "log": command_log, "usage": command_usage,
          "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop,
          "services": command_services, "window": command_window}
 

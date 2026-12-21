@@ -1,15 +1,11 @@
 """Tier 2: the card verb `log JOB` as card's main takes it (qiang's Request 24, round 1, finding F3; Squirrel: "3 verb for a log"): wired to cardstatus.command_log (Miao task 173).
 Miao task 174; PLAN.md, open question 123."""
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from conftest import card_main, write_state
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import card
 
