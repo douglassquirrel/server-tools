@@ -67,6 +67,8 @@ def build_parser():
                         help="with ls: the listing as JSON")
     parser.add_argument("--who", metavar="PROJECT",
                         help="the project whose files these are (for rm and get --remove)")
+    parser.add_argument("--run-as", metavar="USER",
+                        help="run every command on the server as this user, through sudo -n (put, get, ls and rm)")
     parser.add_argument("--remove", action="store_true",
                         help="with get: remove the copied paths from the server after a successful copy")
     parser.add_argument("--exclude", action="append", default=[], metavar="PATTERN",
@@ -80,14 +82,19 @@ def build_parser():
     return parser
 
 
-def check_arguments(args):
-    """Refuse a direction or a list of paths that cannot be a copy."""
-    if args.direction not in DIRECTIONS:
-        raise Refused(f"server-copy: '{args.direction}' is not put, get, home, ls or rm", 2)
+def _check_run_as(args):
+    if args.run_as is None:
+        return
+    if args.direction == "home":
+        raise Refused("server-copy: --run-as is for put, get, ls and rm", 2)
+    problem = servers.run_as_problem(args.run_as)
+    if problem is not None:
+        raise Refused(f"server-copy: --run-as {args.run_as}: {problem}", 2)
 
+
+def _check_common(args):
     if args.remove and args.direction != "get":
         raise Refused("server-copy: --remove is for get", 2)
-
     if args.direction != "home":
         if args.exclude:
             raise Refused("server-copy: --exclude is for home", 2)
@@ -99,36 +106,54 @@ def check_arguments(args):
         if args.who:
             raise Refused("server-copy: --who is for rm and get --remove", 2)
 
-    if args.direction == "rm":
-        if not args.who:
-            raise Refused("server-copy: rm needs --who PROJECT, the project whose files these are", 2)
-        if not args.paths:
-            raise Refused("server-copy: rm needs at least one server path to remove", 2)
-        if args.replace:
-            raise Refused("server-copy: --replace is for put and get", 2)
-        if args.json:
-            raise Refused("server-copy: --json is for ls", 2)
-    elif args.direction == "ls":
-        if args.who:
-            raise Refused("server-copy: --who is for rm and get --remove", 2)
-        if len(args.paths) != 1:
-            raise Refused("server-copy: ls needs one server folder", 2)
-        if args.replace:
-            raise Refused("server-copy: --replace is for put and get", 2)
-        if args.dry_run:
-            raise Refused("server-copy: --dry-run is for put, get, home and rm", 2)
-    else:
-        if args.direction == "get" and args.remove:
-            if not args.who:
-                raise Refused("server-copy: get --remove needs --who PROJECT, the project whose files these are", 2)
-        elif args.who:
-            raise Refused("server-copy: --who is for rm and get --remove", 2)
 
-        if args.json:
-            raise Refused("server-copy: --json is for ls", 2)
-        if len(args.paths) < 2:
-            raise Refused(f"server-copy: {args.direction} needs at least one path to copy and then the "
-                          "folder to copy into", 2)
+def _check_rm(args):
+    if not args.who:
+        raise Refused("server-copy: rm needs --who PROJECT, the project whose files these are", 2)
+    if not args.paths:
+        raise Refused("server-copy: rm needs at least one server path to remove", 2)
+    if args.replace:
+        raise Refused("server-copy: --replace is for put and get", 2)
+    if args.json:
+        raise Refused("server-copy: --json is for ls", 2)
+
+
+def _check_ls(args):
+    if args.who:
+        raise Refused("server-copy: --who is for rm and get --remove", 2)
+    if len(args.paths) != 1:
+        raise Refused("server-copy: ls needs one server folder", 2)
+    if args.replace:
+        raise Refused("server-copy: --replace is for put and get", 2)
+    if args.dry_run:
+        raise Refused("server-copy: --dry-run is for put, get, home and rm", 2)
+
+
+def _check_copy(args):
+    if args.direction == "get" and args.remove:
+        if not args.who:
+            raise Refused("server-copy: get --remove needs --who PROJECT, the project whose files these are", 2)
+    elif args.who:
+        raise Refused("server-copy: --who is for rm and get --remove", 2)
+    if args.json:
+        raise Refused("server-copy: --json is for ls", 2)
+    if len(args.paths) < 2:
+        raise Refused(f"server-copy: {args.direction} needs at least one path to copy and then the "
+                      "folder to copy into", 2)
+
+
+def check_arguments(args):
+    """Refuse a direction or a list of paths that cannot be a copy."""
+    _check_run_as(args)
+    if args.direction not in DIRECTIONS:
+        raise Refused(f"server-copy: '{args.direction}' is not put, get, home, ls or rm", 2)
+    _check_common(args)
+    if args.direction == "rm":
+        _check_rm(args)
+    elif args.direction == "ls":
+        _check_ls(args)
+    else:
+        _check_copy(args)
 
 
 def choose_server(settings, name, path):
@@ -156,7 +181,7 @@ def server_for(args):
             for key in servers.missing_lines(server):
                 print(f"server-copy: {path}: [server {name}] has no {key} line (not needed to copy files home): "
                       "add one", file=sys.stderr)
-        return settings, name, dict(server, name=name)
+        return settings, name, dict(server, name=name, run_as=args.run_as)
     except servers.ServerError as error:
         raise Refused(error.message, error.code + 30) from None
 

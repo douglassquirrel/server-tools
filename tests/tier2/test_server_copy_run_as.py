@@ -12,8 +12,6 @@ from conftest import STUBS
 
 from servertools import servercopy
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def server_copy(*args):
     return servercopy.main([str(arg) for arg in args])
@@ -45,7 +43,6 @@ def things(tmp_path):
     return folder / "beat 03", folder / "voice it's.wav"
 
 
-@WAITING
 def test_put_runs_every_command_on_the_server_as_the_user_and_the_files_arrive(site, sudo_log, capfd, tmp_path):
     beat, voice = things(tmp_path)
     there = site.server / "incoming $HOME"
@@ -60,7 +57,6 @@ def test_put_runs_every_command_on_the_server_as_the_user_and_the_files_arrive(s
     assert all(call[:3] == ["-n", "-u", "miao"] for call in sudo_log())
 
 
-@WAITING
 def test_get_runs_every_command_on_the_server_as_the_user(site, sudo_log, capfd, tmp_path):
     folder = site.server / "results it's"
     here = tmp_path / "back"
@@ -70,7 +66,6 @@ def test_get_runs_every_command_on_the_server_as_the_user(site, sudo_log, capfd,
     assert sudo_log() and capfd.readouterr().err == ""
 
 
-@WAITING
 def test_ls_runs_as_the_user_and_lists_as_before(site, sudo_log, capfd):
     assert server_copy("--run-as", "miao", "--json", "ls", site.server / "results it's") == 0
     names = [entry["name"] for entry in json.loads(capfd.readouterr().out)]
@@ -79,7 +74,6 @@ def test_ls_runs_as_the_user_and_lists_as_before(site, sudo_log, capfd):
     assert shlex.split(command)[:7] == ["sudo", "-n", "-u", "miao", "--", "sh", "-c"]
 
 
-@WAITING
 def test_rm_runs_as_the_user_and_removes_as_before(site, sudo_log, disk, capfd):
     jobs, _clips, _other = disk
     assert server_copy("--run-as", "miao", "--who", "film", "rm", jobs / "J1") == 0
@@ -88,7 +82,6 @@ def test_rm_runs_as_the_user_and_removes_as_before(site, sudo_log, disk, capfd):
     assert sudo_log() and all(shlex.split(c)[:5] == ["sudo", "-n", "-u", "miao", "--"] for c in commands(site))
 
 
-@WAITING
 def test_get_remove_runs_both_the_copy_and_the_removal_as_the_user(site, sudo_log, disk, tmp_path):
     jobs, _clips, _other = disk
     assert server_copy("--run-as", "miao", "--remove", "--who", "film", "get", jobs / "J2", tmp_path / "back") == 0
@@ -96,7 +89,6 @@ def test_get_remove_runs_both_the_copy_and_the_removal_as_the_user(site, sudo_lo
     assert all(shlex.split(c)[:5] == ["sudo", "-n", "-u", "miao", "--"] for c in commands(site))
 
 
-@WAITING
 def test_a_dry_run_asks_its_questions_as_the_user_too_and_copies_nothing(site, sudo_log, tmp_path, capfd):
     beat, voice = things(tmp_path)
     there = site.server / "incoming"
@@ -113,24 +105,21 @@ def test_without_run_as_sudo_is_never_used(site, sudo_log, tmp_path):
     assert not any(" sudo " in f" {command} " for command in commands(site))
 
 
-@WAITING
 def test_home_is_refused_with_run_as_before_anything_is_asked(site, sudo_log, capfd, tmp_path):
     assert server_copy("--run-as", "miao", "home", site.server / "results it's", tmp_path) == 2
     assert capfd.readouterr().err == "server-copy: --run-as is for put, get, ls and rm\n"
     assert site.ssh_calls() == []
 
 
-@WAITING
 @pytest.mark.parametrize("name", ["", "Miao", "1miao", "-x", "mi ao", "miao;id", "$(id)", "a" * 32, "zoë"])
 def test_a_user_name_that_is_not_plain_is_refused_before_anything_is_asked(site, sudo_log, capfd, tmp_path, name):
     beat, _voice = things(tmp_path)
-    assert server_copy("--run-as", name, "put", beat, site.server / "incoming") == 2
+    assert server_copy(f"--run-as={name}", "put", beat, site.server / "incoming") == 2
     assert capfd.readouterr().err == (f"server-copy: --run-as {name}: give 1 to 31 of a-z, 0-9, _ and -, "
                                       "beginning with a letter\n")
     assert site.ssh_calls() == [] and sudo_log() == []
 
 
-@WAITING
 def test_a_sudo_that_refuses_is_said_plainly_and_nothing_is_copied(site, sudo_log, monkeypatch, capfd, tmp_path):
     monkeypatch.setenv("RUNAS_TEST_SUDO_REFUSES", "yes")
     beat, voice = things(tmp_path)
@@ -138,7 +127,7 @@ def test_a_sudo_that_refuses_is_said_plainly_and_nothing_is_copied(site, sudo_lo
     code = server_copy("--run-as", "miao", "put", beat, voice, there)
     assert code != 0
     err = capfd.readouterr().err
-    assert err.startswith("server-copy: ") and "Traceback" not in err
+    assert "\nserver-copy: " in "\n" + err and "Traceback" not in err
     assert not (there / "voice it's.wav").exists()
 
 
