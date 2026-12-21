@@ -1,12 +1,10 @@
 """Tier 2: the flags of server-boot mount and of add --sandbox (model-manager's Request 49; PLAN.md, "server-boot mount, server-boot add
 --sandbox, card's SANDBOX= and run --no-output"), handed to serverbootmount and serverboot. Like test_server_boot_cli.py: the functions
-that would act are stand-ins that record what they are given. servertools/serverbootmount.py does not exist yet, so each test that needs
-it fails until it does."""
+that would act are stand-ins that record what they are given."""
 import pytest
 
 from servertools import serverboot, serverbootcli
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 ADD = ["mount", "add", "--path", "/run/casual", "--size", "4G", "--mode", "0700", "--owner", "root"]
 
@@ -26,21 +24,18 @@ def boot(*args):
     return serverbootcli.main(["--here", *args])
 
 
-@WAITING
 def test_mount_add_is_handed_over_whole(calls):
     assert boot(*ADD) == 250
     assert boot(*ADD, "--dry-run") == 250
     assert calls == [("add", "/run/casual", "4G", "0700", "root", False), ("add", "/run/casual", "4G", "0700", "root", True)]
 
 
-@WAITING
 def test_each_other_mount_verb_is_handed_over(calls):
     assert [boot("mount", "remove", "--path", "/run/casual"), boot("mount", "remove", "--path", "/run/chat_2", "--dry-run"),
             boot("mount", "status", "--path", "/run/casual"), boot("mount", "list")] == [250] * 4
     assert calls == [("remove", "/run/casual", False), ("remove", "/run/chat_2", True), ("status", "/run/casual"), ("list_all",)]
 
 
-@WAITING
 @pytest.mark.parametrize("flag, value, words", [
     ("--path", "/data/work", "--path /data/work: give /run/NAME, NAME of a-z, 0-9 and _"),
     ("--path", "/run/Casual", "--path /run/Casual: give /run/NAME, NAME of a-z, 0-9 and _"),
@@ -67,7 +62,6 @@ def test_a_flag_that_is_wrong_is_refused_and_nothing_is_called(calls, capfd, fla
     assert calls == []
 
 
-@WAITING
 @pytest.mark.parametrize("verb", ["remove", "status"])
 def test_remove_and_status_refuse_a_path_that_is_not_a_memory_disk(calls, capfd, verb):
     assert boot("mount", verb, "--path", "/data/work") == 2
@@ -75,7 +69,6 @@ def test_remove_and_status_refuse_a_path_that_is_not_a_memory_disk(calls, capfd,
     assert calls == []
 
 
-@WAITING
 @pytest.mark.parametrize("args", [["mount"], ["mount", "add"], ["mount", "add", "--path", "/run/casual"], ["mount", "remove"], ["mount", "status"],
                                   ["mount", "list", "--path", "/run/casual"], ["mount", "mend"]])
 def test_a_mount_verb_with_flags_missing_or_too_many_is_refused(calls, args):
@@ -83,21 +76,18 @@ def test_a_mount_verb_with_flags_missing_or_too_many_is_refused(calls, args):
     assert calls == []
 
 
-@WAITING
 def test_a_shortened_flag_is_refused(calls):
     assert boot("mount", "add", "--pa", "/run/casual", "--size", "4G", "--mode", "0700", "--owner", "root") == 2
     assert boot("mount", "add", "--path", "/run/casual", "--size", "4G", "--mode", "0700", "--own", "root") == 2
     assert calls == []
 
 
-@WAITING
 def test_mount_needs_here_like_every_verb(calls, capfd):
     assert serverbootcli.main(ADD) == 2
     assert capfd.readouterr() == ("", "server-boot: it runs at the machine itself: give --here there, before the verb\n")
     assert calls == []
 
 
-@WAITING
 def test_the_usage_names_the_mount_verbs():
     usage = serverbootcli.build_parser().format_usage()
     for line in ("server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--dry-run]",
@@ -120,20 +110,17 @@ def adds(monkeypatch):
 SANDBOXED = ["add", "--who", "model-manager-tools", "--name", "page", "--user", "root", "--sandbox", "casual", "--", "/opt/page", "--port", "8082"]
 
 
-@WAITING
 def test_add_hands_over_the_sandbox_it_is_given(adds):
     assert boot(*SANDBOXED) == 250
     [(program, dry_run)] = adds
     assert (program.sandbox, program.argv, dry_run) == ("casual", ["/opt/page", "--port", "8082"], False)
 
 
-@WAITING
 def test_add_without_sandbox_hands_over_none(adds):
     assert boot("add", "--who", "film", "--name", "page", "--user", "root", "--", "/opt/page") == 250
     assert adds[0][0].sandbox is None
 
 
-@WAITING
 @pytest.mark.parametrize("value", ["Casual", "a b", "a/b", "x" * 41, "a_b", ""])
 def test_a_sandbox_that_is_no_set_name_is_refused(adds, capfd, value):
     args = list(SANDBOXED)

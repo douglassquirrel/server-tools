@@ -3,7 +3,7 @@ import argparse
 import re
 import sys
 
-from servertools import serverboot
+from servertools import serverboot, serverbootmount
 
 WHO = r"[a-z0-9][a-z0-9-]{0,39}"
 KEY_VALUE = r"[A-Za-z_][A-Za-z0-9_]*=.*"
@@ -19,12 +19,16 @@ EXIT_CODES = """exit codes:
   250  it is not running, or does not start with the machine"""
 
 USAGE_LINES = [
-    "server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--dry-run] -- PROGRAM [ARG...]",
+    "server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--dry-run] -- PROGRAM [ARG...]",
     "server-boot --here list [--who WHO]",
     "server-boot --here status --who WHO --name NAME",
     "server-boot --here stop|start|restart --who WHO --name NAME",
     "server-boot --here log --who WHO --name NAME [--lines N]",
     "server-boot --here remove --who WHO --name NAME [--dry-run]",
+    "server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--dry-run]",
+    "server-boot --here mount remove --path /run/NAME [--dry-run]",
+    "server-boot --here mount status --path /run/NAME",
+    "server-boot --here mount list",
 ]
 
 
@@ -101,6 +105,55 @@ def _check_lines(args):
     return True
 
 
+def _handle_mount(args):
+    """Handle mount verbs: check flags and call serverbootmount."""
+    verb = args.mount_verb
+    if verb == "add":
+        if not (_check_mount_path(args.path) and _check_mount_size(args.size) 
+                and _check_mount_mode(args.mode) and _check_mount_owner(args.owner)):
+            return 2
+        return serverbootmount.add(args.path, args.size, args.mode, args.owner, args.dry_run)
+    if verb == "remove":
+        if not _check_mount_path(args.path):
+            return 2
+        return serverbootmount.remove(args.path, args.dry_run)
+    if verb == "status":
+        if not _check_mount_path(args.path):
+            return 2
+        return serverbootmount.status(args.path)
+    if verb == "list":
+        return serverbootmount.list_all()
+    return 2
+
+
+def _check_mount_owner(owner):
+    """Check that owner is a valid user name."""
+    if re.fullmatch(r"[a-z0-9_-]+", owner):
+        return True
+    return _refuse(f"--owner {owner}: give a user name (a-z, 0-9, _ and -)")
+
+
+def _check_mount_mode(mode):
+    """Check that mode is four octal digits."""
+    if re.fullmatch(r"[0-7]{4}", mode):
+        return True
+    return _refuse(f"--mode {mode}: give four octal digits, such as 0700")
+
+
+def _check_mount_size(size):
+    """Check that size is a positive integer followed by M or G."""
+    if re.fullmatch(r"[1-9][0-9]*[MG]", size):
+        return True
+    return _refuse(f"--size {size}: give a size such as 512M or 4G (a whole number, then M or G)")
+
+
+def _check_mount_path(path):
+    """Check that path matches /run/[a-z0-9_]+."""
+    if re.fullmatch(r"/run/[a-z0-9_]+", path):
+        return True
+    return _refuse(f"--path {path}: give /run/NAME, NAME of a-z, 0-9 and _")
+
+
 def _add_verb(subparsers, verb, words):
     """A subparser with --who and --name."""
     parser = subparsers.add_parser(verb, allow_abbrev=False, help=words)
@@ -116,8 +169,31 @@ def _add_add(subparsers):
     parser.add_argument("--folder", metavar="DIR", help="the folder it runs in (default /data/work/WHO)")
     parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE", help="a variable for it; may be given again; no secret")
     parser.add_argument("--stop-wait", default="30s", metavar="TIME", help="how long it is given to end, before it is killed (default 30s)")
+    parser.add_argument("--sandbox", metavar="SET", default=None, help="the sandbox the program runs in, a set of /etc/card-sandbox/SET.conf; its output goes to the memory disk")
     parser.add_argument("--dry-run", action="store_true", help="show the unit, and change nothing")
     parser.add_argument("program", nargs=argparse.REMAINDER, help="-- and the program's whole path, with its arguments")
+
+
+def _add_mount(subparsers):
+    """The mount subparser with its own verbs."""
+    mount_parser = subparsers.add_parser("mount", allow_abbrev=False, help="manage memory disks")
+    mount_subparsers = mount_parser.add_subparsers(dest="mount_verb", required=True)
+
+    p_add = mount_subparsers.add_parser("add", allow_abbrev=False, help="add a memory disk")
+    p_add.add_argument("--path", required=True, help="/run/NAME")
+    p_add.add_argument("--size", required=True, help="e.g. 512M or 4G")
+    p_add.add_argument("--mode", required=True, help="four octal digits, e.g. 0700")
+    p_add.add_argument("--owner", required=True, help="user name")
+    p_add.add_argument("--dry-run", action="store_true", help="show what would be done")
+
+    p_remove = mount_subparsers.add_parser("remove", allow_abbrev=False, help="remove a memory disk")
+    p_remove.add_argument("--path", required=True, help="/run/NAME")
+    p_remove.add_argument("--dry-run", action="store_true", help="say what would be taken away")
+
+    p_status = mount_subparsers.add_parser("status", allow_abbrev=False, help="show status of a memory disk")
+    p_status.add_argument("--path", required=True, help="/run/NAME")
+
+    mount_subparsers.add_parser("list", allow_abbrev=False, help="list all memory disks")
 
 
 def build_parser():
@@ -136,25 +212,35 @@ def build_parser():
     _add_verb(subparsers, "log", "the end of its output").add_argument("--lines", default="20", metavar="N", help="how many lines (default 20)")
     _add_verb(subparsers, "remove", "stop it for good; its output is kept").add_argument(
         "--dry-run", action="store_true", help="say what would be taken away, and change nothing")
+    _add_mount(subparsers)
     return parser
 
 
 def _are_right(args):
     """Whether the arguments can be used; what is wrong is said."""
-    if args.who is not None and not _check_name(args.who, "who"):
+    if getattr(args, "verb", None) == "mount":
+        return True
+    who = getattr(args, "who", None)
+    name = getattr(args, "name", None)
+    if who is not None and not _check_name(who, "who"):
         return False
-    if args.verb != "list" and not _check_name(args.name, "name"):
+    if args.verb != "list" and not _check_name(name, "name"):
         return False
     if args.verb == "add":
-        return _check_folder(args) and _check_env(args) and _check_stop_wait(args) and _check_program(args)
+        if not _check_folder(args) or not _check_env(args) or not _check_stop_wait(args) or not _check_program(args):
+            return False
+        if args.sandbox is not None and not _check_name(args.sandbox, "sandbox"):
+            return False
     return args.verb != "log" or _check_lines(args)
 
 
 def _hand_over(args):
     """Call the function of serverboot for the verb; its exit code."""
+    if args.verb == "mount":
+        return _handle_mount(args)
     if args.verb == "add":
         folder = args.folder or f"/data/work/{args.who}"
-        program = serverboot.Program(args.who, args.name, args.user, folder, args.env, args.stop_wait_seconds, args.program)
+        program = serverboot.Program(args.who, args.name, args.user, folder, args.env, args.stop_wait_seconds, args.program, args.sandbox)
         return serverboot.add(program, args.dry_run)
     if args.verb == "list":
         return serverboot.list_all(args.who)
