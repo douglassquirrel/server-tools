@@ -282,3 +282,14 @@ def test_a_witness_exists_only_while_a_drive_is_open(private, capfd):
     assert private.read("run/miao/open") == "c07\n"
     close(capfd)
     assert not (private.root / "run/miao/open").exists() and (private.root / "run/miao/opened").exists()
+
+
+# A services folder that card cannot list (qiang's Request 24, round 1, finding F2): the drive is closed all the same
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_services_folder_that_cannot_be_listed_does_not_keep_the_drive_open(private, capfd):
+    private.write("data/work/card-queue/card.conf", "OWNER=ana\nSERVICES=services\n")
+    lines, err = close(capfd)
+    said = [line for line in lines if line.startswith("the card's services could not be listed, so none was stopped by cleanroom: ")]
+    assert err == "" and len(said) == 1 and "does not exist" in said[0]
+    assert calls(private) == CLOSING and lines[-1].startswith("c07 is closed and locked")

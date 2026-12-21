@@ -325,3 +325,26 @@ def test_help_says_the_verbs_and_the_exit_codes(box, capfd):
     assert cleanroom("--help") == 0
     out = capfd.readouterr().out
     assert all(words in out for words in ("cleanroom open CODE", "cleanroom status", "exit codes:"))
+
+
+# SERVICES in the card's own card.conf (qiang's Request 24, round 1, finding F2; Squirrel, 21 December 2026: "2 do as you suggest")
+
+SERVICES_WHY = ("give a whole path of a folder outside /data/work/card-queue: in a session the card's own folder is a new one, "
+                "so a relative path, or one inside it, points at nothing there")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("value", ["services", "./services", '"services"', "/data/work/card-queue/services"])
+def test_a_services_folder_that_a_session_would_not_hold_is_refused(box, capfd, value):
+    box.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={value}\n")
+    refused(capfd, f"/data/work/card-queue/card.conf: SERVICES={value}: {SERVICES_WHY}", "open", "c07", "--dry-run")
+
+
+@pytest.mark.parametrize("value", ["/data/work/card-services", '"/data/work/card-services"'])
+def test_a_whole_path_outside_the_card_folder_is_no_hindrance(box, capfd, value):
+    box.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={value}\n")
+    assert look(capfd)[0] == 0
+
+
+def test_a_card_conf_with_no_services_line_is_no_hindrance(box, capfd):
+    assert look(capfd)[0] == 0
