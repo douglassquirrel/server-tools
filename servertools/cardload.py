@@ -175,10 +175,7 @@ def start_used(folder, job, clock):
     started = []
     for name in uses:
         if name not in usable_names:
-            reason = unusable_map.get(name, {}).get("why", "it is not there")
-            if reason.startswith("sandbox set "):
-                raise CardError(f"card: job {job['id']}: {reason}: the job is not run.", 130)
-            raise CardError(f"card: job {job['id']}: service {name} cannot be used: {reason}: the job is not run.", 130)
+            _refuse_unusable(job, name, unusable_map)
 
         service = usable_names[name]
         if ask_health(service):
@@ -189,6 +186,14 @@ def start_used(folder, job, clock):
         started.append(name)
 
     return started
+
+
+def _refuse_unusable(job, name, unusable_map):
+    """Raise a CardError refusing to use an unusable service."""
+    reason = unusable_map.get(name, {}).get("why", "it is not there")
+    if reason.startswith("sandbox set "):
+        raise CardError(f"card: job {job['id']}: {reason}: the job is not run.", 130)
+    raise CardError(f"card: job {job['id']}: service {name} cannot be used: {reason}: the job is not run.", 130)
 
 
 NEEDS_SIZE = re.compile(r"^(\d+)([GM])$")
