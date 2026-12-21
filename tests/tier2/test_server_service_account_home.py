@@ -30,7 +30,7 @@ WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.fixture
 def machine(tmp_path, monkeypatch):
     found = Machine(tmp_path, monkeypatch)
-    found.folders = {}
+    found.folders = {"/data/work": (0, 0o755)}
     monkeypatch.setattr(serveraccount, "folder_facts", lambda path: found.folders.get(path), raising=False)
     return found
 
@@ -172,3 +172,40 @@ def test_without_home_the_account_is_made_as_before(machine, capfd):
 
 def test_the_stand_in_install_is_on_the_path(machine):
     assert os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "stubs", "account", "install"))
+
+
+# The home's parent (Lima, 21 December 2026, kept-scripts/lima-sticky-rename-try.sh: an account that OWNS the parent can rename a full root-owned child
+# in it, sticky bit or not; only a parent of root's that others cannot write, or a root-owned sticky 1777 one as /tmp is, stops it)
+
+@WAITING
+@pytest.mark.parametrize("mode", [0o755, 0o1755])
+def test_a_home_whose_parent_belongs_to_someone_else_is_refused_sticky_bit_or_not(machine, capfd, mode):
+    machine.folders["/data/work"] = (998, mode)
+    assert run() == 229
+    assert capfd.readouterr().err == (
+        "server-setup: here: service-account: the folder /data/work that holds the home belongs to user 998, not root: its owner could rename the home "
+        f"and put one of its own in its place; pick a home under a folder of root's{NOTHING}\n")
+    assert machine.calls() == []
+
+
+@WAITING
+def test_a_home_whose_parent_others_can_write_without_the_sticky_bit_is_refused(machine, capfd):
+    machine.folders["/data/work"] = (0, 0o777)
+    assert run() == 229
+    assert capfd.readouterr().err == (
+        "server-setup: here: service-account: the folder /data/work that holds the home can be written by others than root (mode 777): "
+        f"they could rename the home and put one of their own in its place; pick a home under a folder of root's that others cannot write{NOTHING}\n")
+
+
+@WAITING
+def test_a_home_whose_parent_is_a_root_owned_sticky_folder_like_tmp_is_accepted(machine):
+    machine.folders["/data/work"] = (0, 0o1777)
+    assert run() == 0
+
+
+@WAITING
+def test_a_home_whose_parent_is_not_there_is_refused(machine, capfd):
+    machine.folders.clear()
+    assert run() == 229
+    assert capfd.readouterr().err == (
+        f"server-setup: here: service-account: the folder /data/work that should hold the home is not there: make it first, or pick another home{NOTHING}\n")
