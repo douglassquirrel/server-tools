@@ -5,13 +5,11 @@ The set file `/etc/card-sandbox/NAME.conf` holds only `MEMORY=/run/NAME` (the me
 for each path that may be written besides it. The properties themselves are fixed in code, so no file can weaken the sandbox. Both
 server-boot (the unit's lines) and card (the `-p` words of a transient unit) take them from `sandboxset.properties`.
 
-The module servertools/sandboxset.py: each test imports it itself. One test still waits for a mend (see its mark)."""
+The module servertools/sandboxset.py: each test imports it itself.."""
 import os
 import stat
 
 import pytest
-
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 GOOD = """\
 # the casual set: chat words stay in memory
@@ -118,7 +116,6 @@ def test_reads_a_set_file_from_the_folder(folder):
     assert sandboxset().read_set("casual") == sandboxset().parse_set(GOOD, "casual")
 
 
-@WAITING
 def test_a_set_with_no_file_says_where_it_looked_and_what_to_write(folder):
     with pytest.raises(sandboxset().SandboxSetError) as caught:
         sandboxset().read_set("casual")

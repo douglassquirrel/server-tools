@@ -94,7 +94,7 @@ def read_set(name):
     try:
         st = os.lstat(path)
     except FileNotFoundError:
-        raise SandboxSetError(f"sandbox set {name}: there is no file {folder}/{name}.conf: write one, with MEMORY=/run/{name} and an ALLOW=PATH line for each path that may be written besides")
+        raise SandboxSetError(f"sandbox set {name}: there is no file {folder}/{name}.conf: write one, with MEMORY=/run/NAME and an ALLOW=PATH line for each path that may be written besides")
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
         raise SandboxSetError(f"sandbox set {name}: {name}.conf is a link, not a plain file: no set is read from it")
     if st.st_uid != os.getuid() or (st.st_mode & 0o022):
