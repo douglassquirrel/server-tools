@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for sudo, for server-card install --sudo's tests (tests/tier2/test_server_card_install_sudo.py), on PATH only there. Records its arguments, each ended by a NUL
+# and the call by a record separator (octal 036), in $INSTALL_TEST_SUDO_LOG; then, as sudo -n does, runs what follows the -n.
+for a in "$@"; do printf '%s\0' "$a"; done >> "$INSTALL_TEST_SUDO_LOG"
+printf '\036' >> "$INSTALL_TEST_SUDO_LOG"
+[ "$1" = "-n" ] && shift
+exec "$@"
