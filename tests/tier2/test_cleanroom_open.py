@@ -449,7 +449,6 @@ CONDITIONAL = ('# server-boot {"who": "model-manager-tools", "name": "private-pa
                '"program": ["/opt/page"], "only_if": "/run/miao/open"}\n[Unit]\nConditionPathExists=/run/miao/open\n')
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_that_starts_only_with_the_drive_open_is_started_after_the_opening(ready, capfd):
     ready.write(f"etc/systemd/system/{PRIVATE}", CONDITIONAL)
     opened(capfd)

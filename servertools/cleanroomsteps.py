@@ -1,5 +1,6 @@
 """The steps by which cleanroom opens and closes a private drive: the programs, the logs, the disks and the marks. PLAN.md, Settled 183."""
 import contextlib
+import json
 import os
 import shutil
 import stat
@@ -311,3 +312,17 @@ def as_owner(folder):
         os.setresuid(0, 0, 0)
         os.setresgid(0, 0, 0)
         os.setgroups(groups)
+
+
+def conditional_programs():
+    """The units of server-boot's programs that start only while the file of an open drive is there (add --only-if-exists), whether or not they run."""
+    found = []
+    for path in sorted(at(UNITS).glob("server-boot-*.service")):
+        try:
+            first = path.read_text(encoding="utf-8").partition("\n")[0]
+            meta = json.loads(first[len("# server-boot "):]) if first.startswith("# server-boot ") else None
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict) and meta.get("only_if") == OPEN:
+            found.append(path.name)
+    return found

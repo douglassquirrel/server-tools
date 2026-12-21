@@ -93,7 +93,7 @@ class _Opening:
 
     def _stop(self):
         running = cleanroomsteps.running_programs()
-        self.units = sorted({*running, *cleanroomsteps.programs_before()})
+        self.units = sorted({*running, *cleanroomsteps.programs_before(), *cleanroomsteps.conditional_programs()})
         if running:
             self.step(lambda: cleanroomsteps.run("systemctl", "start", *running), cleanroomsteps.stop_programs, running)
         if self.settings.card:
