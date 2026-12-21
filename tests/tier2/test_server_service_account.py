@@ -17,7 +17,6 @@ RULE = ("# server-tools' server-setup service-account: squirrel may run card as 
         f"squirrel ALL=(miao) NOPASSWD: {CARD}\n")
 OLD_RULE = RULE.replace(CARD, "/old/card")
 NOTHING = "; nothing was changed"
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 LOGIN_ONLY_PASSWD = "root:x:0:0:root:/root:/bin/bash\nsquirrel:x:1000:1000:Squirrel:/home/squirrel:/bin/bash\n"
 LOGIN_ONLY_GROUP = "root:x:0:\nsquirrel:x:1000:\n"
@@ -86,7 +85,6 @@ MADE = ["user miao: made (a system account: no password, no sign-in, the shell /
 
 # What it makes
 
-@waits
 def test_everything_is_made_on_a_machine_with_only_the_login(machine, capfd):
     assert run() == 0
     assert capfd.readouterr() == (said(*MADE, "4 made"), "")
@@ -95,7 +93,6 @@ def test_everything_is_made_on_a_machine_with_only_the_login(machine, capfd):
     assert stat.S_IMODE((machine.root / FILE).stat().st_mode) == 0o440
 
 
-@waits
 def test_visudo_is_shown_the_rule_before_it_is_put_in_place_and_the_temporary_file_is_gone(machine):
     run()
     [visudo] = [call for call in machine.calls() if call.startswith("visudo")]
@@ -104,7 +101,6 @@ def test_visudo_is_shown_the_rule_before_it_is_put_in_place_and_the_temporary_fi
     assert sorted(path.name for path in (machine.root / "etc/sudoers.d").iterdir()) == ["server-tools-service-account"]
 
 
-@waits
 def test_run_again_it_changes_nothing(machine, capfd):
     machine.all_there()
     assert run() == 0
@@ -113,7 +109,6 @@ def test_run_again_it_changes_nothing(machine, capfd):
     assert machine.calls() == []
 
 
-@waits
 def test_only_what_is_missing_is_made(machine, capfd):
     machine.all_there()
     machine.etc("group", LOGIN_ONLY_GROUP + "miao:x:998:\nmiao-logs:x:997:\n")
@@ -123,7 +118,6 @@ def test_only_what_is_missing_is_made(machine, capfd):
                                           f"{'/' + FILE}: there already", "1 made, 3 there already")
 
 
-@waits
 def test_a_rule_that_differs_is_replaced_and_said(machine, capfd):
     machine.all_there()
     (machine.root / FILE).write_text(OLD_RULE, encoding="utf-8")
@@ -134,7 +128,6 @@ def test_a_rule_that_differs_is_replaced_and_said(machine, capfd):
 
 # --dry-run
 
-@waits
 def test_dry_run_says_what_it_would_do_and_does_nothing(machine, capfd):
     assert run(dry_run=True) == 0
     assert capfd.readouterr() == (said("user miao: would be made (a system account: no password, no sign-in, the shell /usr/sbin/nologin, the home /nonexistent)",
@@ -144,7 +137,6 @@ def test_dry_run_says_what_it_would_do_and_does_nothing(machine, capfd):
     assert machine.calls() == [] and machine.rule() is None
 
 
-@waits
 def test_dry_run_with_everything_there_says_there_is_nothing_to_do(machine, capfd):
     machine.all_there()
     assert run(dry_run=True) == 0
@@ -153,7 +145,6 @@ def test_dry_run_with_everything_there_says_there_is_nothing_to_do(machine, capf
 
 # Refusals: exit 229, nothing changed
 
-@waits
 def test_it_needs_root(machine, monkeypatch, capfd):
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
     assert run() == 229
@@ -161,7 +152,6 @@ def test_it_needs_root(machine, monkeypatch, capfd):
     assert machine.calls() == [] and machine.rule() is None
 
 
-@waits
 @pytest.mark.parametrize("flags, words", [
     ({"user": "Miao"}, "the account name 'Miao' is not a name for a system account (small letters, digits, _ and -, starting with a letter)"),
     ({"user": "mi ao"}, "the account name 'mi ao' is not a name for a system account (small letters, digits, _ and -, starting with a letter)"),
@@ -179,7 +169,6 @@ def test_a_wrong_name_is_refused(machine, capfd, flags, words):
     assert machine.calls() == [] and machine.rule() is None
 
 
-@waits
 @pytest.mark.parametrize("card", ["card", "/opt/my card", "/opt/card; rm -rf /", "/opt/$HOME/card", "/opt/card\n", "/opt/../card", "//opt/card", ""])
 def test_a_card_path_that_is_not_a_plain_whole_path_is_refused(machine, capfd, card):
     assert run(card=card) == 229
@@ -189,7 +178,6 @@ def test_a_card_path_that_is_not_a_plain_whole_path_is_refused(machine, capfd, c
     assert machine.calls() == [] and machine.rule() is None
 
 
-@waits
 def test_a_login_that_has_no_account_here_is_refused(machine, capfd):
     machine.etc("passwd", "root:x:0:0:root:/root:/bin/bash\n")
     assert run() == 229
@@ -198,7 +186,6 @@ def test_a_login_that_has_no_account_here_is_refused(machine, capfd):
     assert machine.calls() == []
 
 
-@waits
 @pytest.mark.parametrize("passwd, shadow, why", [
     ("miao:x:998:998::/nonexistent:/bin/bash\n", MIAO_SHADOW, "it has the shell /bin/bash, which signs in"),
     (MIAO_PASSWD, "miao:$6$hash:20000:::::: \n", "it has a password"),
@@ -214,7 +201,6 @@ def test_an_account_there_that_is_not_a_service_account_is_refused_and_not_touch
     assert machine.calls() == []
 
 
-@waits
 def test_an_account_with_the_shell_false_is_a_service_account_too(machine):
     machine.append("passwd", "miao:x:998:998::/nonexistent:/bin/false\n")
     machine.append("shadow", MIAO_SHADOW)
@@ -224,7 +210,6 @@ def test_an_account_with_the_shell_false_is_a_service_account_too(machine):
 
 # Failures: exit 230, what was done before is kept
 
-@waits
 def test_a_useradd_that_fails_stops_it_there(machine, monkeypatch, capfd):
     monkeypatch.setenv("ACCOUNT_TEST_FAIL", "useradd")
     assert run() == 230
@@ -233,7 +218,6 @@ def test_a_useradd_that_fails_stops_it_there(machine, monkeypatch, capfd):
     assert machine.calls() == [MAKE[0]] and machine.rule() is None
 
 
-@waits
 def test_a_usermod_that_fails_keeps_what_was_made(machine, monkeypatch, capfd):
     monkeypatch.setenv("ACCOUNT_TEST_FAIL", "usermod")
     assert run() == 230
@@ -242,7 +226,6 @@ def test_a_usermod_that_fails_keeps_what_was_made(machine, monkeypatch, capfd):
     assert machine.rule() is None
 
 
-@waits
 def test_a_visudo_that_does_not_accept_the_rule_leaves_the_old_rule_and_no_temporary_file(machine, monkeypatch, capfd):
     machine.all_there()
     (machine.root / FILE).write_text(OLD_RULE, encoding="utf-8")
@@ -254,7 +237,6 @@ def test_a_visudo_that_does_not_accept_the_rule_leaves_the_old_rule_and_no_tempo
     assert sorted(path.name for path in (machine.root / "etc/sudoers.d").iterdir()) == ["server-tools-service-account"]
 
 
-@waits
 def test_a_program_that_is_not_there_is_said_plainly(machine, monkeypatch, capfd):
     monkeypatch.setenv("PATH", "/nonexistent-folder")
     assert run() == 230
@@ -264,7 +246,6 @@ def test_a_program_that_is_not_there_is_said_plainly(machine, monkeypatch, capfd
 
 # Arguments are data
 
-@waits
 def test_odd_names_and_paths_never_reach_a_program(machine):
     for flags in ({"user": "a'b"}, {"group": "$(touch x)"}, {"login": "`x`"}, {"card": "/opt/a'b"}):
         assert run(**flags) == 229

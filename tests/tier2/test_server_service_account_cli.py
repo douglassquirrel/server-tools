@@ -3,7 +3,6 @@ import pytest
 
 from servertools import serveraccount, serversetup
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 FLAGS = ["--here", "--user", "miao", "--log-group", "miao-logs", "--login", "squirrel", "--card", "/opt/server-tools/current/card"]
 
 
@@ -19,27 +18,27 @@ def account(*args):
     return serversetup.main(["service-account", *args])
 
 
-@WAITS
+
 def test_the_names_the_path_and_the_flag_are_handed_over_and_the_exit_code_comes_back(calls):
     assert [account(*FLAGS), account(*FLAGS, "--dry-run")] == [230, 230]
     assert calls == [("miao", "miao-logs", "squirrel", "/opt/server-tools/current/card", False),
                      ("miao", "miao-logs", "squirrel", "/opt/server-tools/current/card", True)]
 
 
-@WAITS
+
 def test_odd_characters_arrive_as_they_were_written(calls):
     assert account("--here", "--user", "a'b", "--log-group", "$(x)", "--login", "é\"q", "--card", "/opt/it's") == 230
     assert calls == [("a'b", "$(x)", "é\"q", "/opt/it's", False)]
 
 
-@WAITS
+
 def test_without_here_it_is_refused(calls, capfd):
     assert account(*FLAGS[1:]) == 2
     assert capfd.readouterr() == ("", "server-setup: service-account runs at the machine itself: add --here there\n")
     assert calls == []
 
 
-@WAITS
+
 @pytest.mark.parametrize("flags", [["--server", "gex"], ["--settings", "x.conf"]])
 def test_a_server_or_settings_is_refused_with_here(calls, capfd, flags):
     assert serversetup.main([*flags, "service-account", *FLAGS]) == 2
@@ -47,7 +46,7 @@ def test_a_server_or_settings_is_refused_with_here(calls, capfd, flags):
     assert calls == []
 
 
-@WAITS
+
 @pytest.mark.parametrize("missing", ["--user", "--log-group", "--login", "--card"])
 def test_each_name_and_the_path_must_be_given(calls, capfd, missing):
     at = FLAGS.index(missing)
@@ -56,7 +55,7 @@ def test_each_name_and_the_path_must_be_given(calls, capfd, missing):
     assert calls == []
 
 
-@WAITS
+
 def test_a_shortened_flag_is_refused(calls, capfd):
     assert account(*FLAGS, "--dry") == 2
     assert "unrecognized arguments: --dry" in capfd.readouterr().err

@@ -6,6 +6,7 @@ import sys
 
 from servertools import (
     serveraccept,
+    serveraccount,
     serverburnin,
     serverfirstboot,
     serverfolderlinks,
@@ -21,7 +22,7 @@ from servertools import (
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
 
-VERBS = ("first-boot", "accept", "network", "stick", "read-only", "folder-links", "log-folders", "no-traces")
+VERBS = ("first-boot", "accept", "network", "stick", "read-only", "folder-links", "log-folders", "no-traces", "service-account")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
@@ -43,7 +44,8 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\n"
          "server-setup log-folders status --here\n"
          "server-setup no-traces on|off --here [--dry-run]\n"
-         "server-setup no-traces status --here")
+         "server-setup no-traces status --here\n"
+         "server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--dry-run]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -69,7 +71,9 @@ EXIT_CODES = (
     "  251  log-folders status: the log is not kept on /data/work as it should be, or it could not be read\n"
     "  252  no-traces on or off: refused: nothing was changed\n"
     "  253  no-traces on or off: it went part way, as it says: run it again\n"
-    "  254  no-traces status: something could still reach the disk, now or after the next start, or the read failed"
+    "  254  no-traces status: something could still reach the disk, now or after the next start, or the read failed\n"
+    "  229  service-account: refused: nothing was changed\n"
+    "  230  service-account: it went part way, as it says: what was made before is kept; run it again"
 )
 
 
@@ -119,6 +123,15 @@ def _add_log_folders_flags(parser):
     parser.add_argument("--work-on-the-system-disk", action="store_true", help="go on although /data/work is not a disk of its own")
 
 
+def _add_service_account_flags(parser):
+    parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
+    parser.add_argument("--user", metavar="NAME", required=True, help="the service account to make (a system account, no sign-in)")
+    parser.add_argument("--log-group", metavar="NAME", required=True, help="the group that may read the service's logs")
+    parser.add_argument("--login", metavar="NAME", required=True, help="the login that may run card as the account, and read the logs")
+    parser.add_argument("--card", metavar="PATH", required=True, help="the whole path of the card program on this machine")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be done, and change nothing")
+
+
 def _add_no_traces_flags(parser):
     parser.add_argument("action", choices=["on", "status", "off"])
     parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
@@ -153,6 +166,9 @@ def add_verbs(subparsers):
     _add_log_folders_flags(p_log_folders)
     p_no_traces = subparsers.add_parser("no-traces", allow_abbrev=False, help="keep what is in memory off the disk: no swap, sleep, core dumps or shell history")
     _add_no_traces_flags(p_no_traces)
+    p_account = subparsers.add_parser("service-account", allow_abbrev=False, help="make the service account, the group that reads its logs, and "
+                                      "the sudoers rule that lets one login run card as the account")
+    _add_service_account_flags(p_account)
 
 
 def _wrong_disks(args):
@@ -253,6 +269,15 @@ def _wrong_read_only(args):
     return None
 
 
+def _wrong_service_account(args):
+    """What is wrong with service-account's flags, in words; None if nothing."""
+    if not args.here:
+        return "service-account runs at the machine itself: add --here there"
+    if args.server or args.settings:
+        return NOT_HERE
+    return None
+
+
 def _wrong_folder_links(args):
     """What is wrong with folder-links' flags, in words; None if nothing."""
     if not args.here:
@@ -292,7 +317,8 @@ def run_here(args, now):
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
     checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "read-only": _wrong_read_only,
-                "folder-links": _wrong_folder_links, "log-folders": _wrong_log_folders, "no-traces": _wrong_no_traces}
+                "folder-links": _wrong_folder_links, "log-folders": _wrong_log_folders, "no-traces": _wrong_no_traces,
+                "service-account": _wrong_service_account}
     checker = checkers.get(args.verb)
     if checker:
         wrong = checker(args)
@@ -309,6 +335,8 @@ def run_here(args, now):
         return _run_log_folders(args)
     if args.verb == "no-traces":
         return _run_no_traces(args)
+    if args.verb == "service-account":
+        return serveraccount.service_account(args.user, args.log_group, args.login, args.card, args.dry_run)
     if args.verb == "accept":
         if args.burn_in:
             return serverburnin.burn_in(args)

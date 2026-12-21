@@ -956,6 +956,7 @@ server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
 server-setup log-folders status --here
 server-setup no-traces on|off --here [--dry-run]
 server-setup no-traces status --here
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -1565,6 +1566,36 @@ server-setup: here: no-traces status: no-traces status passed: 8 ok, 0 to note
 Before it, `status` said seven not ok, and a program that crashed left a 62 KB dump of its memory in `/var/crash`; after the restart the same crash left nothing, `systemctl suspend`
 was refused and a shell kept no history. `status` said the same with `read-only on` over it, where `off` was refused; after `read-only off`, a restart and `off`, Ubuntu's two files were
 byte for byte as before.
+
+### service-account
+
+```
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--dry-run]
+```
+
+Makes the **service account** a machine's programs run as (card, llama-swap, the chat pages), the **group** that may read its logs, and the **sudoers rule** that lets one login
+run card as the account: for Miao, `--user miao --log-group miao-logs --login squirrel --card /opt/server-tools/current/card`. At the machine itself, as root, **before
+`read-only on`** (it writes in `/etc`). Nothing is installed. The names and the path are arguments: nothing about one machine is in the code.
+
+| What | How |
+|---|---|
+| the account | `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin NAME`: no password (locked), no sign-in, no home |
+| the group | `groupadd --system GROUP`, and the login put in it (`usermod --append --groups GROUP LOGIN`) |
+| the rule | `/etc/sudoers.d/server-tools-service-account`, mode 0440: `LOGIN ALL=(NAME) NOPASSWD: CARD`, checked with `visudo -c -f` before it is put in place |
+
+- **What the rule allows, and what it does not:** the login runs the one program at that path as the account, with no password: `sudo -n -u miao /opt/server-tools/current/card ...`.
+  Any other program as the account, card as root and anything else as root is refused by sudo. Card can start a job (`card run -- COMMAND`), and that runs as the account too:
+  the rule is as wide as card's own commands, which is what it is for.
+- **The group is only the group.** The folders and files that hold logs must be given to it (group `GROUP`, mode 0640, a folder 0750): that is not done here (see the notes).
+- **It looks first and changes nothing (229)** when it is not root, when a name is not a plain one (small letters, digits, `_` and `-`, starting with a letter), when the account and the
+  login are the same or either is root, when the card path is not a whole path of plain characters (letters, digits, `_ . + -` and `/`), when the login has no account on the machine, or
+  when the account is there already but is not a service account (it signs in, has a password, is number 0, or has a home other than `/nonexistent`): such an account is **never changed**.
+- **Run again** it makes only what is missing; a rule that says something else is replaced (said). A step that fails is said and what was made before is kept (230): run it again.
+- **`--dry-run`** says what would be made and changes nothing. The card path need not exist yet.
+
+Tried on a throwaway Ubuntu 26.04 machine, 21 December 2026 (`kept-scripts/try-service-account.sh`): the real run made all four; the second said "nothing to do"; the login ran
+card as the account with no password; another program as the account, card as root and `true` as root were each refused ("I'm afraid I can't do that"); `su miao` said "This account is
+currently not available" and, as the login, asked for a password it cannot be given; an account with the shell `/bin/bash` was refused and left as it was.
 
 ### hold
 
@@ -2918,6 +2949,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 21 December 2026: **`server-setup service-account` is new** (qiang's Request 22; Squirrel: the service account is `miao`, his login `squirrel`, the group `miao-logs`): it makes the account, the group and the sudoers rule that lets the login run card as the account, at the machine itself, before `read-only on`. See "service-account". Nothing of it is on the T7 yet.
+- 21 December 2026: **card, run by a user who is not root, says why it cannot start a service with a `SANDBOX=` line** (written by Miao, task 161): "card runs as miao, not root: systemd lets only root start such a unit. Start the service with server-boot (server-boot --here add --sandbox casual --user miao), not with card: the job is not run." (exit 130). It used to say only "START failed (exit 1)". A service with no `SANDBOX=` line is not changed.
 - 20 December 2026: **`cleanroom open` says how much free space the drive has**, one line right after "unlocked, and mounted" (`c07 has 40.0 GiB free of 100.0 GiB`; model-manager's request, Squirrel: "yes do it"). It says only: no refusal for little space (a program's write fails with "No space left on device" by itself); if the space cannot be read, the line says so and the drive still opens.
 - 20 December 2026: **`cleanroom open` gives the layer's top folder `work-upper` the owner and rights of the machine's `/data/work`** at each opening (the overlay shows it as `/data/work` itself: before, a program of the machine's group could be refused a new folder directly under `/data/work` in a session when the machine's folder was group-writable), **and looks through the layer before the overlay is mounted**: files whose owner or rights a session changed (the layer holds none of their data) and folders a session renamed depend on the machine's own, and `open` now names, with the machine's path, those the machine has replaced, deleted, removed or changed since (up to 20, then a count); it only says, and opens anyway. Tried on a real kernel (PLAN.md, Settled 185). Files put on the drive by hand: use `chown --reference` and `chmod --reference` on each folder on the way (`open` does the top one), or put them through an opened drive and the overlay does it.
 - 20 December 2026: **`cleanroom open` now puts an overlay on `/data/work`** in place of the list of folders: the machine's own `/data/work` (its disk made read-only, bound at `/run/cleanroom-lower`) is the layer below, and the drive's folders `cleanroom/work-upper` and `cleanroom/work-wd` the layer above, so that everything written anywhere under `/data/work` lands on the drive and nothing on the machine's disk; `server-job` starts with a drive open (its `chown` of `/data/work/WHO` lands on the drive). **`/etc/cleanroom.conf` needs only `CARD=`;** `FOLDER=` lines are read and not used. The drive must hold ext4 or xfs. `close` names the machine's own files that the session changed or deleted. `/run/miao/open` exists only while a drive is open (a witness for programs that must start only then). A drive opened with the old design has its work under `cleanroom/work/`; it is not read any more (no real drive was in use). Tried on a throwaway machine before it was built (PLAN.md, question 118).
