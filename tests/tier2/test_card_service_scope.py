@@ -17,7 +17,7 @@ import pytest
 from conftest import START, STUBS
 from test_card_start_needs_sum import install, loaded, start_used, started
 
-from servertools import card
+from servertools import card, cardload
 
 
 @pytest.fixture
@@ -139,3 +139,62 @@ def test_a_service_that_answers_is_counted_whether_on_the_record_or_not(clock, f
         start_used(clock, folder, ["beta"], keeps=["alpha"])
     assert caught.value.code == 130
     assert started(marks) == []
+
+
+# A card that is not root (qiang's Request 22, the survey; Settled 191): systemd lets only root start a scope (polkit refuses it), so with SCOPE=yes a service's
+# START failed with only "START failed (exit 1)", after card had also turned linger on. It is now refused plainly, before anything is done. Waiting for Miao (task 164).
+
+waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+NOT_ROOT = ("card: job 5: SCOPE=yes in card.conf cannot start alpha: card runs as miao, not root, and systemd lets only root start a scope: "
+            "take SCOPE out of card.conf: the job is not run.")
+
+
+@waiting_for_miao
+def test_scope_yes_with_a_card_that_is_not_root_is_refused_plainly(clock, folder, marks, memory, scope_log, monkeypatch):
+    install(folder, marks, {"alpha": "38G"})
+    set_scope(folder, "yes")
+    monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
+    with pytest.raises(card.CardError) as caught:
+        start_used(clock, folder, ["alpha"])
+    assert (caught.value.code, caught.value.message) == (130, NOT_ROOT)
+    assert started(marks) == [] and calls(scope_log) == []
+    assert "alpha" not in json.loads((folder / "state.json").read_text(encoding="utf-8")).get("loaded", {})
+
+
+@waiting_for_miao
+def test_the_refusal_names_the_user_and_the_service(clock, folder, marks, memory, scope_log, monkeypatch):
+    install(folder, marks, {"beta": "38G"})
+    set_scope(folder, "yes")
+    monkeypatch.setattr(cardload, "running_user", lambda: (501, "claude-test"))
+    with pytest.raises(card.CardError) as caught:
+        start_used(clock, folder, ["beta"])
+    assert caught.value.message == NOT_ROOT.replace("alpha", "beta").replace("runs as miao", "runs as claude-test")
+
+
+@waiting_for_miao
+def test_linger_is_not_turned_on_for_a_start_that_is_refused(clock, folder, marks, memory, scope_log, monkeypatch):
+    install(folder, marks, {"alpha": "38G"})
+    set_scope(folder, "yes")
+    monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
+    asked = []
+    monkeypatch.setattr(cardload, "_ensure_linger", lambda job_id: asked.append(job_id))
+    with pytest.raises(card.CardError):
+        start_used(clock, folder, ["alpha"])
+    assert asked == []
+
+
+@waiting_for_miao
+def test_scope_yes_with_root_starts_in_a_scope_as_before(clock, folder, marks, memory, scope_log, monkeypatch):
+    install(folder, marks, {"alpha": "38G"})
+    set_scope(folder, "yes")
+    monkeypatch.setattr(cardload, "running_user", lambda: (0, "root"))
+    assert start_used(clock, folder, ["alpha"]) == ["alpha"]
+    assert len(calls(scope_log)) == 1
+
+
+@waiting_for_miao
+def test_no_scope_line_and_a_card_that_is_not_root_starts_as_before(clock, folder, marks, memory, scope_log, monkeypatch):
+    install(folder, marks, {"alpha": "38G"})
+    monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
+    assert start_used(clock, folder, ["alpha"]) == ["alpha"]
+    assert calls(scope_log) == []

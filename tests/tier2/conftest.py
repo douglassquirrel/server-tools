@@ -406,3 +406,10 @@ def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
 
         from servertools import cleanroomsteps
         monkeypatch.setattr(cleanroomsteps, "as_owner", lambda folder: contextlib.nullcontext())
+
+
+@pytest.fixture(autouse=True)
+def _card_is_root_in_the_tests(monkeypatch):
+    """The tests start services as a test user; card, which refuses some things to a user who is not root (a SANDBOX= or a SCOPE=yes service), is asked as root unless a test says otherwise."""
+    from servertools import cardload
+    monkeypatch.setattr(cardload, "running_user", lambda: (0, "root"), raising=False)
