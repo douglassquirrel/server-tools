@@ -200,3 +200,68 @@ def test_a_state_half_done_is_run_again_and_set_right(machine, capfd):
     assert machine.text(serverlogfolders.JOURNAL_CONF) == JOURNAL_CONF
     assert os.readlink(machine.path("/var/log/journal")) == "/data/work/log/journal"
     assert ["systemctl", "start", "auditd"] in machine.calls
+
+
+# --log-group GROUP (qiang's Request 22, the survey, fix (d); PLAN.md, "The service account miao"): the command log may be read by a group (miao-logs): auditd.conf gets
+# `log_group = GROUP` (auditd then makes its files group-readable) and the folder /data/work/log/audit that group and the mode 0750. The journal's folder is not touched.
+# The group must be on the machine. Without it nothing changes. Waiting for Miao (task 170).
+
+waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+
+
+@pytest.fixture
+def group(monkeypatch):
+    import grp
+    import types
+    found = []
+    monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242) if name == "miao-logs" else (_ for _ in ()).throw(KeyError(name)))
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: found.append((str(path), uid, gid)))
+    return found
+
+
+@waiting_for_miao
+def test_a_log_group_is_put_in_auditd_conf_and_given_to_the_audit_folder(machine, group, capfd):
+    assert serverlogfolders.log_folders(False, False, log_group="miao-logs") == 0
+    assert "log_group = miao-logs\n" in machine.text("/etc/audit/auditd.conf")
+    assert group == [(str(machine.path("/data/work/log/audit")), -1, 4242)]
+    assert oct(machine.path("/data/work/log/audit").stat().st_mode & 0o7777) == "0o750"
+    assert oct(machine.path("/data/work/log/journal").stat().st_mode & 0o7777) == "0o2755"
+    assert last(capfd) == "server-setup: here: log-folders: done: the log is kept on /data/work"
+
+
+@waiting_for_miao
+def test_a_log_group_that_replaces_another_in_auditd_conf(machine, group):
+    machine.path("etc/audit/auditd.conf").write_text(AUDIT_BEFORE + "log_group = adm\n", encoding="utf-8")
+    serverlogfolders.log_folders(False, False, log_group="miao-logs")
+    lines = machine.text("/etc/audit/auditd.conf").splitlines()
+    assert lines.count("log_group = miao-logs") == 1 and "log_group = adm" not in lines
+
+
+@waiting_for_miao
+def test_a_log_group_that_is_not_there_is_refused_and_nothing_is_changed(machine, group, capfd):
+    assert serverlogfolders.log_folders(False, False, log_group="no-such-group") == 249
+    assert capfd.readouterr() == ("", "server-setup: here: log-folders: there is no group no-such-group on this machine; nothing was changed\n")
+    assert machine.calls == [] and machine.text("/etc/audit/auditd.conf") == AUDIT_BEFORE
+
+
+@waiting_for_miao
+def test_without_a_log_group_it_is_as_before(machine, group):
+    assert serverlogfolders.log_folders(False, False, log_group=None) == 0
+    assert machine.text("/etc/audit/auditd.conf") == AUDIT_AFTER and group == []
+
+
+@waiting_for_miao
+def test_a_run_again_with_the_same_group_changes_nothing_and_with_another_changes_it(machine, group, capfd):
+    serverlogfolders.log_folders(False, False, log_group="miao-logs")
+    capfd.readouterr()
+    machine.calls.clear()
+    assert serverlogfolders.log_folders(False, False, log_group="miao-logs") == 0
+    assert capfd.readouterr().out == "server-setup: here: log-folders: nothing to do: the log is kept on /data/work already\n" and machine.calls == []
+    assert serverlogfolders.log_folders(False, False) == 0
+    assert machine.calls != []
+
+
+@waiting_for_miao
+def test_a_dry_run_with_a_log_group_changes_nothing(machine, group, capfd):
+    assert serverlogfolders.log_folders(True, False, log_group="miao-logs") == 0
+    assert machine.text("/etc/audit/auditd.conf") == AUDIT_BEFORE and group == [] and machine.calls == []
