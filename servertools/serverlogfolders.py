@@ -1,4 +1,5 @@
 """server-setup log-folders: the command log (auditd) and the terminal recordings (tlog, in the journal) kept on /data/work, so that they last through a restart under the read-only root. At the machine itself, as root, before read-only on. PLAN.md, Settled 165."""
+import grp
 import os
 import shutil
 import subprocess
@@ -113,7 +114,7 @@ def _check_existing_files():
     return None
 
 
-def _audit_conf_is_done(path):
+def _audit_conf_is_done(path, log_group=None):
     """True if auditd.conf has all five settings as written by this module."""
     if not path.is_file():
         return False
@@ -125,6 +126,8 @@ def _audit_conf_is_done(path):
         "space_left_action": "ignore",
         "admin_space_left_action": "ignore",
     }
+    if log_group:
+        keys_map["log_group"] = log_group
     found = {}
     for line in content.splitlines():
         stripped = line.strip()
@@ -163,17 +166,17 @@ def _journal_link_is_done():
     return os.readlink(j_var) == JOURNAL_DIR
 
 
-def _already_done():
+def _already_done(log_group=None):
     """Check if the setup is already complete."""
     conf_path = ROOT / AUDIT_CONF.lstrip("/")
-    if not _audit_conf_is_done(conf_path):
+    if not _audit_conf_is_done(conf_path, log_group):
         return False
     if not _journal_link_is_done():
         return False
     return _dropins_are_done()
 
 
-def _make_dirs(dry_run):
+def _make_dirs(dry_run, log_group=None):
     """Make directories."""
     audit_path = ROOT / AUDIT_DIR.lstrip("/")
     journal_path = ROOT / JOURNAL_DIR.lstrip("/")
@@ -183,6 +186,9 @@ def _make_dirs(dry_run):
     try:
         audit_path.mkdir(parents=True, exist_ok=True)
         os.chmod(audit_path, 0o750)
+        if log_group:
+            gid = grp.getgrnam(log_group).gr_gid
+            os.chown(audit_path, -1, gid)
         journal_path.mkdir(parents=True, exist_ok=True)
         os.chmod(journal_path, 0o2755)
     except OSError as e:
@@ -215,42 +221,30 @@ def _move_audit_logs(dry_run):
         raise _Cannot(f"{e.filename} cannot be moved: {e.strerror}; what was done before it is kept")
 
 
-def _write_audit_conf(dry_run):
-    """Write auditd.conf."""
+def _write_audit_conf(dry_run, log_group=None):
+    """Write auditd.conf settings."""
     path = ROOT / AUDIT_CONF.lstrip("/")
     if dry_run:
         _say(f"would update {AUDIT_CONF}")
         return
+    keys_map = {"log_file": "/data/work/log/audit/audit.log", "disk_full_action": "ignore", "disk_error_action": "ignore",
+                "space_left_action": "ignore", "admin_space_left_action": "ignore"}
+    if log_group:
+        keys_map["log_group"] = log_group
     try:
-        content = path.read_text(encoding="utf-8")
-        lines = content.splitlines(keepends=True)
-
-        keys_map = {
-            "log_file": "/data/work/log/audit/audit.log",
-            "disk_full_action": "ignore",
-            "disk_error_action": "ignore",
-            "space_left_action": "ignore",
-            "admin_space_left_action": "ignore",
-        }
-
-        new_lines = []
-        seen_keys = set()
-
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        new_lines, seen = [], set()
         for line in lines:
             stripped = line.strip()
-            if "=" in stripped:
-                key_part = stripped.split("=")[0].strip()
-                if key_part in keys_map:
-                    new_val = keys_map[key_part]
-                    new_lines.append(f"{key_part} = {new_val}\n")
-                    seen_keys.add(key_part)
-                    continue
-            new_lines.append(line)
-
+            key_part = stripped.split("=")[0].strip() if "=" in stripped else None
+            if key_part in keys_map:
+                new_lines.append(f"{key_part} = {keys_map[key_part]}\n")
+                seen.add(key_part)
+            else:
+                new_lines.append(line)
         for key, val in keys_map.items():
-            if key not in seen_keys:
+            if key not in seen:
                 new_lines.append(f"{key} = {val}\n")
-
         path.write_text("".join(new_lines), encoding="utf-8")
     except OSError as e:
         raise _Cannot(f"{path} cannot be written: {e.strerror}; what was done before it is kept")
@@ -332,43 +326,22 @@ class _ServiceFail(Exception):
         self.words = words
 
 
-def log_folders(dry_run, work_on_system):
+def log_folders(dry_run, work_on_system, log_group=None):
     """Set up log folders on /data/work."""
-    err = _check_root()
+    err = _check_root() or _check_mounts(work_on_system) or _check_audit_setup() or _check_journal_link() or _check_existing_files()
     if err:
         return _fail(f"{err}; nothing was changed", 249)
-
-    err = _check_mounts(work_on_system)
-    if err:
-        return _fail(f"{err}; nothing was changed", 249)
-
-    err = _check_audit_setup()
-    if err:
-        return _fail(f"{err}; nothing was changed", 249)
-
-    err = _check_journal_link()
-    if err:
-        return _fail(f"{err}; nothing was changed", 249)
-
-    err = _check_existing_files()
-    if err:
-        return _fail(f"{err}; nothing was changed", 249)
-
-    if _already_done():
+    if log_group:
+        try:
+            grp.getgrnam(log_group)
+        except KeyError:
+            return _fail(f"there is no group {log_group} on this machine; nothing was changed", 249)
+    if _already_done(log_group):
         _say("nothing to do: the log is kept on /data/work already")
         return 0
-
-    steps = [
-        lambda: _make_dirs(dry_run),
-        lambda: _stop_auditd(dry_run),
-        lambda: _move_audit_logs(dry_run),
-        lambda: _write_audit_conf(dry_run),
-        lambda: _write_dropins(dry_run),
-        lambda: _reload_and_start_auditd(dry_run),
-        lambda: _move_journal(dry_run),
-        lambda: _restart_journald(dry_run),
-    ]
-
+    steps = [lambda: _make_dirs(dry_run, log_group), lambda: _stop_auditd(dry_run), lambda: _move_audit_logs(dry_run),
+             lambda: _write_audit_conf(dry_run, log_group), lambda: _write_dropins(dry_run), lambda: _reload_and_start_auditd(dry_run),
+             lambda: _move_journal(dry_run), lambda: _restart_journald(dry_run)]
     try:
         for step in steps:
             step()
@@ -376,10 +349,8 @@ def log_folders(dry_run, work_on_system):
         return _fail(f"systemctl {e.words} failed (exit {e.code}): what was done before it is kept; run it again", 250)
     except _Cannot as e:
         return _fail(e.words, 250)
-
     if dry_run:
         _say("--dry-run: nothing was changed")
     else:
         _say("done: the log is kept on /data/work")
-
     return 0
