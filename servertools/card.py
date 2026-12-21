@@ -93,6 +93,8 @@ def build_parser():
     run.add_argument("--keeps", action="append", metavar="NAME",
                      help="a service to leave loaded, though this job does not use it (again for more)")
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    run.add_argument("--no-output", action="store_true", help="the job's output goes nowhere: nothing of it is kept "
+                                                              "or copied (for jobs that serve private words); card's own lines about the job are kept as for any job")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
     status = verbs.add_parser("status", help="what runs, what waits, what is reserved")
     status.add_argument("--json", action="store_true", help="the same facts as JSON, for programs")

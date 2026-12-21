@@ -38,7 +38,6 @@ def test_with_no_output_nothing_of_the_job_is_kept_but_card_s_own_lines_are(cloc
     assert kept.splitlines() == LINES
 
 
-@WAITING
 def test_with_no_output_the_end_is_recorded_as_for_any_job(clock, folder):
     assert run(clock, folder, "--no-output") == 3
     state = read_state(folder)
@@ -64,14 +63,12 @@ def test_card_wait_output_of_a_job_with_no_output_gives_its_code_and_none_of_its
     assert "words-" not in captured.out
 
 
-@WAITING
 def test_dry_run_with_no_output_changes_nothing(clock, folder, capfd):
     assert run(clock, folder, "--no-output", "--dry-run") == 0
     assert capfd.readouterr().out.startswith("card: would queue job 1 for model-manager-tools: ")
     assert not (folder / "output").exists()
 
 
-@WAITING
 def test_a_job_that_cannot_start_with_no_output_says_so_as_before(clock, folder, capfd):
     assert run(clock, folder, "--no-output", command=["/nonexistent/program"]) == 123
     assert "could not start '/nonexistent/program': no such program" in capfd.readouterr().err
