@@ -60,3 +60,13 @@ def test_a_shortened_flag_is_refused(calls, capfd):
     assert account(*FLAGS, "--dry") == 2
     assert "unrecognized arguments: --dry" in capfd.readouterr().err
     assert calls == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_read_journal_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_before(site, monkeypatch):
+    found = []
+    monkeypatch.setattr(serveraccount, "service_account", lambda *args, **kw: found.append((args, kw)) or 230)
+    site.settings.unlink()
+    assert [account(*FLAGS, "--read-journal"), account(*FLAGS)] == [230, 230]
+    assert found == [(("miao", "miao-logs", "squirrel", "/opt/server-tools/current/card", False), {"read_journal": True}),
+                     (("miao", "miao-logs", "squirrel", "/opt/server-tools/current/card", False), {})]

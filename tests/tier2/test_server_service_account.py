@@ -250,3 +250,40 @@ def test_odd_names_and_paths_never_reach_a_program(machine):
     for flags in ({"user": "a'b"}, {"group": "$(touch x)"}, {"login": "`x`"}, {"card": "/opt/a'b"}):
         assert run(**flags) == 229
     assert machine.calls() == []
+
+
+# --read-journal: the login is also put in the group systemd-journal, which reads the journal (the command log's own group is --log-group of log-folders; Request 22, fix (d)).
+
+JOURNAL_GROUP = "systemd-journal:x:990:\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_read_journal_also_puts_the_login_in_the_journal_group(machine, capfd):
+    machine.append("group", JOURNAL_GROUP)
+    assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, False, read_journal=True) == 0
+    assert machine.calls()[3] == "usermod --append --groups systemd-journal squirrel"
+    assert capfd.readouterr().out.splitlines()[-2:] == [
+        "server-setup: here: service-account: squirrel: put in the group systemd-journal, so that it reads the journal",
+        "server-setup: here: service-account: 5 made"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_read_journal_with_the_login_in_the_group_already_changes_nothing(machine, capfd):
+    machine.all_there()
+    machine.append("group", "systemd-journal:x:990:squirrel\n")
+    assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, False, read_journal=True) == 0
+    assert machine.calls() == [] and "in the group systemd-journal already" in capfd.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_read_journal_with_no_journal_group_on_the_machine_is_refused(machine, capfd):
+    assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, False, read_journal=True) == 229
+    assert capfd.readouterr().err == f"server-setup: here: service-account: there is no group systemd-journal on this machine{NOTHING}\n"
+    assert machine.calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_with_read_journal_says_it(machine, capfd):
+    machine.append("group", JOURNAL_GROUP)
+    assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, True, read_journal=True) == 0
+    assert "squirrel: would be put in the group systemd-journal, so that it reads the journal" in capfd.readouterr().out and machine.calls() == []
