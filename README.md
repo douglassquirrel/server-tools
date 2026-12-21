@@ -967,7 +967,7 @@ server-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-s
 server-setup log-folders status --here
 server-setup no-traces on|off --here [--dry-run]
 server-setup no-traces status --here
-server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--dry-run]
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -1584,7 +1584,7 @@ byte for byte as before.
 ### service-account
 
 ```
-server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--dry-run]
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--dry-run]
 ```
 
 Makes the **service account** a machine's programs run as (card, llama-swap, the chat pages), the **group** that may read its logs, and the **sudoers rule** that lets one login
@@ -1597,6 +1597,7 @@ run card as the account: for Miao, `--user miao --log-group miao-logs --login sq
 | the group | `groupadd --system GROUP`, and the login put in it (`usermod --append --groups GROUP LOGIN`) |
 | the rule | `/etc/sudoers.d/server-tools-service-account`, mode 0440: `LOGIN ALL=(NAME) NOPASSWD: CARD`, checked with `visudo -c -f` before it is put in place |
 | with `--read-journal` | the login is also put in the group `systemd-journal` (`usermod --append --groups systemd-journal LOGIN`), so that it reads the journal; refused (229, nothing changed) when the machine has no such group; run again it says `in the group systemd-journal already` |
+| with `--any-command` | the rule is `LOGIN ALL=(NAME) NOPASSWD: ALL` instead of naming card: the login may run **any** command as the account, with no password (still nothing as root). For `server-run --run-as` and `server-copy --run-as`, which run their commands on the server as the account. `--card` is still given and checked, and not used in the rule. Run again with or without it, the rule that says something else is replaced (said) |
 
 - **What the rule allows, and what it does not:** the login runs the one program at that path as the account, with no password: `sudo -n -u miao /data/work/server-tools/current/card ...`.
   Any other program as the account, card as root and anything else as root is refused by sudo. Card can start a job (`card run -- COMMAND`), and that runs as the account too:

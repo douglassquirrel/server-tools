@@ -33,10 +33,11 @@ def _fail(words, code):
     return PLACE.fail(f"service-account: {words}", code)
 
 
-def rule_text(user, login, card):
-    """The sudoers file's whole text."""
-    return (f"# server-tools' server-setup service-account: {login} may run card as {user} without a password. "
-            f"Remove this file to take it away.\n{login} ALL=({user}) NOPASSWD: {card}\n")
+def rule_text(user, login, card, any_command=False):
+    """The sudoers file's whole text: the login may run card, or with any_command any command, as the account."""
+    what, spec = ("any command", "ALL") if any_command else ("card", card)
+    return (f"# server-tools' server-setup service-account: {login} may run {what} as {user} without a password. "
+            f"Remove this file to take it away.\n{login} ALL=({user}) NOPASSWD: {spec}\n")
 
 
 def _table(name):
@@ -144,19 +145,20 @@ def _put_rule(text):
     return None
 
 
-def _rule_words(user, login, card, rule, dry_run):
+def _rule_words(user, login, card, rule, dry_run, any_command=False):
     """The line that says the rule's making."""
     how = "would be written" if dry_run else "written"
     other = ", in place of one that said something else" if rule == "other" else ""
-    return f"{SUDOERS_FILE}: {how}{other} ({login} may run {card} as {user}, with no password, and nothing else as root)"
+    what = "any command" if any_command else card
+    return f"{SUDOERS_FILE}: {how}{other} ({login} may run {what} as {user}, with no password, and nothing else as root)"
 
 
-def service_account(user, group, login, card, dry_run, read_journal=False):
+def service_account(user, group, login, card, dry_run, read_journal=False, any_command=False):
     """Make the account, the group, the membership and the rule that are not there; the exit code."""
     why = _refusal(user, group, login, card, read_journal)
     if why:
         return _fail(f"{why}; nothing was changed", REFUSED)
-    text = rule_text(user, login, card)
+    text = rule_text(user, login, card, any_command)
     account, there_group, member, rule = _state(user, group, login, text)
     made = there = 0
     in_journal = any(row[0] == JOURNAL_GROUP and len(row) > 3 and login in row[3].split(",") for row in _table("group"))
@@ -195,7 +197,7 @@ def service_account(user, group, login, card, dry_run, read_journal=False):
             wrong = _put_rule(text)
             if wrong:
                 return _fail(wrong, FAILED)
-        _say(_rule_words(user, login, card, rule, dry_run))
+        _say(_rule_words(user, login, card, rule, dry_run, any_command))
         made += 1
     return _closing(made, there, dry_run)
 

@@ -289,14 +289,12 @@ def test_a_dry_run_with_read_journal_says_it(machine, capfd):
 
 ANY_RULE = ("# server-tools' server-setup service-account: squirrel may run any command as miao without a password. Remove this file to take it away.\n"
             "squirrel ALL=(miao) NOPASSWD: ALL\n")
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def run_any(dry_run=False):
     return serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, dry_run, any_command=True)
 
 
-@WAITING
 def test_any_command_writes_a_rule_that_lets_the_login_run_any_command_as_the_account(machine, capfd):
     assert run_any() == 0
     assert machine.rule() == ANY_RULE
@@ -307,7 +305,6 @@ def test_any_command_writes_a_rule_that_lets_the_login_run_any_command_as_the_ac
     assert machine.calls()[:3] == MAKE
 
 
-@WAITING
 def test_any_command_run_again_changes_nothing(machine, capfd):
     machine.all_there()
     (machine.root / FILE).write_text(ANY_RULE, encoding="utf-8")
@@ -315,7 +312,6 @@ def test_any_command_run_again_changes_nothing(machine, capfd):
     assert machine.calls() == [] and "nothing to do" in capfd.readouterr().out
 
 
-@WAITING
 def test_the_card_only_rule_is_replaced_by_the_wider_one_and_said(machine, capfd):
     machine.all_there()
     assert machine.rule() == RULE
@@ -333,7 +329,6 @@ def test_run_without_any_command_puts_the_card_only_rule_back_and_says_so(machin
     assert "in place of one that said something else" in capfd.readouterr().out
 
 
-@WAITING
 def test_a_dry_run_with_any_command_says_it_and_changes_nothing(machine, capfd):
     machine.all_there()
     assert run_any(dry_run=True) == 0
