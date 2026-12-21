@@ -439,3 +439,33 @@ def test_the_option_for_a_lost_main_drive_changes_nothing_for_a_drive_that_is_no
     assert cleanroom("open", "c07", "--the-main-drive-is-lost") == 0
     assert "backup" not in capfd.readouterr().out
     assert not (ready.root / "mnt/client/c07/cleanroom/was-a-backup").exists()
+
+
+# A program that starts only while /run/miao/open is there (server-boot add --only-if-exists /run/miao/open; Settled 191, the private page): it does not run when the drive is
+# opened, so it is not among the programs that ran; cleanroom open starts it all the same, after the witness is made, with its output on the drive.
+
+PRIVATE = "server-boot-model-manager-tools.private-page.service"
+CONDITIONAL = ('# server-boot {"who": "model-manager-tools", "name": "private-page", "user": "miao", "folder": "/data/work/model-manager-tools", '
+               '"program": ["/opt/page"], "only_if": "/run/miao/open"}\n[Unit]\nConditionPathExists=/run/miao/open\n')
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_program_that_starts_only_with_the_drive_open_is_started_after_the_opening(ready, capfd):
+    ready.write(f"etc/systemd/system/{PRIVATE}", CONDITIONAL)
+    opened(capfd)
+    assert calls(ready)[-2:] == [f"systemctl start {PAGE}", f"systemctl start {PRIVATE}"]
+    assert PRIVATE.replace("server-boot-", "") in ready.read(f"etc/systemd/system/{PRIVATE}.d/90-cleanroom.conf") or "private-page.log" in ready.read(f"etc/systemd/system/{PRIVATE}.d/90-cleanroom.conf")
+
+
+def test_a_program_with_another_condition_or_none_is_not_started_by_the_opening(ready, capfd):
+    ready.write("etc/systemd/system/server-boot-a.b.service", CONDITIONAL.replace('"only_if": "/run/miao/open"', '"only_if": "/run/other"'))
+    ready.write("etc/systemd/system/server-boot-c.d.service", '# server-boot {"who": "c", "name": "d", "user": "x", "folder": "/f", "program": ["/p"]}\n[Unit]\n')
+    opened(capfd)
+    assert calls(ready) == OPENING
+
+
+def test_a_unit_file_that_is_not_ours_to_read_is_passed_over(ready, capfd):
+    ready.write("etc/systemd/system/server-boot-e.f.service", "# server-boot not json\n")
+    ready.write("etc/systemd/system/server-boot-g.h.service", "")
+    opened(capfd)
+    assert calls(ready) == OPENING
