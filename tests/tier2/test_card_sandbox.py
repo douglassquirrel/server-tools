@@ -20,8 +20,6 @@ from conftest import START, STUBS, card_main, read_state, write_state
 
 from servertools import card, cardload
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 SET = "MEMORY=/run/casual\nALLOW=/data/card-queue\n"
 PROPERTIES = ["ProtectSystem=strict", "ProtectHome=read-only", "PrivateTmp=yes", "NoNewPrivileges=yes", "PrivateDevices=no",
               "ReadWritePaths=/run/casual /data/card-queue"]
@@ -186,7 +184,6 @@ def test_a_start_that_fails_stops_the_unit_first_and_then_the_service(clock, fol
 
 # STOP
 
-@WAITING
 def test_the_unit_is_stopped_before_the_services_own_stop(clock, folder, marks, stubs, sets):
     install(folder, marks, stubs)
     up(marks, "alpha")
@@ -197,7 +194,6 @@ def test_the_unit_is_stopped_before_the_services_own_stop(clock, folder, marks, 
     assert "alpha" not in read_state(folder).get("loaded", {})
 
 
-@WAITING
 def test_a_unit_that_is_not_there_is_harmless(clock, folder, marks, stubs, sets, monkeypatch):
     monkeypatch.setenv("CARD_TEST_SYSTEMCTL_CODE", "5")
     install(folder, marks, stubs)
@@ -215,7 +211,6 @@ def test_stop_service_without_a_job_stops_the_unit_first_too(folder, marks, stub
     assert order(stubs) == ["systemctl stop card-svc-alpha", "STOP alpha"]
 
 
-@WAITING
 def test_a_stop_needs_no_set_file(clock, folder, marks, stubs, sets):
     """The unit is stopped by its name: the set may have been taken away since the service started, and the service must still be stopped."""
     install(folder, marks, stubs)

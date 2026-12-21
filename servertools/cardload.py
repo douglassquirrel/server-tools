@@ -7,7 +7,7 @@ import subprocess
 
 from servertools import cardroom, sandboxset
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
-from servertools.cardservices import get_services_list
+from servertools.cardservices import find_service_file, get_services_list, parse_service
 from servertools.cardwindow import gives_way_to
 
 HEALTH_LIMIT = 10
@@ -41,7 +41,7 @@ def stop_unused(folder, job, clock):
     if not folder.conf.get("SERVICES"):
         return []
 
-    usable, _, err = get_services_list(folder)
+    usable, unusable, err = get_services_list(folder)
     if err:
         why = err.message.replace("card: ", "", 1)
         say(f"job {job['id']}: {why}, so nothing was stopped.")
@@ -60,7 +60,27 @@ def stop_unused(folder, job, clock):
             run_stop(folder, job, service, name, clock)
             stopped_names.append(name)
 
-    return stopped_names
+    stopped_names.extend(_stop_unusable_sandboxed(folder, job, unusable, loaded_record, used_names, clock))
+    return sorted(stopped_names)
+
+
+def _stop_unusable_sandboxed(folder, job, unusable, loaded_record, used_names, clock):
+    """Stop sandboxed services that are unusable but on record and not used/kept."""
+    names = []
+    for item in unusable:
+        name = item["name"]
+        if name in used_names or name not in loaded_record:
+            continue
+        if not item.get("why", "").startswith("sandbox set "):
+            continue
+        try:
+            text = find_service_file(folder, name).read_text(encoding="utf-8")
+            service = parse_service(text, name)
+        except (CardError, OSError):
+            continue
+        run_stop(folder, job, service, name, clock)
+        names.append(name)
+    return names
 
 
 def ask_health(service):
@@ -89,6 +109,8 @@ def is_loaded(name, record, service):
 def run_stop(folder, job, service, name, clock):
     """Run STOP for service; raise CardError if it fails; update state if it succeeds."""
     say(f"job {job['id']}: stopping {name} (not used by this job).")
+    if "sandbox" in service:
+        _stop_unit(name)
     cmd = service["stop"]
     try:
         rc = _run_limited(cmd, STOP_LIMIT)
