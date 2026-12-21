@@ -97,7 +97,7 @@ def read_set(name):
         raise SandboxSetError(f"sandbox set {name}: there is no file {folder}/{name}.conf: write one, with MEMORY=/run/NAME and an ALLOW=PATH line for each path that may be written besides")
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
         raise SandboxSetError(f"sandbox set {name}: {name}.conf is a link, not a plain file: no set is read from it")
-    if st.st_uid != os.getuid() or (st.st_mode & 0o022):
+    if st.st_uid not in (0, os.getuid()) or (st.st_mode & 0o022):
         raise SandboxSetError(f"sandbox set {name}: {name}.conf can be written by others than the user running this: no set is read from it")
     with open(path, "rb") as f:
         raw = f.read()

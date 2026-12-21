@@ -172,7 +172,6 @@ def test_a_file_that_is_not_text_is_refused_plainly(folder):
 
 # a set file of root's, read by a user who is not root (the non-root rehearsal of 21 December 2026)
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 def as_root_owned(monkeypatch, path):
     """Make the file look as if root owned it, and the one reading it as another user: lstat says uid 0 for that path, getuid says 4242."""
@@ -190,7 +189,6 @@ def as_root_owned(monkeypatch, path):
     monkeypatch.setattr(os, "getuid", lambda: 4242)
 
 
-@WAITING
 def test_a_set_file_of_root_is_read_by_a_user_who_is_not_root(folder, monkeypatch):
     path = write_set(folder)
     as_root_owned(monkeypatch, path)
