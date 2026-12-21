@@ -10,7 +10,6 @@ from conftest import STUBS, card_main, read_state, write_state
 
 from servertools import cardjobs
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 MIAO = (999, "miao")
 
 
@@ -24,7 +23,6 @@ def run_film(clock, folder):
                      "--", str(STUBS / "record-args"))
 
 
-@WAITING
 def test_root_is_refused_a_queue_owned_by_miao_with_a_plain_message_and_nothing_is_queued(
         clock, folder, record, monkeypatch, capsys):
     write_state(folder)
@@ -39,7 +37,6 @@ def test_root_is_refused_a_queue_owned_by_miao_with_a_plain_message_and_nothing_
     assert not record.exists()
 
 
-@WAITING
 def test_an_owner_without_an_account_is_named_by_its_number(clock, folder, monkeypatch, capsys):
     write_state(folder)
     as_caller(monkeypatch, 0, (4242, None))

@@ -1,5 +1,6 @@
 """card's jobs: `card run` from queue to end, and `card stop` (`stop-after` and `cancel-stop` are in cardstopafter.py)."""
 import os
+import pwd
 import signal
 import subprocess
 import threading
@@ -44,6 +45,33 @@ def new_job(state, args, now):
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
             "no_output": bool(getattr(args, "no_output", False))}
+
+
+def queue_owner(path):
+    """The owner of the folder `path` as `(uid, name)`."""
+    uid = os.stat(path).st_uid
+    try:
+        name = pwd.getpwuid(uid).pw_name
+    except KeyError:
+        name = None
+    return uid, name
+
+
+def refuse_root_run(folder):
+    """Refuse if root calls `card run` against a queue owned by another user."""
+    if os.geteuid() != 0:
+        return
+    uid, name = queue_owner(folder.path)
+    if uid == 0:
+        return
+    who = name if name is not None else f"user {uid}"
+    target = name if name is not None else f"'#{uid}'"
+    mac = name if name is not None else str(uid)
+    msg_part1 = f"card: card was started by root, but the queue in {folder.path} belongs to {who}: "
+    msg_part2 = f"a job started by root runs as root and leaves root's files in {who}'s folders. "
+    msg_part3 = f"Run card as {who}: sudo -n -u {target} card run ... "
+    msg_part4 = f"(from the Mac: server-card --run-as {mac} run ...). Nothing was queued."
+    raise CardError(msg_part1 + msg_part2 + msg_part3 + msg_part4, 134)
 
 
 def dedupe(names):
@@ -166,6 +194,7 @@ def command_run(folder, args, clock):
               f"(limit {format_duration(job['limit'])}{expect_part}, {stopping}{tail}); "
               + (f"it would wait: {reason}." if reason else "nothing ahead of it."))
         return 0
+    refuse_root_run(folder)
     job = queue(folder, args, clock)
     with folder.open_output(job["id"]) as kept:
         KEPT["file"] = kept
