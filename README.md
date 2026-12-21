@@ -956,7 +956,7 @@ server-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-s
 server-setup log-folders status --here
 server-setup no-traces on|off --here [--dry-run]
 server-setup no-traces status --here
-server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--dry-run]
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -1457,6 +1457,9 @@ Keeps the machine's command log (auditd's, which `log on` sets up) and its journ
 - **The three drop-ins** answer what a real machine did when it was tried (19 December 2026): `auditd.service.d/server-tools-work.conf` waits for `data-work.mount` and, where the disk is mounted a moment later, makes auditd **try again every two seconds without end** (it gave up after five tries in ten seconds, and the run's audit log was lost); `journald.conf.d/server-tools-keep.conf` keeps the journal; `systemd-journal-flush.service.d/server-tools-work.conf` says `RequiresMountsFor=/data/work` (systemd does not follow the link `/var/log/journal` when it orders mounts: the flush ran at 1.6 s, the disk was mounted at 2.6 s, and the boot's journal stayed in memory and was lost at the next restart).
 - **Run again it changes nothing** (`nothing to do: the log is kept on /data/work already`); a machine done by an earlier version of this command, with an older drop-in, is mended by running it again. A step that fails (250) says so and what was done before it is kept: run it again.
 - `/data/work` must be in `/etc/fstab` (`nofail` is wise); **a machine whose disk is missing starts all the same** (tried: it reached `running`, ssh answered, a command ran, auditd went on trying), but systemd waits 90 seconds for the missing disk before it goes on, three minutes in the try; `x-systemd.device-timeout=10s` in the fstab line shortens that.
+- **`--log-group GROUP`** (21 December 2026; qiang's Request 22): the command log may be read by that group. `/data/work/log/audit` is given the group (mode 0750), and `auditd.conf` gets
+  `log_group = GROUP`, so auditd gives its log files the group too. The group must be on the machine (refused first, nothing changed, otherwise: make it with `server-setup service-account`).
+  Run again with the same group it says `nothing to do`. The journal is not changed (`/data/work/log/journal` stays with the group `systemd-journal`): the login reads it through `service-account --read-journal`.
 - Not done here: the log of a private session (kept on the open encrypted drive, none left on the box) is `cleanroom`'s.
 
 On a throwaway Ubuntu machine (Lima) with a disk of its own for `/data/work` in `/etc/fstab`, the audit rule written by hand as `log on` writes it (`log on` asks the Mac's OK), 19 December 2026; then `read-only on`, and two restarts. A command (`/bin/echo lg-marker-N`) and a line to the journal (`logger -t lg-try lg-journal-N`) were made before the first restart and after each:
@@ -1570,7 +1573,7 @@ byte for byte as before.
 ### service-account
 
 ```
-server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--dry-run]
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--dry-run]
 ```
 
 Makes the **service account** a machine's programs run as (card, llama-swap, the chat pages), the **group** that may read its logs, and the **sudoers rule** that lets one login
@@ -1582,11 +1585,14 @@ run card as the account: for Miao, `--user miao --log-group miao-logs --login sq
 | the account | `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin NAME`: no password (locked), no sign-in, no home |
 | the group | `groupadd --system GROUP`, and the login put in it (`usermod --append --groups GROUP LOGIN`) |
 | the rule | `/etc/sudoers.d/server-tools-service-account`, mode 0440: `LOGIN ALL=(NAME) NOPASSWD: CARD`, checked with `visudo -c -f` before it is put in place |
+| with `--read-journal` | the login is also put in the group `systemd-journal` (`usermod --append --groups systemd-journal LOGIN`), so that it reads the journal; refused (229, nothing changed) when the machine has no such group; run again it says `in the group systemd-journal already` |
 
 - **What the rule allows, and what it does not:** the login runs the one program at that path as the account, with no password: `sudo -n -u miao /data/work/server-tools/current/card ...`.
   Any other program as the account, card as root and anything else as root is refused by sudo. Card can start a job (`card run -- COMMAND`), and that runs as the account too:
   the rule is as wide as card's own commands, which is what it is for.
-- **The group is only the group.** The folders and files that hold logs must be given to it (group `GROUP`, mode 0640, a folder 0750): that is not done here (see the notes).
+- **The group is only the group.** The folders and files that hold logs must be given to it (group `GROUP`, mode 0640, a folder 0750): that is not done here. Each tool that keeps a log
+  does it, when it is given the group: `server-boot add --log-group` (a program's log), `server-boot mount add --group` (a memory disk) and `server-setup log-folders --log-group` (the command log).
+  The journal is read through `systemd-journal` instead: that is `--read-journal`. Card's own job logs stay private to the account on purpose: the login reads them with `sudo -n -u ACCOUNT CARD output ...`.
 - **It looks first and changes nothing (229)** when it is not root, when a name is not a plain one (small letters, digits, `_` and `-`, starting with a letter), when the account and the
   login are the same or either is root, when the card path is not a whole path of plain characters (letters, digits, `_ . + -` and `/`), when the login has no account on the machine, or
   when the account is there already but is not a service account (it signs in, has a password, is number 0, or has a home other than `/nonexistent`): such an account is **never changed**.
@@ -2092,7 +2098,8 @@ program writes on `/data/work`. If one is not so, nothing is changed. `--dry-run
 4. The machine's own `/data/work` is made read-only, **until the next start**: the disk itself, so that a program that had a file open from before gets an error and cannot write to it.
 5. **The overlay.** The machine's own `/data/work` is bound at `/run/cleanroom-lower` (private and read-only), and an overlay is mounted on `/data/work` with that below and the drive's folders `cleanroom/work-upper` and `cleanroom/work-wd` on top (`metacopy=on`). **Everything that programs write anywhere under `/data/work` lands on the drive, at the same path, and nothing on the machine's disk**; what is not written shows through from the machine's own. A program does not need to know of it, and no list of folders is needed (a `chown` or `chmod` of a big file copies none of it; writing to it copies the whole file onto the drive first, so mind the drive's space; a rename of a folder costs nothing). The layer's top folder `work-upper` is given the owner and rights of the machine's `/data/work` at each opening (the overlay shows it as `/data/work` itself); a folder the overlay makes on the way to a new file takes its owner and rights from the machine's folder of the same name.
    **What the machine changes between two sessions** (tried on a real kernel, PLAN.md, Settled 185): a file whose data the layer does not hold (only its owner, rights or times were changed) shows the machine's *current* data with the *old* size if the machine replaced it, and an I/O error if the machine deleted it; a folder a session renamed follows the machine's current folder of the old name (empty if removed; if the machine made a new folder at the old name, the renamed folder shows that one and the old name stays hidden). Nothing crashes, and the machine's own files are never written. **`open` therefore looks through the layer first and says, before the overlay is mounted, which such files and folders the machine has changed or removed** (the first 20), by their paths. A file a session wrote (a copy of its data) is the session's, and the machine's later replacement of it is not seen. Keep the machine from replacing or deleting what a session only chowned or renamed.
-6. `/run/miao/open` holds the code of the drive for as long as it is open (**the witness**: a program that must start only then tests for it), `/run/miao/client` too for a client's drive, and the programs of `server-boot` are started again, with their output on the drive.
+6. `/run/miao/open` holds the code of the drive for as long as it is open (**the witness**: a program that must start only then tests for it), `/run/miao/client` too for a client's drive, and the programs of `server-boot` are started again, with their output on the drive: those that ran when the drive was opened, and those added with `--only-if-exists /run/miao/open`
+   (started only now, after the witness is there, whether they ran before or not; `close` stops the ones that run, and with the witness gone a restart of the machine leaves them skipped).
 
 If a step fails, all is put back, last first, and the drive is locked. What `cleanroom` keeps on the drive is in its folder `cleanroom/`: `log/audit`, `boot`, `work-upper` (what the sessions wrote, at the paths under `/data/work`), `work-wd` (the overlay's own) and `code`.
 
@@ -2209,7 +2216,7 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 ## server-boot
 
 ```
-server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--dry-run] -- PROGRAM [ARG...]
+server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]
 server-boot --here list [--who WHO]
 server-boot --here status --who WHO --name NAME
 server-boot --here stop|start|restart --who WHO --name NAME
@@ -2245,6 +2252,15 @@ graphics card, a service of `card`'s.
   start of the machine before the programs that need it, and mounts it now. What is written in it is gone when the machine stops, or when `mount remove` runs; `mount
   remove` is refused while a program of `server-boot` still needs it. `mount list` and `mount status --path` say whether it is mounted and made at each start (`status`
   is 0 only then). The path is always `/run/NAME`, NAME of `a-z`, `0-9` and `_`. `mount add` and `mount remove` need root and are refused on a read-only system disk.
+- **`mount add --group GROUP`** (21 December 2026; qiang's Request 22): the memory disk belongs to that group instead of the owner's own, so that a group may read what is written in it:
+  give `--mode 2750` (setgid), and files made in it belong to the group too. The group must be on the machine (refused otherwise, nothing changed, as a missing owner is).
+- **`add --log-group GROUP`** (same date): the program's log may be read by that group. The unit gets `UMask=0027`, and the program's log folder `/data/work/WHO/boot` is given the group and the mode
+  2750, so a file of the log is made 0640. The group must be on the machine (refused, nothing changed, otherwise; a failure to give the folder takes the unit back). A sandboxed program's log is in its
+  memory disk, so the group is given there, by `mount add --group`. Nothing here makes the group: that is `server-setup service-account`.
+- **`add --only-if-exists PATH`** (same date): the unit starts only while that whole path is there (systemd's `ConditionPathExists=`). With the file missing systemd skips the start: no failure, no
+  restarts, nothing left in a failed state. `add` then says `not started: PATH is not there: it is started once the file is there`, and `status` and `list` say the same, not "stopped" or
+  "failed". The program is added all the same, and starts at once if the file is there. It is for a program that must run only while something is open: `cleanroom open` writes `/run/miao/open`,
+  and starts such programs after it (see `cleanroom`). Not for a file that comes and goes while the program runs: the condition is tried at each start, not afterwards.
 - **`add --sandbox SET`**: the program's unit gets systemd's sandbox: `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=yes`, `NoNewPrivileges=yes`,
   `PrivateDevices=no`, and `ReadWritePaths=` the set's memory disk and each path the set allows. The set is the file `/etc/card-sandbox/SET.conf` (root's, writable by no
   one else; read afresh at each `add`), which holds only `MEMORY=/run/NAME` (a memory disk `server-boot mount` made) and one `ALLOW=PATH` line for each path that may be written
@@ -2949,6 +2965,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 21 December 2026: **logs readable by a group, and a program that starts only while a file is there** (qiang's Request 22 and model-manager's ask; `server-boot`, `server-setup` and `cleanroom`).
+  New, all optional: `server-boot add --log-group GROUP` (the log folder gets the group and 2750, the unit `UMask=0027`) and `--only-if-exists PATH` (the unit starts only while the file is there: the
+  private page and `/run/miao/open`); `server-boot mount add --group GROUP` (a memory disk of that group, with `--mode 2750`); `server-setup log-folders --log-group GROUP` (auditd's log); `server-setup
+  service-account --read-journal` (the login also reads the journal). `cleanroom open` now also starts the programs added with `--only-if-exists /run/miao/open`, after the witness is written. A program
+  added before this change has no such lines and works as it did. Nothing here makes the group: that is `service-account`.
 - 21 December 2026: **`cleanroom open` and `close` run card as the owner of card's folder** when that is a user other than root (the service account `miao`): card refuses a services folder that is not its own user's, and files made by root in `miao`'s folder would have locked `miao` out. A card folder that is root's is as before.
 - 21 December 2026: **`server-job start --run-as USER`** (qiang's Request 22): the run goes as that user (its folder is chowned to it, the unit runs with `--uid`) in place of the ssh login; without the flag it is the login, as before.
 - 21 December 2026: **card refuses `SCOPE=yes` plainly when it is not root** (written by Miao, task 164): "SCOPE=yes in card.conf cannot start NAME: card runs as miao, not root, and systemd lets only root start a scope: take SCOPE out of card.conf" (exit 130), before turning linger on. On Miao leave `SCOPE` and `SHUTDOWN` out of card.conf.
