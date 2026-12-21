@@ -9,7 +9,6 @@ from conftest import STUBS
 
 from servertools import servercard
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def server_card(*args):
@@ -29,7 +28,6 @@ def sudo_log(site, monkeypatch, tmp_path):
     return calls
 
 
-@WAITING
 def test_status_runs_as_the_user_through_sudo_without_a_shell_and_prints_cards_words(site, sudo_log, capfd):
     site.card_state()
     assert server_card("--run-as", "miao", "status") == 0
@@ -42,7 +40,6 @@ def test_status_runs_as_the_user_through_sudo_without_a_shell_and_prints_cards_w
     assert sudo[:4] == ["-n", "-u", "miao", "--"] and sudo[-1] == "status"
 
 
-@WAITING
 def test_hands_every_argument_to_card_as_given_when_run_as_a_user(site, sudo_log, record):
     site.card_state()
     awkward = ["it's", "a b", "$HOME `id`", "back\\slash", "new\nline", "Zoë", ""]
@@ -51,7 +48,6 @@ def test_hands_every_argument_to_card_as_given_when_run_as_a_user(site, sudo_log
     assert record.read_bytes().decode("utf-8").split("\0")[:-1] == awkward
 
 
-@WAITING
 def test_cards_own_exit_code_is_passed_on_when_run_as_a_user(site, sudo_log, capfd):
     site.card_state()
     assert server_card("--run-as", "miao", "wait", "99") == 125
@@ -65,7 +61,6 @@ def test_without_run_as_the_command_is_not_wrapped_in_sudo(site, sudo_log):
     assert shlex.split(site.ssh_calls()[0][-1])[0] != "sudo"
 
 
-@WAITING
 @pytest.mark.parametrize("value", ["Miao", "mi ao", "mi;ao", "1miao", "", "a" * 32])
 def test_a_user_name_that_is_not_one_is_refused_before_any_connection(site, sudo_log, capfd, value):
     assert server_card("--run-as", value, "status") == 2
@@ -74,7 +69,6 @@ def test_a_user_name_that_is_not_one_is_refused_before_any_connection(site, sudo
     assert site.ssh_calls() == []
 
 
-@WAITING
 @pytest.mark.parametrize("verb", ["install", "bundle"])
 def test_run_as_is_refused_for_install_and_bundle(site, sudo_log, capfd, verb):
     assert server_card("--run-as", "miao", verb) == 2
@@ -88,7 +82,6 @@ def test_a_shortened_run_as_is_refused(site, sudo_log):
     assert site.ssh_calls() == []
 
 
-@WAITING
 def test_the_help_names_run_as(capfd):
     assert server_card("--help") == 0
     assert "--run-as USER" in capfd.readouterr().out

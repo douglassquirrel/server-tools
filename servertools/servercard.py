@@ -47,11 +47,13 @@ def build_parser():
         description="Take and release the card on a server from the Mac: runs card's own verbs "
                     "(status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, install, bundle) on the server "
                     "named in the settings file, over ssh, and passes back what card says.",
-        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
+        epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
                                            "else servers.conf here)")
     parser.add_argument("--server", metavar="NAME",
                         help="the server (default: the only one in the settings file)")
+    parser.add_argument("--run-as", metavar="USER", default=None,
+                        help="run card's own verb on the server as this user, through sudo -n (not install or bundle)")
     parser.add_argument("verb", metavar="VERB", help="one of card's verbs: " + ", ".join(VERBS))
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
@@ -371,6 +373,12 @@ def main(argv):
         if args.verb not in VERBS:
             raise Refused(f"server-card: '{args.verb}' is not a verb of card: the verbs are "
                           f"{', '.join(VERBS[:-1])} and {VERBS[-1]}", 2)
+        if args.run_as is not None:
+            problem = servers.run_as_problem(args.run_as)
+            if problem:
+                raise Refused(f"server-card: --run-as {args.run_as}: {problem}", 2)
+            if args.verb in ("install", "bundle"):
+                raise Refused("server-card: --run-as is for card's own verbs, not install or bundle", 2)
         if args.verb == "bundle":
             return servercardbundle.run(args.arguments, sys.modules[__name__])
         settings, name, server = server_for(args)
@@ -379,7 +387,10 @@ def main(argv):
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
-    command = servers.remote(server["card"] + [args.verb] + args.arguments)
+    if args.run_as is not None:
+        command = servers.remote(["sudo", "-n", "-u", args.run_as, "--"] + server["card"] + [args.verb] + args.arguments)
+    else:
+        command = servers.remote(server["card"] + [args.verb] + args.arguments)
     done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
                           check=False)
     if done.returncode == 255:
