@@ -1,6 +1,7 @@
 """server-boot: one program of a project's kept running from the machine's start, as a systemd unit of ours: added, looked at, stopped, started, and taken
 away. On the machine itself. PLAN.md, Settled 155, says what it does."""
 import functools
+import grp
 import json
 import os
 import pwd
@@ -18,10 +19,10 @@ from servertools.serverplace import last_line
 
 ROOT = Path("/")
 # What add is given: env is a list of "KEY=VALUE", stop_wait whole seconds, argv the program's whole path and its arguments.
-Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox", defaults=(None,))
+Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox log_group only_if", defaults=(None, None, None))
 UNITS = "etc/systemd/system"
 PREFIX = "# server-boot "
-SHOW = "ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MainPID,NRestarts,ExecMainCode,ExecMainStatus"
+SHOW = "ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MainPID,NRestarts,ExecMainCode,ExecMainStatus,ConditionResult"
 AGAIN = "server-boot --here start"
 NOT_THERE = "there is no such program: server-boot --here list says what there is"
 NOT_MOUNTED = "/data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), then server-boot --here start"
@@ -167,6 +168,12 @@ def _show_unit(unit):
         key, equals, value = line.partition("=")
         if equals:
             fields[key] = value
+    try:
+        meta = _parse_meta(_unit_path(*unit[len("server-boot-"):-len(".service")].split(".", 1)))
+        if "only_if" in meta:
+            fields["OnlyIf"] = meta["only_if"]
+    except Exception:
+        pass
     return fields
 
 
@@ -240,6 +247,9 @@ def _how_words(fields):
     if active == "failed":
         return f"not running: it ended 5 times within a minute (the last time {how}), and is left stopped: {AGAIN} tries again", False
     if active == "inactive":
+        if fields.get("ConditionResult") == "no" and "OnlyIf" in fields:
+            path = fields["OnlyIf"]
+            return f"not started: {path} is not there: it is started once the file is there", False
         return f"not running: stopped, until the machine's next start or {AGAIN}", False
     return f"not running: systemd says {active}, {sub}: look again in a moment", False
 
@@ -265,22 +275,26 @@ def _unit_text(program, sset=None):
     if sset:
         meta["sandbox"] = program.sandbox
         meta["memory"] = sset.memory
+    if program.log_group:
+        meta["log_group"] = program.log_group
+    if program.only_if:
+        meta["only_if"] = program.only_if
     requires = "RequiresMountsFor=/data/work" + (f" {sset.memory}" if sset else "")
-    out_lines = [
-        f"{PREFIX}{json.dumps(meta)}",
-        "# Written by server-tools' server-boot add: take it away with server-boot remove.",
-        "[Unit]", f"Description=server-boot: {program.who}/{program.name}", requires,
-        "StartLimitIntervalSec=60", "StartLimitBurst=5", "",
-        "[Service]", f"User={program.user}", f"WorkingDirectory={program.folder.replace('%', '%%')}",
-        *(f"Environment={_quote(item)}" for item in program.env),
-        f"ExecStart={' '.join(_quote(word, dollar=True) for word in program.argv)}",
-        "Restart=always", "RestartSec=5", f"TimeoutStopSec={program.stop_wait}",
-    ]
+    lines = [f"{PREFIX}{json.dumps(meta)}", "# Written by server-tools' server-boot add: take it away with server-boot remove.", "[Unit]",
+             f"Description=server-boot: {program.who}/{program.name}", requires]
+    if program.only_if:
+        lines.append(f"ConditionPathExists={program.only_if}")
+    lines.extend(["StartLimitIntervalSec=60", "StartLimitBurst=5", "", "[Service]", f"User={program.user}",
+                  f"WorkingDirectory={program.folder.replace('%', '%%')}", *(f"Environment={_quote(item)}" for item in program.env),
+                  f"ExecStart={' '.join(_quote(word, dollar=True) for word in program.argv)}", "Restart=always", "RestartSec=5",
+                  f"TimeoutStopSec={program.stop_wait}"])
+    if program.log_group:
+        lines.append("UMask=0027")
     if sset:
-        out_lines.extend(sandboxset.properties(sset))
-    out_lines.append(f"StandardOutput=append:{_shown(_output_path(program, sset))}")
-    out_lines.extend(["StandardError=inherit", "", "[Install]", "WantedBy=multi-user.target", ""])
-    return "\n".join(out_lines)
+        lines.extend(sandboxset.properties(sset))
+    lines.append(f"StandardOutput=append:{_shown(_output_path(program, sset))}")
+    lines.extend(["StandardError=inherit", "", "[Install]", "WantedBy=multi-user.target", ""])
+    return "\n".join(lines)
 
 
 def _parse_meta(unit_file):
@@ -309,6 +323,11 @@ def _why_not(program):
     path = ROOT / program.argv[0].lstrip("/")
     if not path.is_file() or not os.access(path, os.X_OK):
         raise _refused(f"there is no program {program.argv[0]} that can be run")
+    if program.log_group:
+        try:
+            grp.getgrnam(program.log_group)
+        except KeyError:
+            raise _refused(f"there is no group {program.log_group} on this machine") from None
 
 
 def _check_sandbox(program):
@@ -349,11 +368,20 @@ def _write(program, unit_file, text, sset=None):
     except OSError as error:
         raise _Failed(f"{_shown(unit_file)} cannot be written: {error.strerror}; nothing was changed") from None
     if not sset:
+        boot_folder = _log_path(program.who, program.name).parent
         try:
-            _log_path(program.who, program.name).parent.mkdir(parents=True, exist_ok=True)
+            boot_folder.mkdir(parents=True, exist_ok=True)
         except OSError as error:
             unit_file.unlink()
             raise _Failed(f"/data/work/{program.who}/boot cannot be made: {error.strerror}; the unit was taken back, so nothing is changed") from None
+        if program.log_group:
+            try:
+                gid = grp.getgrnam(program.log_group).gr_gid
+                os.chown(boot_folder, -1, gid)
+                os.chmod(boot_folder, 0o2750)
+            except OSError as error:
+                unit_file.unlink()
+                raise _Failed(f"/data/work/{program.who}/boot cannot be given to the group {program.log_group}: {error.strerror}; the unit was taken back, so nothing is changed") from None
     unit = _unit_name(program.who, program.name)
     try:
         _called("daemon-reload")
@@ -369,10 +397,13 @@ def _after_start(who, name, added=False):
     """Look at the program a moment after it was started: how it is, in words; a _Failed (250) if it does not run."""
     sleep(3)
     try:
-        words, running = _how_words(_show_unit(_unit_name(who, name)))
+        fields = _show_unit(_unit_name(who, name))
+        words, running = _how_words(fields)
     except _Failed as failed:
         raise _Failed(f"{failed.words}; it was added: look again with status" if added else failed.words) from None
     if not running:
+        if fields.get("ConditionResult") == "no" and "OnlyIf" in fields:
+            return words
         raise _Failed(f"{words}; its output: {_shown(_output_of(who, name))}", 250)
     return words
 
@@ -449,8 +480,7 @@ def status(who, name):
     if enabled:
         _say("status", who, name, f"starts with the machine, as {meta['user']}, in {meta['folder']}: {shlex.join(meta['program'])}")
     else:
-        _say("status", who, name, f"does NOT start with the machine (systemd says {fields.get('UnitFileState', '')}): "
-             "remove it and add it again")
+        _say("status", who, name, f"does NOT start with the machine (systemd says {fields.get('UnitFileState', '')}): remove it and add it again")
     sandbox = meta.get("sandbox")
     if sandbox:
         _say("status", who, name, f"sandboxed by {sandbox}: it may write only in the memory disk {memory} and where its set allows")
@@ -459,7 +489,11 @@ def status(who, name):
         _say("status", who, name, f"its output goes to {_shown(out_path)} (memory: gone when the machine stops)")
     else:
         _say("status", who, name, f"its output goes to {_shown(out_path)}")
-    return 0 if running and enabled else 250
+    if running and enabled:
+        return 0
+    if not running and fields.get("ConditionResult") == "no" and "OnlyIf" in fields:
+        return 0
+    return 250
 
 
 @_verb("stop", _by_name)

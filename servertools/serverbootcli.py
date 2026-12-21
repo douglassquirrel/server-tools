@@ -10,6 +10,12 @@ KEY_VALUE = r"[A-Za-z_][A-Za-z0-9_]*=.*"
 NOT_IN_A_PATH = "$%\\\"'"
 LONGEST_WAIT = 10 * 60
 
+
+GROUP_NAME = r"[a-z][a-z0-9_-]*"
+
+
+PATH_PATTERN = r"/[A-Za-z0-9_+-][A-Za-z0-9_.+/-]*"
+
 EXIT_CODES = """exit codes:
   0    done (for status: it runs, and starts with the machine)
   2    bad arguments
@@ -19,7 +25,7 @@ EXIT_CODES = """exit codes:
   250  it is not running, or does not start with the machine"""
 
 USAGE_LINES = [
-    "server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--dry-run] -- PROGRAM [ARG...]",
+    "server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]",
     "server-boot --here list [--who WHO]",
     "server-boot --here status --who WHO --name NAME",
     "server-boot --here stop|start|restart --who WHO --name NAME",
@@ -82,6 +88,25 @@ def _check_env(args):
     for item in args.env:
         if not re.fullmatch(KEY_VALUE, item, re.DOTALL):
             return _refuse(f"--env {item}: give KEY=VALUE, the key of letters, digits and _, not beginning with a digit")
+    return True
+
+
+def _check_log_group(args):
+    """Refuse a --log-group that is no group name."""
+    if args.log_group is None:
+        return True
+    if re.fullmatch(GROUP_NAME, args.log_group):
+        return True
+    return _refuse(f"--log-group {args.log_group}: give a group name (a-z, 0-9, _ and -)")
+
+
+def _check_only_if_exists(args):
+    """Refuse an --only-if-exists that is not a whole plain path."""
+    value = args.only_if_exists
+    if value is None:
+        return True
+    if not re.fullmatch(PATH_PATTERN, value) or "//" in value or ".." in value.split("/") or value.endswith("/"):
+        return _refuse(f"--only-if-exists {value}: give a whole path of plain characters (letters, digits, _ . + - and /), such as /run/miao/open")
     return True
 
 
@@ -179,6 +204,8 @@ def _add_add(subparsers):
     parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE", help="a variable for it; may be given again; no secret")
     parser.add_argument("--stop-wait", default="30s", metavar="TIME", help="how long it is given to end, before it is killed (default 30s)")
     parser.add_argument("--sandbox", metavar="SET", default=None, help="the sandbox the program runs in, a set of /etc/card-sandbox/SET.conf; its output goes to the memory disk")
+    parser.add_argument("--log-group", metavar="GROUP", default=None, help="the group that may read its logs: its folder boot gets this group and the mode 2750, and the unit a umask of 0027")
+    parser.add_argument("--only-if-exists", metavar="PATH", default=None, help="a whole path: it starts only while that file is there")
     parser.add_argument("--dry-run", action="store_true", help="show the unit, and change nothing")
     parser.add_argument("program", nargs=argparse.REMAINDER, help="-- and the program's whole path, with its arguments")
 
@@ -241,6 +268,8 @@ def _are_right(args):
             return False
         if args.sandbox is not None and not _check_name(args.sandbox, "sandbox"):
             return False
+        if not _check_log_group(args) or not _check_only_if_exists(args):
+            return False
     return args.verb != "log" or _check_lines(args)
 
 
@@ -250,7 +279,8 @@ def _hand_over(args):
         return _handle_mount(args)
     if args.verb == "add":
         folder = args.folder or f"/data/work/{args.who}"
-        program = serverboot.Program(args.who, args.name, args.user, folder, args.env, args.stop_wait_seconds, args.program, args.sandbox)
+        program = serverboot.Program(args.who, args.name, args.user, folder, args.env, args.stop_wait_seconds, args.program, args.sandbox,
+                                     log_group=args.log_group, only_if=args.only_if_exists)
         return serverboot.add(program, args.dry_run)
     if args.verb == "list":
         return serverboot.list_all(args.who)

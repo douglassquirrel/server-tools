@@ -112,34 +112,28 @@ def test_the_program_says_its_help():
         assert words in done.stdout
 
 
-# --log-group GROUP and --only-if-exists PATH for add (Settled 191; fix (d) and (f)). Waiting for Miao (task 169).
-
-import os
-
-waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+# --log-group GROUP and --only-if-exists PATH for add (Settled 191; fix (d) and (f)). Written by Miao (task 169).
 
 
-@waiting_for_miao
+
+
 def test_the_log_group_and_the_condition_are_handed_over_in_the_program(calls):
     assert boot(*ADD, "--log-group", "miao-logs", "--only-if-exists", "/run/miao/open", "--", "/opt/page") == 250
     program = calls[0][1]
     assert (program.log_group, program.only_if, program.argv) == ("miao-logs", "/run/miao/open", ["/opt/page"])
 
 
-@waiting_for_miao
 def test_without_them_the_program_has_neither(calls):
     assert boot(*ADD, "--", "/opt/page") == 250
     assert (calls[0][1].log_group, calls[0][1].only_if) == (None, None)
 
 
-@waiting_for_miao
 @pytest.mark.parametrize("name", ["A B", "", "miao;ls", "$X", "-x"])
 def test_a_log_group_that_is_not_a_name_is_refused_with_2(calls, capfd, name):
     assert boot(*ADD, f"--log-group={name}", "--", "/opt/page") == 2
     assert capfd.readouterr().err.endswith(f"--log-group {name}: give a group name (a-z, 0-9, _ and -)\n") and calls == []
 
 
-@waiting_for_miao
 @pytest.mark.parametrize("path", ["run/miao/open", "/run/mi ao", "/x/../y", "/", "//x", "", "/run/$X", "/run/x/"])
 def test_an_only_if_exists_that_is_not_a_whole_plain_path_is_refused_with_2(calls, capfd, path):
     assert boot(*ADD, f"--only-if-exists={path}", "--", "/opt/page") == 2
@@ -147,13 +141,11 @@ def test_an_only_if_exists_that_is_not_a_whole_plain_path_is_refused_with_2(call
     assert calls == []
 
 
-@waiting_for_miao
 def test_the_two_flags_are_for_add_only(calls, capfd):
     assert boot("status", *WHO, "--only-if-exists", "/run/x") == 2
     assert "unrecognized arguments" in capfd.readouterr().err
 
 
-@waiting_for_miao
 def test_help_names_the_two_flags(capfd):
     assert boot("--help") == 0
     assert "[--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]" in capfd.readouterr().out
