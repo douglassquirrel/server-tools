@@ -80,7 +80,6 @@ def test_any_command_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_b
     assert found == [(args, {"any_command": True}), (args, {"read_journal": True, "any_command": True}), (args, {})]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_home_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_before(site, monkeypatch):
     found = []
     monkeypatch.setattr(serveraccount, "service_account", lambda *args, **kw: found.append((args, kw)) or 230)

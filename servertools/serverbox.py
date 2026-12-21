@@ -45,7 +45,7 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup log-folders status --here\n"
          "server-setup no-traces on|off --here [--dry-run]\n"
          "server-setup no-traces status --here\n"
-         "server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--dry-run]")
+         "server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--home FOLDER] [--dry-run]")
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
@@ -134,6 +134,7 @@ def _add_service_account_flags(parser):
     parser.add_argument("--card", metavar="PATH", required=True, help="the whole path of the card program on this machine")
     parser.add_argument("--read-journal", action="store_true", help="also put the login in the group systemd-journal, which reads the journal")
     parser.add_argument("--any-command", action="store_true", help="the login may run any command as the account, not only card (the rule says ALL; --card is still given and checked)")
+    parser.add_argument("--home", metavar="FOLDER", default=None, help="the account's home: a folder made root's and not writable by the account, so that a program run as the account finds its settings there (default: no home, /nonexistent)")
     parser.add_argument("--dry-run", action="store_true", help="say what would be done, and change nothing")
 
 
@@ -348,6 +349,8 @@ def run_here(args, now):
         more = {"read_journal": True} if args.read_journal else {}
         if args.any_command:
             more["any_command"] = True
+        if args.home is not None:
+            more["home"] = args.home
         return serveraccount.service_account(args.user, args.log_group, args.login, args.card, args.dry_run, **more)
     if args.verb == "accept":
         if args.burn_in:
