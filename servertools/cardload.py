@@ -33,11 +33,19 @@ def running_user():
 START_LIMIT = 120
 
 
+def _service_env():
+    """The environment for a service command: SHELL=/bin/sh when the current one is a login shell that does not sign in."""
+    env = dict(os.environ)
+    if env.get("SHELL", "").endswith(("/nologin", "/false")):
+        env["SHELL"] = "/bin/sh"
+    return env
+
+
 def _run_limited(cmd, limit):
     """Run cmd with limit; return exit code. Kills process group on timeout."""
     proc = subprocess.Popen(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True)
+        start_new_session=True, env=_service_env())
     try:
         return proc.wait(timeout=limit)
     except subprocess.TimeoutExpired:

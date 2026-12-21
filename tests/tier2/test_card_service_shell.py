@@ -8,7 +8,6 @@ import shlex
 import pytest
 from conftest import STUBS, card_main, write_state
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOLOGIN = str(STUBS / "shells" / "nologin")
 RECORD = str(STUBS / "record-args")
 
@@ -46,7 +45,6 @@ def words(marks):
     return [line.split(" ", 1) for line in (marks / "log").read_text(encoding="utf-8").splitlines()]
 
 
-@WAITING
 @pytest.mark.parametrize("shell", ["/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false"])
 def test_start_health_and_stop_see_a_real_shell_when_card_is_run_by_a_user_who_cannot_sign_in(clock, folder, marks, record, monkeypatch, shell):
     monkeypatch.setenv("SHELL", shell)
@@ -79,7 +77,6 @@ def test_cards_own_environment_and_the_other_variables_are_not_changed(clock, fo
     assert start_line == f"start kept {os.environ.get('HOME', '')}".rstrip()
 
 
-@WAITING
 def test_a_one_string_tmux_start_works_for_a_user_whose_shell_is_nologin(clock, folder, marks, record, monkeypatch):
     """The fault of 21 December 2026, in a stand-in tmux: the string is run through $SHELL -c, and nologin never runs it."""
     monkeypatch.setenv("SHELL", NOLOGIN)
