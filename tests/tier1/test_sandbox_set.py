@@ -5,7 +5,7 @@ The set file `/etc/card-sandbox/NAME.conf` holds only `MEMORY=/run/NAME` (the me
 for each path that may be written besides it. The properties themselves are fixed in code, so no file can weaken the sandbox. Both
 server-boot (the unit's lines) and card (the `-p` words of a transient unit) take them from `sandboxset.properties`.
 
-The module servertools/sandboxset.py does not exist yet: each test imports it itself, so each one fails (is an expected failure) until it does."""
+The module servertools/sandboxset.py: each test imports it itself. One test still waits for a mend (see its mark)."""
 import os
 import stat
 
@@ -53,24 +53,20 @@ def refusal(text, name="casual"):
 
 # parse_set
 
-@WAITING
 def test_reads_a_set():
     assert sandboxset().parse_set(GOOD, "casual") == sandboxset().SandboxSet(
         "casual", "/run/casual", ["/data/work/model-manager-tools/cache", "/data/card-queue", "/data/hf/modules"])
 
 
-@WAITING
 def test_a_set_may_allow_nothing_besides_its_memory():
     assert sandboxset().parse_set("MEMORY=/run/film\n", "film") == sandboxset().SandboxSet("film", "/run/film", [])
 
 
-@WAITING
 def test_comment_and_blank_lines_of_a_set_are_skipped_and_a_value_may_be_quoted():
     assert sandboxset().parse_set('  # one\n\nMEMORY = "/run/casual"\n\t# two\nALLOW=\'/data/a\'\n', "casual") == sandboxset().SandboxSet(
         "casual", "/run/casual", ["/data/a"])
 
 
-@WAITING
 @pytest.mark.parametrize("text, words", [
     ("MEMORY=/run/casual\njust words\n", "casual.conf line 2: not KEY=value: 'just words'"),
     ("MEMORY=/run/casual\nCOLOUR=red\n", "casual.conf line 2: unknown setting 'COLOUR': a set has MEMORY and ALLOW"),
@@ -91,7 +87,6 @@ def test_refuses_a_set_that_is_wrong_naming_its_line(text, words):
     assert refusal(text) == f"sandbox set casual: {words}"
 
 
-@WAITING
 def test_the_message_is_carried_whole_in_the_error():
     with pytest.raises(sandboxset().SandboxSetError) as caught:
         sandboxset().parse_set("COLOUR=red\n", "casual")
@@ -100,7 +95,6 @@ def test_the_message_is_carried_whole_in_the_error():
 
 # properties
 
-@WAITING
 def test_the_properties_are_fixed_and_the_writable_paths_are_the_memory_and_the_allow_list():
     sset = sandboxset().SandboxSet("casual", "/run/casual", ["/data/work/model-manager-tools/cache", "/data/card-queue"])
     assert sandboxset().properties(sset) == [
@@ -108,12 +102,10 @@ def test_the_properties_are_fixed_and_the_writable_paths_are_the_memory_and_the_
         "ReadWritePaths=/run/casual /data/work/model-manager-tools/cache /data/card-queue"]
 
 
-@WAITING
 def test_with_nothing_allowed_the_only_writable_path_is_the_memory():
     assert sandboxset().properties(sandboxset().SandboxSet("film", "/run/film", []))[-1] == "ReadWritePaths=/run/film"
 
 
-@WAITING
 def test_the_name_of_a_set_is_a_plain_name():
     assert [sandboxset().valid_name(name) for name in ("casual", "a", "film-2", "9x", "x" * 40)] == [True] * 5
     assert [sandboxset().valid_name(name) for name in ("", "Casual", "-a", "a b", "a/b", "../x", "x" * 41, "a_b", "é")] == [False] * 9
@@ -121,7 +113,6 @@ def test_the_name_of_a_set_is_a_plain_name():
 
 # read_set
 
-@WAITING
 def test_reads_a_set_file_from_the_folder(folder):
     write_set(folder)
     assert sandboxset().read_set("casual") == sandboxset().parse_set(GOOD, "casual")
@@ -135,7 +126,6 @@ def test_a_set_with_no_file_says_where_it_looked_and_what_to_write(folder):
                                    "and an ALLOW=PATH line for each path that may be written besides")
 
 
-@WAITING
 def test_a_set_file_that_is_a_link_is_refused(folder, tmp_path):
     real = tmp_path / "real.conf"
     real.write_text(GOOD, encoding="utf-8")
@@ -146,7 +136,6 @@ def test_a_set_file_that_is_a_link_is_refused(folder, tmp_path):
 
 
 @pytest.mark.parametrize("mode", [0o664, 0o646, 0o666])
-@WAITING
 def test_a_set_file_others_can_write_is_refused(folder, mode):
     write_set(folder, mode=mode)
     with pytest.raises(sandboxset().SandboxSetError) as caught:
@@ -155,7 +144,6 @@ def test_a_set_file_others_can_write_is_refused(folder, mode):
     assert stat.S_IMODE(os.stat(folder / "casual.conf").st_mode) == mode  # never mended by reading it
 
 
-@WAITING
 def test_a_set_file_of_another_user_is_refused(folder, monkeypatch):
     write_set(folder)
     monkeypatch.setattr(os, "getuid", lambda: os.stat(folder / "casual.conf").st_uid + 1)
@@ -164,7 +152,6 @@ def test_a_set_file_of_another_user_is_refused(folder, monkeypatch):
     assert caught.value.message == "sandbox set casual: casual.conf can be written by others than the user running this: no set is read from it"
 
 
-@WAITING
 def test_a_set_file_with_a_wrong_line_names_the_line(folder):
     write_set(folder, "MEMORY=/run/casual\nCOLOUR=red\n")
     with pytest.raises(sandboxset().SandboxSetError) as caught:
@@ -172,14 +159,12 @@ def test_a_set_file_with_a_wrong_line_names_the_line(folder):
     assert caught.value.message == "sandbox set casual: casual.conf line 2: unknown setting 'COLOUR': a set has MEMORY and ALLOW"
 
 
-@WAITING
 def test_a_name_that_is_no_name_is_refused_before_any_file_is_looked_for(folder):
     with pytest.raises(sandboxset().SandboxSetError) as caught:
         sandboxset().read_set("../casual")
     assert caught.value.message == "sandbox set ../casual: not a set name: give 1 to 40 of a-z, 0-9 and -, beginning with a letter or digit"
 
 
-@WAITING
 def test_a_file_that_is_not_text_is_refused_plainly(folder):
     (folder / "casual.conf").write_bytes(b"MEMORY=/run/casual\n\xff\xfe\n")
     os.chmod(folder / "casual.conf", 0o644)
