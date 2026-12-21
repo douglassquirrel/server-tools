@@ -129,7 +129,7 @@ def parse_service_line(line, number, name):
 
 
 def check_service_folder(folder_path):
-    """Check that the services folder exists and is safe. Returns path or raises CardError."""
+    """Check that the services folder exists and is safe (owned by card's user or root, not writable by group/others). Returns path or raises CardError."""
     if not folder_path.exists():
         raise CardError(f"card: the SERVICES folder {folder_path} does not exist", 120)
 
@@ -138,7 +138,7 @@ def check_service_folder(folder_path):
         raise CardError(f"card: the SERVICES folder {folder_path} does not exist", 120)
 
     uid = os.getuid()
-    if st.st_uid != uid:
+    if st.st_uid != uid and st.st_uid != 0:
         raise CardError(f"card: the SERVICES folder {folder_path} can be written by others than card's user: no service in it is used", 129)
 
     mode = st.st_mode
@@ -149,7 +149,7 @@ def check_service_folder(folder_path):
 
 
 def check_service_file(file_path):
-    """Check that the service file is safe. Returns True if usable, False if unusable (logging reason)."""
+    """Check that the service file is safe (owned by card's user or root, not writable by group/others). Returns True if usable, False if unusable (logging reason)."""
     name = file_path.stem
 
     if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$', name):
@@ -164,7 +164,7 @@ def check_service_file(file_path):
         return False, f"{file_path.name} is a link, not a plain file"
 
     uid = os.getuid()
-    if st.st_uid != uid:
+    if st.st_uid != uid and st.st_uid != 0:
         return False, f"{file_path.name} can be written by others than card's user"
 
     mode = st.st_mode

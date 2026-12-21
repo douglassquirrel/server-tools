@@ -10,9 +10,6 @@ import pytest
 from conftest import card_main
 from test_card_uses import service
 
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
-
 CARD_USER = 4747
 
 
