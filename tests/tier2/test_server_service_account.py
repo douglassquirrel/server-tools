@@ -283,3 +283,59 @@ def test_a_dry_run_with_read_journal_says_it(machine, capfd):
     machine.append("group", JOURNAL_GROUP)
     assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, True, read_journal=True) == 0
     assert "squirrel: would be put in the group systemd-journal, so that it reads the journal" in capfd.readouterr().out and machine.calls() == []
+
+
+# --any-command (Request 24 round 2: qiang's question of 21 December 2026, Squirrel: "widen squirrel's rule to run any command as miao"): the rule names no program
+
+ANY_RULE = ("# server-tools' server-setup service-account: squirrel may run any command as miao without a password. Remove this file to take it away.\n"
+            "squirrel ALL=(miao) NOPASSWD: ALL\n")
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def run_any(dry_run=False):
+    return serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, dry_run, any_command=True)
+
+
+@WAITING
+def test_any_command_writes_a_rule_that_lets_the_login_run_any_command_as_the_account(machine, capfd):
+    assert run_any() == 0
+    assert machine.rule() == ANY_RULE
+    assert stat.S_IMODE((machine.root / FILE).stat().st_mode) == 0o440
+    assert (machine.log.parent / "calls.saw").read_text(encoding="utf-8") == ANY_RULE
+    assert capfd.readouterr().out.splitlines()[-2] == (f"server-setup: here: service-account: {'/' + FILE}: written (squirrel may run any command as miao, "
+                                                      "with no password, and nothing else as root)")
+    assert machine.calls()[:3] == MAKE
+
+
+@WAITING
+def test_any_command_run_again_changes_nothing(machine, capfd):
+    machine.all_there()
+    (machine.root / FILE).write_text(ANY_RULE, encoding="utf-8")
+    assert run_any() == 0
+    assert machine.calls() == [] and "nothing to do" in capfd.readouterr().out
+
+
+@WAITING
+def test_the_card_only_rule_is_replaced_by_the_wider_one_and_said(machine, capfd):
+    machine.all_there()
+    assert machine.rule() == RULE
+    assert run_any() == 0
+    assert machine.rule() == ANY_RULE
+    assert (f"{'/' + FILE}: written, in place of one that said something else (squirrel may run any command as miao, with no password, and nothing else as root)"
+            in capfd.readouterr().out)
+
+
+def test_run_without_any_command_puts_the_card_only_rule_back_and_says_so(machine, capfd):
+    machine.all_there()
+    (machine.root / FILE).write_text(ANY_RULE, encoding="utf-8")
+    assert run() == 0
+    assert machine.rule() == RULE
+    assert "in place of one that said something else" in capfd.readouterr().out
+
+
+@WAITING
+def test_a_dry_run_with_any_command_says_it_and_changes_nothing(machine, capfd):
+    machine.all_there()
+    assert run_any(dry_run=True) == 0
+    assert "would be written, in place of one that said something else (squirrel may run any command as miao" in capfd.readouterr().out
+    assert machine.rule() == RULE and machine.calls() == []
