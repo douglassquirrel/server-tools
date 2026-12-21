@@ -47,3 +47,15 @@ def test_the_command_arrives_whole_whatever_it_holds(command):
 @WAITING
 def test_the_user_name_is_one_word_of_the_command_never_pasted_into_it():
     assert shlex.split(last(dict(SERVER, run_as="a b"), "true")) == ["sudo", "-n", "-u", "a b", "--", "sh", "-c", "true"]
+
+
+@WAITING
+@pytest.mark.parametrize("name", ["miao", "a", "a-b_c9", "a" * 31, "z9"])
+def test_a_plain_user_name_has_no_problem(name):
+    assert servers.run_as_problem(name) is None
+
+
+@WAITING
+@pytest.mark.parametrize("name", ["", "Miao", "1miao", "-x", "mi ao", "miao;id", "$(id)", "a" * 32, "zoë", "miao\n"])
+def test_a_name_that_is_not_plain_has_the_one_problem_in_words(name):
+    assert servers.run_as_problem(name) == "give 1 to 31 of a-z, 0-9, _ and -, beginning with a letter"
