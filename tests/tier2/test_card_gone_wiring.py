@@ -2,7 +2,7 @@
 (finding E of round 2 of Request 24; plan: requests/plan-card-stale-loaded-2026-12-21.md). The function itself is tested in test_card_gone.py;
 here it is a recorder."""
 import pytest
-from conftest import card_main, read_state
+from conftest import card_main
 
 from servertools import cardjobs
 
@@ -14,7 +14,7 @@ def calls(monkeypatch):
     found = []
 
     def record(folder, job, clock):
-        state = read_state(folder)
+        state = folder.load()
         found.append((job["id"], [other["state"] for other in state["jobs"] if other["id"] == job["id"]], len(state["ended"])))
         return []
     monkeypatch.setattr(cardjobs, "forget_gone_services", record, raising=False)
