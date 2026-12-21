@@ -481,7 +481,7 @@ $ ./card services --json
 Before a job runs, `card run` stops the loaded services the job neither uses nor keeps, and starts those
 it uses that do not answer (see "card run"). Because `START` and `STOP`
 will run as `card`'s own user, a file anyone else could change is never used: the folder and each
-file must be owned by that user and not writable by group or others, and each file must be a plain
+file must be owned by that user **or by root** (21 December 2026: a release's `services/` folder, which root owns so that the service account cannot change its own code, can be the folder; a third user's is never used) and not writable by group or others, and each file must be a plain
 file, not a link. NAME is letters, digits, `.`, `_` and `-`, starting with a letter or digit; other
 files in the folder are passed over.
 

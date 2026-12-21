@@ -1,13 +1,9 @@
 """Tier 2: cardstatus.command_log, the card verb `log JOB` (qiang's Request 24, round 1, finding F3; Squirrel, 21 December 2026: "3 verb for a log"): the kept output of a job,
 printed on stdout whether the job waits, runs or has ended, and never waited for (card wait JOB --output waits for the end). Miao task 173; PLAN.md, open question 123."""
 import argparse
-import os
 
 import pytest
 from conftest import other_job, write_state
-
-if os.environ.get("LMT_MIAO_TESTS") != "1":
-    pytest.skip("waiting for Miao", allow_module_level=True)
 
 from servertools import card, cardstatus
 

@@ -189,6 +189,21 @@ def command_wait(folder, args, clock):
     return run_code(entry)
 
 
+def command_log(folder, args, clock):
+    """card log: print the kept output of a job on stdout, whether it waits, runs or has ended; never wait for it."""
+    state = looking(folder, clock.now())
+    if not any(job["id"] == args.job for job in state["jobs"]) and not end_of(state, args.job):
+        raise no_such_job(args.job)
+    path = folder.output_path(args.job)
+    if path.exists():
+        sys.stdout.flush()
+        sys.stdout.buffer.write(path.read_bytes())
+        sys.stdout.buffer.flush()
+    else:
+        say(f"job {args.job} kept no output.")
+    return 0
+
+
 def command_usage(folder, args, clock):
     """card usage: the card's finished use, summed by name, from the log of use. Reads only."""
     since = None
