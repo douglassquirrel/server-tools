@@ -168,3 +168,39 @@ def test_a_file_that_is_not_text_is_refused_plainly(folder):
     with pytest.raises(sandboxset().SandboxSetError) as caught:
         sandboxset().read_set("casual")
     assert caught.value.message == "sandbox set casual: casual.conf is not text (UTF-8)"
+
+
+# a set file of root's, read by a user who is not root (the non-root rehearsal of 21 December 2026)
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+def as_root_owned(monkeypatch, path):
+    """Make the file look as if root owned it, and the one reading it as another user: lstat says uid 0 for that path, getuid says 4242."""
+    real = os.lstat
+
+    def lstat(target, *args, **kwargs):
+        found = real(target, *args, **kwargs)
+        if os.fspath(target) != os.fspath(path):
+            return found
+        fields = list(found)
+        fields[stat.ST_UID] = 0
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    monkeypatch.setattr(os, "getuid", lambda: 4242)
+
+
+@WAITING
+def test_a_set_file_of_root_is_read_by_a_user_who_is_not_root(folder, monkeypatch):
+    path = write_set(folder)
+    as_root_owned(monkeypatch, path)
+    assert sandboxset().read_set("casual") == sandboxset().parse_set(GOOD, "casual")
+
+
+@pytest.mark.parametrize("mode", [0o664, 0o646])
+def test_a_set_file_of_root_that_others_can_write_is_refused_all_the_same(folder, monkeypatch, mode):
+    path = write_set(folder, mode=mode)
+    as_root_owned(monkeypatch, path)
+    with pytest.raises(sandboxset().SandboxSetError) as caught:
+        sandboxset().read_set("casual")
+    assert caught.value.message == "sandbox set casual: casual.conf can be written by others than the user running this: no set is read from it"
