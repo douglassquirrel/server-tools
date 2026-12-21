@@ -514,3 +514,109 @@ def test_remove_then_add_again(added):
     assert serverboot.remove("in-house-tools", "page", False) == 0
     assert serverboot.add(page(user="root"), False) == 0
     assert "User=root" in added.unit().read_text(encoding="utf-8")
+
+
+# add --only-if-exists PATH and --log-group GROUP (model-manager's and qiang's asks of 21 December 2026, Settled 191; qiang's Request 22, the survey, fix (d); PLAN.md, "The service
+# account miao"): a program that must start only while a file is there (the private page: /run/miao/open, which cleanroom open makes) gets `ConditionPathExists=PATH`, so that
+# systemd skips the start cleanly, with nothing failed and nothing flapping; add, start and status say `not started: PATH is not there: it is started once the file is
+# there`, not "stopped" or "failed". A program whose logs a group may read gets `UMask=0027`, and its folder /data/work/WHO/boot the group and the mode 2750.
+# Both are kept in the unit's first line (the meta) only when they are given. Waiting for Miao (task 168).
+
+waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+NOT_STARTED = "not started: /run/miao/open is not there: it is started once the file is there"
+CONDITION_UNMET = shown("inactive", "dead", since="") + "ConditionResult=no\n"
+
+
+@waiting_for_miao
+def test_only_if_exists_puts_the_condition_in_the_unit_and_the_path_in_the_meta(machine, capfd):
+    assert serverboot.add(page(only_if="/run/miao/open"), True) == 0
+    lines = capfd.readouterr().out.splitlines()
+    unit = lines[lines.index("[Unit]") - 1:]
+    assert lines[1].endswith('"program": ["/opt/in-house-tools/current/page", "--port", "8190"], "only_if": "/run/miao/open"}')
+    assert unit[unit.index("RequiresMountsFor=/data/work") + 1] == "ConditionPathExists=/run/miao/open"
+
+
+@waiting_for_miao
+def test_without_only_if_exists_the_unit_is_as_before(machine, capfd):
+    assert serverboot.add(page(only_if=None, log_group=None), True) == 0
+    assert capfd.readouterr().out.endswith(UNIT)
+
+
+@waiting_for_miao
+def test_a_program_whose_condition_is_unmet_is_added_and_not_started_and_it_is_said_plainly(machine, capfd):
+    machine.starts_as(CONDITION_UNMET)
+    assert serverboot.add(page(only_if="/run/miao/open"), False) == 0
+    out = capfd.readouterr().out.splitlines()
+    assert out[-1] == f"server-boot: add: in-house-tools/page: {NOT_STARTED}"
+    assert machine.calls() == ["daemon-reload", f"enable --now {PAGE}"]
+    assert machine.unit().exists()
+
+
+@waiting_for_miao
+def test_status_and_list_say_not_started_for_a_condition_that_is_unmet(machine, capfd):
+    machine.starts_as(CONDITION_UNMET)
+    assert serverboot.add(page(only_if="/run/miao/open"), False) == 0
+    capfd.readouterr()
+    machine.shows(CONDITION_UNMET)
+    assert serverboot.status("in-house-tools", "page") == 0
+    assert capfd.readouterr().out == said("status", NOT_STARTED).replace("status: in-house-tools/page: ", "status: in-house-tools/page: ")
+    assert serverboot.list_all(None) == 0
+    assert capfd.readouterr().out == said("list", NOT_STARTED)
+
+
+@waiting_for_miao
+def test_with_the_file_there_the_program_runs_as_any_other(machine, capfd):
+    machine.starts_as(RUNNING + "ConditionResult=yes\n")
+    assert serverboot.add(page(only_if="/run/miao/open"), False) == 0
+    assert capfd.readouterr().out.splitlines()[-1].endswith(SINCE)
+
+
+@waiting_for_miao
+def test_a_program_that_stops_at_once_with_no_condition_is_a_failure_as_before(machine, capfd):
+    machine.starts_as(shown("inactive", "dead", since="") + "ConditionResult=yes\n")
+    assert serverboot.add(page(only_if="/run/miao/open"), False) == 250
+    assert "not started" not in capfd.readouterr().err
+
+
+@waiting_for_miao
+def test_start_of_a_program_with_an_unmet_condition_says_not_started_and_is_0(machine, capfd):
+    machine.starts_as(CONDITION_UNMET)
+    serverboot.add(page(only_if="/run/miao/open"), False)
+    capfd.readouterr()
+    machine.shows(CONDITION_UNMET)
+    assert serverboot.start("in-house-tools", "page") == 0
+    assert capfd.readouterr().out.splitlines()[-1].endswith(NOT_STARTED)
+
+
+@pytest.fixture
+def group_calls(monkeypatch):
+    import grp
+    import types
+    found = []
+    monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242) if name == "miao-logs" else (_ for _ in ()).throw(KeyError(name)))
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: found.append(("chown", str(path), uid, gid)))
+    monkeypatch.setattr(os, "chmod", lambda path, mode: found.append(("chmod", str(path), mode)))
+    return found
+
+
+@waiting_for_miao
+def test_a_log_group_gives_the_boot_folder_the_group_and_2750_and_the_unit_a_umask(machine, group_calls, capfd):
+    assert serverboot.add(page(log_group="miao-logs"), False) == 0
+    boot = str(machine.root / "data/work/in-house-tools/boot")
+    assert group_calls == [("chown", boot, -1, 4242), ("chmod", boot, 0o2750)]
+    text = machine.unit().read_text(encoding="utf-8")
+    assert "UMask=0027" in text.splitlines()
+    assert text.splitlines()[0].endswith('"log_group": "miao-logs"}')
+
+
+@waiting_for_miao
+def test_a_log_group_that_is_not_there_is_refused_and_nothing_is_written(machine, group_calls, capfd):
+    assert serverboot.add(page(log_group="no-such-group"), False) == 247
+    assert capfd.readouterr() == ("", said("add", "there is no group no-such-group on this machine; nothing was changed"))
+    assert not machine.unit().exists() and machine.calls() == [] and group_calls == []
+
+
+@waiting_for_miao
+def test_a_dry_run_with_a_log_group_shows_the_umask_and_changes_nothing(machine, group_calls, capfd):
+    assert serverboot.add(page(log_group="miao-logs"), True) == 0
+    assert "UMask=0027" in capfd.readouterr().out and group_calls == [] and not machine.unit().exists()

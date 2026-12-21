@@ -25,7 +25,7 @@ USAGE_LINES = [
     "server-boot --here stop|start|restart --who WHO --name NAME",
     "server-boot --here log --who WHO --name NAME [--lines N]",
     "server-boot --here remove --who WHO --name NAME [--dry-run]",
-    "server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--dry-run]",
+    "server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--group GROUP] [--dry-run]",
     "server-boot --here mount remove --path /run/NAME [--dry-run]",
     "server-boot --here mount status --path /run/NAME",
     "server-boot --here mount list",
@@ -110,8 +110,10 @@ def _handle_mount(args):
     verb = args.mount_verb
     if verb == "add":
         if not (_check_mount_path(args.path) and _check_mount_size(args.size) 
-                and _check_mount_mode(args.mode) and _check_mount_owner(args.owner)):
+                and _check_mount_mode(args.mode) and _check_mount_owner(args.owner) and _check_mount_group(args.group)):
             return 2
+        if args.group is not None:
+            return serverbootmount.add(args.path, args.size, args.mode, args.owner, args.dry_run, group=args.group)
         return serverbootmount.add(args.path, args.size, args.mode, args.owner, args.dry_run)
     if verb == "remove":
         if not _check_mount_path(args.path):
@@ -131,6 +133,13 @@ def _check_mount_owner(owner):
     if re.fullmatch(r"[a-z0-9_-]+", owner):
         return True
     return _refuse(f"--owner {owner}: give a user name (a-z, 0-9, _ and -)")
+
+
+def _check_mount_group(group):
+    """Refuse a --group that is no plain group name."""
+    if group is None or re.fullmatch(r"[a-z][a-z0-9_-]*", group):
+        return True
+    return _refuse(f"--group {group}: give a group name (a-z, 0-9, _ and -)")
 
 
 def _check_mount_mode(mode):
@@ -184,6 +193,7 @@ def _add_mount(subparsers):
     p_add.add_argument("--size", required=True, help="e.g. 512M or 4G")
     p_add.add_argument("--mode", required=True, help="four octal digits, e.g. 0700")
     p_add.add_argument("--owner", required=True, help="user name")
+    p_add.add_argument("--group", metavar="GROUP", default=None, help="the group of the memory disk, with a mode such as 2750 for a group that may read it")
     p_add.add_argument("--dry-run", action="store_true", help="show what would be done")
 
     p_remove = mount_subparsers.add_parser("remove", allow_abbrev=False, help="remove a memory disk")

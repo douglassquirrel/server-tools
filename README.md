@@ -2215,7 +2215,7 @@ server-boot --here status --who WHO --name NAME
 server-boot --here stop|start|restart --who WHO --name NAME
 server-boot --here log --who WHO --name NAME [--lines N]
 server-boot --here remove --who WHO --name NAME [--dry-run]
-server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--dry-run]
+server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--group GROUP] [--dry-run]
 server-boot --here mount remove --path /run/NAME [--dry-run]
 server-boot --here mount status --path /run/NAME
 server-boot --here mount list

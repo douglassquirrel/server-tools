@@ -89,7 +89,7 @@ def test_mount_needs_here_like_every_verb(calls, capfd):
 
 def test_the_usage_names_the_mount_verbs():
     usage = serverbootcli.build_parser().format_usage()
-    for line in ("server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--dry-run]",
+    for line in ("server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--group GROUP] [--dry-run]",
                  "server-boot --here mount remove --path /run/NAME [--dry-run]",
                  "server-boot --here mount status --path /run/NAME",
                  "server-boot --here mount list"):
@@ -129,14 +129,9 @@ def test_a_sandbox_that_is_no_set_name_is_refused(adds, capfd, value):
     assert adds == []
 
 
-# --group GROUP for mount add (qiang's Request 22, the survey; fix (d)). Waiting for Miao (task 167).
-
-import os
-
-waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+# --group GROUP for mount add (qiang's Request 22, the survey; fix (d)). Written by Miao (task 167).
 
 
-@waiting_for_miao
 def test_a_group_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_before(monkeypatch):
     from servertools import serverbootmount
     found = []
@@ -146,20 +141,17 @@ def test_a_group_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_befor
     assert found == [(("/run/casual", "4G", "0700", "root", False), {"group": "miao-logs"}), (("/run/casual", "4G", "0700", "root", False), {})]
 
 
-@waiting_for_miao
 @pytest.mark.parametrize("name", ["A B", "", "miao;ls", "$X", "-x"])
 def test_a_group_that_is_not_a_name_is_refused_with_2(name, capfd):
     assert boot(*ADD, f"--group={name}") == 2
     assert capfd.readouterr().err.endswith(f"--group {name}: give a group name (a-z, 0-9, _ and -)\n")
 
 
-@waiting_for_miao
 def test_the_group_flag_is_for_mount_add_only(capfd):
     assert boot("mount", "remove", "--path", "/run/casual", "--group", "miao-logs") == 2
     assert "unrecognized arguments" in capfd.readouterr().err
 
 
-@waiting_for_miao
 def test_help_names_the_group_flag(capfd):
     assert boot("--help") == 0
     assert "server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER [--group GROUP] [--dry-run]" in capfd.readouterr().out

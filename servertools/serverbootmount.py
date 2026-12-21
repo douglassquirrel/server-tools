@@ -3,6 +3,7 @@
 `server-boot --here mount add|remove|list|status`. The machine's folders are taken from `serverboot.ROOT` each time, so the tests can put them
 elsewhere."""
 import functools
+import grp
 import json
 import os
 import pwd
@@ -111,6 +112,14 @@ def _get_user(owner):
         raise serverboot._refused(f"there is no user {owner} on this machine") from None
 
 
+def _get_group(group):
+    """Get group info; refuse if not found."""
+    try:
+        return grp.getgrnam(group)
+    except KeyError:
+        raise serverboot._refused(f"there is no group {group} on this machine") from None
+
+
 def _mem_total_kb():
     """Read MemTotal from /proc/meminfo."""
     path = serverboot.ROOT / "proc/meminfo"
@@ -161,9 +170,11 @@ def _check_mounted(path):
             raise serverboot._refused(f"something else is mounted at {path} already")
 
 
-def _unit_text(path, size, mode, owner, uid, gid):
+def _unit_text(path, size, mode, owner, uid, gid, group=None):
     """Generate unit content."""
     meta = {"path": path, "size": size, "mode": mode, "owner": owner}
+    if group:
+        meta["group"] = group
     lines = [
         f"{PREFIX}{json.dumps(meta)}",
         "# Written by server-tools' server-boot mount add: take it away with server-boot mount remove.",
@@ -183,14 +194,15 @@ def _unit_text(path, size, mode, owner, uid, gid):
     return "\n".join(lines)
 
 
-def _check_add(path, size, mode, owner):
-    """Check all refusals for add before writing; returns user info and unit file path."""
+def _check_add(path, size, mode, owner, group=None):
+    """Check all refusals for add before writing; returns user info, group info and unit file path."""
     _check_root()
     _check_layered()
     _validate_path(path)
     _validate_size(size)
     _validate_mode(mode)
     user_info = _get_user(owner)
+    group_info = _get_group(group) if group else None
     total_kb = _mem_total_kb()
     _check_size_limit(size, total_kb)
     unit_name = _unit_name(path)
@@ -198,14 +210,15 @@ def _check_add(path, size, mode, owner):
     if unit_file.exists():
         raise serverboot._refused(f"it is there already: server-boot --here mount remove --path {path} first")
     _check_mounted(path)
-    return user_info, unit_name, unit_file
+    return user_info, group_info, unit_name, unit_file
 
 
 @_verb("add")
-def add(path, size, mode, owner, dry_run):
+def add(path, size, mode, owner, dry_run, group=None):
     """Add a memory disk."""
-    user_info, unit_name, unit_file = _check_add(path, size, mode, owner)
-    text = _unit_text(path, size, mode, owner, user_info.pw_uid, user_info.pw_gid)
+    user_info, group_info, unit_name, unit_file = _check_add(path, size, mode, owner, group)
+    gid = group_info.gr_gid if group_info else user_info.pw_gid
+    text = _unit_text(path, size, mode, owner, user_info.pw_uid, gid, group)
     if dry_run:
         _say("add", path, f"would write {serverboot._shown(unit_file)}:")
         print(text, end="")
@@ -223,7 +236,8 @@ def add(path, size, mode, owner, dry_run):
         unit_file.unlink(missing_ok=True)
         serverboot._quiet("daemon-reload")
         raise serverboot._Failed(f"{failed.words}; the unit was taken back, so nothing is changed") from None
-    _say("add", path, f"wrote {serverboot._shown(unit_file)}: a memory disk of {size}, mode {mode}, owner {owner}, made at each start")
+    group_part = f"group {group}, " if group else ""
+    _say("add", path, f"wrote {serverboot._shown(unit_file)}: a memory disk of {size}, mode {mode}, owner {owner}, {group_part}made at each start")
     _say("add", path, "mounted now: what is written in it is gone when the machine stops, or when mount remove runs")
     return 0
 
