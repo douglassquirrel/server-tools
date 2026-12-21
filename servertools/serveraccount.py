@@ -18,6 +18,7 @@ HOME = "/nonexistent"
 SHELL = "/usr/sbin/nologin"
 NO_SIGN_IN = ("/nologin", "/false")
 REFUSED, FAILED = 229, 230
+JOURNAL_GROUP = "systemd-journal"
 TIME_LIMIT = 120
 PLACE = Place("here")
 
@@ -86,7 +87,7 @@ def _bad_account(user):
     return None
 
 
-def _refusal(user, group, login, card):
+def _refusal(user, group, login, card, read_journal=False):
     """The first reason to refuse, in words; None if there is none."""
     if os.geteuid() != 0:
         return "it needs root: run it with sudo in front"
@@ -95,6 +96,8 @@ def _refusal(user, group, login, card):
         return bad
     if not any(row[0] == login for row in _table("passwd")):
         return f"the login {login} has no account on this machine: make it first, and run this again"
+    if read_journal and not any(row[0] == JOURNAL_GROUP for row in _table("group")):
+        return f"there is no group {JOURNAL_GROUP} on this machine"
     why = _bad_account(user)
     if why:
         return f"the account {user} is there, but {why}: it is not changed; mend it by hand or pick another name"
@@ -148,14 +151,15 @@ def _rule_words(user, login, card, rule, dry_run):
     return f"{SUDOERS_FILE}: {how}{other} ({login} may run {card} as {user}, with no password, and nothing else as root)"
 
 
-def service_account(user, group, login, card, dry_run):
+def service_account(user, group, login, card, dry_run, read_journal=False):
     """Make the account, the group, the membership and the rule that are not there; the exit code."""
-    why = _refusal(user, group, login, card)
+    why = _refusal(user, group, login, card, read_journal)
     if why:
         return _fail(f"{why}; nothing was changed", REFUSED)
     text = rule_text(user, login, card)
     account, there_group, member, rule = _state(user, group, login, text)
     made = there = 0
+    in_journal = any(row[0] == JOURNAL_GROUP and len(row) > 3 and login in row[3].split(",") for row in _table("group"))
     steps = (
         (account, f"user {user}", f"made (a system account: no password, no sign-in, the shell {SHELL}, the home {HOME})", "there already",
          ["useradd", "--system", "--user-group", "--no-create-home", "--home-dir", HOME, "--shell", SHELL, user],
@@ -165,6 +169,10 @@ def service_account(user, group, login, card, dry_run):
         (member, login, f"put in the group {group}", f"in the group {group} already", ["usermod", "--append", "--groups", group, login],
          f"{login} could not be put in the group {group} ({{}}): what was made before is kept, the rule is not written; run it again"),
     )
+    if read_journal:
+        steps += ((in_journal, login, f"put in the group {JOURNAL_GROUP}, so that it reads the journal", f"in the group {JOURNAL_GROUP} already",
+                   ["usermod", "--append", "--groups", JOURNAL_GROUP, login],
+                   f"{login} could not be put in the group {JOURNAL_GROUP} ({{}}): what was made before is kept, the rule is not written; run it again"),)
     for done, label, made_words, there_words, argv, failure in steps:
         if done:
             there += 1

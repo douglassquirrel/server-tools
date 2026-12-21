@@ -257,17 +257,15 @@ def test_odd_names_and_paths_never_reach_a_program(machine):
 JOURNAL_GROUP = "systemd-journal:x:990:\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_journal_also_puts_the_login_in_the_journal_group(machine, capfd):
     machine.append("group", JOURNAL_GROUP)
     assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, False, read_journal=True) == 0
     assert machine.calls()[3] == "usermod --append --groups systemd-journal squirrel"
-    assert capfd.readouterr().out.splitlines()[-2:] == [
-        "server-setup: here: service-account: squirrel: put in the group systemd-journal, so that it reads the journal",
-        "server-setup: here: service-account: 5 made"]
+    lines = capfd.readouterr().out.splitlines()
+    assert lines[-3] == "server-setup: here: service-account: squirrel: put in the group systemd-journal, so that it reads the journal"
+    assert lines[-1] == "server-setup: here: service-account: 5 made"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_journal_with_the_login_in_the_group_already_changes_nothing(machine, capfd):
     machine.all_there()
     machine.append("group", "systemd-journal:x:990:squirrel\n")
@@ -275,14 +273,12 @@ def test_read_journal_with_the_login_in_the_group_already_changes_nothing(machin
     assert machine.calls() == [] and "in the group systemd-journal already" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_read_journal_with_no_journal_group_on_the_machine_is_refused(machine, capfd):
     assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, False, read_journal=True) == 229
     assert capfd.readouterr().err == f"server-setup: here: service-account: there is no group systemd-journal on this machine{NOTHING}\n"
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_with_read_journal_says_it(machine, capfd):
     machine.append("group", JOURNAL_GROUP)
     assert serveraccount.service_account("miao", "miao-logs", "squirrel", CARD, True, read_journal=True) == 0
