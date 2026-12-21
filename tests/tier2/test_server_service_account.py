@@ -174,7 +174,7 @@ def test_a_card_path_that_is_not_a_plain_whole_path_is_refused(machine, capfd, c
     assert run(card=card) == 229
     err = capfd.readouterr().err
     assert err.startswith("server-setup: here: service-account: the card path ") and err.endswith(
-        f" is not a whole path of plain characters (letters, digits, _ . + - and /), such as /opt/server-tools/current/card{NOTHING}\n")
+        f" is not a whole path of plain characters (letters, digits, _ . + - and /), such as /data/work/server-tools/current/card{NOTHING}\n")
     assert machine.calls() == [] and machine.rule() is None
 
 

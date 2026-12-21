@@ -1574,7 +1574,7 @@ server-setup service-account --here --user NAME --log-group NAME --login NAME --
 ```
 
 Makes the **service account** a machine's programs run as (card, llama-swap, the chat pages), the **group** that may read its logs, and the **sudoers rule** that lets one login
-run card as the account: for Miao, `--user miao --log-group miao-logs --login squirrel --card /opt/server-tools/current/card`. At the machine itself, as root, **before
+run card as the account: for Miao, `--user miao --log-group miao-logs --login squirrel --card /data/work/server-tools/current/card`. At the machine itself, as root, **before
 `read-only on`** (it writes in `/etc`). Nothing is installed. The names and the path are arguments: nothing about one machine is in the code.
 
 | What | How |
@@ -1583,7 +1583,7 @@ run card as the account: for Miao, `--user miao --log-group miao-logs --login sq
 | the group | `groupadd --system GROUP`, and the login put in it (`usermod --append --groups GROUP LOGIN`) |
 | the rule | `/etc/sudoers.d/server-tools-service-account`, mode 0440: `LOGIN ALL=(NAME) NOPASSWD: CARD`, checked with `visudo -c -f` before it is put in place |
 
-- **What the rule allows, and what it does not:** the login runs the one program at that path as the account, with no password: `sudo -n -u miao /opt/server-tools/current/card ...`.
+- **What the rule allows, and what it does not:** the login runs the one program at that path as the account, with no password: `sudo -n -u miao /data/work/server-tools/current/card ...`.
   Any other program as the account, card as root and anything else as root is refused by sudo. Card can start a job (`card run -- COMMAND`), and that runs as the account too:
   the rule is as wide as card's own commands, which is what it is for.
 - **The group is only the group.** The folders and files that hold logs must be given to it (group `GROUP`, mode 0640, a folder 0750): that is not done here (see the notes).

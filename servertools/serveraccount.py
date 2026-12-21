@@ -66,7 +66,7 @@ def _bad_card(card):
     if CARD.fullmatch(card) and "//" not in card and posixpath.normpath(card) == card:
         return None
     return (f"the card path {card!r} is not a whole path of plain characters (letters, digits, _ . + - and /), such as "
-            "/opt/server-tools/current/card")
+            "/data/work/server-tools/current/card")
 
 
 def _bad_account(user):
