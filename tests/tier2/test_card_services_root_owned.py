@@ -66,10 +66,10 @@ def test_a_folder_that_root_owns_and_others_can_write_is_still_refused(folder, s
 def test_a_root_owned_file_that_others_can_write_is_not_used_and_says_why(folder, services_folder, clock, monkeypatch, capsys):
     os.chmod(services_folder / "beta.conf", 0o664)
     owners(monkeypatch, services_folder, lambda path: 0)
-    assert list_services(clock, folder) == 0
-    captured = capsys.readouterr()
-    assert "alpha (film-director-tools)" in captured.out and "beta (film-director-tools)" not in captured.out
-    assert "beta.conf can be written by others than card's user" in captured.out + captured.err
+    assert list_services(clock, folder) == 129
+    out = capsys.readouterr().out
+    assert "alpha (film-director-tools)" in out and "beta (film-director-tools)" not in out
+    assert out.endswith("beta: cannot be used: beta.conf can be written by others than card's user\n")
 
 
 def test_a_folder_of_a_third_user_is_still_refused(folder, services_folder, clock, monkeypatch, capsys):
@@ -80,9 +80,10 @@ def test_a_folder_of_a_third_user_is_still_refused(folder, services_folder, cloc
 
 def test_a_file_of_a_third_user_in_a_root_folder_is_not_used(folder, services_folder, clock, monkeypatch, capsys):
     owners(monkeypatch, services_folder, lambda path: 5151 if path.endswith("beta.conf") else 0)
-    assert list_services(clock, folder) == 0
-    captured = capsys.readouterr()
-    assert "alpha (film-director-tools)" in captured.out and "beta (film-director-tools)" not in captured.out
+    assert list_services(clock, folder) == 129
+    out = capsys.readouterr().out
+    assert "alpha (film-director-tools)" in out and "beta (film-director-tools)" not in out
+    assert out.endswith("beta: cannot be used: beta.conf can be written by others than card's user\n")
 
 
 def test_cards_own_user_is_still_accepted(folder, services_folder, clock, monkeypatch, capsys):
