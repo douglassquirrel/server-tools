@@ -290,3 +290,56 @@ def test_status_of_a_unit_not_as_we_wrote_it_says_so(added, capfd):
 def test_the_first_line_of_the_unit_holds_what_it_was_made_with_as_json(added):
     first = unit_file(added).read_text(encoding="utf-8").splitlines()[0]
     assert json.loads(first[len("# server-boot mount "):]) == {"path": "/run/casual", "size": "4G", "mode": "0700", "owner": "root"}
+
+
+# --group: the group of the memory disk (qiang's Request 22, the survey; PLAN.md, "The service account miao", fix (d)): the tmpfs gets `gid=` of that group in place of the
+# owner's own group, so that, with the mode 2750 (the group may read, and what is made in it belongs to the group), a login in the group `miao-logs` reads what the
+# service account's programs write there. The group must be on the machine. The unit's first line keeps `"group"` only when it is given. Waiting for Miao (task 166).
+
+waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+
+
+@pytest.fixture
+def groups(monkeypatch):
+    import grp
+    import types
+    monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242) if name == "miao-logs" else (_ for _ in ()).throw(KeyError(name)))
+
+
+@waiting_for_miao
+def test_a_group_is_the_gid_of_the_memory_disk(machine, groups, capfd):
+    assert add(mode="2750", group="miao-logs") == 0
+    assert capfd.readouterr() == (said(
+        "add", f"wrote /{UNITS}/{MOUNT}: a memory disk of 4G, mode 2750, owner root, group miao-logs, made at each start",
+        "mounted now: what is written in it is gone when the machine stops, or when mount remove runs"), "")
+    text = unit_file(machine).read_text(encoding="utf-8")
+    assert "Options=size=4G,mode=2750,uid=0,gid=4242,nosuid,nodev" in text.splitlines()
+    assert text.splitlines()[0] == '# server-boot mount {"path": "/run/casual", "size": "4G", "mode": "2750", "owner": "root", "group": "miao-logs"}'
+
+
+@waiting_for_miao
+def test_without_a_group_the_unit_is_as_before(machine):
+    assert add(group=None) == 0
+    assert unit_file(machine).read_text(encoding="utf-8") == UNIT
+
+
+@waiting_for_miao
+def test_a_group_that_is_not_there_is_refused(machine, groups, capfd):
+    assert add(group="no-such-group") == 247
+    assert capfd.readouterr() == ("", said("add", "there is no group no-such-group on this machine; nothing was changed"))
+    assert not unit_file(machine).exists() and machine.calls() == []
+
+
+@waiting_for_miao
+def test_a_dry_run_with_a_group_shows_the_unit_and_changes_nothing(machine, groups, capfd):
+    assert add(mode="2750", group="miao-logs", dry_run=True) == 0
+    assert "gid=4242" in capfd.readouterr().out
+    assert not unit_file(machine).exists() and machine.calls() == []
+
+
+@waiting_for_miao
+def test_the_status_and_list_still_read_a_unit_that_has_a_group(machine, groups, capfd):
+    assert add(mode="2750", group="miao-logs") == 0
+    capfd.readouterr()
+    assert mounts().list_all() == 0
+    assert "/run/casual" in capfd.readouterr().out
