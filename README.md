@@ -1592,7 +1592,8 @@ run card as the account: for Miao, `--user miao --log-group miao-logs --login sq
   the rule is as wide as card's own commands, which is what it is for.
 - **The group is only the group.** The folders and files that hold logs must be given to it (group `GROUP`, mode 0640, a folder 0750): that is not done here. Each tool that keeps a log
   does it, when it is given the group: `server-boot add --log-group` (a program's log), `server-boot mount add --group` (a memory disk) and `server-setup log-folders --log-group` (the command log).
-  The journal is read through `systemd-journal` instead: that is `--read-journal`. Card's own job logs stay private to the account on purpose: the login reads them with `sudo -n -u ACCOUNT CARD output ...`.
+  The journal is read through `systemd-journal` instead: that is `--read-journal`. Card's own job logs (`output/N.log` in card's folder, 0600 in a folder only the account enters) stay private to the account
+  on purpose, and card has no verb that prints one: the login reads them only as root, with his own sudo (tried 21 December 2026, round 1 of the account tests).
 - **It looks first and changes nothing (229)** when it is not root, when a name is not a plain one (small letters, digits, `_` and `-`, starting with a letter), when the account and the
   login are the same or either is root, when the card path is not a whole path of plain characters (letters, digits, `_ . + -` and `/`), when the login has no account on the machine, or
   when the account is there already but is not a service account (it signs in, has a password, is number 0, or has a home other than `/nonexistent`): such an account is **never changed**.
