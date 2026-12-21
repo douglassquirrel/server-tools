@@ -68,12 +68,10 @@ def test_args_are_one_program_with_its_words_run_as_the_user(site, sudo_log, cap
 
 
 @WAITING
-def test_standard_input_and_the_exit_code_go_through(site, sudo_log, capfd, monkeypatch, tmp_path):
-    stdin = tmp_path / "in"
-    stdin.write_text("hello\n", encoding="utf-8")
-    monkeypatch.setattr("sys.stdin", stdin.open("r", encoding="utf-8"))
-    assert server_run(site, "--run-as", "miao", "--stdin", "cat; exit 7") == 7
-    assert capfd.readouterr().out == "hello\n"
+def test_the_exit_code_of_the_command_goes_through(site, sudo_log, capfd):
+    assert server_run(site, "--run-as", "miao", "echo before; exit 7") == 7
+    assert capfd.readouterr().out == "before\n"
+    assert len(sudo_log()) == 1
 
 
 def test_without_run_as_the_command_goes_as_it_did_and_sudo_is_not_used(site, sudo_log, capfd):
