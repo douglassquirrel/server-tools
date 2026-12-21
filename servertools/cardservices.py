@@ -221,10 +221,19 @@ def process_service_entry(entry, usable, unusable):
     try:
         content = entry.read_text(encoding="utf-8")
         service_data = parse_service(content, entry.stem)
-        usable.append(service_data)
     except CardError as e:
         msg = e.message.replace(f"card: service {entry.stem}: ", "", 1)
         unusable.append({"name": entry.stem, "why": msg})
+        return
+
+    if service_data.get("sandbox"):
+        try:
+            sandboxset.read_set(service_data["sandbox"])
+        except sandboxset.SandboxSetError as error:
+            unusable.append({"name": entry.stem, "why": error.message})
+            return
+
+    usable.append(service_data)
 
 
 def print_service(service):
@@ -241,6 +250,8 @@ def print_service(service):
         print(f"  model: {service['model']}")
     if service.get("context") is not None:
         print(f"  context: {service['context']} tokens")
+    if service.get("sandbox"):
+        print(f"  sandbox: {service['sandbox']}")
 
 
 def card_total(conf):
@@ -306,6 +317,12 @@ def do_check_service(folder, name):
 
     content = file_path.read_text(encoding="utf-8")
     service_data = parse_service(content, name)
+
+    if service_data.get("sandbox"):
+        try:
+            sandboxset.read_set(service_data["sandbox"])
+        except sandboxset.SandboxSetError as error:
+            raise service_error(name, error.message) from None
 
     programs = []
     for key in ("start", "stop", "health"):

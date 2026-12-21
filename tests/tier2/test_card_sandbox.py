@@ -249,7 +249,6 @@ def card_at(clock, folder, *args):
     return card_main(clock, "--dir", str(folder), *args)
 
 
-@WAITING
 def test_services_lists_the_sandbox_of_a_service(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     assert card_at(clock, folder, "services") == 0
@@ -258,7 +257,6 @@ def test_services_lists_the_sandbox_of_a_service(clock, folder, marks, stubs, se
     assert "  sandbox: casual" in out
 
 
-@WAITING
 def test_services_json_has_the_sandbox(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     assert card_at(clock, folder, "services", "--json") == 0
@@ -268,7 +266,6 @@ def test_services_json_has_the_sandbox(clock, folder, marks, stubs, sets, capsys
 WHY = "sandbox set casual: there is no file {sets}/casual.conf: write one, with MEMORY=/run/NAME and an ALLOW=PATH line for each path that may be written besides"
 
 
-@WAITING
 def test_a_service_whose_set_has_no_file_cannot_be_used(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     (sets / "casual.conf").unlink()
@@ -276,7 +273,6 @@ def test_a_service_whose_set_has_no_file_cannot_be_used(clock, folder, marks, st
     assert capsys.readouterr().out == "alpha: cannot be used: " + WHY.format(sets=sets) + "\n"
 
 
-@WAITING
 def test_a_service_whose_set_is_wrong_cannot_be_used_naming_the_line(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     (sets / "casual.conf").write_text("MEMORY=/run/casual\nCOLOUR=red\n", encoding="utf-8")
@@ -285,7 +281,6 @@ def test_a_service_whose_set_is_wrong_cannot_be_used_naming_the_line(clock, fold
                                       "a set has MEMORY and ALLOW\n")
 
 
-@WAITING
 def test_a_set_other_than_casual_is_taken_when_its_file_is_there(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs, sandbox="film")
     (sets / "film.conf").write_text("MEMORY=/run/film\n", encoding="utf-8")
@@ -294,7 +289,6 @@ def test_a_set_other_than_casual_is_taken_when_its_file_is_there(clock, folder, 
     assert "  sandbox: film" in capsys.readouterr().out
 
 
-@WAITING
 def test_check_refuses_a_service_whose_set_has_no_file(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     (sets / "casual.conf").unlink()
@@ -302,14 +296,12 @@ def test_check_refuses_a_service_whose_set_has_no_file(clock, folder, marks, stu
     assert capsys.readouterr().err == "card: service alpha: " + WHY.format(sets=sets) + "\n"
 
 
-@WAITING
 def test_check_of_a_service_with_its_set_is_right(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     assert card_at(clock, folder, "services", "--check", "alpha") == 0
     assert capsys.readouterr().out.startswith("card: service alpha: the file is right, and its programs are there")
 
 
-@WAITING
 def test_run_refuses_a_job_that_uses_a_service_whose_set_has_no_file(clock, folder, marks, stubs, sets, capsys):
     install(folder, marks, stubs)
     (sets / "casual.conf").unlink()
@@ -318,7 +310,6 @@ def test_run_refuses_a_job_that_uses_a_service_whose_set_has_no_file(clock, fold
     assert read_state(folder)["jobs"] == []
 
 
-@WAITING
 def test_a_service_with_no_sandbox_needs_no_set_folder(clock, folder, marks, stubs, capsys, monkeypatch, tmp_path):
     from servertools import sandboxset
     install(folder, marks, stubs, sandbox=None)
