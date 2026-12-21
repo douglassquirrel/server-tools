@@ -209,6 +209,9 @@ def check_server(settings, name, program, need_all=True):
 
 def ssh_argv(settings, server, command):
     """ssh's arguments for one command on the server, as the server-run task gives them."""
+    if server.get("run_as"):
+        user = server["run_as"]
+        command = f"sudo -n -u {shlex.quote(user)} -- sh -c {shlex.quote(command)}"
     return ["ssh", "-F", "/dev/null", "-i", str(server["key"]), "-o", "IdentitiesOnly=yes",
             "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
             "-o", f'UserKnownHostsFile="{settings["known_hosts"]}"',
@@ -221,6 +224,12 @@ def ssh_argv(settings, server, command):
 def remote(parts):
     """A command for the server's shell, each part quoted so it arrives whole."""
     return " ".join(shlex.quote(part) for part in parts)
+
+
+def run_as_problem(value):
+    if isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", value):
+        return None
+    return "give 1 to 31 of a-z, 0-9, _ and -, beginning with a letter"
 
 
 
