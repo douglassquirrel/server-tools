@@ -41,7 +41,7 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup read-only status --here\n"
          "server-setup read-only off --here [--dry-run]\n"
          "server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]\n"
-         "server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\n"
+         "server-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-system-disk]\n"
          "server-setup log-folders status --here\n"
          "server-setup no-traces on|off --here [--dry-run]\n"
          "server-setup no-traces status --here\n"
@@ -116,9 +116,12 @@ def _add_folder_links_flags(parser):
 
 
 def _add_log_folders_flags(parser):
+    """Add the flags for log-folders."""
     parser.add_argument("action", nargs="?", choices=["status"],
                         help="status: say whether the log is kept as it should be, and change nothing")
     parser.add_argument("--here", action="store_true", help="this machine, at its own keyboard")
+    parser.add_argument("--log-group", metavar="GROUP", default=None,
+                        help="the group that may read the command log (auditd's log_group); it must be on the machine")
     parser.add_argument("--dry-run", action="store_true", help="say what would be done, and change nothing")
     parser.add_argument("--work-on-the-system-disk", action="store_true", help="go on although /data/work is not a disk of its own")
 
@@ -299,6 +302,10 @@ def _wrong_log_folders(args):
             return "--dry-run is not for log-folders status"
         if args.work_on_the_system_disk:
             return "--work-on-the-system-disk is not for log-folders status"
+        if args.log_group:
+            return "--log-group is for log-folders, not for its status"
+    if args.log_group is not None and not re.fullmatch(r"[a-z][a-z0-9_-]*", args.log_group):
+        return f"--log-group {args.log_group}: give a group name (a-z, 0-9, _ and -)"
     return None
 
 
@@ -378,8 +385,11 @@ def _run_folder_links(args):
 
 
 def _run_log_folders(args):
+    """Run log-folders or its status."""
     if args.action == "status":
         return serverlogstatus.status()
+    if args.log_group:
+        return serverlogfolders.log_folders(args.dry_run, args.work_on_the_system_disk, log_group=args.log_group)
     return serverlogfolders.log_folders(args.dry_run, args.work_on_the_system_disk)
 
 

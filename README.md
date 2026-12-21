@@ -952,7 +952,7 @@ server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [-
 server-setup read-only status --here
 server-setup read-only off --here [--dry-run]
 server-setup folder-links --here FROM=TO... [--dry-run] [--work-on-the-system-disk]
-server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
+server-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-system-disk]
 server-setup log-folders status --here
 server-setup no-traces on|off --here [--dry-run]
 server-setup no-traces status --here
@@ -1446,7 +1446,7 @@ After the second restart: `/data/hf/x: kept through the link`; `/etc/fl-lost`: g
 ### log-folders
 
 ```
-server-setup log-folders --here [--dry-run] [--work-on-the-system-disk]
+server-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-system-disk]
 server-setup log-folders status --here
 ```
 

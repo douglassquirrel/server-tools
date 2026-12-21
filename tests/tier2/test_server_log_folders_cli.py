@@ -42,21 +42,18 @@ def test_a_shortened_flag_is_refused(calls, capfd, flag):
 
 
 def test_the_help_says_the_verb_and_its_exit_codes():
-    assert "\nserver-setup log-folders --here [--dry-run] [--work-on-the-system-disk]\n" in serverbox.USAGE
+    assert "\nserver-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-system-disk]\n" in serverbox.USAGE
     assert (
         "\n  249  log-folders: refused: nothing was changed\n"
         "  250  log-folders: the change failed, as it says: what was done before it is kept; run it again\n") in serverbox.EXIT_CODES
     assert "log-folders" in serverbox.VERBS
 
 
-# --log-group GROUP (Request 22, the survey; fix (d)): the group that may read the command log. Waiting for Miao (task 171).
-
-import os
-
-waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+# --log-group GROUP (Request 22, the survey; fix (d)): the group that may read the command log. Written by Miao (task 171).
 
 
-@waiting_for_miao
+
+
 def test_a_log_group_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_before(site, monkeypatch):
     found = []
     monkeypatch.setattr(serverlogfolders, "log_folders", lambda *args, **kw: found.append((args, kw)) or 250)
@@ -65,14 +62,12 @@ def test_a_log_group_is_handed_over_as_a_keyword_and_without_it_the_call_is_as_b
     assert found == [((False, False), {"log_group": "miao-logs"}), ((False, False), {})]
 
 
-@waiting_for_miao
 @pytest.mark.parametrize("name", ["A B", "", "miao;ls", "$X", "-x"])
 def test_a_log_group_that_is_not_a_name_is_refused_with_2(calls, capfd, name):
     assert log_folders("--here", f"--log-group={name}") == 2
     assert capfd.readouterr().err == f"server-setup: --log-group {name}: give a group name (a-z, 0-9, _ and -)\n" and calls == []
 
 
-@waiting_for_miao
 def test_log_group_is_for_log_folders_changes_not_for_its_status(calls, capfd):
     assert log_folders("status", "--here", "--log-group", "miao-logs") == 2
     assert capfd.readouterr().err == "server-setup: --log-group is for log-folders, not for its status\n" and calls == []
