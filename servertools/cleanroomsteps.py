@@ -277,3 +277,8 @@ def _as(one, other):
     held = one.stat()
     shutil.chown(other, held.st_uid, held.st_gid)
     other.chmod(held.st_mode & 0o7777)
+
+
+def as_owner(folder):
+    """A context in which this process is the owner of a folder (user, group and supplementary groups), as card is on the real machine; root again after."""
+    raise NotImplementedError
