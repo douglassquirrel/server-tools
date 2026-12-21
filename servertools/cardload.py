@@ -1,6 +1,7 @@
 """card's loading around a job: the services a job neither uses nor keeps stopped (and, next, those it uses
 started), with card's record of what is loaded."""
 import os
+import pwd
 import re
 import signal
 import subprocess
@@ -17,6 +18,18 @@ STOP_LIMIT = 120
 def is_mounted(mount):
     """True if mount is a mount point."""
     return os.path.ismount(mount)
+
+
+def running_user():
+    """Return the uid and login name of the user running card."""
+    uid = os.geteuid()
+    try:
+        name = pwd.getpwuid(uid).pw_name
+    except KeyError:
+        name = str(uid)
+    return uid, name
+
+
 START_LIMIT = 120
 
 
@@ -344,6 +357,13 @@ def _start_one_service(folder, job, service, name, clock):
 
 def _check_sandbox_start(job, service, name):
     """Check sandbox set validity and memory disk mount before starting."""
+    uid, uname = running_user()
+    if uid != 0:
+        msg = (f"card: job {job['id']}: {name} is sandboxed by {service['sandbox']}, and card runs as {uname}, not root: "
+               f"systemd lets only root start such a unit. Start the service with server-boot "
+               f"(server-boot --here add --sandbox {service['sandbox']} --user {uname}), not with card: the job is not run.")
+        raise CardError(msg, 130)
+
     try:
         sset = sandboxset.read_set(service["sandbox"])
     except sandboxset.SandboxSetError as e:
