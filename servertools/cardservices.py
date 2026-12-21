@@ -8,7 +8,7 @@ import stat
 import sys
 from pathlib import Path
 
-from servertools import cardroom
+from servertools import cardroom, sandboxset
 from servertools.cardbase import (
     CardError,
     format_name_list,
@@ -18,7 +18,7 @@ from servertools.cardbase import (
     unquote,
 )
 
-SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT", "ENDPOINT", "MODEL", "CONTEXT")
+SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT", "ENDPOINT", "MODEL", "CONTEXT", "SANDBOX")
 
 
 def service_error(name, message):
@@ -42,6 +42,14 @@ def parse_context(value, number, name):
     return int(value)
 
 
+def parse_sandbox(value, number, name):
+    """Validate SANDBOX set name; raises CardError (code 129) if bad."""
+    if not sandboxset.valid_name(value):
+        msg = f"{name}.conf line {number}: SANDBOX: '{value}' is not a sandbox set name: give 1 to 40 of a-z, 0-9 and -, beginning with a letter or digit"
+        raise service_error(name, msg)
+    return value
+
+
 def apply_service_setting(data, key, value, number, name):
     """Apply one setting from a service file to the data dictionary."""
     if key in ("START", "STOP", "HEALTH"):
@@ -58,6 +66,8 @@ def apply_service_setting(data, key, value, number, name):
         data["model"] = value
     elif key == "CONTEXT":
         data["context"] = parse_context(value, number, name)
+    elif key == "SANDBOX":
+        data["sandbox"] = parse_sandbox(value, number, name)
 
 
 def parse_service(text, name):
@@ -113,7 +123,7 @@ def parse_service_line(line, number, name):
     if key not in SERVICE_KEYS:
         raise service_error(
             name,
-            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL and CONTEXT"
+            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT and SANDBOX"
         )
     return key, raw_value
 
