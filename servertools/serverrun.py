@@ -159,9 +159,9 @@ def code_table():
 
 # The text of --help up to the exit-code table, which code_table() builds and usage() appends.
 HELP_TOP = f"""\
-usage: server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) COMMAND
-       server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) --script FILE
-       server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
+usage: server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--run-as USER] (--server NAME | NAME) COMMAND
+       server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--run-as USER] (--server NAME | NAME) --script FILE
+       server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--stdin] [--run-as USER] [--server NAME | NAME] --args PROGRAM [ARG...]
        server-run --help
 
 Runs COMMAND on the server NAME over ssh, passes the command's output
@@ -199,6 +199,10 @@ flags:
   --stdin           pass server-run's own standard input to the command,
                     in place of /dev/null. Not logged. Cannot be given
                     with --script.
+  --run-as USER     run the command on the server as this user, through
+                    sudo -n -u USER (a plain name: 1 to 31 of a-z, 0-9, _
+                    and -, beginning with a letter). The command, the
+                    script and the arguments are run by that user's shell.
   --timeout DURATION  stop the run if it takes longer than this duration.
                     The duration is a number followed by 's', 'm' or 'h'
                     (e.g., 90s, 45m, 2h). Must be greater than 0.
@@ -280,6 +284,26 @@ def option_with_value(argv, position, given, word):
     return position + 2
 
 
+def option_run_as(argv, position, given):
+    """Read the value of --run-as into the job."""
+    if position + 1 == len(argv) or not argv[position + 1]:
+        refuse(EXIT_COMMAND_LINE, "--run-as needs the user's name after it")
+    value = argv[position + 1]
+    problem = servers.run_as_problem(value)
+    if problem is not None:
+        refuse(EXIT_COMMAND_LINE, f"--run-as {value}: {problem}")
+    given["run_as"] = value
+    return position + 2
+
+
+def new_job_values():
+    """The empty values of a job's command line."""
+    return {"settings": None, "dry_run": False, "help": False,
+            "name": None, "command": None, "script": None,
+            "args_words": None, "stdin": False, "server": None, "timeout": None,
+            "run_as": None}
+
+
 def read_option(argv, position, given):
     """Read one flag into the job's values; return the position of the word after it."""
     word = argv[position]
@@ -290,6 +314,8 @@ def read_option(argv, position, given):
         return option_with_file(argv, position, given, word)
     if word == "--timeout":
         return option_with_value(argv, position, given, word)
+    if word == "--run-as":
+        return option_run_as(argv, position, given)
     refuse(EXIT_COMMAND_LINE,
            f"unknown flag {word}; a command that begins with '-' goes after '--', and "
            "'server-run --help' gives the usage")
@@ -297,10 +323,8 @@ def read_option(argv, position, given):
 
 def parse_arguments(argv):
     """The command line as a job's values: settings path, dry run, timeout, name, command, script,
-    the words after --args (all of them: none is read as a flag) and --stdin."""
-    given = {"settings": None, "dry_run": False, "help": False,
-             "name": None, "command": None, "script": None,
-             "args_words": None, "stdin": False, "server": None, "timeout": None}
+    the words after --args (all of them: none is read as a flag), --stdin and run_as."""
+    given = new_job_values()
     positional, explicit, position = [], False, 0
     while position < len(argv):
         word = argv[position]
@@ -921,7 +945,7 @@ def prepare(argv):
     try:
         settings = servers.read_settings(servers.settings_path(given["settings"]), "server-run")
         name = resolve_name(settings, given)
-        server = dict(servers.check_server(settings, name, "server-run"), name=name)
+        server = dict(servers.check_server(settings, name, "server-run"), name=name, run_as=given["run_as"])
     except servers.ServerError as error:
         message = error.message[len("server-run: "):]
         raise Refusal(error.code + 1, message) from None
