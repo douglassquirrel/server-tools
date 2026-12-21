@@ -91,6 +91,17 @@ def _log_path(who, name):
     return ROOT / f"data/work/{who}/boot/{name}.log"
 
 
+def _output_of(who, name):
+    """The path where the program's output goes, from its unit's meta."""
+    try:
+        meta = _parse_meta(_unit_path(who, name))
+    except _Failed:
+        return _log_path(who, name)
+    if "memory" in meta:
+        return ROOT / meta["memory"].lstrip("/") / f"{who}-{name}.log"
+    return _log_path(who, name)
+
+
 def _output_path(program, sset):
     """The path where the program's output goes."""
     if sset:
@@ -197,10 +208,10 @@ def _running_words(fields):
     return words
 
 
-def _mount_failed():
-    """True if the data-work.mount unit is failed."""
+def _mount_failed(unit="data-work.mount"):
+    """True if the given mount unit is failed."""
     try:
-        code, out, _ = _systemctl("show", "data-work.mount", "-p", "ActiveState")
+        code, out, _ = _systemctl("show", unit, "-p", "ActiveState")
     except _Failed:
         return False
     if code != 0:
@@ -210,6 +221,12 @@ def _mount_failed():
         if equals and key == "ActiveState" and value == "failed":
             return True
     return False
+
+
+def _memory_not_mounted(memory):
+    """Words for when a memory disk is not mounted."""
+    return (f"{memory} is not mounted, so this was not started: server-boot --here mount status --path {memory} says why, "
+            "then server-boot --here start")
 
 
 def _how_words(fields):
@@ -356,7 +373,7 @@ def _after_start(who, name, added=False):
     except _Failed as failed:
         raise _Failed(f"{failed.words}; it was added: look again with status" if added else failed.words) from None
     if not running:
-        raise _Failed(f"{words}; its output: {_shown(_log_path(who, name))}", 250)
+        raise _Failed(f"{words}; its output: {_shown(_output_of(who, name))}", 250)
     return words
 
 
@@ -419,8 +436,14 @@ def status(who, name):
     meta = _parse_meta(_there(who, name))
     fields = _show_unit(_unit_name(who, name))
     words, running = _how_words(fields)
-    if not running and _mount_failed():
-        words = f"not running: {NOT_MOUNTED}"
+    memory = meta.get("memory")
+    mem_failed = memory and _mount_failed(f"{memory.lstrip('/').replace('/', '-')}.mount")
+    work_failed = _mount_failed()
+    if not running:
+        if mem_failed:
+            words = f"not running: {_memory_not_mounted(memory)}"
+        elif work_failed:
+            words = f"not running: {NOT_MOUNTED}"
     enabled = fields.get("UnitFileState", "") == "enabled"
     _say("status", who, name, words)
     if enabled:
@@ -428,7 +451,14 @@ def status(who, name):
     else:
         _say("status", who, name, f"does NOT start with the machine (systemd says {fields.get('UnitFileState', '')}): "
              "remove it and add it again")
-    _say("status", who, name, f"its output goes to {_shown(_log_path(who, name))}")
+    sandbox = meta.get("sandbox")
+    if sandbox:
+        _say("status", who, name, f"sandboxed by {sandbox}: it may write only in the memory disk {memory} and where its set allows")
+    out_path = _output_of(who, name)
+    if memory:
+        _say("status", who, name, f"its output goes to {_shown(out_path)} (memory: gone when the machine stops)")
+    else:
+        _say("status", who, name, f"its output goes to {_shown(out_path)}")
     return 0 if running and enabled else 250
 
 
@@ -460,6 +490,13 @@ def start(who, name):
     try:
         _called("start", unit)
     except _Failed:
+        try:
+            meta = _parse_meta(_unit_path(who, name))
+        except _Failed:
+            meta = {}
+        memory = meta.get("memory")
+        if memory and _mount_failed(f"{memory.lstrip('/').replace('/', '-')}.mount"):
+            raise _Failed(_memory_not_mounted(memory)) from None
         if _mount_failed():
             raise _Failed(NOT_MOUNTED) from None
         raise
@@ -477,6 +514,13 @@ def restart(who, name):
     try:
         _called("restart", unit)
     except _Failed:
+        try:
+            meta = _parse_meta(_unit_path(who, name))
+        except _Failed:
+            meta = {}
+        memory = meta.get("memory")
+        if memory and _mount_failed(f"{memory.lstrip('/').replace('/', '-')}.mount"):
+            raise _Failed(_memory_not_mounted(memory)) from None
         if _mount_failed():
             raise _Failed(NOT_MOUNTED) from None
         raise
@@ -488,7 +532,7 @@ def restart(who, name):
 def log(who, name, lines):
     """Give the last lines of a program's output as they are."""
     _there(who, name)
-    path = _log_path(who, name)
+    path = _output_of(who, name)
     try:
         with path.open("rb") as file:
             last = deque(file, maxlen=lines)
@@ -509,6 +553,8 @@ def remove(who, name, dry_run):
     _check_root()
     _check_layered()
     unit_file = _there(who, name)
+    meta = _parse_meta(unit_file)
+    out_path = _output_of(who, name)
     if dry_run:
         _say("remove", who, name, f"would take away {_shown(unit_file)}: it would be stopped, and start with the machine no more")
         _say("remove", who, name, "--dry-run: nothing was changed")
@@ -526,5 +572,9 @@ def remove(who, name, dry_run):
     _quiet("daemon-reload")
     _quiet("reset-failed", unit)
     _say("remove", who, name, f"took away {_shown(unit_file)}: {done}")
-    _say("remove", who, name, f"its output is kept: {_shown(_log_path(who, name))}")
+    memory = meta.get("memory")
+    if memory:
+        _say("remove", who, name, f"its output is kept until the machine's next stop: {_shown(out_path)}")
+    else:
+        _say("remove", who, name, f"its output is kept: {_shown(out_path)}")
     return 0

@@ -25,8 +25,6 @@ from test_server_boot import (
 
 from servertools import serverboot, servernetworkoff
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 SET = "MEMORY=/run/casual\nALLOW=/data/work/model-manager-tools/cache\nALLOW=/data/card-queue\nALLOW=/data/hf/modules\n"
 MOUNT_UNIT = '# server-boot mount {"path": "/run/casual", "size": "4G", "mode": "0700", "owner": "root"}\n[Mount]\nWhere=/run/casual\n'
 MEMORY_LOG = "run/casual/in-house-tools-page.log"
@@ -220,7 +218,6 @@ def test_under_a_layer_in_memory_it_is_refused_as_before(machine, capfd):
 
 # status, log, start, restart, remove
 
-@WAITING
 def test_status_says_the_sandbox_and_where_the_output_is(added, capfd):
     assert serverboot.status("in-house-tools", "page") == 0
     assert capfd.readouterr() == (said(
@@ -237,7 +234,6 @@ def test_status_of_a_program_that_is_not_sandboxed_is_as_before(machine, capfd):
     assert "sandboxed" not in capfd.readouterr().out
 
 
-@WAITING
 def test_status_of_a_stopped_program_whose_memory_disk_is_not_mounted_says_so(added, capfd):
     added.shows(STOPPED, PAGE)
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")
@@ -247,7 +243,6 @@ def test_status_of_a_stopped_program_whose_memory_disk_is_not_mounted_says_so(ad
         "server-boot --here mount status --path /run/casual says why, then server-boot --here start")
 
 
-@WAITING
 def test_log_gives_the_end_of_the_output_in_memory(added, capfd):
     added.write(MEMORY_LOG, "one\ntwo\nthree\n")
     assert serverboot.log("in-house-tools", "page", 2) == 0
@@ -260,7 +255,6 @@ def test_log_before_anything_was_written_says_so(added, capfd):
     assert capfd.readouterr() == ("", said("log", "it has written nothing yet"))
 
 
-@WAITING
 def test_a_start_that_fails_with_the_memory_disk_gone_says_what_to_do(added, capfd):
     added.shows(STOPPED, PAGE)
     added.fails("start", "Failed to start: dependency failed")
@@ -271,7 +265,6 @@ def test_a_start_that_fails_with_the_memory_disk_gone_says_what_to_do(added, cap
         "then server-boot --here start"))
 
 
-@WAITING
 def test_a_restart_that_fails_with_the_memory_disk_gone_says_what_to_do(added, capfd):
     added.fails("restart", "Failed to restart: dependency failed")
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")
@@ -281,7 +274,6 @@ def test_a_restart_that_fails_with_the_memory_disk_gone_says_what_to_do(added, c
         "then server-boot --here start")
 
 
-@WAITING
 def test_a_program_that_ends_at_once_points_to_its_output_in_memory(machine, capfd):
     machine.starts_as(ENDED)
     assert serverboot.add(sandboxed(), False) == 250
@@ -289,7 +281,6 @@ def test_a_program_that_ends_at_once_points_to_its_output_in_memory(machine, cap
     assert err.endswith("; its output: /run/casual/in-house-tools-page.log\n")
 
 
-@WAITING
 def test_remove_keeps_the_output_in_memory_until_the_machine_stops(added, capfd):
     added.write(MEMORY_LOG, "kept\n")
     assert serverboot.remove("in-house-tools", "page", False) == 0

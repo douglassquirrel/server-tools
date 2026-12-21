@@ -5,7 +5,6 @@ import pytest
 
 from servertools import serverboot, serverbootcli
 
-
 ADD = ["mount", "add", "--path", "/run/casual", "--size", "4G", "--mode", "0700", "--owner", "root"]
 
 
