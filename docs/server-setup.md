@@ -39,7 +39,7 @@ server-setup log-folders --here [--log-group GROUP] [--dry-run] [--work-on-the-s
 server-setup log-folders status --here
 server-setup no-traces on|off --here [--dry-run]
 server-setup no-traces status --here
-server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--dry-run]
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--home FOLDER] [--dry-run]
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
@@ -656,7 +656,7 @@ byte for byte as before.
 ### service-account
 
 ```
-server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--dry-run]
+server-setup service-account --here --user NAME --log-group NAME --login NAME --card PATH [--read-journal] [--any-command] [--home FOLDER] [--dry-run]
 ```
 
 Makes the **service account** a machine's programs run as (card, llama-swap, the chat pages), the **group** that may read its logs, and the **sudoers rule** that lets one login
@@ -682,6 +682,7 @@ run card as the account: for Miao, `--user miao --log-group miao-logs --login sq
   login are the same or either is root, when the card path is not a whole path of plain characters (letters, digits, `_ . + -` and `/`), when the login has no account on the machine, or
   when the account is there already but is not a service account (it signs in, has a password, is number 0, or has a home other than `/nonexistent`): such an account is **never changed**.
 - **Run again** it makes only what is missing; a rule that says something else is replaced (said). A step that fails is said and what was made before is kept (230): run it again.
+- **`--home FOLDER`** (21 December 2026; qiang's guidance, Squirrel: "do give miao a real home"; written by Miao, tasks 182 and 183): the account gets a real home, so that a program run as it finds `~/.NAME.conf` there (through `sudo -n -u miao` `HOME` and `SHELL` come from the account's passwd entry). The home is **root's and cannot be written by the account**: the folder is made first by `install -d -o root -g root -m 755 FOLDER`; an account made now gets it as its home (`useradd --home-dir FOLDER`); an account that is there with the home `/nonexistent` is changed by `usermod --home FOLDER`; an account with any other home is refused. A stray cache or history written there fails loudly instead of collecting. **Refused first, nothing changed (exit 229):** a path that is not a whole plain path (relative, spaces, `//`, `..`, a trailing `/`, `/nonexistent`, empty) or is `/`; a home folder that is there but is not root's or that others can write; **a home whose parent folder is not there, is not root's, or others than root can write without the sticky bit** (an account that owns the parent can rename a full root-owned child in it, sticky bit or not: tried on Lima, `kept-scripts/lima-sticky-rename-try.sh`; a root-owned 1777 parent like `/tmp` is accepted). The folder that cannot be made is exit 230 (`the home folder FOLDER could not be made (...): nothing else was done; run it again`). A rerun says `there already`. Tried on a throwaway clone of the Lima machine set up like virtual Miao (`kept-scripts/try-miao-home.sh`, 21 December 2026): with `/data/work` miao's the step was refused naming the owner; with `/data/work` root's it made the home and changed the account (`2 made, 3 there already`), the second run changed nothing, `sudo -n -u miao -- printenv HOME` read `/data/work/miao-home`, miao read a settings file there, could not write in the home or rename it, and still wrote in its own project folder; a fresh machine got the account made with the home.
 - **`--dry-run`** says what would be made and changes nothing. The card path need not exist yet.
 
 Tried on a throwaway Ubuntu 26.04 machine, 21 December 2026 (`kept-scripts/try-service-account.sh`): the real run made all four; the second said "nothing to do"; the login ran
