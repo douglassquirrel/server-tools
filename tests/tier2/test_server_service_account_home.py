@@ -24,7 +24,6 @@ HOME = "/data/work/miao-home"
 INSTALL = f"install -d -o root -g root -m 755 {HOME}"
 USERADD = f"useradd --system --user-group --no-create-home --home-dir {HOME} --shell /usr/sbin/nologin miao"
 HOME_MADE = f"home {HOME}: made (root's, mode 755: miao cannot write in it)"
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -47,7 +46,6 @@ def there(machine, miao_home):
     (machine.root / FILE).write_text(RULE, encoding="utf-8")
 
 
-@WAITING
 def test_the_home_is_made_first_and_the_account_gets_it_on_a_machine_with_only_the_login(machine, capfd):
     assert run() == 0
     out = capfd.readouterr().out
@@ -57,7 +55,6 @@ def test_the_home_is_made_first_and_the_account_gets_it_on_a_machine_with_only_t
     assert machine.calls()[:2] == [INSTALL, USERADD]
 
 
-@WAITING
 def test_an_account_that_has_no_home_is_given_one_and_the_folder_is_made(machine, capfd):
     there(machine, "/nonexistent")
     assert run() == 0
@@ -67,7 +64,6 @@ def test_an_account_that_has_no_home_is_given_one_and_the_folder_is_made(machine
         "squirrel: in the group miao-logs already", f"{'/' + FILE}: there already", "2 made, 3 there already")
 
 
-@WAITING
 def test_run_again_with_everything_there_it_changes_nothing(machine, capfd):
     there(machine, HOME)
     machine.folders[HOME] = (0, 0o755)
@@ -78,7 +74,6 @@ def test_run_again_with_everything_there_it_changes_nothing(machine, capfd):
         f"{'/' + FILE}: there already", "nothing to do: the account, the group, the membership and the rule are all there")
 
 
-@WAITING
 def test_a_home_folder_that_is_there_and_right_is_left_alone_while_the_account_is_changed(machine, capfd):
     there(machine, "/nonexistent")
     machine.folders[HOME] = (0, 0o755)
@@ -88,7 +83,6 @@ def test_a_home_folder_that_is_there_and_right_is_left_alone_while_the_account_i
         f"home {HOME}: there already", f"user miao: home changed from /nonexistent to {HOME}").splitlines()
 
 
-@WAITING
 def test_dry_run_says_what_it_would_do_and_changes_nothing(machine, capfd):
     there(machine, "/nonexistent")
     assert run(dry_run=True) == 0
@@ -99,7 +93,6 @@ def test_dry_run_says_what_it_would_do_and_changes_nothing(machine, capfd):
     assert machine.calls() == []
 
 
-@WAITING
 def test_a_home_folder_that_belongs_to_someone_else_is_refused_and_nothing_is_changed(machine, capfd):
     machine.folders[HOME] = (998, 0o755)
     assert run() == 229
@@ -108,7 +101,6 @@ def test_a_home_folder_that_belongs_to_someone_else_is_refused_and_nothing_is_ch
     assert machine.calls() == [] and machine.rule() is None
 
 
-@WAITING
 @pytest.mark.parametrize("mode", [0o775, 0o757, 0o777, 0o722])
 def test_a_home_folder_that_others_can_write_is_refused(machine, capfd, mode):
     machine.folders[HOME] = (0, mode)
@@ -119,7 +111,6 @@ def test_a_home_folder_that_others_can_write_is_refused(machine, capfd, mode):
     assert machine.calls() == []
 
 
-@WAITING
 def test_an_account_with_another_home_is_refused_and_the_words_name_both(machine, capfd):
     there(machine, "/home/miao")
     assert run() == 229
@@ -129,7 +120,6 @@ def test_an_account_with_another_home_is_refused_and_the_words_name_both(machine
     assert machine.calls() == []
 
 
-@WAITING
 @pytest.mark.parametrize("home", ["data/work/miao-home", "/data/work/miao home", "/data//work", "/data/../work", "/data/work/", "/data/$HOME", "", "/nonexistent"])
 def test_a_home_that_is_not_a_whole_plain_path_is_refused(machine, capfd, home):
     assert run(home=home) == 229
@@ -139,13 +129,11 @@ def test_a_home_that_is_not_a_whole_plain_path_is_refused(machine, capfd, home):
     assert machine.calls() == []
 
 
-@WAITING
 def test_the_root_folder_is_not_a_home(machine, capfd):
     assert run(home="/") == 229
     assert capfd.readouterr().err == f"server-setup: here: service-account: the home cannot be /{NOTHING}\n"
 
 
-@WAITING
 def test_a_folder_that_cannot_be_made_is_said_and_nothing_else_is_done(machine, capfd, monkeypatch):
     monkeypatch.setenv("ACCOUNT_TEST_FAIL", "install")
     assert run() == 230
@@ -154,7 +142,6 @@ def test_a_folder_that_cannot_be_made_is_said_and_nothing_else_is_done(machine, 
     assert machine.calls() == [INSTALL]
 
 
-@WAITING
 def test_an_account_whose_home_cannot_be_changed_is_said(machine, capfd, monkeypatch):
     there(machine, "/nonexistent")
     monkeypatch.setenv("ACCOUNT_TEST_FAIL", "usermod")
@@ -177,7 +164,6 @@ def test_the_stand_in_install_is_on_the_path(machine):
 # The home's parent (Lima, 21 December 2026, kept-scripts/lima-sticky-rename-try.sh: an account that OWNS the parent can rename a full root-owned child
 # in it, sticky bit or not; only a parent of root's that others cannot write, or a root-owned sticky 1777 one as /tmp is, stops it)
 
-@WAITING
 @pytest.mark.parametrize("mode", [0o755, 0o1755])
 def test_a_home_whose_parent_belongs_to_someone_else_is_refused_sticky_bit_or_not(machine, capfd, mode):
     machine.folders["/data/work"] = (998, mode)
@@ -188,7 +174,6 @@ def test_a_home_whose_parent_belongs_to_someone_else_is_refused_sticky_bit_or_no
     assert machine.calls() == []
 
 
-@WAITING
 def test_a_home_whose_parent_others_can_write_without_the_sticky_bit_is_refused(machine, capfd):
     machine.folders["/data/work"] = (0, 0o777)
     assert run() == 229
@@ -197,13 +182,11 @@ def test_a_home_whose_parent_others_can_write_without_the_sticky_bit_is_refused(
         f"they could rename the home and put one of their own in its place; pick a home under a folder of root's that others cannot write{NOTHING}\n")
 
 
-@WAITING
 def test_a_home_whose_parent_is_a_root_owned_sticky_folder_like_tmp_is_accepted(machine):
     machine.folders["/data/work"] = (0, 0o1777)
     assert run() == 0
 
 
-@WAITING
 def test_a_home_whose_parent_is_not_there_is_refused(machine, capfd):
     machine.folders.clear()
     assert run() == 229

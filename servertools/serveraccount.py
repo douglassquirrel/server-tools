@@ -3,6 +3,7 @@ that account, made at the machine itself, as root. PLAN.md, "The service account
 import os
 import posixpath
 import re
+import stat
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,18 @@ REFUSED, FAILED = 229, 230
 JOURNAL_GROUP = "systemd-journal"
 TIME_LIMIT = 120
 PLACE = Place("here")
+
+
+def folder_facts(path):
+    """None if ROOT / path.lstrip("/") is not a folder, else (uid, mode)."""
+    full_path = ROOT / path.lstrip("/")
+    try:
+        st = os.stat(full_path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode):
+        return None
+    return (st.st_uid, stat.S_IMODE(st.st_mode))
 
 
 def _say(line):
@@ -71,7 +84,7 @@ def _bad_card(card):
             "/data/work/server-tools/current/card")
 
 
-def _bad_account(user):
+def _bad_account(user, home=None):
     """Why an account that is there is not a service account, in words; None if it is one or is not there."""
     entry = next((row for row in _table("passwd") if row[0] == user), None)
     if entry is None or len(entry) < 7:
@@ -83,25 +96,68 @@ def _bad_account(user):
     password = next((row[1] for row in _table("shadow") if row[0] == user), "!")
     if not password.startswith(("!", "*")):
         return "it has a password"
-    if entry[5] != HOME:
+    if home is not None:
+        if entry[5] not in (HOME, home):
+            return f"its home is {entry[5]}, not {home}"
+    elif entry[5] != HOME:
         return f"its home is {entry[5]}, not {HOME}"
     return None
 
 
-def _refusal(user, group, login, card, read_journal=False):
+def _refusal(user, group, login, card, read_journal=False, home=None):
     """The first reason to refuse, in words; None if there is none."""
     if os.geteuid() != 0:
         return "it needs root: run it with sudo in front"
     bad = _bad_names(user, group, login) or _bad_card(card)
     if bad:
         return bad
+    if home is not None:
+        bad = _bad_home(home) or _bad_home_parent(home) or _bad_home_folder(home)
+        if bad:
+            return bad
     if not any(row[0] == login for row in _table("passwd")):
         return f"the login {login} has no account on this machine: make it first, and run this again"
     if read_journal and not any(row[0] == JOURNAL_GROUP for row in _table("group")):
         return f"there is no group {JOURNAL_GROUP} on this machine"
-    why = _bad_account(user)
+    why = _bad_account(user, home)
     if why:
         return f"the account {user} is there, but {why}: it is not changed; mend it by hand or pick another name"
+    return None
+
+
+def _bad_home(home):
+    """What is wrong with a home path, in words, or None."""
+    if home == "/":
+        return "the home cannot be /"
+    if not CARD.fullmatch(home) or "//" in home or home.endswith("/") or posixpath.normpath(home) != home or home == HOME:
+        return f"the home {home!r} is not a whole path of plain characters (letters, digits, _ . + - and /), such as /data/work/miao-home"
+    return None
+
+
+def _bad_home_parent(home):
+    """What is wrong with the folder that holds the home, in words, or None."""
+    parent = posixpath.dirname(home)
+    facts = folder_facts(parent)
+    if facts is None:
+        return f"the folder {parent} that should hold the home is not there: make it first, or pick another home"
+    uid, mode = facts
+    if uid != 0:
+        return f"the folder {parent} that holds the home belongs to user {uid}, not root: its owner could rename the home and put one of its own in its place; pick a home under a folder of root's"
+    if mode & 0o022 and not mode & 0o1000:
+        return f"the folder {parent} that holds the home can be written by others than root (mode {mode:o}): they could rename the home and put one of their own in its place; pick a home under a folder of root's that others cannot write"
+    return None
+
+
+def _bad_home_folder(home):
+    """What is wrong with a home folder that is already there, in words, or None."""
+    facts = folder_facts(home)
+    if facts is None:
+        return None
+    uid, mode = facts
+    if uid != 0:
+        return f"the home folder {home} belongs to user {uid}, not root: it is not changed; mend it by hand"
+    if mode & 0o022:
+        return f"the home folder {home} can be written by others than root (mode {mode:o}): it is not changed; mend it by hand"
     return None
 
 
@@ -153,18 +209,38 @@ def _rule_words(user, login, card, rule, dry_run, any_command=False):
     return f"{SUDOERS_FILE}: {how}{other} ({login} may run {what} as {user}, with no password, and nothing else as root)"
 
 
-def service_account(user, group, login, card, dry_run, read_journal=False, any_command=False):
+def service_account(user, group, login, card, dry_run, read_journal=False, any_command=False, home=None):
     """Make the account, the group, the membership and the rule that are not there; the exit code."""
-    why = _refusal(user, group, login, card, read_journal)
+    why = _refusal(user, group, login, card, read_journal, home)
     if why:
         return _fail(f"{why}; nothing was changed", REFUSED)
     text = rule_text(user, login, card, any_command)
     account, there_group, member, rule = _state(user, group, login, text)
     made = there = 0
     in_journal = any(row[0] == JOURNAL_GROUP and len(row) > 3 and login in row[3].split(",") for row in _table("group"))
+
+    skip_account_step = False
+    if home is not None:
+        step_made, step_there, fail_code = _home_step(home, user, dry_run)
+        if fail_code:
+            return _fail(fail_code, FAILED)
+        made += step_made
+        there += step_there
+
+        entry = next((row for row in _table("passwd") if row[0] == user), None)
+        current_home = entry[5] if entry and len(entry) >= 7 else HOME
+
+        if account and current_home != home and current_home == HOME:
+            step_made, step_there, fail_code = _account_home_change_step(user, home, dry_run)
+            if fail_code:
+                return _fail(fail_code, FAILED)
+            made += step_made
+            there += step_there
+            skip_account_step = True
+
     steps = (
-        (account, f"user {user}", f"made (a system account: no password, no sign-in, the shell {SHELL}, the home {HOME})", "there already",
-         ["useradd", "--system", "--user-group", "--no-create-home", "--home-dir", HOME, "--shell", SHELL, user],
+        (account, f"user {user}", f"made (a system account: no password, no sign-in, the shell {SHELL}, the home {home or HOME})", "there already",
+         ["useradd", "--system", "--user-group", "--no-create-home", "--home-dir", home or HOME, "--shell", SHELL, user],
          f"the account {user} could not be made ({{}}): nothing else was done; run it again"),
         (there_group, f"group {group}", "made", "there already", ["groupadd", "--system", group],
          f"the group {group} could not be made ({{}}): what was made before is kept; run it again"),
@@ -175,6 +251,10 @@ def service_account(user, group, login, card, dry_run, read_journal=False, any_c
         steps += ((in_journal, login, f"put in the group {JOURNAL_GROUP}, so that it reads the journal", f"in the group {JOURNAL_GROUP} already",
                    ["usermod", "--append", "--groups", JOURNAL_GROUP, login],
                    f"{login} could not be put in the group {JOURNAL_GROUP} ({{}}): what was made before is kept, the rule is not written; run it again"),)
+
+    if skip_account_step:
+        steps = steps[1:]
+
     for done, label, made_words, there_words, argv, failure in steps:
         if done:
             there += 1
@@ -189,6 +269,7 @@ def service_account(user, group, login, card, dry_run, read_journal=False, any_c
             return _fail(failure.format(wrong), FAILED)
         _say(f"{label}: {made_words}")
         made += 1
+
     if rule == "same":
         there += 1
         _say(f"{SUDOERS_FILE}: there already")
@@ -200,6 +281,34 @@ def service_account(user, group, login, card, dry_run, read_journal=False, any_c
         _say(_rule_words(user, login, card, rule, dry_run, any_command))
         made += 1
     return _closing(made, there, dry_run)
+
+
+def _home_step(home, user, dry_run):
+    """Handle the home folder creation; returns (made_count, there_count, error_message)."""
+    facts = folder_facts(home)
+    if facts is not None:
+        _say(f"home {home}: there already")
+        return 0, 1, None
+    if dry_run:
+        _say(f"home {home}: would be made (root's, mode 755: {user} cannot write in it)")
+        return 1, 0, None
+    wrong = _run(["install", "-d", "-o", "root", "-g", "root", "-m", "755", home])
+    if wrong:
+        return 0, 0, f"the home folder {home} could not be made ({wrong}): nothing else was done; run it again"
+    _say(f"home {home}: made (root's, mode 755: {user} cannot write in it)")
+    return 1, 0, None
+
+
+def _account_home_change_step(user, home, dry_run):
+    """Handle changing an existing account's home; returns (made_count, there_count, error_message)."""
+    if dry_run:
+        _say(f"user {user}: home would be changed from {HOME} to {home}")
+        return 1, 0, None
+    wrong = _run(["usermod", "--home", home, user])
+    if wrong:
+        return 0, 0, f"the home of {user} could not be changed ({wrong}): what was made before is kept; run it again"
+    _say(f"user {user}: home changed from {HOME} to {home}")
+    return 1, 0, None
 
 
 def _closing(made, there, dry_run):
