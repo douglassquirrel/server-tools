@@ -6,8 +6,6 @@ from conftest import card_main
 
 from servertools import cardjobs
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def calls(monkeypatch):
@@ -25,13 +23,11 @@ def run(clock, folder, *command, name="scene"):
     return card_main(clock, "--dir", str(folder), "run", "--who", "film", "--name", name, "--limit", "1m", "--", *command)
 
 
-@WAITING
 def test_it_is_asked_once_at_the_end_of_a_job_that_ran_while_the_job_is_still_running_in_the_state(clock, folder, calls):
     assert run(clock, folder, "true") == 0
     assert calls == [(1, ["running"], 0)]
 
 
-@WAITING
 def test_it_is_asked_for_a_job_that_ends_with_an_exit_code_too(clock, folder, calls):
     assert run(clock, folder, "false") == 1
     assert [call[0] for call in calls] == [1]

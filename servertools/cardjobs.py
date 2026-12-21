@@ -18,6 +18,7 @@ from servertools.cardbase import (
     stop_signal,
     to_caller,
 )
+from servertools.cardgone import forget_gone_services
 from servertools.cardload import GaveWay, start_used, stop_unused
 from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
@@ -245,6 +246,7 @@ def run_queued(folder, job, clock):
         reservation = put_back(folder, number, clock)
         say(f"job {number} is stopped for {reservation['who']}'s reservation until "
             f"{clock_time(reservation['until'])}; it will start again after it.")
+    forget_gone_services(folder, job, clock)
     with folder.changing(clock.now()) as state:
         record_end(state, job, clock.now(), outcome, code)
     if outcome == "stopped at limit":
