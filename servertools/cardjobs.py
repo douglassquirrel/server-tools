@@ -41,7 +41,8 @@ def new_job(state, args, now):
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
             "boot": cardstate.boot_id(),
             "started": None, "requeued": False, "name": args.name,
-            "uses": dedupe(args.uses), "keeps": dedupe(args.keeps)}
+            "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
+            "no_output": bool(getattr(args, "no_output", False))}
 
 
 def dedupe(names):
@@ -264,8 +265,12 @@ def start(folder, job, clock):
     """The job's command, started in a process group of its own, its output copied to card's own
     and kept; exit 123 if it cannot start."""
     try:
-        child = subprocess.Popen(job["command"], start_new_session=True, stdout=subprocess.PIPE,
-                                 stderr=subprocess.PIPE)
+        if job.get("no_output"):
+            child = subprocess.Popen(job["command"], start_new_session=True, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+            child.copiers = []
+        else:
+            child = start_with_pipes(job)
     except OSError as error:
         with folder.changing(clock.now()) as state:
             record_end(state, job, clock.now(), "could not start", None)
@@ -273,6 +278,13 @@ def start(folder, job, clock):
         say(f"job {job['id']} could not start '{job['command'][0]}': {reason}. Check the "
             "command's name and path.")
         raise CardError("", 123) from None
+    return child
+
+
+def start_with_pipes(job):
+    """Start the job with pipes and copier threads."""
+    child = subprocess.Popen(job["command"], start_new_session=True, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE)
     child.copiers = [threading.Thread(target=copy_output, args=(pipe, fd), daemon=True)
                      for pipe, fd in ((child.stdout, 1), (child.stderr, 2))]
     for copier in child.copiers:

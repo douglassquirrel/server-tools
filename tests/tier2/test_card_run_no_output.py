@@ -2,10 +2,7 @@
 run --no-output"): the job's stdout and stderr go to /dev/null, so nothing of them is kept in output/N.log and nothing is copied to card's own
 streams. Card's own lines about the job (queued, starts, ended) are said and kept as for any job, so output/N.log is made and holds only those,
 and the job's end is recorded as for any job. For jobs that serve chats, whose words must land nowhere."""
-import pytest
 from conftest import card_main, read_state
-
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 SAY = ["sh", "-c", 'x=words; echo "${x}-out"; echo "${x}-err" >&2; exit 3']
 LINES = [
@@ -22,7 +19,6 @@ def run(clock, folder, *flags, command=SAY):
                      *command)
 
 
-@WAITING
 def test_with_no_output_nothing_of_the_job_reaches_card_s_streams(clock, folder, capfd):
     assert run(clock, folder, "--no-output") == 3
     captured = capfd.readouterr()
@@ -30,7 +26,6 @@ def test_with_no_output_nothing_of_the_job_reaches_card_s_streams(clock, folder,
     assert captured.err.splitlines() == LINES
 
 
-@WAITING
 def test_with_no_output_nothing_of_the_job_is_kept_but_card_s_own_lines_are(clock, folder):
     assert run(clock, folder, "--no-output") == 3
     kept = (folder / "output" / "1.log").read_text(encoding="utf-8")
@@ -53,7 +48,6 @@ def test_without_the_flag_the_output_is_kept_and_copied_as_before(clock, folder,
     assert "words-out\n" in kept and "words-err\n" in kept
 
 
-@WAITING
 def test_card_wait_output_of_a_job_with_no_output_gives_its_code_and_none_of_its_words(clock, folder, capfd):
     assert run(clock, folder, "--no-output") == 3
     capfd.readouterr()
