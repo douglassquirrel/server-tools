@@ -333,6 +333,9 @@ def _start_one_service(folder, job, service, name, clock):
     if "sandbox" in service:
         _check_sandbox_start(job, service, name)
 
+    if "sandbox" not in service and folder.conf.get("SCOPE"):
+        _check_scope_start(job, name)
+
     _check_memory(folder, job, service, name, clock)
 
     now = clock.now()
@@ -373,6 +376,15 @@ def _check_sandbox_start(job, service, name):
     if not is_mounted(sset.memory):
         msg = (f"card: job {job['id']}: {name} is sandboxed by {service['sandbox']}, and {sset.memory} is not mounted "
                f"(server-boot --here mount add makes it): the job is not run.")
+        raise CardError(msg, 130)
+
+
+def _check_scope_start(job, name):
+    """Refuse a scope start if card is not root."""
+    uid, uname = running_user()
+    if uid != 0:
+        msg = (f"card: job {job['id']}: SCOPE=yes in card.conf cannot start {name}: card runs as {uname}, not root, and systemd lets only "
+               "root start a scope: take SCOPE out of card.conf: the job is not run.")
         raise CardError(msg, 130)
 
 

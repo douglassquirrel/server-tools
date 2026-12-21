@@ -142,14 +142,12 @@ def test_a_service_that_answers_is_counted_whether_on_the_record_or_not(clock, f
 
 
 # A card that is not root (qiang's Request 22, the survey; Settled 191): systemd lets only root start a scope (polkit refuses it), so with SCOPE=yes a service's
-# START failed with only "START failed (exit 1)", after card had also turned linger on. It is now refused plainly, before anything is done. Waiting for Miao (task 164).
+# START failed with only "START failed (exit 1)", after card had also turned linger on. It is now refused plainly, before anything is done. Written by Miao (task 164).
 
-waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
 NOT_ROOT = ("card: job 5: SCOPE=yes in card.conf cannot start alpha: card runs as miao, not root, and systemd lets only root start a scope: "
             "take SCOPE out of card.conf: the job is not run.")
 
 
-@waiting_for_miao
 def test_scope_yes_with_a_card_that_is_not_root_is_refused_plainly(clock, folder, marks, memory, scope_log, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "yes")
@@ -161,7 +159,6 @@ def test_scope_yes_with_a_card_that_is_not_root_is_refused_plainly(clock, folder
     assert "alpha" not in json.loads((folder / "state.json").read_text(encoding="utf-8")).get("loaded", {})
 
 
-@waiting_for_miao
 def test_the_refusal_names_the_user_and_the_service(clock, folder, marks, memory, scope_log, monkeypatch):
     install(folder, marks, {"beta": "38G"})
     set_scope(folder, "yes")
@@ -171,7 +168,6 @@ def test_the_refusal_names_the_user_and_the_service(clock, folder, marks, memory
     assert caught.value.message == NOT_ROOT.replace("alpha", "beta").replace("runs as miao", "runs as claude-test")
 
 
-@waiting_for_miao
 def test_linger_is_not_turned_on_for_a_start_that_is_refused(clock, folder, marks, memory, scope_log, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "yes")
@@ -183,7 +179,6 @@ def test_linger_is_not_turned_on_for_a_start_that_is_refused(clock, folder, mark
     assert asked == []
 
 
-@waiting_for_miao
 def test_scope_yes_with_root_starts_in_a_scope_as_before(clock, folder, marks, memory, scope_log, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "yes")
@@ -192,7 +187,6 @@ def test_scope_yes_with_root_starts_in_a_scope_as_before(clock, folder, marks, m
     assert len(calls(scope_log)) == 1
 
 
-@waiting_for_miao
 def test_no_scope_line_and_a_card_that_is_not_root_starts_as_before(clock, folder, marks, memory, scope_log, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
