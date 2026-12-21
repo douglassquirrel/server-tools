@@ -2,12 +2,339 @@
 
 `server-boot --here mount add|remove|list|status`. The machine's folders are taken from `serverboot.ROOT` each time, so the tests can put them
 elsewhere."""
-import json  # noqa: F401
-import os  # noqa: F401
-import pwd  # noqa: F401
-import re  # noqa: F401
-import sys  # noqa: F401
+import functools
+import json
+import os
+import pwd
+import re
+import sys
 
-from servertools import serverboot  # noqa: F401
+from servertools import serverboot
 
 PREFIX = "# server-boot mount "
+
+
+def _fail(verb, path, words, code):
+    """Say a failure; gives its exit code back."""
+    print(f"server-boot: mount {verb}: {path}: {words}", file=sys.stderr)
+    return code
+
+
+def _say(verb, path, words):
+    """Say a line of what was done."""
+    print(f"server-boot: mount {verb}: {path}: {words}")
+
+
+def _verb(verb):
+    """Make a verb of a function: what it raises as _Failed is said, with its exit code."""
+    def decorate(work):
+        @functools.wraps(work)
+        def run(*args, **kwargs):
+            try:
+                return work(*args, **kwargs)
+            except serverboot._Failed as failed:
+                path = args[0] if args else kwargs.get("path", "")
+                return _fail(verb, path, failed.words, failed.code)
+        return run
+    return decorate
+
+
+def _unit_name(path):
+    """The unit's name from the path."""
+    name = path[len("/run/"):] if path.startswith("/run/") else ""
+    return f"run-{name}.mount"
+
+
+def _unit_path(name):
+    """The unit's file path."""
+    return serverboot.ROOT / serverboot.UNITS / name
+
+
+def _parse_meta(unit_file):
+    """What the first line of the unit's file keeps; a _Failed if the file is not as we wrote it."""
+    wrong = serverboot._Failed(f"{serverboot._shown(unit_file)} is not as server-boot wrote it: remove it and add it again")
+    try:
+        first = unit_file.read_text(encoding="utf-8").partition("\n")[0]
+        meta = json.loads(first[len(PREFIX):]) if first.startswith(PREFIX) else None
+    except (OSError, ValueError):
+        raise wrong from None
+    if not isinstance(meta, dict) or not {"path", "size", "mode", "owner"} <= set(meta):
+        raise wrong
+    return meta
+
+
+def _show_unit(unit):
+    """What systemd says of a unit, as a dict."""
+    fields = {}
+    out = serverboot._called("show", unit, "-p", "ActiveState,SubState,UnitFileState")
+    for line in out.splitlines():
+        key, equals, value = line.partition("=")
+        if equals:
+            fields[key] = value
+    return fields
+
+
+def _check_root():
+    """Refuse when not root."""
+    if os.geteuid() != 0:
+        raise serverboot._refused("it needs root: run it with sudo in front")
+
+
+def _check_layered():
+    """Refuse while the system disk is read-only."""
+    serverboot._check_layered()
+
+
+def _validate_path(path):
+    """Check path format."""
+    if not re.fullmatch(r"/run/[a-z0-9_]+", path):
+        raise serverboot._refused(f"path '{path}' is not /run/NAME, where NAME is a-z, 0-9 and _")
+
+
+def _validate_size(size):
+    """Check size format."""
+    if not re.fullmatch(r"\d+[KMG]", size):
+        raise serverboot._refused(f"size '{size}' is not a whole number and K, M or G, like 4G")
+
+
+def _validate_mode(mode):
+    """Check mode format."""
+    if not re.fullmatch(r"[0-7]{4}", mode):
+        raise serverboot._refused(f"mode '{mode}' is not four octal digits, like 0700")
+
+
+def _get_user(owner):
+    """Get user info; refuse if not found."""
+    try:
+        return pwd.getpwnam(owner)
+    except KeyError:
+        raise serverboot._refused(f"there is no user {owner} on this machine") from None
+
+
+def _mem_total_kb():
+    """Read MemTotal from /proc/meminfo."""
+    path = serverboot.ROOT / "proc/meminfo"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        raise serverboot._refused("/proc/meminfo cannot be read, so the size cannot be checked")
+    for line in text.splitlines():
+        if line.startswith("MemTotal:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                try:
+                    return int(parts[1])
+                except ValueError:
+                    pass
+    raise serverboot._refused("/proc/meminfo cannot be read, so the size cannot be checked")
+
+
+def _check_size_limit(size, total_kb):
+    """Check size against half memory."""
+    units = {"K": 1, "M": 1024, "G": 1024 * 1024}
+    num = int(size[:-1])
+    unit = size[-1]
+    size_kb = num * units[unit]
+    half_kb = total_kb // 2
+    if size_kb > half_kb:
+        def fmt_kb(kb):
+            g = kb // (1024 * 1024)
+            if kb % (1024 * 1024) == 0:
+                return f"{g}G"
+            m = kb // 1024
+            return f"{m}M"
+        mem_str = fmt_kb(total_kb)
+        half_str = fmt_kb(half_kb)
+        raise serverboot._refused(f"a memory disk of {size} is more than half of this machine's memory ({mem_str}): give {half_str} or less")
+
+
+def _check_mounted(path):
+    """Check if something is mounted at path."""
+    mounts_path = serverboot.ROOT / "proc/mounts"
+    try:
+        text = mounts_path.read_text(encoding="utf-8")
+    except OSError:
+        return
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == path:
+            raise serverboot._refused(f"something else is mounted at {path} already")
+
+
+def _unit_text(path, size, mode, owner, uid, gid):
+    """Generate unit content."""
+    meta = {"path": path, "size": size, "mode": mode, "owner": owner}
+    lines = [
+        f"{PREFIX}{json.dumps(meta)}",
+        "# Written by server-tools' server-boot mount add: take it away with server-boot mount remove.",
+        "[Unit]",
+        f"Description=server-boot: memory disk {path}",
+        "",
+        "[Mount]",
+        "What=tmpfs",
+        f"Where={path}",
+        "Type=tmpfs",
+        f"Options=size={size},mode={mode},uid={uid},gid={gid},nosuid,nodev",
+        "",
+        "[Install]",
+        "WantedBy=local-fs.target",
+        ""
+    ]
+    return "\n".join(lines)
+
+
+def _check_add(path, size, mode, owner):
+    """Check all refusals for add before writing; returns user info and unit file path."""
+    _check_root()
+    _check_layered()
+    _validate_path(path)
+    _validate_size(size)
+    _validate_mode(mode)
+    user_info = _get_user(owner)
+    total_kb = _mem_total_kb()
+    _check_size_limit(size, total_kb)
+    unit_name = _unit_name(path)
+    unit_file = _unit_path(unit_name)
+    if unit_file.exists():
+        raise serverboot._refused(f"it is there already: server-boot --here mount remove --path {path} first")
+    _check_mounted(path)
+    return user_info, unit_name, unit_file
+
+
+@_verb("add")
+def add(path, size, mode, owner, dry_run):
+    """Add a memory disk."""
+    user_info, unit_name, unit_file = _check_add(path, size, mode, owner)
+    text = _unit_text(path, size, mode, owner, user_info.pw_uid, user_info.pw_gid)
+    if dry_run:
+        _say("add", path, f"would write {serverboot._shown(unit_file)}:")
+        print(text, end="")
+        _say("add", path, "--dry-run: nothing was changed")
+        return 0
+    try:
+        unit_file.write_text(text, encoding="utf-8")
+    except OSError as error:
+        raise serverboot._Failed(f"{serverboot._shown(unit_file)} cannot be written: {error.strerror}; nothing was changed") from None
+    try:
+        serverboot._called("daemon-reload")
+        serverboot._called("enable", "--now", unit_name)
+    except serverboot._Failed as failed:
+        serverboot._quiet("disable", "--now", unit_name)
+        unit_file.unlink(missing_ok=True)
+        serverboot._quiet("daemon-reload")
+        raise serverboot._Failed(f"{failed.words}; the unit was taken back, so nothing is changed") from None
+    _say("add", path, f"wrote {serverboot._shown(unit_file)}: a memory disk of {size}, mode {mode}, owner {owner}, made at each start")
+    _say("add", path, "mounted now: what is written in it is gone when the machine stops, or when mount remove runs")
+    return 0
+
+
+def _find_needing_mounts(path):
+    """Find service units that need this mount; raises _refused if any found."""
+    units_dir = serverboot.ROOT / serverboot.UNITS
+    for sf in sorted(units_dir.glob("server-boot-*.service")):
+        try:
+            text = sf.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith("RequiresMountsFor="):
+                parts = line[len("RequiresMountsFor="):].split()
+                if path in parts:
+                    raise serverboot._refused(f"{sf.name} needs it: server-boot --here remove that program first")
+
+
+@_verb("remove")
+def remove(path, dry_run):
+    """Remove a memory disk."""
+    _check_root()
+    unit_name = _unit_name(path)
+    unit_file = _unit_path(unit_name)
+    if not unit_file.exists():
+        raise serverboot._Failed("there is no such memory disk: server-boot --here mount list says what there is", 249)
+    _find_needing_mounts(path)
+    if dry_run:
+        _say("remove", path, f"would take away {serverboot._shown(unit_file)}: it would be unmounted, and what is in it would be gone")
+        _say("remove", path, "--dry-run: nothing was changed")
+        return 0
+    try:
+        serverboot._called("disable", "--now", unit_name)
+    except serverboot._Failed as failed:
+        raise serverboot._Failed(f"{failed.words}; nothing was taken away") from None
+    try:
+        unit_file.unlink()
+    except OSError as error:
+        raise serverboot._Failed(f"{serverboot._shown(unit_file)} cannot be taken away: {error.strerror}; nothing was taken away") from None
+    serverboot._quiet("daemon-reload")
+    serverboot._quiet("reset-failed", unit_name)
+    _say("remove", path, f"took away {serverboot._shown(unit_file)}: it is unmounted, and what was in it is gone, and it is made no more at a start")
+    return 0
+
+
+def _list_one_disk(unit_file):
+    """Say one memory disk's line; returns True if listed."""
+    try:
+        meta = _parse_meta(unit_file)
+    except serverboot._Failed:
+        return False
+    unit_name = unit_file.name
+    try:
+        fields = _show_unit(unit_name)
+    except serverboot._Failed:
+        return False
+    active_state = fields.get("ActiveState", "")
+    if active_state == "active":
+        status_word = "mounted"
+    else:
+        status_word = f"NOT mounted (systemd says {active_state})"
+    line = f"{status_word}, {meta['size']}, mode {meta['mode']}, owner {meta['owner']}"
+    _say("list", meta["path"], line)
+    return True
+
+
+def list_all():
+    """List all memory disks."""
+    units_dir = serverboot.ROOT / serverboot.UNITS
+    files = sorted(units_dir.glob("run-*.mount"))
+    found = []
+    for f in files:
+        try:
+            first_line = f.read_text(encoding="utf-8").partition("\n")[0]
+            if first_line.startswith(PREFIX):
+                found.append(f)
+        except OSError:
+            continue
+    if not found:
+        print("server-boot: mount list: no memory disk is added")
+        return 0
+    for f in found:
+        _list_one_disk(f)
+    return 0
+
+
+@_verb("status")
+def status(path):
+    """Show status of a memory disk."""
+    unit_name = _unit_name(path)
+    unit_file = _unit_path(unit_name)
+    if not unit_file.exists():
+        raise serverboot._Failed("there is no such memory disk: server-boot --here mount list says what there is", 249)
+    meta = _parse_meta(unit_file)
+    try:
+        fields = _show_unit(unit_name)
+    except serverboot._Failed as failed:
+        raise serverboot._Failed(failed.words) from None
+    active_state = fields.get("ActiveState", "")
+    enabled = fields.get("UnitFileState", "") == "enabled"
+    if active_state == "active":
+        line1 = f"mounted, {meta['size']}, mode {meta['mode']}, owner {meta['owner']}"
+    else:
+        line1 = f"NOT mounted (systemd says {active_state}): systemctl status {unit_name} says why"
+    _say("status", path, line1)
+    if enabled:
+        _say("status", path, "made at each start of the machine")
+    else:
+        state = fields.get("UnitFileState", "")
+        _say("status", path, f"NOT made at each start of the machine (systemd says {state}): remove it and add it again")
+    return 0 if active_state == "active" and enabled else 250
+
+
