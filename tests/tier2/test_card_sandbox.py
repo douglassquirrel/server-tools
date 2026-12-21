@@ -43,6 +43,7 @@ def sets(tmp_path, monkeypatch):
     os.chmod(path / "casual.conf", 0o644)
     monkeypatch.setattr(sandboxset, "SET_FOLDER", path)
     monkeypatch.setattr(cardload, "is_mounted", lambda mount: True, raising=False)
+    monkeypatch.setattr(cardload, "running_user", lambda: (0, "root"), raising=False)
     return path
 
 
@@ -303,3 +304,72 @@ def test_a_service_with_no_sandbox_needs_no_set_folder(clock, folder, marks, stu
     install(folder, marks, stubs, sandbox=None)
     monkeypatch.setattr(sandboxset, "SET_FOLDER", tmp_path / "no such folder")
     assert card_at(clock, folder, "services") == 0
+
+
+# A card run by a user who is not root (qiang's Request 22, item 3; PLAN.md, Settled 191). systemd lets only root start a transient system unit
+# (polkit refuses `systemd-run` to anyone else), so card run by `miao` cannot start a service with a `SANDBOX=` line: it says why, before anything
+# is started, and what to do (the sandbox comes from server-boot). The user is cardload.running_user() -> (uid, name), asked at each start; a
+# service with no `SANDBOX=` line is never refused. Waiting for Miao (task 161).
+
+waiting_for_miao = pytest.mark.skipif(os.environ.get("LMT_MIAO_TESTS") != "1", reason="waiting for Miao")
+
+NOT_ROOT = ("card: job 5: alpha is sandboxed by casual, and card runs as miao, not root: systemd lets only root start such a unit. "
+            "Start the service with server-boot (server-boot --here add --sandbox casual --user miao), not with card: the job is not run.")
+
+
+@waiting_for_miao
+def test_card_run_by_a_user_who_is_not_root_refuses_a_sandboxed_service_plainly(clock, folder, marks, stubs, sets, monkeypatch):
+    install(folder, marks, stubs)
+    monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
+    with pytest.raises(card.CardError) as caught:
+        start_used(clock, folder, ["alpha"])
+    assert (caught.value.code, caught.value.message) == (130, NOT_ROOT)
+    assert calls(stubs) == [] and not (marks / "alpha.up").exists()
+    assert order(stubs) == []
+    assert "alpha" not in read_state(folder).get("loaded", {})
+
+
+@waiting_for_miao
+def test_the_not_root_message_names_the_user_the_service_and_the_set(clock, folder, marks, stubs, sets, monkeypatch):
+    install(folder, marks, stubs, names=("beta",), sandbox="casual")
+    monkeypatch.setattr(cardload, "running_user", lambda: (501, "claude-test"))
+    with pytest.raises(card.CardError) as caught:
+        start_used(clock, folder, ["beta"])
+    assert caught.value.message == (NOT_ROOT.replace("alpha", "beta").replace("runs as miao", "runs as claude-test")
+                                    .replace("--user miao", "--user claude-test"))
+
+
+@waiting_for_miao
+def test_root_starts_a_sandboxed_service_as_before(clock, folder, marks, stubs, sets, monkeypatch):
+    install(folder, marks, stubs)
+    monkeypatch.setattr(cardload, "running_user", lambda: (0, "root"))
+    assert start_used(clock, folder, ["alpha"]) == ["alpha"]
+    assert len(calls(stubs)) == 1 and (marks / "alpha.up").exists()
+
+
+@waiting_for_miao
+def test_a_service_with_no_sandbox_is_never_refused_for_the_user(clock, folder, marks, stubs, monkeypatch):
+    install(folder, marks, stubs, sandbox=None)
+    monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"), raising=False)
+    assert start_used(clock, folder, ["alpha"]) == ["alpha"]
+    assert calls(stubs) == [] and (marks / "alpha.up").exists()
+
+
+@waiting_for_miao
+def test_the_user_is_asked_before_the_set_is_read(clock, folder, marks, stubs, sets, monkeypatch):
+    install(folder, marks, stubs)
+    (sets / "casual.conf").unlink()
+    monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
+    with pytest.raises(card.CardError) as caught:
+        start_used(clock, folder, ["alpha"])
+    assert caught.value.message == NOT_ROOT
+
+
+@waiting_for_miao
+def test_the_user_is_asked_at_each_start_and_not_remembered(clock, folder, marks, stubs, sets, monkeypatch):
+    install(folder, marks, stubs)
+    users = iter([(1001, "miao"), (0, "root")])
+    monkeypatch.setattr(cardload, "running_user", lambda: next(users))
+    with pytest.raises(card.CardError):
+        start_used(clock, folder, ["alpha"])
+    assert start_used(clock, folder, ["alpha"]) == ["alpha"]
