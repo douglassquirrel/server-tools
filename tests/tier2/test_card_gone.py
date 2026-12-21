@@ -13,8 +13,6 @@ from conftest import card_main, read_state, write_state
 
 from servertools import cardload
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def service(marks, name, health=None):
     up = shlex.quote(str(marks / f"{name}.up"))
@@ -58,7 +56,6 @@ def gone_lines(err):
     return [line for line in err.splitlines() if "is gone" in line]
 
 
-@WAITING
 def test_a_service_whose_process_is_gone_at_the_jobs_end_is_taken_off_the_record_and_said(clock, folder, services, marks, capsys):
     assert run(clock, folder, "rm", "-f", str(marks / "alpha.up")) == 0
     assert "alpha" not in read_state(folder).get("loaded", {})
@@ -69,7 +66,6 @@ def test_a_service_whose_process_is_gone_at_the_jobs_end_is_taken_off_the_record
     assert not (marks / "stopped.log").exists()
 
 
-@WAITING
 def test_status_then_says_nothing_is_loaded(clock, folder, services, marks, capsys):
     run(clock, folder, "rm", "-f", str(marks / "alpha.up"))
     capsys.readouterr()
@@ -110,7 +106,6 @@ def test_a_health_that_does_not_end_in_time_keeps_the_entry(clock, folder, marks
     assert gone_lines(capsys.readouterr().err) == []
 
 
-@WAITING
 def test_a_service_the_job_keeps_is_checked_too_and_one_that_answers_stays(clock, folder, services, marks, capsys):
     (marks / "beta.up").touch()
     write_state(folder)
