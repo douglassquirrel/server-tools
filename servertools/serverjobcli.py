@@ -26,7 +26,7 @@ EXIT_CODES = """exit codes:
 
 USAGE_LINES = [
     ("server-job [--settings FILE] [--server NAME] start --who WHO --name NAME --limit DURATION "
-     "[--grace DURATION] [--dry-run] -- PROGRAM [ARG...]"),
+     "[--grace DURATION] [--run-as USER] [--dry-run] -- PROGRAM [ARG...]"),
     "server-job [--settings FILE] [--server NAME] status --who WHO --name NAME [--json]",
     "server-job [--settings FILE] [--server NAME] output --who WHO --name NAME [--lines N | --all]",
     "server-job [--settings FILE] [--server NAME] wait --who WHO --name NAME [--every DURATION]",
@@ -54,6 +54,15 @@ def _parse_duration(text):
 def _check_name(value, flag):
     if not re.match(r"^[a-z0-9][a-z0-9-]{0,39}$", value):
         print(f"server-job: --{flag} {value}: give 1 to 40 of a-z, 0-9 and -, beginning with a letter or digit",
+              file=sys.stderr)
+        return False
+    return True
+
+
+def _check_run_as(value):
+    """Check if the run-as user name is valid."""
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", value):
+        print(f"server-job: --run-as {value}: give 1 to 31 of a-z, 0-9, _ and -, beginning with a letter",
               file=sys.stderr)
         return False
     return True
@@ -89,6 +98,7 @@ def _check_lines(args):
 
 
 def _validate_args(args):
+    """Validate arguments before reading settings."""
     if hasattr(args, "who") and args.who and not _check_name(args.who, "who"):
         return False
     if hasattr(args, "name") and args.name and not _check_name(args.name, "name"):
@@ -100,6 +110,8 @@ def _validate_args(args):
             return False
         if not args.limit:
             print("server-job: start needs --limit DURATION", file=sys.stderr)
+            return False
+        if getattr(args, "run_as", None) is not None and not _check_run_as(args.run_as):
             return False
 
     if not _check_duration(args, "limit", "limit", 24 * 3600):
@@ -121,6 +133,7 @@ def _add_verb(subparsers, name, with_name=True):
 
 
 def build_parser():
+    """Build the argument parser for server-job."""
     usage = "\n".join(USAGE_LINES)
     parser = argparse.ArgumentParser(prog="server-job", allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -133,6 +146,7 @@ def build_parser():
     p_start = _add_verb(subparsers, "start")
     p_start.add_argument("--limit")
     p_start.add_argument("--grace", default="30s")
+    p_start.add_argument("--run-as", dest="run_as", default=None)
     p_start.add_argument("--dry-run", action="store_true")
     p_start.add_argument("program", nargs=argparse.REMAINDER)
     p_status = _add_verb(subparsers, "status")
@@ -192,6 +206,7 @@ def get_server(args):
 
 
 def dispatch(args, settings, server, name, sleep):
+    """Dispatch the verb to the appropriate module function."""
     who = getattr(args, "who", None)
     job = getattr(args, "name", None)
 
@@ -200,7 +215,7 @@ def dispatch(args, settings, server, name, sleep):
         if prog and prog[0] == "--":
             prog = prog[1:]
         return serverjob.start(settings, server, name, who, job, args.limit_secs, args.grace_secs, prog,
-                               dry_run=args.dry_run)
+                               dry_run=args.dry_run, run_as=args.run_as)
     elif args.verb == "status":
         return serverjob.status(settings, server, name, who, job, as_json=args.json)
     elif args.verb == "output":
