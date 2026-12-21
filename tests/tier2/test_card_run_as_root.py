@@ -75,7 +75,6 @@ def test_root_can_still_reserve_in_a_queue_owned_by_miao(clock, folder, monkeypa
     assert card_main(clock, "--dir", str(folder), "reserve", "--who", "ana", "10m") == 0
 
 
-def test_the_help_names_exit_134(capsys):
-    with pytest.raises(SystemExit):
-        card_main(None, "--help")
+def test_the_help_names_exit_134(clock, capsys):
+    assert card_main(clock, "--help") == 0
     assert "  134  run: refused, because root called it against a queue that belongs to another user" in capsys.readouterr().out
