@@ -5,13 +5,18 @@ import re
 import signal
 import subprocess
 
-from servertools import cardroom
+from servertools import cardroom, sandboxset
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
 from servertools.cardservices import get_services_list
 from servertools.cardwindow import gives_way_to
 
 HEALTH_LIMIT = 10
 STOP_LIMIT = 120
+
+
+def is_mounted(mount):
+    """True if mount is a mount point."""
+    return os.path.ismount(mount)
 START_LIMIT = 120
 
 
@@ -109,6 +114,9 @@ def run_stop(folder, job, service, name, clock):
 def stop_service(service):
     """Run a service's STOP, with no job; a CardError if it does not stop."""
     name = service["name"]
+    if "sandbox" in service:
+        _stop_unit(name)
+
     try:
         code = _run_limited(service["stop"], STOP_LIMIT)
     except subprocess.TimeoutExpired:
@@ -146,6 +154,8 @@ def start_used(folder, job, clock):
     for name in uses:
         if name not in usable_names:
             reason = unusable_map.get(name, {}).get("why", "it is not there")
+            if reason.startswith("sandbox set "):
+                raise CardError(f"card: job {job['id']}: {reason}: the job is not run.", 130)
             raise CardError(f"card: job {job['id']}: service {name} cannot be used: {reason}: the job is not run.", 130)
 
         service = usable_names[name]
@@ -280,29 +290,62 @@ def _ensure_linger(job_id):
 
 def _start_one_service(folder, job, service, name, clock):
     """Start one service and wait for it to answer. Raises CardError on failure."""
+    if "sandbox" in service:
+        _check_sandbox_start(job, service, name)
+
     _check_memory(folder, job, service, name, clock)
-    
+
     now = clock.now()
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})
         loaded[name] = {"since": now, "job": job["id"]}
 
-    if folder.conf.get("SCOPE"):
+    if folder.conf.get("SCOPE") and "sandbox" not in service:
         _ensure_linger(job["id"])
 
     say(f"job {job['id']}: starting {name}.")
     start_time = clock.now()
 
-    if folder.conf.get("SCOPE"):
-        cmd = ["systemd-run", "--scope", "--quiet", "--collect", f"--unit=card-service-{name}", "--"] + service["start"]
-    else:
-        cmd = service["start"]
+    cmd = _build_start_cmd(service, folder)
 
     why = _run_start(cmd, name)
     if why:
         _handle_start_failure(folder, job, service, name, clock, why)
 
     _wait_for_health(folder, job, service, name, clock, start_time)
+
+
+def _check_sandbox_start(job, service, name):
+    """Check sandbox set validity and memory disk mount before starting."""
+    try:
+        sset = sandboxset.read_set(service["sandbox"])
+    except sandboxset.SandboxSetError as e:
+        msg = f"card: job {job['id']}: {e.message}: the job is not run."
+        raise CardError(msg, 130) from None
+
+    if not is_mounted(sset.memory):
+        msg = (f"card: job {job['id']}: {name} is sandboxed by {service['sandbox']}, and {sset.memory} is not mounted "
+               f"(server-boot --here mount add makes it): the job is not run.")
+        raise CardError(msg, 130)
+
+
+def _build_start_cmd(service, folder):
+    """Build the command list to start the service."""
+    if "sandbox" in service:
+        sset = sandboxset.read_set(service["sandbox"])
+        props = sandboxset.properties(sset)
+        unit = f"--unit=card-svc-{service['name']}"
+        cmd = ["systemd-run", "--quiet", "--collect", unit, "-p", "Type=oneshot", "-p", "RemainAfterExit=yes"]
+        for prop in props:
+            cmd.extend(["-p", prop])
+        cmd.append("--")
+        cmd.extend(service["start"])
+        return cmd
+
+    if folder.conf.get("SCOPE"):
+        return ["systemd-run", "--scope", "--quiet", "--collect", f"--unit=card-service-{service['name']}", "--"] + service["start"]
+
+    return service["start"]
 
 
 def _run_start(cmd, name):
@@ -376,11 +419,22 @@ def _give_way_if_due(folder, job, service, name, clock, state):
 
 def _stop_service(folder, service, name, clock):
     """Run the service's STOP, and take it off card's record of what is loaded if STOP succeeds."""
+    if "sandbox" in service:
+        _stop_unit(name)
+
     try:
         rc = _run_limited(service["stop"], STOP_LIMIT)
         if rc == 0:
             with folder.changing(clock.now()) as state:
                 state.setdefault("loaded", {}).pop(name, None)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+
+
+def _stop_unit(name):
+    """Stop the transient systemd unit for a sandboxed service."""
+    try:
+        _run_limited(["systemctl", "stop", f"card-svc-{name}"], STOP_LIMIT)
     except (subprocess.TimeoutExpired, OSError):
         pass
 

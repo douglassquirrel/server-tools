@@ -120,7 +120,6 @@ def record_loaded(folder, name):
 
 # START
 
-@WAITING
 def test_a_sandboxed_service_starts_in_a_transient_unit_with_the_sets_properties(clock, folder, marks, stubs, sets):
     install(folder, marks, stubs)
     assert start_used(clock, folder, ["alpha"]) == ["alpha"]
@@ -130,7 +129,6 @@ def test_a_sandboxed_service_starts_in_a_transient_unit_with_the_sets_properties
     assert (marks / "alpha.up").exists()
 
 
-@WAITING
 def test_the_set_is_read_afresh_at_each_start(clock, folder, marks, stubs, sets):
     install(folder, marks, stubs)
     (sets / "casual.conf").write_text("MEMORY=/run/casual\n", encoding="utf-8")
@@ -139,7 +137,6 @@ def test_the_set_is_read_afresh_at_each_start(clock, folder, marks, stubs, sets)
     assert call[call.index("--") - 1] == "ReadWritePaths=/run/casual"
 
 
-@WAITING
 def test_the_sandbox_wins_over_scope_yes(clock, folder, marks, stubs, sets):
     install(folder, marks, stubs)
     with (folder / "card.conf").open("a", encoding="utf-8") as conf:
@@ -156,7 +153,6 @@ def test_a_service_with_no_sandbox_starts_as_before(clock, folder, marks, stubs)
     assert (marks / "alpha.up").exists()
 
 
-@WAITING
 def test_a_memory_disk_that_is_not_mounted_refuses_the_start_plainly(clock, folder, marks, stubs, sets, monkeypatch):
     install(folder, marks, stubs)
     monkeypatch.setattr(cardload, "is_mounted", lambda mount: mount != "/run/casual")
@@ -169,7 +165,6 @@ def test_a_memory_disk_that_is_not_mounted_refuses_the_start_plainly(clock, fold
     assert "alpha" not in read_state(folder).get("loaded", {})
 
 
-@WAITING
 def test_a_set_that_went_missing_after_the_job_was_queued_refuses_the_start(clock, folder, marks, stubs, sets):
     install(folder, marks, stubs)
     (sets / "casual.conf").unlink()
@@ -181,7 +176,6 @@ def test_a_set_that_went_missing_after_the_job_was_queued_refuses_the_start(cloc
     assert calls(stubs) == [] and order(stubs) == []
 
 
-@WAITING
 def test_a_start_that_fails_stops_the_unit_first_and_then_the_service(clock, folder, marks, stubs, sets):
     install(folder, marks, stubs, start="sh -c 'exit 7'")
     with pytest.raises(card.CardError) as caught:
@@ -214,7 +208,6 @@ def test_a_unit_that_is_not_there_is_harmless(clock, folder, marks, stubs, sets,
     assert "alpha" not in read_state(folder).get("loaded", {})
 
 
-@WAITING
 def test_stop_service_without_a_job_stops_the_unit_first_too(folder, marks, stubs, sets):
     install(folder, marks, stubs)
     up(marks, "alpha")
