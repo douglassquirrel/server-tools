@@ -682,12 +682,14 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 ## server-card
 
 ```
-server-card [--settings FILE] [--server NAME] VERB [card's own arguments for VERB]
+server-card [--settings FILE] [--server NAME] [--run-as USER] VERB [card's own arguments for VERB]
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
 one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop` and `window` (or `install` and `bundle`, server-card's own: below); its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
+
+**`--run-as USER`** (21 December 2026; qiang's ask at Squirrel's word, bernstein's mail of 22:16Z; written by Miao, task 181): card is run on the server as that user, as `sudo -n -u USER -- CARD ARGUMENTS` (card itself, with no `sh -c`: on Miao the sudoers rule names card alone), so the job card starts, its output and its files are USER's, not the login's. It is needed because `card run` called by root against a queue that `miao` owns is refused (exit 134). Given before the verb; a name that is not 1 to 31 of a-z, 0-9, _ and -, beginning with a letter, is refused before any connection (exit 2), and so is `--run-as` with `install` or `bundle`. Without it nothing changes. `server-card` now also refuses a shortened flag (exit 2).
 
 ```
 server-card reserve 2h --who film-director --wait
@@ -1973,6 +1975,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`) | run card as the user that owns the queue folder, or ask that user |
 | 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, or there is no release to go back to: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
+| 134 | `run`: refused, because root called card against a queue folder that belongs to another user (the account `miao`): a job started by root would run as root and leave root's files in that user's folders; nothing was queued (21 December 2026) | run card as that user: `sudo -n -u miao card run ...`, or from the Mac `server-card --run-as miao run ...` |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
@@ -2036,6 +2039,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 21 December 2026: **`card run` refuses root against a queue owned by another user (exit 134), and `server-card --run-as USER`** (qiang's ask, Squirrel: refuse; the blizzard film's jobs had run as root): on virtual Miao the login is root, so a film's card jobs ran as root and left root's files and a root-owned ComfyUI behind. Now `card run` called by root against a queue folder owned by someone else (`miao`) says so and queues nothing; run card as that user: from the Mac `server-card --run-as miao run ...`. `status`, `usage`, `reserve`, `release` and the other verbs, and a dry run, are as they were for root. A project that calls card through `server-card` or `server-run` as the login adds `--run-as miao`. Written by Miao (tasks 180 and 181).
 - 21 December 2026: **card has a new verb `log JOB`** (qiang's Request 24, round 1; Squirrel: "verb for a log"): the kept output of a job, at once, whether it waits, runs or has ended (`wait JOB --output` waits for the end first). **And card, run as a user who is not root, now uses a `SERVICES` folder and service files that root owns** (no group or other may write them): a release's own `services/` folder can be named in `card.conf` as it is. **`cleanroom open` refuses a `SERVICES=` that is relative or inside card's own folder** (3, nothing changed), and `cleanroom close` goes on, saying that no service was stopped, when card cannot list its services. Not yet in a release on any machine.
 - 21 December 2026: **logs readable by a group, and a program that starts only while a file is there** (qiang's Request 22 and model-manager's ask; `server-boot`, `server-setup` and `cleanroom`).
   New, all optional: `server-boot add --log-group GROUP` (the log folder gets the group and 2750, the unit `UMask=0027`) and `--only-if-exists PATH` (the unit starts only while the file is there: the

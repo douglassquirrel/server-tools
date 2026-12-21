@@ -10,7 +10,6 @@ from conftest import STUBS
 from servertools import servercard
 
 
-
 def server_card(*args):
     return servercard.main([str(arg) for arg in args])
 
