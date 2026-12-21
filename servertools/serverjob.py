@@ -248,14 +248,17 @@ def _parse_start_answer(out):
     return "error", ""
 
 
-def start(settings, server, name, who, job, limit, grace, argv, dry_run=False):
+def start(settings, server, name, who, job, limit, grace, argv, dry_run=False, run_as=None):
+    """Start the job on the server, optionally as a specific user."""
     program = shlex.join(argv)
     prefix = f"server-job: {name}: {who}/{job}: "
     if dry_run:
-        msg = f"would start, limit {limit:g}s, grace {grace:g}s: {program}; nothing was started"
+        extra = f", as {run_as}" if run_as else ""
+        msg = f"would start, limit {limit:g}s, grace {grace:g}s{extra}: {program}; nothing was started"
         print(prefix + msg)
         return 0
-    args = [who, job, str(int(limit)), str(int(grace)), server["user"]] + argv
+    user = run_as if run_as else server["user"]
+    args = [who, job, str(int(limit)), str(int(grace)), user] + argv
     try:
         rc, out, last = _ask(settings, server, START, args, as_root=True, name=name)
     except JobError as e:
