@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for tmux, for tests/tier2/test_card_service_shell.py, on PATH only there: `tmux new-session -d -s NAME "COMMAND"` runs the one string COMMAND through $SHELL -c, as tmux does,
+# and ends with 0 whatever came of it, as the real new-session does (the fault of 21 December 2026: with the shell /usr/sbin/nologin the command never ran and tmux still said 0).
+for last; do :; done
+"$SHELL" -c "$last" >/dev/null 2>&1
+exit 0
