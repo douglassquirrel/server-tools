@@ -333,7 +333,6 @@ SERVICES_WHY = ("give a whole path of a folder outside /data/work/card-queue: in
                 "so a relative path, or one inside it, points at nothing there")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("value", ["services", "./services", '"services"', "/data/work/card-queue/services"])
 def test_a_services_folder_that_a_session_would_not_hold_is_refused(box, capfd, value):
     box.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={value}\n")

@@ -77,6 +77,24 @@ def read_settings():
     return Settings(card, ([card] if card else []) + folders)
 
 
+def check_card_services(settings):
+    """Refuse a SERVICES= in the card's card.conf that a session would not hold: in a session the card's own folder is a new one, so a relative path, or one inside it, points at nothing there."""
+    if not settings.card:
+        return
+    try:
+        text = at(f"{settings.card}/card.conf").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    for line in map(str.strip, text.splitlines()):
+        key, equals, value = (part.strip() for part in line.partition("="))
+        if line.startswith("#") or not equals or key != "SERVICES":
+            continue
+        path = value.strip("\"'")
+        if not path.startswith("/") or posixpath.normpath(path) == settings.card or f"{posixpath.normpath(path)}/".startswith(f"{settings.card}/"):
+            raise Failed(f"{settings.card}/card.conf: SERVICES={value}: give a whole path of a folder outside {settings.card}: "
+                         "in a session the card's own folder is a new one, so a relative path, or one inside it, points at nothing there")
+
+
 def open_now(machine):
     """The private drive that is open, as (code, place); None if none is."""
     for device, place, _, _ in machine.mounts:

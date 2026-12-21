@@ -75,6 +75,7 @@ def do_open(args):
     if not args.dry_run and not at_a_terminal():
         raise Failed("the passphrase must be typed at a terminal, with nothing piped into cleanroom or out of it, or it could be seen")
     settings = cleanroomchecks.read_settings()
+    cleanroomchecks.check_card_services(settings)
     well = _look(args, settings)
     if args.dry_run or not well:
         say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")

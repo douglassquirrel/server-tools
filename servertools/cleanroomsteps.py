@@ -120,6 +120,10 @@ def output_to(units, folder):
     run("systemctl", "daemon-reload")
 
 
+class ServicesUnlistable(Failed):
+    """Card cannot list its services (its SERVICES folder is not there, or is not safe): none can be stopped."""
+
+
 def stop_services(card, stopped):
     """Stop every service that card has loaded, and put the name of each in stopped as it stops; as the owner of card's folder."""
     try:
@@ -133,7 +137,7 @@ def _stop_loaded(folder, stopped):
     """Stop each service that card has loaded, and say so in card's state."""
     usable, _, wrong = get_services_list(folder)
     if wrong:
-        raise wrong
+        raise ServicesUnlistable(wrong.message[len("card: "):])
     loaded = looking(folder, time.time()).get("loaded", {})
     for service in usable:
         if cardload.is_loaded(service["name"], loaded, service):

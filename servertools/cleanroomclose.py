@@ -81,7 +81,10 @@ class _Closing:
 
     def stop_services(self):
         if self.card:
-            cleanroomsteps.stop_services(self.card, self.services)
+            try:
+                cleanroomsteps.stop_services(self.card, self.services)
+            except cleanroomsteps.ServicesUnlistable as failed:
+                self.say(f"the card's services could not be listed, so none was stopped by cleanroom: {failed}")
 
     # The three ways to an empty drive
 
