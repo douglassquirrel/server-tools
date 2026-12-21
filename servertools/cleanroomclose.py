@@ -58,7 +58,7 @@ class _Closing:
 
     def _ask_card(self, *argv):
         """Have card do something in its folder on the drive, without its words; its exit code."""
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        with cleanroomsteps.as_owner(at(self.card)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return card.main(["--dir", str(at(self.card)), *argv])
 
     def hold_card(self):

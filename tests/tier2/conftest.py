@@ -395,3 +395,14 @@ def disk(site):
     (other / "keep.txt").write_text("keep\n", encoding="utf-8")
     set_setting(site.settings, "projects", f"{film.parent}/")
     return jobs, clips, other
+
+
+@pytest.fixture(autouse=True)
+def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
+    """The cleanroom tests pretend to be root with folders of the test user's: cleanroom must not really become their owner (as_owner has its own tests)."""
+    name = request.module.__name__
+    if name.startswith("test_cleanroom") and name != "test_cleanroom_as_owner":
+        import contextlib
+
+        from servertools import cleanroomsteps
+        monkeypatch.setattr(cleanroomsteps, "as_owner", lambda folder: contextlib.nullcontext())

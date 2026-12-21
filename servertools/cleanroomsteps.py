@@ -1,4 +1,5 @@
 """The steps by which cleanroom opens and closes a private drive: the programs, the logs, the disks and the marks. PLAN.md, Settled 183."""
+import contextlib
 import os
 import shutil
 import stat
@@ -119,21 +120,26 @@ def output_to(units, folder):
 
 
 def stop_services(card, stopped):
-    """Stop every service that card has loaded, and put the name of each in stopped as it stops."""
+    """Stop every service that card has loaded, and put the name of each in stopped as it stops; as the owner of card's folder."""
     try:
-        folder = Folder(at(card))
-        usable, _, wrong = get_services_list(folder)
-        if wrong:
-            raise wrong
-        loaded = looking(folder, time.time()).get("loaded", {})
-        for service in usable:
-            if cardload.is_loaded(service["name"], loaded, service):
-                cardload.stop_service(service)
-                with folder.changing(time.time()) as state:
-                    state.setdefault("loaded", {}).pop(service["name"], None)
-                stopped.append(service["name"])
+        with as_owner(at(card)):
+            _stop_loaded(Folder(at(card)), stopped)
     except CardError as error:
         raise Failed(error.message[len("card: "):]) from None
+
+
+def _stop_loaded(folder, stopped):
+    """Stop each service that card has loaded, and say so in card's state."""
+    usable, _, wrong = get_services_list(folder)
+    if wrong:
+        raise wrong
+    loaded = looking(folder, time.time()).get("loaded", {})
+    for service in usable:
+        if cardload.is_loaded(service["name"], loaded, service):
+            cardload.stop_service(service)
+            with folder.changing(time.time()) as state:
+                state.setdefault("loaded", {}).pop(service["name"], None)
+            stopped.append(service["name"])
 
 
 # The logs
@@ -279,6 +285,29 @@ def _as(one, other):
     other.chmod(held.st_mode & 0o7777)
 
 
+def owner_of(folder):
+    """The user and the group of a folder, as numbers."""
+    found = os.stat(folder)
+    return found.st_uid, found.st_gid
+
+
+@contextlib.contextmanager
 def as_owner(folder):
-    """A context in which this process is the owner of a folder (user, group and supplementary groups), as card is on the real machine; root again after."""
-    raise NotImplementedError
+    """This process as the owner of a folder (user, group and supplementary groups), as card is on the real machine, and root again after."""
+    try:
+        uid, gid = owner_of(folder)
+    except OSError:
+        uid = gid = 0
+    if os.geteuid() != 0 or uid == 0:
+        yield
+        return
+    groups = os.getgroups()
+    os.setgroups([gid])
+    os.setresgid(gid, gid, 0)
+    os.setresuid(uid, uid, 0)
+    try:
+        yield
+    finally:
+        os.setresuid(0, 0, 0)
+        os.setresgid(0, 0, 0)
+        os.setgroups(groups)

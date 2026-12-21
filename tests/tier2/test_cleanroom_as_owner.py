@@ -9,8 +9,6 @@ import pytest
 
 from servertools import cleanroomclose, cleanroomsteps
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def calls(monkeypatch, tmp_path):
@@ -23,21 +21,18 @@ def calls(monkeypatch, tmp_path):
     return found
 
 
-@WAITS
 def test_the_process_becomes_the_owner_and_is_root_again_after(calls):
     with cleanroomsteps.as_owner("/data/work/card-queue"):
         assert calls == [("setgroups", [1002]), ("setresgid", 1002, 1002, 0), ("setresuid", 1001, 1001, 0)]
     assert calls[3:] == [("setresuid", 0, 0, 0), ("setresgid", 0, 0, 0), ("setgroups", [0, 4])]
 
 
-@WAITS
 def test_it_is_root_again_after_an_exception_too(calls):
     with pytest.raises(ValueError), cleanroomsteps.as_owner("/q"):
         raise ValueError("x")
     assert calls[-3:] == [("setresuid", 0, 0, 0), ("setresgid", 0, 0, 0), ("setgroups", [0, 4])]
 
 
-@WAITS
 def test_a_folder_that_is_roots_changes_nothing(calls, monkeypatch):
     monkeypatch.setattr(cleanroomsteps, "owner_of", lambda folder: (0, 0))
     with cleanroomsteps.as_owner("/q"):
@@ -45,7 +40,6 @@ def test_a_folder_that_is_roots_changes_nothing(calls, monkeypatch):
     assert calls == []
 
 
-@WAITS
 def test_a_process_that_is_not_root_changes_nothing(calls, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
     with cleanroomsteps.as_owner("/q"):
@@ -53,7 +47,6 @@ def test_a_process_that_is_not_root_changes_nothing(calls, monkeypatch):
     assert calls == []
 
 
-@WAITS
 def test_a_folder_that_cannot_be_looked_at_changes_nothing(calls, monkeypatch):
     def gone(folder):
         raise OSError(2, "No such file or directory")
@@ -63,7 +56,6 @@ def test_a_folder_that_cannot_be_looked_at_changes_nothing(calls, monkeypatch):
     assert calls == []
 
 
-@WAITS
 def test_the_owner_of_a_folder_is_its_user_and_group(tmp_path):
     assert cleanroomsteps.owner_of(tmp_path) == (tmp_path.stat().st_uid, tmp_path.stat().st_gid)
 
@@ -81,7 +73,6 @@ def _recording(monkeypatch):
     return order
 
 
-@WAITS
 def test_card_is_asked_as_the_owner_of_its_folder(monkeypatch):
     order = _recording(monkeypatch)
     monkeypatch.setattr(cleanroomclose.card, "main", lambda argv: order.append(("card", argv)) or 0)
@@ -91,7 +82,6 @@ def test_card_is_asked_as_the_owner_of_its_folder(monkeypatch):
     assert order[0].startswith("for ") and order[1] == "enter" and order[2][0] == "card" and order[3] == "exit"
 
 
-@WAITS
 def test_the_services_are_stopped_as_the_owner_of_the_folder(monkeypatch):
     order = _recording(monkeypatch)
     monkeypatch.setattr(cleanroomsteps, "get_services_list", lambda folder: order.append("services") or ([], [], None))
