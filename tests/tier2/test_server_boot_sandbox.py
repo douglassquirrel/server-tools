@@ -101,7 +101,6 @@ def added(machine, capfd):
 
 # add
 
-@WAITING
 def test_add_writes_a_unit_with_the_sandbox_and_the_output_in_memory(machine, capfd):
     assert serverboot.add(sandboxed(), False) == 0
     assert capfd.readouterr() == (said(
@@ -112,20 +111,17 @@ def test_add_writes_a_unit_with_the_sandbox_and_the_output_in_memory(machine, ca
     assert machine.calls() == ["daemon-reload", f"enable --now {PAGE}"]
 
 
-@WAITING
 def test_nothing_is_made_on_the_work_disk_for_the_output(machine):
     assert serverboot.add(sandboxed(), False) == 0
     assert not (machine.root / "data/work/in-house-tools/boot").exists()
 
 
-@WAITING
 def test_a_sandboxed_program_needs_no_folder_of_its_own_on_the_work_disk(machine):
     assert serverboot.add(sandboxed(who="newproject", folder="/data/work/in-house-tools"), False) == 0
     assert (machine.root / UNITS / "server-boot-newproject.page.service").exists()
     assert not (machine.root / "data/work/newproject").exists()
 
 
-@WAITING
 def test_without_a_sandbox_the_unit_is_as_it_was(machine):
     assert serverboot.add(page(), False) == 0
     text = machine.unit().read_text(encoding="utf-8")
@@ -134,7 +130,6 @@ def test_without_a_sandbox_the_unit_is_as_it_was(machine):
     assert (machine.root / "data/work/in-house-tools/boot").is_dir()
 
 
-@WAITING
 def test_dry_run_shows_the_unit_and_changes_nothing(machine, capfd):
     assert serverboot.add(sandboxed(), True) == 0
     assert capfd.readouterr() == (said("add", f"would write /{UNITS}/{PAGE}:") + UNIT + said("add", "--dry-run: nothing was changed"), "")
@@ -142,7 +137,6 @@ def test_dry_run_shows_the_unit_and_changes_nothing(machine, capfd):
     assert machine.calls() == []
 
 
-@WAITING
 def test_the_set_is_read_afresh_at_each_add(machine):
     machine.write("etc/card-sandbox/casual.conf", "MEMORY=/run/casual\n").chmod(0o644)
     assert serverboot.add(sandboxed(), False) == 0
@@ -155,7 +149,6 @@ def refused(capfd, words):
     assert capfd.readouterr() == ("", said("add", f"{words}; nothing was changed"))
 
 
-@WAITING
 def test_a_set_with_no_file_is_refused(machine, capfd):
     (machine.root / "etc/card-sandbox/casual.conf").unlink()
     assert serverboot.add(sandboxed(), False) == 247
@@ -165,7 +158,6 @@ def test_a_set_with_no_file_is_refused(machine, capfd):
     assert machine.calls() == []
 
 
-@WAITING
 def test_a_set_that_is_wrong_is_refused_naming_its_line(machine, capfd):
     machine.write("etc/card-sandbox/casual.conf", "MEMORY=/run/casual\nCOLOUR=red\n").chmod(0o644)
     assert serverboot.add(sandboxed(), False) == 247
@@ -173,14 +165,12 @@ def test_a_set_that_is_wrong_is_refused_naming_its_line(machine, capfd):
     assert not machine.unit().exists()
 
 
-@WAITING
 def test_a_set_file_others_can_write_is_refused(machine, capfd):
     (machine.root / "etc/card-sandbox/casual.conf").chmod(0o666)
     assert serverboot.add(sandboxed(), False) == 247
     refused(capfd, "sandbox set casual: casual.conf can be written by others than the user running this: no set is read from it")
 
 
-@WAITING
 def test_a_memory_disk_that_server_boot_did_not_add_is_refused(machine, capfd):
     (machine.root / UNITS / "run-casual.mount").unlink()
     assert serverboot.add(sandboxed(), False) == 247
@@ -188,14 +178,12 @@ def test_a_memory_disk_that_server_boot_did_not_add_is_refused(machine, capfd):
     assert not machine.unit().exists()
 
 
-@WAITING
 def test_a_mount_unit_that_is_not_ours_is_not_a_memory_disk(machine, capfd):
     machine.write(f"{UNITS}/run-casual.mount", "[Mount]\nWhere=/run/casual\n")
     assert serverboot.add(sandboxed(), False) == 247
     refused(capfd, "/run/casual is not a memory disk added by server-boot: server-boot --here mount add --path /run/casual first")
 
 
-@WAITING
 def test_a_memory_disk_that_is_not_mounted_is_refused(machine, capfd):
     machine.shows("ActiveState=inactive\nSubState=dead\n", "run-casual.mount")
     assert serverboot.add(sandboxed(), False) == 247
@@ -204,7 +192,6 @@ def test_a_memory_disk_that_is_not_mounted_is_refused(machine, capfd):
     assert machine.calls() == []
 
 
-@WAITING
 def test_an_allowed_path_that_is_not_there_is_refused(machine, capfd):
     (machine.root / "data/card-queue").rmdir()
     assert serverboot.add(sandboxed(), False) == 247
@@ -212,7 +199,6 @@ def test_an_allowed_path_that_is_not_there_is_refused(machine, capfd):
     assert not machine.unit().exists()
 
 
-@WAITING
 def test_an_allowed_path_that_is_a_file_is_refused(machine, capfd):
     (machine.root / "data/card-queue").rmdir()
     machine.write("data/card-queue", "x")
@@ -220,14 +206,12 @@ def test_an_allowed_path_that_is_a_file_is_refused(machine, capfd):
     refused(capfd, "casual's ALLOW /data/card-queue is not there on this machine: make it, or take it out of casual.conf")
 
 
-@WAITING
 def test_dry_run_refuses_what_a_real_run_would(machine, capfd):
     (machine.root / "etc/card-sandbox/casual.conf").unlink()
     assert serverboot.add(sandboxed(), True) == 247
     assert capfd.readouterr().out == ""
 
 
-@WAITING
 def test_under_a_layer_in_memory_it_is_refused_as_before(machine, capfd):
     machine.write("proc/mounts", LAYER)
     assert serverboot.add(sandboxed(), False) == 247
@@ -245,7 +229,6 @@ def test_status_says_the_sandbox_and_where_the_output_is(added, capfd):
         "its output goes to /run/casual/in-house-tools-page.log (memory: gone when the machine stops)"), "")
 
 
-@WAITING
 def test_status_of_a_program_that_is_not_sandboxed_is_as_before(machine, capfd):
     assert serverboot.add(page(), False) == 0
     machine.calls()
@@ -272,7 +255,6 @@ def test_log_gives_the_end_of_the_output_in_memory(added, capfd):
     assert not (added.root / LOG).exists()
 
 
-@WAITING
 def test_log_before_anything_was_written_says_so(added, capfd):
     assert serverboot.log("in-house-tools", "page", 20) == 0
     assert capfd.readouterr() == ("", said("log", "it has written nothing yet"))
@@ -318,7 +300,6 @@ def test_remove_keeps_the_output_in_memory_until_the_machine_stops(added, capfd)
     assert not added.unit().exists()
 
 
-@WAITING
 def test_a_unit_of_an_older_server_boot_has_no_sandbox_and_is_read_as_before(machine, capfd):
     machine.write(f"{UNITS}/{PAGE}", '# server-boot {"who": "in-house-tools", "name": "page", "user": "nobody", "folder": "/data/work/in-house-tools", '
                   '"program": ["/opt/in-house-tools/current/page"]}\n[Service]\n')

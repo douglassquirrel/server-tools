@@ -13,12 +13,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import sleep
 
-from servertools import servernetworkoff
+from servertools import sandboxset, servernetworkoff
 from servertools.serverplace import last_line
 
 ROOT = Path("/")
 # What add is given: env is a list of "KEY=VALUE", stop_wait whole seconds, argv the program's whole path and its arguments.
-Program = namedtuple("Program", "who name user folder env stop_wait argv")
+Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox", defaults=(None,))
 UNITS = "etc/systemd/system"
 PREFIX = "# server-boot "
 SHOW = "ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MainPID,NRestarts,ExecMainCode,ExecMainStatus"
@@ -89,6 +89,13 @@ def _unit_path(who, name):
 def _log_path(who, name):
     """The program's output."""
     return ROOT / f"data/work/{who}/boot/{name}.log"
+
+
+def _output_path(program, sset):
+    """The path where the program's output goes."""
+    if sset:
+        return ROOT / sset.memory.lstrip("/") / f"{program.who}-{program.name}.log"
+    return _log_path(program.who, program.name)
 
 
 def _shown(path):
@@ -235,20 +242,28 @@ def _quote(text, dollar=False):
     return '"' + "".join(out) + '"'
 
 
-def _unit_text(program):
+def _unit_text(program, sset=None):
     """The unit's file for a program."""
     meta = {"who": program.who, "name": program.name, "user": program.user, "folder": program.folder, "program": program.argv}
-    return "\n".join([
+    if sset:
+        meta["sandbox"] = program.sandbox
+        meta["memory"] = sset.memory
+    requires = "RequiresMountsFor=/data/work" + (f" {sset.memory}" if sset else "")
+    out_lines = [
         f"{PREFIX}{json.dumps(meta)}",
         "# Written by server-tools' server-boot add: take it away with server-boot remove.",
-        "[Unit]", f"Description=server-boot: {program.who}/{program.name}", "RequiresMountsFor=/data/work",
+        "[Unit]", f"Description=server-boot: {program.who}/{program.name}", requires,
         "StartLimitIntervalSec=60", "StartLimitBurst=5", "",
         "[Service]", f"User={program.user}", f"WorkingDirectory={program.folder.replace('%', '%%')}",
         *(f"Environment={_quote(item)}" for item in program.env),
         f"ExecStart={' '.join(_quote(word, dollar=True) for word in program.argv)}",
         "Restart=always", "RestartSec=5", f"TimeoutStopSec={program.stop_wait}",
-        f"StandardOutput=append:/data/work/{program.who}/boot/{program.name}.log", "StandardError=inherit", "",
-        "[Install]", "WantedBy=multi-user.target", ""])
+    ]
+    if sset:
+        out_lines.extend(sandboxset.properties(sset))
+    out_lines.append(f"StandardOutput=append:{_shown(_output_path(program, sset))}")
+    out_lines.extend(["StandardError=inherit", "", "[Install]", "WantedBy=multi-user.target", ""])
+    return "\n".join(out_lines)
 
 
 def _parse_meta(unit_file):
@@ -266,7 +281,7 @@ def _parse_meta(unit_file):
 
 def _why_not(program):
     """What keeps a program from being added, beyond what any change needs; a _Failed with it."""
-    if not (ROOT / f"data/work/{program.who}").is_dir():
+    if not program.sandbox and not (ROOT / f"data/work/{program.who}").is_dir():
         raise _refused(f"there is no folder /data/work/{program.who}, where its output goes: make it first")
     try:
         pwd.getpwnam(program.user)
@@ -279,17 +294,49 @@ def _why_not(program):
         raise _refused(f"there is no program {program.argv[0]} that can be run")
 
 
-def _write(program, unit_file, text):
+def _check_sandbox(program):
+    """Check the sandbox set and memory disk; returns the set or raises _Failed."""
+    try:
+        sset = sandboxset.read_set(program.sandbox)
+    except sandboxset.SandboxSetError as error:
+        raise _refused(error.message) from None
+    mount_name = sset.memory.lstrip("/").replace("/", "-")
+    mount_file = ROOT / UNITS / f"{mount_name}.mount"
+    if not mount_file.exists():
+        raise _refused(f"{sset.memory} is not a memory disk added by server-boot: server-boot --here mount add --path {sset.memory} first")
+    try:
+        first_line = mount_file.read_text(encoding="utf-8").splitlines()[0]
+    except (OSError, IndexError):
+        first_line = ""
+    if not first_line.startswith("# server-boot mount "):
+        raise _refused(f"{sset.memory} is not a memory disk added by server-boot: server-boot --here mount add --path {sset.memory} first")
+    state_out = _called("show", f"{mount_name}.mount", "-p", "ActiveState")
+    active_state = ""
+    for line in state_out.splitlines():
+        key, _, value = line.partition("=")
+        if key == "ActiveState":
+            active_state = value
+            break
+    if active_state != "active":
+        raise _refused(f"{sset.memory} is not mounted (systemd says {active_state}): server-boot --here mount status --path {sset.memory} says why")
+    for allowed in sset.allow:
+        if not (ROOT / allowed.lstrip("/")).is_dir():
+            raise _refused(f"{program.sandbox}'s ALLOW {allowed} is not there on this machine: make it, or take it out of {program.sandbox}.conf")
+    return sset
+
+
+def _write(program, unit_file, text, sset=None):
     """Write the unit and the folder of its output, and have systemd start it; the unit is taken back if that fails."""
     try:
         unit_file.write_text(text, encoding="utf-8")
     except OSError as error:
         raise _Failed(f"{_shown(unit_file)} cannot be written: {error.strerror}; nothing was changed") from None
-    try:
-        _log_path(program.who, program.name).parent.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        unit_file.unlink()
-        raise _Failed(f"/data/work/{program.who}/boot cannot be made: {error.strerror}; the unit was taken back, so nothing is changed") from None
+    if not sset:
+        try:
+            _log_path(program.who, program.name).parent.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            unit_file.unlink()
+            raise _Failed(f"/data/work/{program.who}/boot cannot be made: {error.strerror}; the unit was taken back, so nothing is changed") from None
     unit = _unit_name(program.who, program.name)
     try:
         _called("daemon-reload")
@@ -322,16 +369,22 @@ def add(program, dry_run):
     if unit_file.exists():
         raise _refused("it is there already: server-boot --here restart starts it anew; to change it, remove it first")
     _why_not(program)
-    text = _unit_text(program)
+    sset = _check_sandbox(program) if program.sandbox else None
+    text = _unit_text(program, sset)
     if dry_run:
         _say("add", program.who, program.name, f"would write {_shown(unit_file)}:")
         print(text, end="")
         _say("add", program.who, program.name, "--dry-run: nothing was changed")
         return 0
-    _write(program, unit_file, text)
-    _say("add", program.who, program.name, f"wrote {_shown(unit_file)}: it starts with the machine, as {program.user}, in {program.folder}: "
-         f"{shlex.join(program.argv)}")
-    _say("add", program.who, program.name, f"its output goes to {_shown(_log_path(program.who, program.name))}")
+    _write(program, unit_file, text, sset)
+    if sset:
+        _say("add", program.who, program.name, f"wrote {_shown(unit_file)}: it starts with the machine, as {program.user}, in {program.folder}, "
+             f"sandboxed by {program.sandbox} (it may write only in {sset.memory} and where its set allows): {shlex.join(program.argv)}")
+        _say("add", program.who, program.name, f"its output goes to {_shown(_output_path(program, sset))} (memory: gone when the machine stops)")
+    else:
+        _say("add", program.who, program.name, f"wrote {_shown(unit_file)}: it starts with the machine, as {program.user}, in {program.folder}: "
+             f"{shlex.join(program.argv)}")
+        _say("add", program.who, program.name, f"its output goes to {_shown(_output_path(program, sset))}")
     _say("add", program.who, program.name, _after_start(program.who, program.name, added=True))
     return 0
 
