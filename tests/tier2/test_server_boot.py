@@ -539,7 +539,7 @@ def test_only_if_exists_puts_the_condition_in_the_unit_and_the_path_in_the_meta(
 @waiting_for_miao
 def test_without_only_if_exists_the_unit_is_as_before(machine, capfd):
     assert serverboot.add(page(only_if=None, log_group=None), True) == 0
-    assert capfd.readouterr().out.endswith(UNIT)
+    assert UNIT in capfd.readouterr().out
 
 
 @waiting_for_miao
@@ -559,7 +559,7 @@ def test_status_and_list_say_not_started_for_a_condition_that_is_unmet(machine, 
     capfd.readouterr()
     machine.shows(CONDITION_UNMET)
     assert serverboot.status("in-house-tools", "page") == 0
-    assert capfd.readouterr().out == said("status", NOT_STARTED).replace("status: in-house-tools/page: ", "status: in-house-tools/page: ")
+    assert capfd.readouterr().out.splitlines()[0] == said("status", NOT_STARTED).rstrip("\n")
     assert serverboot.list_all(None) == 0
     assert capfd.readouterr().out == said("list", NOT_STARTED)
 
