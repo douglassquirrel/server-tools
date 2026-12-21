@@ -1,5 +1,6 @@
 """server-boot: one program of a project's kept running from the machine's start, as a systemd unit of ours: added, looked at, stopped, started, and taken
 away. On the machine itself. PLAN.md, Settled 155, says what it does."""
+import contextlib
 import functools
 import grp
 import json
@@ -168,12 +169,10 @@ def _show_unit(unit):
         key, equals, value = line.partition("=")
         if equals:
             fields[key] = value
-    try:
+    with contextlib.suppress(_Failed):
         meta = _parse_meta(_unit_path(*unit[len("server-boot-"):-len(".service")].split(".", 1)))
         if "only_if" in meta:
             fields["OnlyIf"] = meta["only_if"]
-    except Exception:
-        pass
     return fields
 
 

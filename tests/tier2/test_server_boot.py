@@ -609,3 +609,10 @@ def test_a_log_group_that_is_not_there_is_refused_and_nothing_is_written(machine
 def test_a_dry_run_with_a_log_group_shows_the_umask_and_changes_nothing(machine, group_calls, capfd):
     assert serverboot.add(page(log_group="miao-logs"), True) == 0
     assert "UMask=0027" in capfd.readouterr().out and group_calls == [] and not machine.unit().exists()
+
+
+def test_a_unit_file_that_is_not_as_it_was_written_does_not_stop_the_look_at_systemd_s_fields(machine):
+    machine.write(f"etc/systemd/system/{PAGE}", "# server-boot not json\n")
+    machine.shows(RUNNING)
+    fields = serverboot._show_unit(PAGE)
+    assert fields["ActiveState"] == "active" and "OnlyIf" not in fields
