@@ -67,7 +67,8 @@ EXIT_CODES = """exit codes:
   129  a service file is wrong, unsafe, or names a program that is not there (services)
   131  the queue's folder, or a file in it, cannot be read or written by card's user
   132  install-release: the release file is refused or cannot be read, or it is older than the current one and --allow-older was not given (nothing was changed)
-  133  install-release: the release could not be put in its folder, or current could not be switched"""
+  133  install-release: the release could not be put in its folder, or current could not be switched
+  134  run: refused, because root called it against a queue that belongs to another user (nothing was queued)"""
 
 
 def build_parser():

@@ -1,14 +1,14 @@
 """Tier 2: `card run` called by root refuses a queue that belongs to another user (Settled 201; Squirrel, 21 December 2026,
 at qiang's request: a job started by root runs as root and leaves root's files in the miao account's folders).
 
-The seams: `os.geteuid` (who calls card) and `servertools.cardbase.queue_owner(path)`, which gives (uid, name) of the queue
+The seams: `os.geteuid` (who calls card) and `servertools.cardjobs.queue_owner(path)`, which gives (uid, name) of the queue
 folder's owner, `name` None when the uid has no account here. Every other verb is left as it was."""
 import os
 
 import pytest
 from conftest import STUBS, card_main, read_state, write_state
 
-from servertools import cardbase
+from servertools import cardjobs
 
 WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 MIAO = (999, "miao")
@@ -16,7 +16,7 @@ MIAO = (999, "miao")
 
 def as_caller(monkeypatch, uid, owner):
     monkeypatch.setattr(os, "geteuid", lambda: uid)
-    monkeypatch.setattr(cardbase, "queue_owner", lambda path: owner, raising=False)
+    monkeypatch.setattr(cardjobs, "queue_owner", lambda path: owner, raising=False)
 
 
 def run_film(clock, folder):
@@ -75,7 +75,6 @@ def test_root_can_still_reserve_in_a_queue_owned_by_miao(clock, folder, monkeypa
     assert card_main(clock, "--dir", str(folder), "reserve", "--who", "ana", "10m") == 0
 
 
-@WAITING
 def test_the_help_names_exit_134(capsys):
     with pytest.raises(SystemExit):
         card_main(None, "--help")
