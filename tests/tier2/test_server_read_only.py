@@ -531,7 +531,6 @@ def test_status_says_nothing_of_the_last_start_under_the_layer(machine, capfd):
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_says_so_when_update_grub_fails_again_after_taking_its_file_back(machine, capfd):
     starts_without_an_initramfs(machine)
     (machine.folder / "force-stays").write_text("", encoding="utf-8")
@@ -544,7 +543,6 @@ def test_on_says_so_when_update_grub_fails_again_after_taking_its_file_back(mach
     assert not (machine.root / OURS).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_that_cannot_mend_an_earlier_setting_puts_it_back_as_it_was(machine, capfd):
     starts_without_an_initramfs(machine)
     machine.write(OURS, OLD_OURS)

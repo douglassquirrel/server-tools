@@ -202,6 +202,10 @@ def turn_on(even_open, dry_run, work_on_system=False):
 def _put_on(machine):
     """Write our file and have GRUB take it; a Failed if it did not, with nothing changed."""
     try:
+        before = machine.ours.read_text(encoding="utf-8") if machine.ours.exists() else None
+    except OSError as error:
+        raise Failed(f"/{OURS} cannot be read: {error.strerror}; nothing was changed") from None
+    try:
         machine.ours.write_text(OURS_TEXT, encoding="utf-8")
     except OSError as error:
         raise Failed(f"/{OURS} cannot be written: {error.strerror}; nothing was changed") from None
@@ -212,12 +216,35 @@ def _put_on(machine):
         if machine.starts_without_initramfs():
             raise Failed("GRUB's settings still start the machine without an initramfs first (GRUB_FORCE_PARTUUID), and rd.overlay needs one")
     except Failed as failed:
-        machine.ours.unlink()
-        try:
-            run("update-grub")
-        except Failed:
-            pass
-        raise Failed(f"{failed}; our file was taken back, so nothing is changed") from None
+        again = _undo_on(machine, before, rerun=not str(failed).startswith("update-grub:"))
+        raise Failed(_on_failure_message(failed, before, again)) from None
+
+
+def _undo_on(machine, before, rerun=True):
+    """Put back what was there before, or take ours away; then have GRUB see it."""
+    undo_error = None
+    try:
+        if before is None:
+            machine.ours.unlink(missing_ok=True)
+        else:
+            machine.ours.write_text(before, encoding="utf-8")
+    except OSError as error:
+        undo_error = f"/{OURS} cannot be put back: {error.strerror}"
+    if not rerun:
+        return undo_error
+    try:
+        run("update-grub")
+    except Failed as again:
+        return f"{undo_error}; {again}" if undo_error else str(again)
+    return undo_error
+
+
+def _on_failure_message(failed, before, again):
+    """The words for a failure in _put_on."""
+    middle = "our earlier file was put back as it was" if before is not None else "our file was taken back"
+    if again is None:
+        return f"{failed}; {middle}, so nothing is changed"
+    return f"{failed}; {middle}, but update-grub failed again ({again}): GRUB's settings may still hold rd.overlay: run update-grub"
 
 
 def _checks(machine):
