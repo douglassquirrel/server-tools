@@ -47,7 +47,6 @@ def as_user(monkeypatch, uid=1001, name="miao"):
 
 # card.conf's SCOPE
 
-@WAITING
 def test_scope_user_is_read():
     assert card.parse_conf("OWNER=ana\nSCOPE=user\n")["SCOPE"] == "user"
 
@@ -151,7 +150,6 @@ def test_the_refusal_names_the_account_card_runs_as(clock, folder, marks, memory
     assert caught.value.message == NO_MANAGER.format(path=missing).replace("alpha", "beta").replace("miao", "claude-test")
 
 
-@WAITING
 def test_a_service_that_already_answers_needs_no_user_manager(clock, folder, marks, memory, scope_log, tmp_path, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     (marks / "alpha.up").touch()
