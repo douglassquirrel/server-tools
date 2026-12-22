@@ -1,5 +1,4 @@
-"""card free: stop every loaded service so that the card is empty (film-director-tools' Request 29; PLAN.md "card free"). To be written by Miao (task 190)."""
-# ruff: noqa: F401  (the imports are for the code Miao writes; the comment goes when it is in)
+"""card free: stop every loaded service so that the card is empty (film-director-tools' Request 29; PLAN.md "card free")."""
 import argparse
 
 from servertools.cardbase import (
@@ -17,4 +16,130 @@ from servertools.cardstate import active_reservation
 
 def command_free(folder, args, clock):
     """card free [--dry-run] [--reserve DURATION] [--who NAME]: refuse while a job runs or waits or the card is reserved; else stop every loaded service and say so."""
+    if args.who and not args.reserve:
+        raise CardError("card: free: --who needs --reserve: it names who the card is reserved for.", 2)
+    if "SERVICES" not in folder.conf:
+        raise CardError("card: card.conf has no SERVICES folder, so card knows no service and cannot free the card: add a SERVICES line.", 121)
+
+    state = folder.load()
+    _refuse_if_busy(state, clock)
+
+    services = _loaded_services(folder, state)
+    names = [name for name, _ in services]
+
+    if args.dry_run:
+        return _say_dry_run(args, folder, names)
+
+    if not names:
+        print("card: nothing is loaded: the card is free.")
+        return _reserve_after(args, folder, clock) if args.reserve else 0
+
+    _say_memory(folder, "before")
+    failures = _stop_all(folder, services, clock)
+    used_after = _say_memory(folder, "after")
+
+    _check_outcome(folder, failures, used_after)
+
+    print(f"card: the card is free: stopped {format_name_list(names)}.")
+    return _reserve_after(args, folder, clock) if args.reserve else 0
+
+
+def _reserve_after(args, folder, clock):
+    """Call command_reserve with appropriate namespace."""
+    who = args.who or folder.conf.get("OWNER", "?")
+    ns = argparse.Namespace(who=who, duration=args.reserve, dry_run=False, wait=False, after_current=False)
+    return command_reserve(folder, ns, clock)
+
+
+def _check_outcome(folder, failures, used_after):
+    """Raise CardError if stops failed or memory still high."""
+    if failures:
+        msg = " ".join(failures) + " The card may not be empty."
+        raise CardError(msg, 130)
+
+    if used_after is not None and used_after > 500:
+        msg = f"card: the card is not free: {used_after} MiB are still in use after the stops (more than 500 MiB)."
+        holders_cmd = folder.conf.get("HOLDERS")
+        if holders_cmd:
+            code, lines = run_setting(holders_cmd, "HOLDERS")
+            if code == 0 and lines:
+                msg += "\nHeld by:"
+                for line in lines:
+                    msg += f"\n{line}"
+        raise CardError(msg, 130)
+
+
+def _stop_all(folder, services, clock):
+    """Stop each service, remove from record on success, return failure messages."""
+    failures = []
+    for name, service in services:
+        try:
+            stop_service(service)
+            with folder.changing(clock.now()) as state:
+                state.setdefault("loaded", {}).pop(name, None)
+            print(f"card: stopped {name}.")
+        except CardError as e:
+            failures.append(e.message)
+    return failures
+
+
+def _say_memory(folder, when):
+    """Print memory usage line if MEMORY set, return used MiB int or None."""
+    cmd = folder.conf.get("MEMORY")
+    if not cmd:
+        return None
+    try:
+        used, total = _read_memory(cmd)
+    except Exception:
+        return None
+    if used is None:
+        return None
+    print(f"card: memory in use {when}: {int(used)} MiB of {int(total)} MiB.")
+    return int(used)
+
+
+def _say_dry_run(args, folder, names):
+    """Print dry run message and return 0."""
+    if names:
+        print(f"card: would stop {format_name_list(names)}.")
+    else:
+        print("card: nothing is loaded: the card is free.")
+
+    if args.reserve:
+        who = args.who or folder.conf.get("OWNER", "?")
+        dur = format_duration(args.reserve)
+        print(f"card: would reserve the card for {who} for {dur}.")
     return 0
+
+
+def _loaded_services(folder, state):
+    """Return sorted list of (name, service) for loaded usable services."""
+    usable, _, error = get_services_list(folder)
+    if error:
+        raise CardError(error.message, 130)
+    record = state.get("loaded", {})
+    found = []
+    for service in sorted(usable, key=lambda s: s["name"]):
+        name = service["name"]
+        if is_loaded(name, record, service):
+            found.append((name, service))
+    return found
+
+
+def _refuse_if_busy(state, clock):
+    """Refuse with exit 121 if a job is running/waiting or card is reserved."""
+    jobs = state.get("jobs", [])
+    for job in jobs:
+        status = job.get("status", "")
+        if status == "running":
+            who = job.get("who", "?")
+            raise CardError(f"card: the card is not free: job {job['id']} ({who}) is running: nothing was stopped.", 121)
+        elif status == "waiting":
+            who = job.get("who", "?")
+            raise CardError(f"card: the card is not free: job {job['id']} ({who}) is waiting: nothing was stopped.", 121)
+
+    res = active_reservation(state, clock.now())
+    if res:
+        until = clock_time(res["until"])
+        who = res.get("who", "?")
+        raise CardError(f"card: the card is reserved for {who} until {until}: nothing was stopped.", 121)
