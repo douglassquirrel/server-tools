@@ -88,10 +88,7 @@ def _say_memory(folder, when):
     cmd = folder.conf.get("MEMORY")
     if not cmd:
         return None
-    try:
-        used, total = _read_memory(cmd)
-    except Exception:
-        return None
+    used, total = _read_memory(cmd)
     if used is None:
         return None
     print(f"card: memory in use {when}: {int(used)} MiB of {int(total)} MiB.")
