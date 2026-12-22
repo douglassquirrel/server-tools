@@ -21,7 +21,6 @@ from test_card_start_needs_sum import install, start_used, started
 
 from servertools import card, cardload
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -58,7 +57,6 @@ def test_scope_yes_and_no_are_read_as_before():
 
 # START in a scope of the user manager
 
-@WAITING
 def test_each_start_runs_in_a_user_scope_with_the_managers_runtime_folder(clock, folder, marks, memory, scope_log, manager, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -71,7 +69,6 @@ def test_each_start_runs_in_a_user_scope_with_the_managers_runtime_folder(clock,
     assert call[7:9] == ["sh", "-c"]
 
 
-@WAITING
 def test_card_as_root_with_scope_user_uses_the_user_manager_too(clock, folder, marks, memory, scope_log, manager, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -81,7 +78,6 @@ def test_card_as_root_with_scope_user_uses_the_user_manager_too(clock, folder, m
     assert call[1:3] == ["--user", "--scope"]
 
 
-@WAITING
 def test_the_runtime_folder_is_asked_for_by_the_uid_card_runs_as(clock, folder, marks, memory, scope_log, tmp_path, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -99,7 +95,6 @@ def test_the_runtime_folder_is_asked_for_by_the_uid_card_runs_as(clock, folder, 
     assert calls(scope_log)[0][0] == f"XDG_RUNTIME_DIR={path}"
 
 
-@WAITING
 def test_card_as_a_user_who_is_not_root_is_not_refused_with_scope_user(clock, folder, marks, memory, scope_log, manager, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -107,7 +102,6 @@ def test_card_as_a_user_who_is_not_root_is_not_refused_with_scope_user(clock, fo
     assert start_used(clock, folder, ["alpha"]) == ["alpha"]
 
 
-@WAITING
 def test_linger_is_not_turned_on_by_card_with_scope_user(clock, folder, marks, memory, scope_log, manager, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -124,7 +118,6 @@ NO_MANAGER = ("card: job 5: SCOPE=user in card.conf cannot start alpha: miao's u
               "turn linger on for miao as root (loginctl enable-linger miao), or take SCOPE out of card.conf: the job is not run.")
 
 
-@WAITING
 def test_with_no_user_manager_the_job_is_refused_plainly_before_anything_is_started(clock, folder, marks, memory, scope_log, tmp_path, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -138,7 +131,6 @@ def test_with_no_user_manager_the_job_is_refused_plainly_before_anything_is_star
     assert "alpha" not in json.loads((folder / "state.json").read_text(encoding="utf-8")).get("loaded", {})
 
 
-@WAITING
 def test_the_refusal_names_the_account_card_runs_as(clock, folder, marks, memory, scope_log, tmp_path, monkeypatch):
     install(folder, marks, {"beta": "38G"})
     set_scope(folder, "user")
@@ -172,7 +164,6 @@ def test_with_scope_no_or_no_line_nothing_goes_through_the_user_manager(clock, f
     assert calls(scope_log) == []
 
 
-@WAITING
 def test_a_stop_is_not_run_in_a_scope(clock, folder, marks, memory, scope_log, manager, monkeypatch):
     install(folder, marks, {"alpha": "38G", "beta": "38G"})
     set_scope(folder, "user")

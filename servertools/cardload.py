@@ -30,6 +30,11 @@ def running_user():
     return uid, name
 
 
+def user_runtime_dir(uid):
+    """Return the runtime directory for the given uid."""
+    return f"/run/user/{uid}"
+
+
 START_LIMIT = 120
 
 
@@ -342,7 +347,7 @@ def _start_one_service(folder, job, service, name, clock):
         _check_sandbox_start(job, service, name)
 
     if "sandbox" not in service and folder.conf.get("SCOPE"):
-        _check_scope_start(job, name)
+        _check_scope_start(job, name, folder.conf.get("SCOPE"))
 
     _check_memory(folder, job, service, name, clock)
 
@@ -351,7 +356,7 @@ def _start_one_service(folder, job, service, name, clock):
         loaded = state.setdefault("loaded", {})
         loaded[name] = {"since": now, "job": job["id"]}
 
-    if folder.conf.get("SCOPE") and "sandbox" not in service:
+    if folder.conf.get("SCOPE") is True and "sandbox" not in service:
         _ensure_linger(job["id"])
 
     say(f"job {job['id']}: starting {name}.")
@@ -387,8 +392,18 @@ def _check_sandbox_start(job, service, name):
         raise CardError(msg, 130)
 
 
-def _check_scope_start(job, name):
-    """Refuse a scope start if card is not root."""
+def _check_scope_start(job, name, scope):
+    """Refuse a scope start if card is not root (for SCOPE=yes) or if user manager is missing (for SCOPE=user)."""
+    if scope == "user":
+        uid, uname = running_user()
+        runtime_path = user_runtime_dir(uid)
+        if not os.path.isdir(runtime_path):
+            msg = (f"card: job {job['id']}: SCOPE=user in card.conf cannot start {name}: {uname}'s user manager is not running "
+                   f"({runtime_path} is missing): turn linger on for {uname} as root (loginctl enable-linger {uname}), "
+                   f"or take SCOPE out of card.conf: the job is not run.")
+            raise CardError(msg, 130)
+        return
+
     uid, uname = running_user()
     if uid != 0:
         msg = (f"card: job {job['id']}: SCOPE=yes in card.conf cannot start {name}: card runs as {uname}, not root, and systemd lets only "
@@ -409,7 +424,13 @@ def _build_start_cmd(service, folder):
         cmd.extend(service["start"])
         return cmd
 
-    if folder.conf.get("SCOPE"):
+    scope = folder.conf.get("SCOPE")
+    if scope == "user":
+        uid = running_user()[0]
+        xdg = f"XDG_RUNTIME_DIR={user_runtime_dir(uid)}"
+        return ["env", xdg, "systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=card-service-{service['name']}", "--"] + service["start"]
+
+    if scope:
         return ["systemd-run", "--scope", "--quiet", "--collect", f"--unit=card-service-{service['name']}", "--"] + service["start"]
 
     return service["start"]
