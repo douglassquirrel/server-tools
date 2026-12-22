@@ -665,6 +665,21 @@ film-director-tools' own folder is `/data/work/film-director-tools`). It is the 
 which `server-copy rm` and `get --remove` let that project remove its files. There is no map to keep:
 a project's folder is its name, by convention.
 
+**A file naming several servers may name a default** (22 December 2026), one more `[project]` line:
+
+```
+[project]
+log = server-log
+known_hosts = known_hosts
+default = gex
+```
+
+The server a command uses is the one `--server` names; else the only one in the file; else the default; else it
+refuses and asks for `--server`, listing the servers. The default must name a `[server NAME]` of the same file, or
+the file is refused: `[project] default 'desk' names no server in this file (it has: gex, lab)`. It is used by
+vmiao-server, card-pause, card-view, server-card, server-copy, server-job, server-setup and server-up; `server-run`
+always names its server, and `server-settings check` checks every server unless one is named.
+
 A server must be in this file, and its address must have a line in the `known_hosts` named here
 (`after-job` never adds one), or it is refused before anything connects. ssh is run with that
 known_hosts only, the key given, `BatchMode` and `StrictHostKeyChecking=yes`. The stop and state
@@ -2098,6 +2113,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 22 December 2026: **A settings file may name a default server**: `default = NAME` under `[project]`. With several servers in the file, a command given no `--server` uses that one, where it asked which before. It must name a server of the file. See "The settings file". `vmiao-server` also refuses a shortened flag now (exit 2), as every other command does.
 - 22 December 2026: **`server-setup read-only on` now also turns off a start without an initramfs**, and `status` says when one happened
   (found on virtual Miao: AWS's Ubuntu cloud image sets `GRUB_FORCE_PARTUUID` in `/etc/default/grub.d/40-force-partuuid.cfg`, so GRUB's first entry
   loads no initramfs, and dracut never reads `rd.overlay`: the disk stayed writable after the restart). Our file now also holds `GRUB_FORCE_PARTUUID=`
