@@ -23,7 +23,6 @@ import shlex
 import pytest
 from conftest import card_main, other_job, read_state, write_state
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 TOTAL = 97887
 
 
@@ -139,7 +138,6 @@ def test_no_job_is_queued_and_the_number_of_the_next_job_is_not_used(clock, fold
 
 # What it refuses
 
-@WAITING
 def test_a_running_job_refuses_it_and_nothing_is_stopped(clock, folder, services, marks, stand_in_process, capsys):
     load(folder, marks, "alpha")
     state = read_state(folder)
@@ -152,7 +150,6 @@ def test_a_running_job_refuses_it_and_nothing_is_stopped(clock, folder, services
     assert "alpha" in read_state(folder)["loaded"]
 
 
-@WAITING
 def test_a_waiting_job_refuses_it_and_nothing_is_stopped(clock, folder, services, marks, stand_in_process, capsys):
     load(folder, marks, "alpha")
     state = read_state(folder)
@@ -243,7 +240,6 @@ def test_dry_run_with_nothing_loaded_says_so(clock, folder, services, marks, cap
     assert capsys.readouterr().out.splitlines() == ["card: nothing is loaded: the card is free."]
 
 
-@WAITING
 def test_dry_run_says_when_it_would_refuse_and_refuses_the_same_way(clock, folder, services, marks, stand_in_process, capsys):
     load(folder, marks, "alpha")
     state = read_state(folder)

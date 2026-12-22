@@ -127,7 +127,7 @@ def _refuse_if_busy(state, clock):
     """Refuse with exit 121 if a job is running/waiting or card is reserved."""
     jobs = state.get("jobs", [])
     for job in jobs:
-        status = job.get("status", "")
+        status = job.get("state", "")
         if status == "running":
             who = job.get("who", "?")
             raise CardError(f"card: the card is not free: job {job['id']} ({who}) is running: nothing was stopped.", 121)
