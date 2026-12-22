@@ -18,8 +18,6 @@ from test_card_gone import gone_lines, marks, service, services, write_service  
 
 from servertools import cardjobs, cardload
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def record(folder, **loaded):
     write_state(folder)
@@ -33,7 +31,6 @@ def run(clock, folder, *job, keeps=None):
     return card_main(clock, "--dir", str(folder), "run", "--who", "film", "--name", "scene", "--limit", "1m", *extra, "--", *job)
 
 
-@WAITING
 def test_a_silent_service_the_job_does_not_use_is_taken_off_the_record_when_the_job_is_queued(clock, folder, services, marks, capsys):
     record(folder, alpha=True)                      # on the record, nothing answers: it died unseen
     assert run(clock, folder, "true") == 0
@@ -43,14 +40,12 @@ def test_a_silent_service_the_job_does_not_use_is_taken_off_the_record_when_the_
     assert lines[0] == "card: job 1: alpha is gone (HEALTH says nothing answers): taken off the loaded record."
 
 
-@WAITING
 def test_no_stop_is_run_for_a_service_taken_off_that_way(clock, folder, services, marks):
     record(folder, alpha=True)
     assert run(clock, folder, "true") == 0
     assert not (marks / "stopped.log").exists()
 
 
-@WAITING
 def test_the_line_comes_before_the_job_starts(clock, folder, services, marks, capsys):
     record(folder, alpha=True)
     assert run(clock, folder, "true") == 0
@@ -125,13 +120,11 @@ def asked(monkeypatch):
     return found
 
 
-@WAITING
 def test_it_is_asked_once_when_the_job_is_queued(clock, folder, asked):
     assert run(clock, folder, "true") == 0
     assert asked == [(1, ["waiting"])]
 
 
-@WAITING
 def test_it_is_asked_before_each_job_that_is_queued(clock, folder, asked):
     assert run(clock, folder, "true") == 0
     assert run(clock, folder, "true") == 0

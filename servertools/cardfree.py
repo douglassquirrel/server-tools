@@ -11,7 +11,7 @@ from servertools.cardbase import (
 from servertools.cardload import _read_memory, is_loaded, stop_service
 from servertools.cardreserve import command_reserve
 from servertools.cardservices import get_services_list
-from servertools.cardstate import active_reservation, looking  # noqa: F401  (used by the next mend)
+from servertools.cardstate import active_reservation, looking
 
 
 def command_free(folder, args, clock):
@@ -21,7 +21,7 @@ def command_free(folder, args, clock):
     if "SERVICES" not in folder.conf:
         raise CardError("card: card.conf has no SERVICES folder, so card knows no service and cannot free the card: add a SERVICES line.", 121)
 
-    state = folder.load()
+    state = looking(folder, clock.now())
     _refuse_if_busy(state, clock)
 
     services = _loaded_services(folder, state)

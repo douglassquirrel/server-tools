@@ -19,7 +19,7 @@ from servertools.cardbase import (
     stop_signal,
     to_caller,
 )
-from servertools.cardgone import forget_gone_services
+from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardload import GaveWay, start_used, stop_unused
 from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
@@ -252,6 +252,7 @@ def run_queued(folder, job, clock):
     if not job["stoppable"]:
         say(f"job {number} cannot be stopped: a reservation will wait for it to end, "
             f"at most {format_duration(job['limit'])}.")
+    forget_silent_services(folder, job, clock)
     while True:
         job = wait_turn(folder, number, clock)
         try:
