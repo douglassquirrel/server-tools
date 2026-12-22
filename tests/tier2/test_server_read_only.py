@@ -408,3 +408,134 @@ def test_a_machine_that_cannot_be_read_is_said(machine, capfd, verb):
     (machine.root / "proc/mounts").unlink()
     assert read_only(verb) == {"on": 244, "status": 246, "off": 244}[verb]
     assert capfd.readouterr() == ("", said("/proc/mounts cannot be read: No such file or directory; nothing was changed", verb=verb))
+
+
+# A machine that starts without an initramfs (AWS's Ubuntu cloud image: /etc/default/grub.d/40-force-partuuid.cfg sets GRUB_FORCE_PARTUUID, and GRUB's first
+# entry then loads no initramfs, so dracut never reads rd.overlay; seen on virtual Miao on 22 December 2026, 18:13Z; PLAN.md, Settled 212)
+
+FORCE = "etc/default/grub.d/40-force-partuuid.cfg"
+INITRDLESS = "attempting initrdless boot"
+OLD_OURS = ("# server-tools' server-setup read-only on: the system disk read-only under a layer in memory; take it away with read-only off.\n"
+            'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"\n')
+WAITING = "waiting for the code"
+
+
+def starts_without_an_initramfs(machine):
+    machine.write(FORCE, "# Force boot without an initramfs by setting GRUB_FORCE_PARTUUID\nGRUB_FORCE_PARTUUID=a4ab7458-b04e-401a-ad4a-c1a1d5b613e3\n")
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_on_turns_off_the_start_without_an_initramfs(machine, capfd):
+    starts_without_an_initramfs(machine)
+    assert read_only("on") == 0
+    assert capfd.readouterr() == (said(
+        f"wrote /{OURS}, and made GRUB's settings anew: the system disk is read-only from the next start on", STAYS, MEMORY,
+        "restart now: sudo reboot; then: sudo ./server-setup read-only status --here", verb="on"), "")
+    assert "GRUB_FORCE_PARTUUID=" in machine.read(OURS).splitlines()
+    assert machine.read(OURS).splitlines()[-1] == 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"'
+    assert "rd.overlay" in machine.read(CONFIG) and INITRDLESS not in machine.read(CONFIG)
+    assert machine.read(FORCE).endswith("GRUB_FORCE_PARTUUID=a4ab7458-b04e-401a-ad4a-c1a1d5b613e3\n")   # the image's own file is not touched
+    assert machine.calls() == ["update-grub "]
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_on_writes_the_line_also_where_nothing_starts_without_an_initramfs(machine):
+    assert read_only("on") == 0
+    assert "GRUB_FORCE_PARTUUID=" in machine.read(OURS).splitlines()
+    assert INITRDLESS not in machine.read(CONFIG)
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_on_that_cannot_turn_off_the_start_without_an_initramfs_takes_its_file_back(machine, capfd):
+    starts_without_an_initramfs(machine)
+    (machine.folder / "force-stays").write_text("", encoding="utf-8")
+    assert read_only("on") == 245
+    assert capfd.readouterr() == ("", said(
+        "GRUB's settings still start the machine without an initramfs first (GRUB_FORCE_PARTUUID), and rd.overlay needs one; "
+        "our file was taken back, so nothing is changed", verb="on"))
+    assert not (machine.root / OURS).exists()
+    assert machine.calls() == ["update-grub ", "update-grub "]
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_on_mends_an_earlier_setting_that_starts_without_an_initramfs(machine, capfd):
+    starts_without_an_initramfs(machine)
+    machine.write(OURS, OLD_OURS)
+    machine.write(CONFIG, f"linux /vmlinuz root=UUID=1 ro quiet rd.overlay\necho 'GRUB_FORCE_PARTUUID set, {INITRDLESS}.'\n")
+    assert read_only("on") == 0
+    assert capfd.readouterr() == (said(
+        f"wrote /{OURS}, and made GRUB's settings anew: the system disk is read-only from the next start on", STAYS, MEMORY,
+        "restart now: sudo reboot; then: sudo ./server-setup read-only status --here", verb="on"), "")
+    assert "GRUB_FORCE_PARTUUID=" in machine.read(OURS).splitlines()
+    assert INITRDLESS not in machine.read(CONFIG)
+    assert machine.calls() == ["update-grub "]
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_on_dry_run_says_it_would_mend_an_earlier_setting_and_changes_nothing(machine, capfd):
+    starts_without_an_initramfs(machine)
+    machine.write(OURS, OLD_OURS)
+    machine.write(CONFIG, f"linux /vmlinuz root=UUID=1 ro quiet rd.overlay\necho 'GRUB_FORCE_PARTUUID set, {INITRDLESS}.'\n")
+    assert read_only("on", "--dry-run") == 0
+    assert capfd.readouterr() == (said(
+        f"would write /{OURS}, and make GRUB's settings anew: the system disk is read-only from the next start on", STAYS, MEMORY,
+        "--dry-run: nothing was changed", verb="on"), "")
+    assert (machine.read(OURS), machine.calls()) == (OLD_OURS, [])
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_status_says_the_next_start_would_be_without_an_initramfs(machine, capfd):
+    starts_without_an_initramfs(machine)
+    machine.write(OURS, OLD_OURS)
+    machine.write(CONFIG, f"linux /vmlinuz root=UUID=1 ro quiet rd.overlay\necho 'GRUB_FORCE_PARTUUID set, {INITRDLESS}.'\n")
+    assert read_only("status") == 246
+    out = capfd.readouterr().out
+    assert ("NOT OK: the next start: read-only, but GRUB starts the machine without an initramfs first, so the layer is not made: "
+            "run read-only on again (expected read-only too)") in out
+    assert machine.calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_status_says_the_last_start_was_without_an_initramfs(machine, capfd):
+    machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=PARTUUID=a4ab ro console=ttyS0 rd.overlay panic=-1\n")
+    (machine.folder / "initrd-time").write_text("0\n", encoding="utf-8")
+    assert read_only("status") == 246
+    assert capfd.readouterr() == (said(
+        "NOT OK: the system disk: writable: read-only is off (expected read-only, under a layer in memory)",
+        "NOT OK: the next start: writable: read-only is off (expected read-only too)",
+        "NOT OK: the last start: without an initramfs, so rd.overlay was not read (expected the layer made from rd.overlay)",
+        "to note: writable besides it, and kept: /boot, /boot/efi, /data/my films, /data/work",
+        "read-only status NOT passed: 3 not ok, 0 ok, 1 to note", verb="status"), "")
+    assert machine.calls() == ["systemctl show --property=InitRDTimestampMonotonic --value"]
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_status_says_the_last_start_had_its_initramfs_but_no_layer(machine, capfd):
+    machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=1 ro quiet rd.overlay\n")
+    assert read_only("status") == 246
+    assert ("NOT OK: the last start: with an initramfs, but no layer was made (expected the layer made from rd.overlay)"
+            in capfd.readouterr().out)
+
+
+@pytest.mark.xfail(strict=True, reason=WAITING)
+def test_status_says_when_it_cannot_tell_how_the_last_start_was_made(machine, capfd):
+    machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=1 ro quiet rd.overlay\n")
+    machine.fails("systemctl", "Failed to connect to bus: No such file or directory")
+    assert read_only("status") == 246
+    assert ("NOT OK: the last start: no layer was made, and whether it had an initramfs is not known "
+            "(systemctl: Failed to connect to bus: No such file or directory) (expected the layer made from rd.overlay)" in capfd.readouterr().out)
+
+
+def test_status_says_nothing_of_the_last_start_when_rd_overlay_was_not_on_its_command_line(machine, capfd):
+    machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=1 ro quiet\n")
+    assert read_only("status") == 246
+    assert "the last start" not in capfd.readouterr().out
+    assert machine.calls() == []
+
+
+def test_status_says_nothing_of_the_last_start_under_the_layer(machine, capfd):
+    machine.layered()
+    machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=1 ro quiet rd.overlay\n")
+    assert read_only("status") == 0
+    assert "the last start" not in capfd.readouterr().out
+    assert machine.calls() == []

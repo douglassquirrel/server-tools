@@ -7,6 +7,7 @@
 #   mount --bind: fails with no-bind there.
 #   umount: is busy as many times as busy there has lines.
 #   mount -o remount,rw R and mount -o remount,ro R: R's etc/default/grub.d can be written, or not.
+#   systemctl show --property=InitRDTimestampMonotonic --value: says initrd-time if there (0: the last start had no initramfs), else 4123456.
 d=$READONLY_TEST_DIR; root=$d/root; name=${0##*/}
 echo "$name $*" | sed "s|$root||g" >> "$d/calls"
 if [ -e "$d/$name.code" ]; then cat "$d/$name.err" >&2 2>/dev/null; exit "$(cat "$d/$name.code")"; fi
@@ -14,10 +15,17 @@ make_cfg() {
   words=$(cat "$1"/etc/default/grub.d/*.cfg 2>/dev/null | grep -oE 'rd\.overlay|systemd\.swap=0' | sort -u | tr '\n' ' ')
   if [ -e "$d/no-take" ]; then words=; fi
   echo "linux /vmlinuz root=UUID=1 ro quiet $words" > "$2/boot/grub/grub.cfg"
+  # As Ubuntu's cloud image: the last GRUB_FORCE_PARTUUID of the files, in their order, if not empty, puts first an entry that starts without an initramfs
+  # (with force-stays there, the first value given is kept, as if ours were not read).
+  force=$(cat "$1"/etc/default/grub.d/*.cfg 2>/dev/null | sed -n 's/^GRUB_FORCE_PARTUUID=//p' | tail -1)
+  if [ -e "$d/force-stays" ]; then force=$(cat "$1"/etc/default/grub.d/*.cfg 2>/dev/null | sed -n 's/^GRUB_FORCE_PARTUUID=//p' | head -1); fi
+  if [ -n "$force" ]; then echo "echo 'GRUB_FORCE_PARTUUID set, attempting initrdless boot.'" >> "$2/boot/grub/grub.cfg"; fi
 }
 case "$name" in
   umount) if [ -s "$d/busy" ]; then sed -i.bak 1d "$d/busy"; echo "umount: ${1#"$root"}: target is busy." >&2; exit 32; fi ;;
   update-grub) make_cfg "$root" "$root" ;;
+  systemctl) [ "$*" = "show --property=InitRDTimestampMonotonic --value" ] || { echo "stand-in systemctl: no answer for $*" >&2; exit 99; }
+    cat "$d/initrd-time" 2>/dev/null || echo 4123456 ;;
   chroot) [ "$2" = update-grub ] || { echo "stand-in chroot: no answer for $2" >&2; exit 99; }
     if [ -e "$d/own-boot" ]; then make_cfg "$1" "$root"; else make_cfg "$1" "$1"; fi ;;
   mount) if [ "$1" = --bind ] && [ -e "$d/no-bind" ]; then echo "mount: bind failed, for the test" >&2; exit 32; fi
