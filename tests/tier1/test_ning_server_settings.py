@@ -27,7 +27,6 @@ def settings(tmp_path, text=NEBIUS, program="ning-server"):
     return servers.read_settings(path, program)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_shared_reader_takes_the_nebius_lines(tmp_path):
     server = settings(tmp_path)["servers"]["ning"]
     assert {key: server[key] for key in ("nebius_instance", "nebius_project", "nebius_secret", "hourly_cost")} == {
@@ -35,14 +34,12 @@ def test_the_shared_reader_takes_the_nebius_lines(tmp_path):
         "nebius_secret": "ning-example", "hourly_cost": "1.80 USD"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("program", ["server-run", "server-copy", "server-card", "ning-server"])
 def test_a_whole_nebius_server_is_whole_for_every_command(tmp_path, program):
     read = settings(tmp_path, program=program)
     servers.check_whole(read, "ning", program, read["servers"]["ning"])   # raises nothing
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_aws_lines_are_still_none_on_a_nebius_server_and_the_reverse(tmp_path):
     text = NEBIUS + ("\n[server aws]\naddress = 203.0.113.7\nuser = root\nkey = keys/id_example\n"
                      "aws_instance = i-0123456789abcdef0\naws_region = eu-north-1\naws_secret = aws-example\n"
@@ -53,7 +50,6 @@ def test_the_aws_lines_are_still_none_on_a_nebius_server_and_the_reverse(tmp_pat
     servers.check_whole(read, "aws", "vmiao-server", read["servers"]["aws"])   # still whole
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("dropped, first", [
     ("nebius_project", "nebius_project"), ("nebius_secret", "nebius_secret"), ("hourly_cost", "hourly_cost")])
 def test_a_partial_set_of_nebius_lines_is_refused(tmp_path, dropped, first):
@@ -66,7 +62,6 @@ def test_a_partial_set_of_nebius_lines_is_refused(tmp_path, dropped, first):
         "Nebius needs nebius_instance, nebius_project, nebius_secret and hourly_cost"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_both_on_aws_and_on_nebius_is_refused(tmp_path):
     text = NEBIUS.replace("hourly_cost", "aws_instance = i-0123456789abcdef0\naws_region = eu-north-1\n"
                                          "aws_secret = aws-example\nhourly_cost")

@@ -16,9 +16,11 @@ ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
 SERVER_KEYS = ("address", "user", "key", "port", "card", "stop", "state", "processes", "llama_swap",
-               "aws_instance", "aws_region", "aws_secret", "hourly_cost", "projects")
+               "aws_instance", "aws_region", "aws_secret", "nebius_instance", "nebius_project", "nebius_secret",
+               "hourly_cost", "projects")
 COMMAND_KEYS = ("card", "stop", "state", "processes", "llama_swap")
-AWS_KEYS = ("aws_instance", "aws_region", "aws_secret", "hourly_cost")   # aws-server's; it checks them
+AWS_KEYS = ("aws_instance", "aws_region", "aws_secret", "hourly_cost")   # vmiao-server's; it checks them
+NEBIUS_KEYS = ("nebius_instance", "nebius_project", "nebius_secret", "hourly_cost")   # ning-server's; it checks them
 
 
 class ServerError(Exception):
@@ -135,7 +137,7 @@ def read_server(name, section, folder, wrong):
               "key": whole_path(section["key"], folder, where, "key", wrong)}
     for key in COMMAND_KEYS:
         server[key] = split_command(section[key], where, key, wrong) if key in section else None
-    for key in AWS_KEYS:
+    for key in AWS_KEYS + NEBIUS_KEYS[:3]:
         server[key] = section.get(key)
     server["projects"] = check_folder_key("projects", section.get("projects"), where, wrong,
                                           "under which each project has a folder of its own, such as /data/work") \
@@ -188,16 +190,27 @@ def missing_lines(server):
         missing.append("card")
     if server.get("projects") is None:
         missing.append("projects")
-    aws_present = [k for k in AWS_KEYS if server.get(k)]
-    if aws_present:
-        for k in AWS_KEYS:
-            if not server.get(k):
-                missing.append(k)
+    keys = cloud_keys(server)
+    if keys:
+        missing += [k for k in keys if not server.get(k)]
     return missing
+
+
+def cloud_keys(server):
+    """The set of cloud lines the server has begun: Nebius's when it has a nebius_ line, else AWS's when it has any of
+    AWS's (hourly_cost alone counts as AWS's, as it did before Nebius); None when it has neither."""
+    if any(server.get(k) for k in NEBIUS_KEYS[:3]):
+        return NEBIUS_KEYS
+    if any(server.get(k) for k in AWS_KEYS):
+        return AWS_KEYS
+    return None
 
 
 def check_whole(settings, name, program, server):
     """Refuse a server that lacks a line some step of server-tools needs."""
+    if any(server.get(k) for k in AWS_KEYS[:3]) and any(server.get(k) for k in NEBIUS_KEYS[:3]):
+        raise ServerError(f"{program}: {settings['path']}: [server {name}] has both aws_ and nebius_ lines: a server is "
+                          "on AWS (vmiao-server) or on Nebius (ning-server), not both", 120)
     missing = missing_lines(server)
     if not missing:
         return
@@ -208,9 +221,11 @@ def check_whole(settings, name, program, server):
         msg = (f"{program}: {settings['path']}: [server {name}] has no {first} line: {suffix} "
                "(every step of server-tools needs it)")
         raise ServerError(msg, 120)
-    present = next(k for k in AWS_KEYS if server.get(k))
+    keys = cloud_keys(server)
+    present = next(k for k in keys if server.get(k))
+    where = "AWS" if keys == AWS_KEYS else "Nebius"
     msg = (f"{program}: {settings['path']}: [server {name}] has {present} but no {first}: "
-           "a server on AWS needs aws_instance, aws_region, aws_secret and hourly_cost")
+           f"a server on {where} needs {', '.join(keys[:-1])} and {keys[-1]}")
     raise ServerError(msg, 120)
 
 

@@ -3,7 +3,6 @@ started is said as what it is, not as the 124 refusal; the message for a server 
 server may have. These tests are this project's own, written before the code, in the given suite's world.
 """
 
-import unittest
 
 from test_mending import MendingTest
 from test_server_run import COMMAND, ServerRunTest, err, gex, out
@@ -32,7 +31,6 @@ class LogFailureMessageTests(MendingTest):
 
 class SettingsMessageTests(ServerRunTest):
 
-    @unittest.expectedFailure   # waiting for the code: the nebius_ keys
     def test_a_server_missing_a_key_is_told_every_key_a_server_may_have(self):
         self.use_settings(servers={"gex": gex(user=None)})
         result = self.run_program(self.args("gex", COMMAND))
