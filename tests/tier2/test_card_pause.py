@@ -281,7 +281,6 @@ def test_cards_refusal_of_the_change_is_passed_on_with_no_picture(site, tmp_path
     assert len(card_words(site)) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(site, capfd):
     # PLAN.md "A default server in the settings file" (Settled 215): as if --server gex were given
     text = site.settings.read_text(encoding="utf-8") + "\n[server desk]\naddress = 198.51.100.9\nuser = root\nkey = keys/id_example\n"

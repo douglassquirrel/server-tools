@@ -167,7 +167,6 @@ def test_runs_as_a_program_from_a_project_folder(site, answer):
     assert (done.returncode, done.stdout) == (0, "server-up: gex is up (it answers over ssh), up 1m.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(site, answer, capfd):
     # PLAN.md "A default server in the settings file" (Settled 215)
     answer.write_text("60.0 1.0\n", encoding="utf-8")

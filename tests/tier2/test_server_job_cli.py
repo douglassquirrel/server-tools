@@ -216,7 +216,6 @@ def test_help_gives_the_run_as_flag(capfd, monkeypatch):
             in capfd.readouterr().out)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(site, calls, capfd):
     # PLAN.md "A default server in the settings file" (Settled 215)
     text = site.settings.read_text(encoding="utf-8")

@@ -2,7 +2,6 @@
 import json
 import subprocess
 
-import pytest
 from conftest import STUBS, no_line, read_state
 
 from servertools import servercard
@@ -141,7 +140,6 @@ def test_help_in_this_process_is_exit_0(capfd):
     assert "usage: server-card" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(site, capfd):
     # PLAN.md "A default server in the settings file" (Settled 215)
     text = site.settings.read_text(encoding="utf-8")

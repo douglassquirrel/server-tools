@@ -58,14 +58,14 @@ def build_parser():
 
 def choose_server(settings, name, path):
     """The server's name: the one given, or the only one in the settings file."""
-    if name:
-        return name
-    names = sorted(settings["servers"])
-    if len(names) == 1:
-        return names[0]
-    raise Refused("card-pause: the settings file has more than one server: name one with "
-                  f"--server ({', '.join(names)})" if names else
-                  f"card-pause: {path} names no server", 140)
+    chosen = servers.chosen_server(settings, name)
+    if chosen is None:
+        names = sorted(settings["servers"])
+        message = ("card-pause: the settings file has more than one server: name one with "
+                   f"--server ({', '.join(names)})" if names else
+                   f"card-pause: {path} names no server")
+        raise Refused(message, 140)
+    return chosen
 
 
 def server_for(args):

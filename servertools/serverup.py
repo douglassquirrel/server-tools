@@ -45,11 +45,10 @@ def build_parser():
 
 def choose_server(settings, name, path):
     """The server's name: the one given, or the only one in the settings file."""
-    if name:
-        return name
+    chosen = servers.chosen_server(settings, name)
+    if chosen is not None:
+        return chosen
     names = sorted(settings["servers"])
-    if len(names) == 1:
-        return names[0]
     raise Refused("server-up: the settings file has more than one server: name one with "
                   f"--server ({', '.join(names)})" if names else
                   f"server-up: {path} names no server", 140)

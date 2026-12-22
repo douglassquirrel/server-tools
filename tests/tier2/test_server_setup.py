@@ -214,7 +214,6 @@ def test_runs_as_a_program_from_a_project_folder(site, answer):
     assert done.stdout.endswith("server-setup: gex: check passed (4 of 4)\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(site, answer, capfd):
     # PLAN.md "A default server in the settings file" (Settled 215): as if --server gex were given
     answer.write_text(WHOLE, encoding="utf-8")

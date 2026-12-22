@@ -331,7 +331,6 @@ def test_a_settings_file_that_loses_the_card_line_is_said_at_the_next_look(site)
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(site):
     # PLAN.md "A default server in the settings file" (Settled 215)
     import argparse
