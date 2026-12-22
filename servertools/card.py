@@ -212,12 +212,19 @@ def parse(argv):
             raise CardError("card: --within: at most 24h", 2)
     if args.verb == "reserve":
         args.duration = parse_duration(args.duration)
-    if args.verb == "free" and args.reserve is not None:
-        try:
-            args.reserve = parse_duration(args.reserve)
-        except CardError as error:
-            raise CardError(error.message, 2) from None
+    if args.verb == "free":
+        _check_free_reserve(args)
     return args
+
+
+def _check_free_reserve(args):
+    """Check --reserve for the free verb."""
+    if args.reserve is None:
+        return
+    try:
+        args.reserve = parse_duration(args.reserve)
+    except CardError as error:
+        raise CardError(error.message, 2) from None
 
 
 def main(argv, clock=None):
