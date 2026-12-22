@@ -64,3 +64,14 @@ def test_project_still_refuses_other_unknown_keys(tmp_path):
     with pytest.raises(servers.ServerError) as caught:
         settings(tmp_path, "colour = blue\n")
     assert "unknown key 'colour'" in caught.value.message
+
+
+@XFAIL
+def test_the_server_used_is_the_one_named_else_the_only_one_else_the_default(tmp_path):
+    # PLAN.md "A default server in the settings file", item 2: one rule, in servers.py, for every command
+    with_default = settings(tmp_path, "default = ning\n")
+    assert servers.chosen_server(with_default, "vmiao") == "vmiao"
+    assert servers.chosen_server(with_default, None) == "ning"
+    assert servers.chosen_server(settings(tmp_path), None) is None
+    one = TWO.split("\n[server ning]")[0] + "\n"
+    assert servers.chosen_server(settings(tmp_path, text=one), None) == "vmiao"

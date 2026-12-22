@@ -274,3 +274,14 @@ def test_put_sends_no_macos_extended_attributes_or_apple_double_files(site, tmp_
     assert b"job.json" in archive
     assert b"xattr" not in archive and b"org.example.test" not in archive
     assert b"._job.json" not in archive
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_several_servers_the_default_is_used(site, capfd, tmp_path):
+    # PLAN.md "A default server in the settings file" (Settled 215): as if --server gex were given
+    text = site.settings.read_text(encoding="utf-8") + "\n[server desk]\naddress = 198.51.100.9\nuser = ana\nkey = k\n"
+    site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1), encoding="utf-8")
+    home = tmp_path / "here"
+    assert server_copy("get", site.results / "a.txt", home) == 0
+    assert capfd.readouterr().out == f"server-copy: copied 1 file, 6 bytes from gex to {home}\n"
+    assert (home / "a.txt").read_text(encoding="utf-8") == "alpha\n"
