@@ -22,7 +22,6 @@ from test_card_start_needs_sum import install, start_used, started
 from servertools import card, cardload
 
 
-
 @pytest.fixture
 def scope_log(tmp_path, monkeypatch):
     log = tmp_path / "systemd-run calls"
