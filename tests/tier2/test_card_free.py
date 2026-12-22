@@ -87,7 +87,6 @@ def stopped(marks):
 
 # What it does
 
-@WAITING
 def test_two_loaded_services_are_stopped_and_the_card_is_said_to_be_free(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha", "beta")
     assert free(clock, folder) == 0
@@ -98,7 +97,6 @@ def test_two_loaded_services_are_stopped_and_the_card_is_said_to_be_free(clock, 
     assert read_state(folder).get("loaded", {}) == {}
 
 
-@WAITING
 def test_a_service_that_only_answers_its_health_is_stopped_too(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha", on_record=False)
     assert free(clock, folder) == 0
@@ -106,7 +104,6 @@ def test_a_service_that_only_answers_its_health_is_stopped_too(clock, folder, se
     assert "card: the card is free: stopped alpha." in capsys.readouterr().out.splitlines()
 
 
-@WAITING
 def test_with_no_memory_setting_no_memory_line_is_said(clock, folder, marks, capsys):
     path = folder / "services"
     path.mkdir(mode=0o755)
@@ -119,14 +116,12 @@ def test_with_no_memory_setting_no_memory_line_is_said(clock, folder, marks, cap
     assert capsys.readouterr().out.splitlines() == ["card: stopped alpha.", "card: the card is free: stopped alpha."]
 
 
-@WAITING
 def test_nothing_loaded_is_said_and_is_exit_0(clock, folder, services, marks, capsys):
     assert free(clock, folder) == 0
     assert capsys.readouterr().out.splitlines() == ["card: nothing is loaded: the card is free."]
     assert stopped(marks) == []
 
 
-@WAITING
 def test_three_services_are_said_as_a_list(clock, folder, services, marks, capsys):
     write_service(services, "gamma", service_text(marks, "gamma"))
     load(folder, marks, "alpha", "beta", "gamma")
@@ -134,7 +129,6 @@ def test_three_services_are_said_as_a_list(clock, folder, services, marks, capsy
     assert "card: the card is free: stopped alpha, beta and gamma." in capsys.readouterr().out.splitlines()
 
 
-@WAITING
 def test_no_job_is_queued_and_the_number_of_the_next_job_is_not_used(clock, folder, services, marks):
     load(folder, marks, "alpha")
     before = read_state(folder)["next"]
@@ -170,7 +164,6 @@ def test_a_waiting_job_refuses_it_and_nothing_is_stopped(clock, folder, services
     assert stopped(marks) == []
 
 
-@WAITING
 def test_a_reservation_refuses_it_and_nothing_is_stopped(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
     assert card_main(clock, "--dir", str(folder), "reserve", "10m") == 0
@@ -181,7 +174,6 @@ def test_a_reservation_refuses_it_and_nothing_is_stopped(clock, folder, services
     assert stopped(marks) == []
 
 
-@WAITING
 def test_a_card_with_no_services_folder_is_refused_plainly(clock, folder, marks, capsys):
     assert free(clock, folder) == 121
     assert "SERVICES" in capsys.readouterr().err
@@ -189,7 +181,6 @@ def test_a_card_with_no_services_folder_is_refused_plainly(clock, folder, marks,
 
 # What goes wrong
 
-@WAITING
 def test_a_stop_that_fails_is_exit_130_naming_the_service_and_the_others_are_still_stopped(clock, folder, services, marks, capsys):
     write_service(services, "alpha", service_text(marks, "alpha", after=41000, stop_exit=3))
     load(folder, marks, "alpha", "beta")
@@ -199,7 +190,6 @@ def test_a_stop_that_fails_is_exit_130_naming_the_service_and_the_others_are_sti
     assert stopped(marks) == ["alpha", "beta"]
 
 
-@WAITING
 def test_memory_still_in_use_after_is_exit_130_saying_how_much(clock, folder, services, marks, capsys):
     write_service(services, "alpha", service_text(marks, "alpha", after=12000))
     write_service(services, "beta", service_text(marks, "beta", after=12000))
@@ -210,7 +200,6 @@ def test_memory_still_in_use_after_is_exit_130_saying_how_much(clock, folder, se
     assert "card: the card is free" not in captured.out
 
 
-@WAITING
 def test_a_rest_of_500_MiB_or_less_is_free_and_one_of_more_is_not(clock, folder, services, marks):
     write_service(services, "alpha", service_text(marks, "alpha", after=500))
     load(folder, marks, "alpha")
@@ -221,7 +210,6 @@ def test_a_rest_of_500_MiB_or_less_is_free_and_one_of_more_is_not(clock, folder,
     assert free(clock, folder) == 130
 
 
-@WAITING
 def test_holders_names_what_holds_the_memory(clock, folder, services, marks, capsys):
     write_service(services, "alpha", service_text(marks, "alpha", after=12000))
     (marks / "holders").write_text("4242,python3,11800 MiB\n4300,ffmpeg,200 MiB\n", encoding="utf-8")
@@ -233,7 +221,6 @@ def test_holders_names_what_holds_the_memory(clock, folder, services, marks, cap
     assert "4242,python3,11800 MiB" in err and "4300,ffmpeg,200 MiB" in err
 
 
-@WAITING
 def test_without_a_holders_line_no_process_is_named(clock, folder, services, marks, capsys):
     write_service(services, "alpha", service_text(marks, "alpha", after=12000))
     load(folder, marks, "alpha")
@@ -243,7 +230,6 @@ def test_without_a_holders_line_no_process_is_named(clock, folder, services, mar
 
 # --dry-run
 
-@WAITING
 def test_dry_run_says_what_it_would_stop_and_stops_nothing(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha", "beta")
     assert free(clock, folder, "--dry-run") == 0
@@ -252,7 +238,6 @@ def test_dry_run_says_what_it_would_stop_and_stops_nothing(clock, folder, servic
     assert set(read_state(folder)["loaded"]) == {"alpha", "beta"}
 
 
-@WAITING
 def test_dry_run_with_nothing_loaded_says_so(clock, folder, services, marks, capsys):
     assert free(clock, folder, "--dry-run") == 0
     assert capsys.readouterr().out.splitlines() == ["card: nothing is loaded: the card is free."]
@@ -271,7 +256,6 @@ def test_dry_run_says_when_it_would_refuse_and_refuses_the_same_way(clock, folde
 
 # --reserve
 
-@WAITING
 def test_reserve_holds_the_card_for_the_name_once_it_is_free(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
     assert free(clock, folder, "--reserve", "10m", "--who", "film") == 0
@@ -281,14 +265,12 @@ def test_reserve_holds_the_card_for_the_name_once_it_is_free(clock, folder, serv
     assert "Reserved: for film until" in capsys.readouterr().out
 
 
-@WAITING
 def test_reserve_without_who_is_for_the_owner(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
     assert free(clock, folder, "--reserve", "10m") == 0
     assert "reserved for ana until" in capsys.readouterr().out
 
 
-@WAITING
 def test_no_reservation_is_made_when_the_freeing_failed(clock, folder, services, marks, capsys):
     write_service(services, "alpha", service_text(marks, "alpha", after=12000))
     load(folder, marks, "alpha")
@@ -296,7 +278,6 @@ def test_no_reservation_is_made_when_the_freeing_failed(clock, folder, services,
     assert read_state(folder).get("reservation") is None
 
 
-@WAITING
 def test_dry_run_with_reserve_says_it_would_reserve_and_reserves_nothing(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
     assert free(clock, folder, "--dry-run", "--reserve", "10m", "--who", "film") == 0
@@ -305,7 +286,6 @@ def test_dry_run_with_reserve_says_it_would_reserve_and_reserves_nothing(clock, 
     assert stopped(marks) == []
 
 
-@WAITING
 def test_a_duration_that_is_nonsense_is_refused_before_anything_is_stopped(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
     assert free(clock, folder, "--reserve", "nonsense") == 2
@@ -315,16 +295,13 @@ def test_a_duration_that_is_nonsense_is_refused_before_anything_is_stopped(clock
 
 # The command line
 
-@WAITING
 def test_a_shortened_flag_is_refused(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
-    with pytest.raises(SystemExit) as caught:
-        free(clock, folder, "--dry")
-    assert caught.value.code == 2
+    assert free(clock, folder, "--dry") == 2
+    assert "unrecognized arguments: --dry" in capsys.readouterr().err
     assert stopped(marks) == []
 
 
-@WAITING
 def test_who_alone_without_reserve_is_refused(clock, folder, services, marks, capsys):
     load(folder, marks, "alpha")
     assert free(clock, folder, "--who", "film") == 2

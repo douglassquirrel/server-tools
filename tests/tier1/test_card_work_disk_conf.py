@@ -21,7 +21,6 @@ def test_work_disk_must_be_a_full_path():
                                     "starting with a slash")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code: HOLDERS is a setting of card.conf (card free, Request 29)")
 def test_the_unknown_setting_message_names_work_disk():
     with pytest.raises(CardError) as caught:
         parse_conf("OWNER=ana\nWORK_DISKS=/data/work\n")

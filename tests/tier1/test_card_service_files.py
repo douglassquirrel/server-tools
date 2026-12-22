@@ -74,7 +74,6 @@ def test_card_conf_takes_a_services_folder():
     assert card.parse_conf("OWNER=ana\nSERVICES=services\n")["SERVICES"] == "services"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code: HOLDERS is a setting of card.conf (card free, Request 29)")
 def test_card_conf_names_services_among_its_settings():
     with pytest.raises(card.CardError) as caught:
         card.parse_conf("OWNER=ana\nOWENR=bo\n")

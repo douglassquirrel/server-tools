@@ -68,10 +68,10 @@ def parse_conf(text):
         if not equals:
             raise CardError(f"card: card.conf line {number}: not KEY=value: '{line}'")
         if key not in ("OWNER", "SHORT", "GRACE", "FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "SERVICES",
-                       "LONG_WINDOW", "SCOPE", "WORK_DISK"):
+                       "LONG_WINDOW", "SCOPE", "WORK_DISK", "HOLDERS"):
             raise CardError(
                 f"card: card.conf line {number}: unknown setting '{key}': the settings are OWNER, SHORT, GRACE, "
-                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW, SCOPE and WORK_DISK"
+                "FREE, MEMORY, SHUTDOWN, SHUTDOWN_CANCEL, SERVICES, LONG_WINDOW, SCOPE, WORK_DISK and HOLDERS"
             )
         if key in ("OWNER", "SERVICES"):
             conf[key] = value
@@ -81,7 +81,7 @@ def parse_conf(text):
             conf[key] = parse_scope(value, number)
         elif key == "WORK_DISK":
             conf[key] = parse_work_disk(value, number)
-        elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL"):
+        elif key in ("FREE", "MEMORY", "SHUTDOWN", "SHUTDOWN_CANCEL", "HOLDERS"):
             conf[key] = split_setting(raw.strip(), number, key)
         else:
             try:

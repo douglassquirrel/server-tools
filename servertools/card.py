@@ -151,7 +151,7 @@ def build_parser():
     window.add_argument("how", choices=("open", "close"), help="open or close")
     window.add_argument("--who", help="who asks (default: OWNER in card.conf); only the owner may")
 
-    free = verbs.add_parser("free", help="stop every loaded service so that the card is empty (nothing may run, wait or be reserved)")
+    free = verbs.add_parser("free", help="stop every loaded service so that the card is empty (nothing may run, wait or be reserved)", allow_abbrev=False)
     free.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     free.add_argument("--reserve", metavar="DURATION", help="afterwards hold the card for NAME for DURATION: 90s, 45m, 2h")
     free.add_argument("--who", metavar="NAME", help="for whom the card is reserved (default: OWNER in card.conf); needs --reserve")
