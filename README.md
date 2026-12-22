@@ -2098,6 +2098,14 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 22 December 2026: **`server-setup read-only on` now also turns off a start without an initramfs**, and `status` says when one happened
+  (found on virtual Miao: AWS's Ubuntu cloud image sets `GRUB_FORCE_PARTUUID` in `/etc/default/grub.d/40-force-partuuid.cfg`, so GRUB's first entry
+  loads no initramfs, and dracut never reads `rd.overlay`: the disk stayed writable after the restart). Our file now also holds `GRUB_FORCE_PARTUUID=`
+  (the image's file is not touched). If GRUB's settings still start without an initramfs after `update-grub`, `on` refuses (245) and puts back what was
+  there. An earlier setting of ours is written anew rather than "nothing to do". `status`: "the next start: read-only, but GRUB starts the machine
+  without an initramfs first ..." (not ok). A new check, "the last start", appears when `rd.overlay` was on the running kernel's line but no layer
+  was made: "without an initramfs, so rd.overlay was not read" (from systemd's `InitRDTimestampMonotonic`). Written by Miao (task 193), with one
+  fix here. An ordinary Ubuntu install has no such file: `ls /etc/default/grub.d/` shows it.
 - 22 December 2026: **`card free`** (film-director-tools' Request 29; written by Miao, tasks 190 to 192, with two one-line fixes here):
   stops every loaded service so that the card is empty. It refuses while a job runs or waits or the card is reserved (121), and takes
   `--dry-run` and `--reserve DURATION --who NAME`. A new optional card.conf line, `HOLDERS=`, names what still holds the card's memory.
