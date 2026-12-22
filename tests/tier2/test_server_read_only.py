@@ -529,3 +529,30 @@ def test_status_says_nothing_of_the_last_start_under_the_layer(machine, capfd):
     assert read_only("status") == 0
     assert "the last start" not in capfd.readouterr().out
     assert machine.calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_on_says_so_when_update_grub_fails_again_after_taking_its_file_back(machine, capfd):
+    starts_without_an_initramfs(machine)
+    (machine.folder / "force-stays").write_text("", encoding="utf-8")
+    (machine.folder / "update-grub.fail-second").write_text("update-grub: no space left, for the test\n", encoding="utf-8")
+    assert read_only("on") == 245
+    assert capfd.readouterr() == ("", said(
+        "GRUB's settings still start the machine without an initramfs first (GRUB_FORCE_PARTUUID), and rd.overlay needs one; "
+        "our file was taken back, but update-grub failed again (update-grub: no space left, for the test): "
+        "GRUB's settings may still hold rd.overlay: run update-grub", verb="on"))
+    assert not (machine.root / OURS).exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_on_that_cannot_mend_an_earlier_setting_puts_it_back_as_it_was(machine, capfd):
+    starts_without_an_initramfs(machine)
+    machine.write(OURS, OLD_OURS)
+    machine.write(CONFIG, f"linux /vmlinuz root=UUID=1 ro quiet rd.overlay\necho 'GRUB_FORCE_PARTUUID set, {INITRDLESS}.'\n")
+    (machine.folder / "force-stays").write_text("", encoding="utf-8")
+    assert read_only("on") == 245
+    assert capfd.readouterr() == ("", said(
+        "GRUB's settings still start the machine without an initramfs first (GRUB_FORCE_PARTUUID), and rd.overlay needs one; "
+        "our earlier file was put back as it was, so nothing is changed", verb="on"))
+    assert machine.read(OURS) == OLD_OURS
+    assert machine.calls() == ["update-grub ", "update-grub "]

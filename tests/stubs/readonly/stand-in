@@ -11,6 +11,9 @@
 d=$READONLY_TEST_DIR; root=$d/root; name=${0##*/}
 echo "$name $*" | sed "s|$root||g" >> "$d/calls"
 if [ -e "$d/$name.code" ]; then cat "$d/$name.err" >&2 2>/dev/null; exit "$(cat "$d/$name.code")"; fi
+# With update-grub.fail-second there, update-grub's second and later calls say its words on stderr and fail, having done nothing.
+if [ "$name" = update-grub ] && [ -e "$d/update-grub.fail-second" ] && [ "$(grep -c '^update-grub' "$d/calls")" -ge 2 ]; then
+  cat "$d/update-grub.fail-second" >&2; exit 1; fi
 make_cfg() {
   words=$(cat "$1"/etc/default/grub.d/*.cfg 2>/dev/null | grep -oE 'rd\.overlay|systemd\.swap=0' | sort -u | tr '\n' ' ')
   if [ -e "$d/no-take" ]; then words=; fi
