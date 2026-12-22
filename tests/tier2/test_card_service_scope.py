@@ -74,7 +74,6 @@ def test_with_no_scope_line_there_is_no_scope_setting():
     assert "SCOPE" not in card.parse_conf("OWNER=ana\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code: the message names user too (SCOPE=user, 22 December 2026)")
 def test_any_other_scope_is_refused_naming_its_line():
     with pytest.raises(card.CardError) as caught:
         card.parse_conf("OWNER=ana\nSCOPE=maybe\n")

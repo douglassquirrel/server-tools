@@ -127,12 +127,14 @@ def format_name_list(names):
 
 
 def parse_scope(value, number):
-    """SCOPE's value: yes gives True, no gives False; anything else is refused naming its line."""
+    """SCOPE's value: yes gives True, no gives False, user gives 'user'; anything else is refused naming its line."""
     if value == "yes":
         return True
     if value == "no":
         return False
-    raise CardError(f"card: card.conf line {number}: SCOPE: '{value}' is not yes or no")
+    if value == "user":
+        return "user"
+    raise CardError(f"card: card.conf line {number}: SCOPE: '{value}' is not yes, no or user")
 
 
 def split_setting(value, number, key):

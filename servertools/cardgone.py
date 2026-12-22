@@ -6,11 +6,23 @@ from servertools.cardservices import get_services_list
 
 
 def forget_gone_services(folder, job, clock):
-    """At a job's end: for each service on the loaded record that the job used or kept, whose HEALTH says twice (2 s apart) that nothing answers,
-    take it off the record and say so; the names taken off, in order."""
+    """At a job's end: for each service on the loaded record that the job used or kept, whose HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
     if not folder.conf.get("SERVICES"):
         return []
     names = _names_to_check(job, folder.load())
+    return _forget(folder, job, clock, names)
+
+
+def forget_silent_services(folder, job, clock):
+    """When a job is queued: for every service on the loaded record, whether or not the job uses it, if its HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
+    if not folder.conf.get("SERVICES"):
+        return []
+    names = list(folder.load().get("loaded", {}).keys())
+    return _forget(folder, job, clock, names)
+
+
+def _forget(folder, job, clock, names):
+    """Check the given names against usable services; remove those gone from the record and say so; return the removed names."""
     usable, _, error = get_services_list(folder)
     if error:
         return []
