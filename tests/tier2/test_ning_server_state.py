@@ -135,3 +135,18 @@ def test_an_answer_not_in_the_form_it_knows_is_refused(ning_site, clock, capfd, 
     assert ning(clock, "state") == 174
     assert capfd.readouterr().err.startswith(
         "ning-server: Nebius's answer about the server is not in the form ning-server knows: ")
+
+
+@XFAIL
+def test_with_several_servers_the_default_is_used_and_without_one_a_server_must_be_named(ning_site, clock, capfd):
+    # PLAN.md "A default server in the settings file" (Settled 215)
+    ning_site.instance("STOPPED")
+    text = ning_site.settings.read_text(encoding="utf-8") + (
+        "\n[server desk]\naddress = 192.0.2.1\nuser = ana\nkey = keys/id_example\n")
+    ning_site.settings.write_text(text, encoding="utf-8")
+    assert ning(clock, "state") == 170
+    assert capfd.readouterr().err == (
+        "ning-server: the settings file has more than one server: name one with --server (desk, ning)\n")
+    ning_site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = ning\n", 1), encoding="utf-8")
+    assert ning(clock, "state") == 0
+    assert capfd.readouterr().out == "ning: stopped\n"

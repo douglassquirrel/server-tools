@@ -214,3 +214,12 @@ def test_help_gives_the_run_as_flag(capfd, monkeypatch):
     assert job("--help") == 0
     assert ("start --who WHO --name NAME --limit DURATION [--grace DURATION] [--run-as USER] [--dry-run] -- PROGRAM [ARG...]"
             in capfd.readouterr().out)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_several_servers_the_default_is_used(site, calls, capfd):
+    # PLAN.md "A default server in the settings file" (Settled 215)
+    text = site.settings.read_text(encoding="utf-8")
+    site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1) + "\n[server desk]\naddress = 198.51.100.9\nuser = ana\nkey = keys/id_example\ncard = card\nprojects = /data/work\n", encoding="utf-8")
+    assert job("status", *WHO) == 7
+    assert calls == [("status", "gex", ("in-house-tools", "ctl"), {"as_json": False})]

@@ -2,6 +2,7 @@
 import json
 import subprocess
 
+import pytest
 from conftest import STUBS, no_line, read_state
 
 from servertools import servercard
@@ -138,3 +139,14 @@ def test_runs_as_a_program_from_a_project_folder(site):
 def test_help_in_this_process_is_exit_0(capfd):
     assert server_card("--help") == 0
     assert "usage: server-card" in capfd.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_several_servers_the_default_is_used(site, capfd):
+    # PLAN.md "A default server in the settings file" (Settled 215)
+    text = site.settings.read_text(encoding="utf-8")
+    site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1)
+                             + "\n[server desk]\naddress = 198.51.100.9\nuser = ana\nkey = keys/id_example\n",
+                             encoding="utf-8")
+    site.card_state()
+    assert server_card("status") == 0

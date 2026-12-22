@@ -212,3 +212,16 @@ def test_runs_as_a_program_from_a_project_folder(site, answer):
                           timeout=60)
     assert (done.returncode, done.stderr) == (0, "")
     assert done.stdout.endswith("server-setup: gex: check passed (4 of 4)\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_several_servers_the_default_is_used(site, answer, capfd):
+    # PLAN.md "A default server in the settings file" (Settled 215): as if --server gex were given
+    answer.write_text(WHOLE, encoding="utf-8")
+    text = site.settings.read_text(encoding="utf-8") + "\n[server desk]\naddress = 198.51.100.9\nuser = ana\nkey = keys/id_example\ncard = card\nprojects = /data/work\n"
+    site.settings.write_text(text, encoding="utf-8")
+    named = setup("--server", "gex", "check")
+    named_out = capfd.readouterr().out
+    site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1), encoding="utf-8")
+    assert setup("check") == named
+    assert capfd.readouterr().out == named_out

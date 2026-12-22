@@ -161,3 +161,15 @@ def test_runs_as_a_program(aws_site, monkeypatch):
     done = subprocess.run([str(STUBS.parent.parent / "vmiao-server"), "state"], capture_output=True, text=True,
                           check=False)
     assert (done.returncode, done.stdout, done.stderr) == (0, "aws: stopped\n", "")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_several_servers_the_default_is_used(aws_site, clock, capfd):
+    # PLAN.md "A default server in the settings file" (Settled 215)
+    aws_site.describe("stopped")
+    text = aws_site.settings.read_text(encoding="utf-8")
+    aws_site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = aws\n", 1)
+                                 + "\n[server desk]\naddress = 192.0.2.1\nuser = ana\nkey = keys/id_example\n",
+                                 encoding="utf-8")
+    assert aws_server(clock, "state") == 0
+    assert capfd.readouterr().out == "aws: stopped\n"

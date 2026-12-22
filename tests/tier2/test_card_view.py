@@ -329,3 +329,14 @@ def test_a_settings_file_that_loses_the_card_line_is_said_at_the_next_look(site)
     card_view(site, serve=serve)
     assert "[server gex] has no card line" in answers[0] and "reads it again at the next look" in answers[0]
     assert site.ssh_calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_with_several_servers_the_default_is_used(site):
+    # PLAN.md "A default server in the settings file" (Settled 215)
+    import argparse
+    text = site.settings.read_text(encoding="utf-8")
+    site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1)
+                             + "\n[server desk]\naddress = 198.51.100.2\nuser = ana\nkey = k\n", encoding="utf-8")
+    chosen = cardview.server_for(argparse.Namespace(settings=str(site.settings), server=None))
+    assert chosen[1] == "gex"
