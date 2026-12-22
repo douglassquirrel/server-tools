@@ -1,0 +1,37 @@
+#!/bin/sh
+# Stand-in for Nebius's command-line tool, for ning-server's tests; it never reaches Nebius.
+# Every call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/nebius.N (N counts the calls).
+# Beside it, nebius.N.files says what the folder of the -c config file held at the time of the call: the folder's
+# permission bits, then key.pem's bits and its text (or "no key.pem"), so a test can see the key's private folder.
+# The command is the words after -c FILE and -p NAME: two for profile (profile create), three for the rest
+# (compute instance get, vpc security-rule list); its answer for the Kth call is
+# $AWS_SERVER_TEST_DIR/answers/nebius.WORD-WORD-WORD.K.exit, with .out and .err beside it if the test wrote them; past
+# the last K the test wrote, the last one repeats. With no answer at all it says so and exits 99.
+d="$AWS_SERVER_TEST_DIR"
+total=$(cat "$d/calls/nebius.count" 2>/dev/null || echo 0); total=$((total + 1)); echo "$total" > "$d/calls/nebius.count"
+for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/nebius.$total"
+bits() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
+config=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -c) config="$2"; shift 2 ;;
+    -p) shift 2 ;;
+    *) break ;;
+  esac
+done
+if [ -n "$config" ]; then
+  folder=$(dirname "$config")
+  {
+    if [ -d "$folder" ]; then echo "folder $(bits "$folder")"; else echo "no folder"; fi
+    if [ -f "$folder/key.pem" ]; then echo "key.pem $(bits "$folder/key.pem")"; cat "$folder/key.pem"
+    else echo "no key.pem"; fi
+  } > "$d/calls/nebius.$total.files"
+fi
+if [ "$1" = profile ]; then verb="$1-$2"; else verb="$1-$2-$3"; fi
+n=$(cat "$d/calls/nebius.$verb.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$d/calls/nebius.$verb.count"
+while [ "$n" -gt 1 ] && [ ! -e "$d/answers/nebius.$verb.$n.exit" ]; do n=$((n - 1)); done
+a="$d/answers/nebius.$verb.$n"
+if [ ! -e "$a.exit" ]; then echo "stand-in nebius: no answer written for $verb" >&2; exit 99; fi
+[ -e "$a.out" ] && cat "$a.out"
+[ -e "$a.err" ] && cat "$a.err" >&2
+exit "$(cat "$a.exit")"

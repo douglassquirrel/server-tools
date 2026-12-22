@@ -320,6 +320,178 @@ def with_card(site, out=None, exit=0, monkeypatch=None):
     (site.test_dir / "answers" / "card.exit").write_text(str(exit), encoding="utf-8")
 
 
+# ning-server (PLAN.md "ning-server"): a site like vmiao-server's, with the stand-in nebius (tests/stubs/nebius) in place
+# of aws, the same stand-ins for osascript, curl, ssh-keyscan and the card, and nothing else on PATH but /bin.
+
+NING_ADDRESS = "203.0.113.20"
+NING_NEW_ADDRESS = "198.51.100.20"
+INSTANCE = "computeinstance-e00testning0001"
+PROJECT = "project-e00testproject01"
+GROUP = "vpcsecuritygroup-e00testssh00001"
+DEFAULT_GROUP = "vpcsecuritygroup-e00testdefault01"
+ACCOUNT = "serviceaccount-e00testaccount01"
+PUBLIC_KEY = "publickey-e00testpublickey1"
+PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\nnot a real key, only for the tests\n-----END PRIVATE KEY-----\n"
+
+
+def nebius_instance(state, address=NING_ADDRESS, groups=(GROUP,)):
+    """An instance as `nebius compute instance get --format json` gives it (PLAN.md "Things checked"): a static public
+    address stays on a stopped machine; address None for none at all."""
+    status_nic = {"name": "eth0", "ip_address": {"address": "10.80.0.49/32", "allocation_id": "vpcallocation-e00a"},
+                  "security_groups": [{"id": group} for group in groups], "subnet_id": "vpcsubnet-e00test"}
+    spec_nic = {"name": "eth0", "ip_address": {}, "security_groups": [{"id": group} for group in groups]}
+    if address is not None:
+        status_nic["public_ip_address"] = {"address": f"{address}/32", "allocation_id": "vpcallocation-e00b",
+                                           "static": True}
+        spec_nic["public_ip_address"] = {"static": True}
+    return json.dumps({
+        "metadata": {"id": INSTANCE, "parent_id": PROJECT, "name": "ning-test", "resource_version": "3",
+                     "created_at": "2027-01-10T00:00:00.000000Z", "region": "uk-south2"},
+        "spec": {"resources": {"platform": "gpu-rtx6000-a", "preset": "1gpu-24vcpu-218gb"},
+                 "network_interfaces": [spec_nic], "stopped": state != "RUNNING"},
+        "status": {"state": state, "network_interfaces": [status_nic]}}, indent=2) + "\n"
+
+
+def nebius_rule(rule_id, name, cidrs=("203.0.113.99/32",), ports=(22,), protocol="TCP", access="ALLOW",
+                direction="INGRESS", group=GROUP):
+    """A rule as `nebius vpc security-rule list --format json` gives it (Squirrel's list of ning-ssh's rules)."""
+    spec = {"access": access, "priority": 500, "protocol": protocol, "type": "STATEFUL"}
+    if direction == "INGRESS":
+        spec["ingress"] = {"source_cidrs": list(cidrs), "destination_ports": list(ports)}
+    else:
+        spec["egress"] = {}
+    return {"metadata": {"id": rule_id, "parent_id": group, "name": name, "resource_version": "5",
+                         "created_at": "2026-12-22T19:58:15.168949Z", "region": "uk-south2"},
+            "spec": spec,
+            "status": {"state": "READY", "effective_priority": 3001, "direction": direction}}
+
+
+SSH_RULE = nebius_rule("vpcsecurityrule-e00ssh", "yellow-peacock-rule-5")
+OUT_RULE = nebius_rule("vpcsecurityrule-e00out", "harlequin-platypus-rule-5", protocol="ANY", direction="EGRESS")
+
+
+class NingSite:
+    """A project folder with a settings file naming server ning on Nebius, and the stand-ins' answers and calls."""
+
+    def __init__(self, root, monkeypatch):
+        import tempfile
+        self.root = root
+        self.project = root / "project folder"
+        (self.project / "keys").mkdir(parents=True)
+        (self.project / "keys" / "id_example").write_text("not a real key\n", encoding="utf-8")
+        self.known_hosts = self.project / "known_hosts"
+        self.known_hosts.write_text(f"{NING_ADDRESS} {' '.join(KNOWN_KEY)}\n", encoding="utf-8")
+        self.settings = self.project / "servers.conf"
+        self.settings.write_text(
+            "# the shared settings\n[project]\nlog = server log\nknown_hosts = known_hosts\n\n[server ning]\n"
+            f"address = {NING_ADDRESS}\nuser = squirrel\nkey = keys/id_example\nnebius_instance = {INSTANCE}\n"
+            f"nebius_project = {PROJECT}\nnebius_secret = ning-example\nhourly_cost = 1.80 USD\n"
+            f"card = {shlex.quote(str(STUBS / 'aws-card'))} --dir '/srv/card queue'\nprojects = /data/work\n",
+            encoding="utf-8")
+        self.log = self.project / "server log"
+        self.test_dir = root / "stand-ins"
+        (self.test_dir / "calls").mkdir(parents=True)
+        (self.test_dir / "answers").mkdir()
+        (self.test_dir / "answers" / "card.out").write_text(json.dumps(
+            {"reservation": None, "running": None, "waiting": [], "reservations_waiting": [], "memory": None,
+             "ended": []}), encoding="utf-8")
+        self.answer("profile-create", 1, out='profile "ning-server" configured\n')
+        self.temporary = root / "temporary"   # where ning-server's private folder for the key goes, and must leave
+        self.temporary.mkdir()
+        self.home = root / "home"
+        self.home.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(self.temporary))
+        monkeypatch.setenv("TMPDIR", str(self.temporary))
+        monkeypatch.setenv("HOME", str(self.home))
+        monkeypatch.setenv("AWS_SERVER_TEST_DIR", str(self.test_dir))
+        monkeypatch.setenv("PATH", f"{STUBS}:/bin")
+        monkeypatch.setenv("NEBIUS_SERVICE_ACCOUNT_ID", ACCOUNT)
+        monkeypatch.setenv("NEBIUS_PUBLIC_KEY_ID", PUBLIC_KEY)
+        monkeypatch.setenv("NEBIUS_PRIVATE_KEY", PRIVATE_KEY)
+        monkeypatch.setenv("TOTP_SEED", RFC_SEED)
+        monkeypatch.chdir(self.project)
+
+    def answer(self, command, number, exit=0, out="", err=""):
+        """The stand-in nebius's answer to the Kth call of COMMAND (its words joined by '-', as compute-instance-get)."""
+        base = self.test_dir / "answers" / f"nebius.{command}.{number}"
+        for old in (Path(f"{base}.out"), Path(f"{base}.err")):
+            old.unlink(missing_ok=True)
+        Path(f"{base}.exit").write_text(str(exit), encoding="utf-8")
+        if out:
+            Path(f"{base}.out").write_text(out, encoding="utf-8")
+        if err:
+            Path(f"{base}.err").write_text(err, encoding="utf-8")
+
+    def instance(self, *states):
+        """Nebius's answers to `compute instance get`, one per call from now: a state, or (state, address)."""
+        for old in (self.test_dir / "answers").glob("nebius.compute-instance-get.*"):
+            old.unlink()
+        (self.test_dir / "calls" / "nebius.compute-instance-get.count").unlink(missing_ok=True)
+        for number, given in enumerate(states, 1):
+            state, address = given if isinstance(given, tuple) else (given, NING_ADDRESS)
+            self.answer("compute-instance-get", number, out=nebius_instance(state, address))
+
+    def rules(self, *rules, number=1):
+        self.answer("vpc-security-rule-list", number, out=json.dumps({"items": list(rules)}, indent=2) + "\n")
+
+    def fails(self, command, number, exit, words):
+        """A refusal as the real nebius prints one (Squirrel's InvalidArgument of 22 December 2026, in form)."""
+        self.answer(command, number, exit=exit, err=(
+            f"Error: rpc error: code = {words}\nrequest = 492a5a6c-0000-0000-0000-000000000000\n"
+            "This issue may be linked to API request calls. The following information may be helpful while debugging "
+            "the issue:\n  Trace ID: 25f3afc00a3bd909e9561db7bef3a36c\n"))
+
+    def dialog(self, out="button returned:Start, gave up:false\n", exit=0, err=""):
+        for name, text in (("out", out), ("err", err), ("exit", str(exit))):
+            (self.test_dir / "answers" / f"osascript.{name}").write_text(text, encoding="utf-8")
+
+    def keyscan(self, *answers):
+        for number, out in enumerate(answers, 1):
+            (self.test_dir / "answers" / f"ssh-keyscan.{number}.out").write_text(out, encoding="utf-8")
+
+    def calls(self, program):
+        folder = self.test_dir / "calls"
+        count = folder / f"{program}.count"
+        total = int(count.read_text()) if count.exists() else 0
+        return [(folder / f"{program}.{n}").read_bytes().decode("utf-8").split("\0")[:-1] for n in range(1, total + 1)]
+
+    def commands(self):
+        """Each nebius call's command words, joined by '-' as the stand-in names them."""
+        named = []
+        for call in self.calls("nebius"):
+            words = list(call)
+            while words and words[0] in ("-c", "-p"):
+                words = words[2:]
+            named.append("-".join(words[:2] if words[:1] == ["profile"] else words[:3]))
+        return named
+
+    def files(self, number):
+        """What the config file's folder held at the Nth nebius call (the stand-in's nebius.N.files)."""
+        return (self.test_dir / "calls" / f"nebius.{number}.files").read_text(encoding="utf-8")
+
+    def log_text(self):
+        logs = sorted(self.log.glob("ning-server-*.log")) if self.log.exists() else []
+        return "".join(path.read_text(encoding="utf-8") for path in logs)
+
+    def state_file(self):
+        return self.project / "ning-server-state-ning.json"
+
+    def started_at(self, iso="2027-01-15T06:00:00Z"):
+        """The state file as ning-server leaves it after a start it made at ISO: where `since` comes from."""
+        self.state_file().write_text(json.dumps({"server": "ning", "state": "running", "since": iso}) + "\n",
+                                     encoding="utf-8")
+
+
+@pytest.fixture
+def ning_site(tmp_path, monkeypatch):
+    site = NingSite(tmp_path, monkeypatch)
+    yield site
+    assert not any(command.endswith("-delete") and command.startswith("compute-instance")
+                   for command in site.commands())          # never deletes the machine, in any test
+    assert list(site.temporary.iterdir()) == []              # the key's private folder is always gone afterwards
+    assert not (site.home / ".nebius").exists()              # never Squirrel's own CLI settings
+
+
 # server-card install's tests (Miao tasks 30 and 32): two invented commits, the stand-in git's calls.
 FIRST = "1eb23c3a1b2c" + "d" * 28
 SECOND = "90934e6a7b8c" + "e" * 28
