@@ -23,6 +23,7 @@ from servertools.cardbase import (
     parse_duration,
     say,
 )
+from servertools.cardfree import command_free
 from servertools.cardjobs import (
     check_name,
     command_run,
@@ -54,7 +55,7 @@ EXIT_CODES = """exit codes:
   120  the folder or its card.conf is missing or wrong
   121  refused: --no-wait and the job cannot start now, or reserved for another name; stop: the
        job is another name's; stop-after, cancel-stop: no SHUTDOWN, a stop already planned, a job not
-       waiting or running, or another name's plan; window: no LONG_WINDOW, or not the owner
+       waiting or running, or another name's plan; window: no LONG_WINDOW, or not the owner; free: a job runs or waits, the card is reserved, or card.conf has no SERVICES
   122  the job was stopped at its limit
   123  the command could not be started
   124  card itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up
@@ -65,6 +66,7 @@ EXIT_CODES = """exit codes:
   127  the job's card process had gone (wait)
   128  the job was stopped with card stop
   129  a service file is wrong, unsafe, or names a program that is not there (services)
+  130  free: a STOP failed or memory is still in use
   131  the queue's folder, or a file in it, cannot be read or written by card's user
   132  install-release: the release file is refused or cannot be read, or it is older than the current one and --allow-older was not given (nothing was changed)
   133  install-release: the release could not be put in its folder, or current could not be switched
@@ -149,6 +151,11 @@ def build_parser():
     window.add_argument("how", choices=("open", "close"), help="open or close")
     window.add_argument("--who", help="who asks (default: OWNER in card.conf); only the owner may")
 
+    free = verbs.add_parser("free", help="stop every loaded service so that the card is empty (nothing may run, wait or be reserved)")
+    free.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    free.add_argument("--reserve", metavar="DURATION", help="afterwards hold the card for NAME for DURATION: 90s, 45m, 2h")
+    free.add_argument("--who", metavar="NAME", help="for whom the card is reserved (default: OWNER in card.conf); needs --reserve")
+
     install_release = verbs.add_parser("install-release", help="put a release file from a stick on this machine, or go back to the release before (needs no folder of card's state)")
     install_release.add_argument("file", nargs="?", metavar="FILE", help="the release file, on the stick")
     install_release.add_argument("--projects", metavar="FOLDER", help="the folder that holds the projects (default: the one card is installed in)")
@@ -162,7 +169,7 @@ def build_parser():
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
          "release": command_release, "wait": command_wait, "log": command_log, "usage": command_usage,
          "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop,
-         "services": command_services, "window": command_window}
+         "services": command_services, "window": command_window, "free": command_free}
 
 
 def _check_run_expect(args):
@@ -205,6 +212,11 @@ def parse(argv):
             raise CardError("card: --within: at most 24h", 2)
     if args.verb == "reserve":
         args.duration = parse_duration(args.duration)
+    if args.verb == "free" and args.reserve is not None:
+        try:
+            args.reserve = parse_duration(args.reserve)
+        except CardError as error:
+            raise CardError(error.message, 2) from None
     return args
 
 
