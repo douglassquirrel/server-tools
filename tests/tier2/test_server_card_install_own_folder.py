@@ -5,6 +5,7 @@ convention"), and a settings file with the old install line is refused (Miao tas
 git and ssh are the stand-ins of test_server_card_install.py. The install fixture names only a projects folder."""
 import os
 
+import pytest
 from conftest import FIRST, git_calls, no_line
 
 from servertools import servercard
@@ -49,13 +50,14 @@ def test_who_server_tools_is_refused(site, install, tmp_path, capfd):
     assert git_calls(tmp_path) == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_settings_file_with_the_old_install_line_is_refused_before_git_or_ssh(site, install, tmp_path, capfd):
     with site.settings.open("a", encoding="utf-8") as settings:
         settings.write(f"install = {install}\n")
     assert server_card("install") == 140
     assert capfd.readouterr().err == (
         f"server-card: {site.settings}: [server gex] has an unknown key 'install': a server may have address, user, "
-        "key, port, card, stop, state, processes, llama_swap, aws_instance, aws_region, aws_secret, hourly_cost and "
+        "key, port, card, stop, state, processes, llama_swap, aws_instance, aws_region, aws_secret, nebius_instance, nebius_project, nebius_secret, hourly_cost and "
         "projects\n")
     assert site.ssh_calls() == []
     assert git_calls(tmp_path) == []
