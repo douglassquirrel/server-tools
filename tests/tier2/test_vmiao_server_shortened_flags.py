@@ -5,7 +5,6 @@ import pytest
 from servertools import awsserver
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("args", [["--serv", "aws", "state"], ["--sett", "servers.conf", "state"], ["state", "--js"],
                                   ["start", "--dry"], ["start", "--retry", "5"], ["stop", "--unatt"],
                                   ["allow-stop", "--with", "2h"], ["let-me-in", "--kee", "198.51.100.0/24"]])

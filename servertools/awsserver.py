@@ -237,7 +237,7 @@ def minutes(text):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog="vmiao-server",
+        prog="vmiao-server", allow_abbrev=False,
         description="Start, stop and look at a server on AWS named in the settings file. A start or a stop "
                     "needs an OK for that one action: a dialog on this Mac, or --code with the code the "
                     "phone's authenticator app shows. Run it through the secret set that holds the AWS key, "
@@ -258,12 +258,12 @@ def build_parser():
                                            "servers.conf here)")
     parser.add_argument("--server", metavar="NAME", help="the server (default: the only one in the settings)")
     verbs = parser.add_subparsers(dest="verb", metavar="VERB", required=True)
-    state = verbs.add_parser("state", help="say whether the server runs, where, since when and at what cost")
+    state = verbs.add_parser("state", allow_abbrev=False, help="say whether the server runs, where, since when and at what cost")
     state.add_argument("--json", action="store_true", help="say it as JSON")
     for verb, words in (("start", "start the server, with an OK"), ("stop", "stop the server, with an OK"),
                         ("allow-stop", "give the OK ahead for one stop without asking (stop --unattended)"),
                         ("stop-after", "with an OK, have the server stop itself after a job on its card")):
-        sub = verbs.add_parser(verb, help=words)
+        sub = verbs.add_parser(verb, allow_abbrev=False, help=words)
         sub.set_defaults(unattended=False)
         if verb == "start":
             sub.add_argument("--retry-minutes", type=minutes, default=0, metavar="N",
@@ -284,10 +284,10 @@ def build_parser():
         if verb != "allow-stop":
             sub.add_argument("--dry-run", action="store_true",
                              help="check everything, ask AWS whether it would, and change nothing")
-    wall = verbs.add_parser("firewall", help="whether the server's firewall lets this Mac in on its ssh port; "
+    wall = verbs.add_parser("firewall", allow_abbrev=False, help="whether the server's firewall lets this Mac in on its ssh port; "
                                               "reads only")
     wall.add_argument("--json", action="store_true", help="say it as JSON")
-    door = verbs.add_parser("let-me-in", help="with an OK, let this Mac in on the server's ssh port and remove "
+    door = verbs.add_parser("let-me-in", allow_abbrev=False, help="with an OK, let this Mac in on the server's ssh port and remove "
                                               "the rules let-me-in added before")
     door.add_argument("--keep", type=address_range, action="append", default=[], metavar="RANGE",
                       help="an address range whose rule let-me-in added is kept, not taken off (again for more)")
