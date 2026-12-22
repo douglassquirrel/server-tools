@@ -46,7 +46,7 @@ def read_settings(path, program):
     def wrong(problem):
         return ServerError(f"{program}: {path}: {problem}", 120)
 
-    settings = {"path": path, "servers": {}}
+    settings = {"path": path, "servers": {}, "default": None}
     for section in parser.sections():
         if section == "project":
             settings.update(read_project(parser[section], path.parent, wrong))
@@ -57,17 +57,54 @@ def read_settings(path, program):
             raise wrong(f"unknown section [{section}]: the sections are [project] and [server NAME]")
     if "log" not in settings:
         raise wrong("[project] needs log and known_hosts")
+
+    check_default(settings, wrong)
     return settings
+
+
+def check_default(settings, wrong):
+    """Refuse a default that names no server in the file."""
+    default_name = settings.get("default")
+    if default_name is None:
+        return
+    server_names = sorted(settings["servers"].keys())
+    if default_name not in settings["servers"]:
+        if server_names:
+            has_str = f"(it has: {', '.join(server_names)})"
+        else:
+            has_str = "(it has none)"
+        raise wrong(f"[project] default '{default_name}' names no server in this file {has_str}")
+
+
+def chosen_server(settings, given):
+    """The name of the server a command uses: given when it is given; else the only server, when the
+    file has exactly one; else the file's default; else None. It never raises."""
+    if given is not None:
+        return given
+
+    servers_dict = settings.get("servers", {})
+    if len(servers_dict) == 1:
+        return next(iter(servers_dict.keys()))
+
+    return settings.get("default")
 
 
 def read_project(section, folder, wrong):
     """The [project] section: the log folder and known_hosts."""
     for key in section:
-        if key not in ("log", "known_hosts"):
+        if key not in ("log", "known_hosts", "default"):
             raise wrong(f"[project] has an unknown key '{key}': it has log and known_hosts")
-    if set(section) != {"log", "known_hosts"}:
+    if not {"log", "known_hosts"} <= set(section):
         raise wrong("[project] needs log and known_hosts")
-    return {key: whole_path(section[key], folder, "[project]", key, wrong) for key in section}
+
+    result = {}
+    for key in ("log", "known_hosts"):
+        result[key] = whole_path(section[key], folder, "[project]", key, wrong)
+
+    if "default" in section:
+        result["default"] = section["default"]
+
+    return result
 
 
 def read_server(name, section, folder, wrong):
