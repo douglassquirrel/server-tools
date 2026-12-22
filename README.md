@@ -158,7 +158,11 @@ SERVICES=services
 LONG_WINDOW=00:00-06:30
 # Optional: yes runs each service's START in a systemd scope of its own (systemd-run --scope), so that only its STOP
 # ends it, not the end of the unit or ssh session of whatever card run started it; no, or no line: as before.
+# yes needs card to run as root. user does the same when card runs as an ordinary user (the account miao): the scope
+# is in that user's own user manager (systemd-run --user --scope), which needs linger on: loginctl enable-linger USER, as root.
 SCOPE=yes
+# Optional: a command listing the processes that use the card, one a line, named by card free when memory is still in use.
+HOLDERS=nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
 # Optional: a folder that must be a disk of its own (a device under /dev/ mounted exactly there) for a job to run: with no such disk, card refuses a job, both
 # when it is taken and when its turn comes, saying that what is written there would be lost at the next restart (exit 130). No line: nothing is checked.
 WORK_DISK=/data/work
@@ -526,6 +530,61 @@ read). From an invented folder:
 loaded: alpha (38G), beta (58G): 96.0G of the card's 95.6G
 ```
 
+**A service card started is in a scope of its own with `SCOPE=`** (`yes` when card runs as root; `user` when it runs as an ordinary user,
+such as the service account `miao`). Without it, a service's START runs inside whatever started `card run`: a `server-job` unit, an ssh
+session. When that ends, the service ends with it, although another job may be using it. With `SCOPE=user`, START runs as
+`env XDG_RUNTIME_DIR=/run/user/UID systemd-run --user --scope --quiet --collect --unit=card-service-NAME -- START...`, in the user's own
+user manager, and only the service's STOP ends it. The user manager runs only while linger is on for the user (`loginctl enable-linger miao`,
+as root; it survives a restart). Without linger, card refuses the job and starts nothing (exit 130):
+
+```
+card: job 10: SCOPE=user in card.conf cannot start standin-a: miao's user manager is not running (/run/user/999 is missing): turn linger on for miao as root (loginctl enable-linger miao), or take SCOPE out of card.conf: the job is not run.
+```
+
+**A service that has gone is taken off card's record.** When a job is queued, card asks HEALTH of every service on its record of loaded
+services. When a job ends, it asks the services that job used or kept. One whose HEALTH says twice, 2 seconds apart, that nothing answers is
+taken off the record, and the job's output says so. Then `card status` no longer lists it, and the next job that uses it starts it again:
+
+```
+card: job 8: standin-a is gone (HEALTH says nothing answers): taken off the loaded record.
+```
+
+A HEALTH that does not end within 10 seconds counts as an answer, so a service that is only slow is kept. Those 10 seconds are spent
+in the queued job's time (and at a job's end, before the card goes to the next job), so a HEALTH should answer quickly.
+
+### card free
+
+```
+card [--dir DIR] free [--dry-run] [--reserve DURATION [--who NAME]]
+```
+
+Stops every loaded service, so that the card is empty: those on card's record, and those whose HEALTH answers though card did not start
+them, each by its STOP. No job is queued. It refuses, stopping nothing, while a job runs or waits or the card is reserved (exit 121). It
+never starts or stops the server. With `MEMORY` in card.conf it prints the memory in use before and after. If more than 500 MiB are still in
+use after the stops, or a STOP failed, it says so (exit 130). With `HOLDERS` in card.conf, it then lists what holds the memory. Run on
+the Mac, it is `server-card SERVER free`.
+
+- `--dry-run`: say what would be stopped and reserved; stop nothing.
+- `--reserve DURATION`: after a clean free, reserve the card for `--who NAME` (card.conf's `OWNER` if not given) for that long, as
+  `card reserve` does, so that no other name's job loads a service again meanwhile. `--who` without `--reserve` is refused (exit 2).
+
+Run while a job runs, then when it has ended (from the Lima try of 22 December 2026, the service account `miao`):
+
+```
+$ card free
+card: the card is not free: job 12 (film) is running: nothing was stopped.
+$ card free --dry-run --reserve 30m --who film
+card: would stop standin-a.
+card: would reserve the card for film for 30m.
+$ card free --reserve 30m --who film
+card: stopped standin-a.
+card: the card is free: stopped standin-a.
+card: reserved for film until 14:16Z. Nothing is running.
+```
+
+With nothing loaded it says `card: nothing is loaded: the card is free.` (exit 0). With no `SERVICES` line in card.conf it refuses (121):
+card knows no service.
+
 ### card install-release
 
 ```
@@ -686,7 +745,7 @@ server-card [--settings FILE] [--server NAME] [--run-as USER] VERB [card's own a
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop` and `window` (or `install` and `bundle`, server-card's own: below); its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop`, `window` and `free` (or `install` and `bundle`, server-card's own: below); its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 **`--run-as USER`** (21 December 2026; qiang's ask at Squirrel's word, bernstein's mail of 22:16Z; written by Miao, task 181): card is run on the server as that user, as `sudo -n -u USER -- CARD ARGUMENTS` (card itself, with no `sh -c`: on Miao the sudoers rule names card alone), so the job card starts, its output and its files are USER's, not the login's. It is needed because `card run` called by root against a queue that `miao` owns is refused (exit 134). Given before the verb; a name that is not 1 to 31 of a-z, 0-9, _ and -, beginning with a letter, is refused before any connection (exit 2), and so is `--run-as` with `install` or `bundle`. Without it nothing changes. `server-card` now also refuses a shortened flag (exit 2).
@@ -1962,7 +2021,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 0 | done; for `run`, the command's own exit code | |
 | 2 | bad arguments (a duration that is not one, no command after `--`) | see `--help` |
 | 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, the `SERVICES` folder is not there, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
-| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service; `window`: no `LONG_WINDOW`, or not the owner | wait, or ask for the reservation to be released; the message says which |
+| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service; `window`: no `LONG_WINDOW`, or not the owner; `free`: a job runs or waits, the card is reserved, or card.conf has no `SERVICES` (nothing was stopped) | wait, or ask for the reservation to be released; the message says which |
 | 122 | the job was still running at its limit and was stopped | give a longer `--limit` |
 | 123 | the command could not be started | check its name and path |
 | 124 | `card` itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up does not stop it | |
@@ -1971,7 +2030,7 @@ old one then refused: said plainly, the old rule left. It never starts or stops 
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
-| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; or `WORK_DISK` in card.conf is not a disk of its own (nothing is started, nothing queued if it is refused when taken; a job that waited is taken off); the job was not run | the message names the service, or the folder: stop the service by hand, or mend its STOP, or restart the machine so that the disk is mounted, and run the job again |
+| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; or `WORK_DISK` in card.conf is not a disk of its own (nothing is started, nothing queued if it is refused when taken; a job that waited is taken off); the job was not run | the message names the service, or the folder: stop the service by hand, or mend its STOP, or restart the machine so that the disk is mounted, and run the job again. Also `run`: `SCOPE=yes` and card is not root, or `SCOPE=user` and the user's user manager is not running (`loginctl enable-linger USER`, as root); `free`: a STOP failed, or more than 500 MiB of the card's memory are still in use after the stops (with `HOLDERS`, what holds it is listed) |
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`) | run card as the user that owns the queue folder, or ask that user |
 | 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, or there is no release to go back to: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
@@ -2039,6 +2098,17 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 22 December 2026: **`card free`** (film-director-tools' Request 29; written by Miao, tasks 190 to 192, with two one-line fixes here):
+  stops every loaded service so that the card is empty. It refuses while a job runs or waits or the card is reserved (121), and takes
+  `--dry-run` and `--reserve DURATION --who NAME`. A new optional card.conf line, `HOLDERS=`, names what still holds the card's memory.
+  From the Mac it is `server-card SERVER free`. See "card free".
+- 22 December 2026: **`SCOPE=user` in card.conf** (qiang's ask, Squirrel: "Do both"; written by Miao, tasks 188 and 189): when card runs as
+  an ordinary user (the account `miao`), each service's START runs in a scope of that user's own user manager. A service then outlives the
+  `server-job` or ssh session whose card job started it, and only its STOP ends it. This mends the shared model that died with the film's
+  `server-job` on virtual Miao. It needs linger on for the user (`loginctl enable-linger miao`, as root). Without linger card refuses the
+  job plainly (130). Tried on a Lima machine (all of qiang's checks passed), not yet on virtual Miao. **And card takes a silent service
+  off its record when a job is queued** (tasks 186 and 187, with its import added here), not only at a job's end, so `card status` stops listing a service killed from
+  outside. Nothing changes for a card.conf without `SCOPE=user`, but for that record.
 - 21 December 2026: **`server-setup service-account --home FOLDER`** (qiang's guidance, Squirrel: a real home for `miao`; written by Miao, tasks 182 and 183): the account's home is a folder that is root's and that the account cannot write in, so `~/.NAME.conf` files can be found there; refused when its parent is not root's or others can write it (the sticky bit does not help an owner). See docs/server-setup.md, "service-account". Built, tried on Lima, and applied on virtual Miao on 22 December 2026 (`/data/work` root's again; the home `/data/work/miao-home`; `usermod` refuses an account with running processes, so the two units that run as miao were stopped and started again for it).
 - 21 December 2026: **card runs a service's START, STOP and HEALTH with `SHELL=/bin/sh` when its own `SHELL` cannot sign in** (`/usr/sbin/nologin`, `/sbin/nologin`, `/bin/false`, `/usr/bin/false`; qiang's ask at Squirrel's word, after film-director-tools' job 2352 failed): through `sudo -n -u miao` a job's `SHELL` is miao's login shell, and `tmux new-session -d -s NAME "command"` runs its one string through `$SHELL -c`, which for `nologin` ends at once, so nothing started, tmux still said 0 and card waited five minutes for a port that never opened. Now card hands the service's lines `SHELL=/bin/sh`: no service file changes, and `miao`'s login shell stays `nologin`. A real shell, and every other variable, are left as they are; card's own environment is not changed. Written by Miao (task 184).
 - 21 December 2026: **`card run` refuses root against a queue owned by another user (exit 134), and `server-card --run-as USER`** (qiang's ask, Squirrel: refuse; the blizzard film's jobs had run as root): on virtual Miao the login is root, so a film's card jobs ran as root and left root's files and a root-owned ComfyUI behind. Now `card run` called by root against a queue folder owned by someone else (`miao`) says so and queues nothing; run card as that user: from the Mac `server-card --run-as miao run ...`. `status`, `usage`, `reserve`, `release` and the other verbs, and a dry run, are as they were for root. A project that calls card through `server-card` or `server-run` as the login adds `--run-as miao`. Written by Miao (tasks 180 and 181).
