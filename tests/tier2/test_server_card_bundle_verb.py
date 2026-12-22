@@ -24,13 +24,11 @@ def test_the_bundle_verb_passes_on_the_exit_code_and_words_of_the_module(site, i
     assert capfd.readouterr().err.startswith("server-card: bundle takes only --out FOLDER")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code: free is a verb of server-card (Request 29)")
 def test_an_unknown_verb_names_bundle_among_the_verbs(site, capfd):
     assert servercard.main(["frobnicate"]) == 2
     assert capfd.readouterr().err == f"server-card: 'frobnicate' is not a verb of card: the verbs are {VERBS}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code: free is a verb of server-card (Request 29)")
 def test_the_help_lists_the_bundle_verb(capsys):
     with pytest.raises(SystemExit):
         servercard.build_parser().parse_args(["--help"])

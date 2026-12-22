@@ -15,7 +15,7 @@ from servertools import servercardbundle, servercarddelta, servers
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
-VERBS = ("status", "reserve", "release", "run", "wait", "usage", "stop", "services", "cancel-stop", "window", "install", "bundle")
+VERBS = ("status", "reserve", "release", "run", "wait", "usage", "stop", "services", "cancel-stop", "window", "free", "install", "bundle")
 OWN_CODES = {120: 140, 121: 141, 122: 142}
 EXIT_CODES = """exit codes: card's own (see card --help on the server), and these of server-card's:
   2    bad arguments, or a verb card does not have
@@ -45,7 +45,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-card",
         description="Take and release the card on a server from the Mac: runs card's own verbs "
-                    "(status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, install, bundle) on the server "
+                    "(status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, free, install, bundle) on the server "
                     "named in the settings file, over ssh, and passes back what card says.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
