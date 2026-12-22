@@ -348,7 +348,7 @@ class Run:
         lines are aws_settings' to refuse."""
         for key in servers.missing_lines(self.server):
             if key in ("card", "projects"):
-                print(f"vmiao-server: {self.path}: [server {self.name}] has no {key} line (not needed to stop the "
+                print(f"{self.prog}: {self.path}: [server {self.name}] has no {key} line (not needed to stop the "
                       "server): add one", file=sys.stderr)
 
     def need(self, variable):
