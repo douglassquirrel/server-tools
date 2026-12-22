@@ -15,8 +15,12 @@ ROOT = Path("/")
 REAL = "run/rootfsbase"      # where dracut puts the real system disk under the layer
 OURS = "etc/default/grub.d/90-server-tools-read-only.cfg"
 OURS_TEXT = ("# server-tools' server-setup read-only on: the system disk read-only under a layer in memory; take it away with read-only off.\n"
+             "GRUB_FORCE_PARTUUID=\n"
              'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"\n')
 CONFIG = "boot/grub/grub.cfg"
+
+
+INITRDLESS = "attempting initrdless boot"
 MIB = 1024 * 1024
 TRIES = 10                   # seconds in all for which a busy place is tried again when the real disk is closed
 FULL = 80                    # per cent of the layer used, from which it is not ok
@@ -69,6 +73,13 @@ class Machine:
         except OSError:
             return False
         return any(words and words[0].startswith("linux") and word in words for words in map(str.split, text.splitlines()))
+
+    def starts_without_initramfs(self):
+        try:
+            text = self.config.read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return INITRDLESS in text
 
 
 def usage(path):
@@ -169,14 +180,17 @@ def turn_on(even_open, dry_run, work_on_system=False):
     except Failed as failed:
         return voice.fail(str(failed), 244)
     if machine.layered and machine.is_set():
-        return voice.say("nothing to do: the system disk is read-only already")
-    if machine.is_set():
-        return voice.say("nothing to do: it is set already, and takes hold at the next start: sudo reboot")
-    if machine.layered:
-        return voice.fail("read-only off was run since the last start: restart first (sudo reboot); nothing was changed", 244)
-    why = _why_not_on(even_open, work_on_system)
-    if why:
-        return voice.fail(why, 244)
+        if not machine.starts_without_initramfs():
+            return voice.say("nothing to do: the system disk is read-only already")
+    elif machine.is_set():
+        if not machine.starts_without_initramfs():
+            return voice.say("nothing to do: it is set already, and takes hold at the next start: sudo reboot")
+    else:
+        if machine.layered:
+            return voice.fail("read-only off was run since the last start: restart first (sudo reboot); nothing was changed", 244)
+        why = _why_not_on(even_open, work_on_system)
+        if why:
+            return voice.fail(why, 244)
     if not dry_run:
         try:
             _put_on(machine)
@@ -195,8 +209,14 @@ def _put_on(machine):
         run("update-grub")
         if not machine.is_set():
             raise Failed("GRUB's settings do not have rd.overlay after update-grub")
+        if machine.starts_without_initramfs():
+            raise Failed("GRUB's settings still start the machine without an initramfs first (GRUB_FORCE_PARTUUID), and rd.overlay needs one")
     except Failed as failed:
         machine.ours.unlink()
+        try:
+            run("update-grub")
+        except Failed:
+            pass
         raise Failed(f"{failed}; our file was taken back, so nothing is changed") from None
 
 
@@ -206,14 +226,57 @@ def _checks(machine):
     set_next = machine.is_set()
     off = "writable: read-only is off"
     disk_now = disk if machine.layered else "writable until the restart" if set_next else off
-    checks = [Check("the system disk", disk, disk_now, "ok" if machine.layered else "not ok"),
-              Check("the next start", layer, layer if set_next else off, "ok" if set_next else "not ok")]
+    checks = [Check("the system disk", disk, disk_now, "ok" if machine.layered else "not ok")]
+
+    next_start_value = layer if set_next else off
+    next_start_status = "ok" if set_next else "not ok"
+    if set_next and machine.starts_without_initramfs():
+        next_start_value = "read-only, but GRUB starts the machine without an initramfs first, so the layer is not made: run read-only on again"
+        next_start_status = "not ok"
+    checks.append(Check("the next start", layer, next_start_value, next_start_status))
+
     if machine.layered:
         room = usage(ROOT / "run")
         share = room.used * 100 // room.total
         checks.append(Check("the layer in memory", f"under {FULL}%", f"{room.used // MIB} MiB of {room.total // MIB} MiB used, {share}%",
                             "ok" if share < FULL else "not ok"))
+
+    last_check = _last_start(machine)
+    if last_check:
+        checks.append(last_check)
+
     return [*checks, Check("writable besides it, and kept", "", ", ".join(machine.writable) or "nothing", "to note")]
+
+
+def _last_start(machine):
+    """The check for the last start, or None."""
+    if machine.layered:
+        return None
+    try:
+        cmdline = (ROOT / "proc/cmdline").read_text(encoding="utf-8")
+    except OSError:
+        cmdline = ""
+    if "rd.overlay" not in cmdline.split():
+        return None
+
+    value = ""
+    try:
+        done = subprocess.run(["systemctl", "show", "--property=InitRDTimestampMonotonic", "--value"],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        if done.returncode != 0:
+            why = last_line(done.stderr)
+            reason = f"systemctl: {why}" if why else "systemctl:"
+            value = f"no layer was made, and whether it had an initramfs is not known ({reason})"
+        else:
+            line = done.stdout.strip().splitlines()[0] if done.stdout.strip() else ""
+            if line == "0":
+                value = "without an initramfs, so rd.overlay was not read"
+            else:
+                value = "with an initramfs, but no layer was made"
+    except OSError as e:
+        value = f"no layer was made, and whether it had an initramfs is not known (systemctl: {e.strerror})"
+
+    return Check("the last start", "the layer made from rd.overlay", value, "not ok")
 
 
 def status():

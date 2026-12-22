@@ -417,14 +417,12 @@ FORCE = "etc/default/grub.d/40-force-partuuid.cfg"
 INITRDLESS = "attempting initrdless boot"
 OLD_OURS = ("# server-tools' server-setup read-only on: the system disk read-only under a layer in memory; take it away with read-only off.\n"
             'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"\n')
-WAITING = "waiting for the code"
 
 
 def starts_without_an_initramfs(machine):
     machine.write(FORCE, "# Force boot without an initramfs by setting GRUB_FORCE_PARTUUID\nGRUB_FORCE_PARTUUID=a4ab7458-b04e-401a-ad4a-c1a1d5b613e3\n")
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_on_turns_off_the_start_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     assert read_only("on") == 0
@@ -438,14 +436,12 @@ def test_on_turns_off_the_start_without_an_initramfs(machine, capfd):
     assert machine.calls() == ["update-grub "]
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_on_writes_the_line_also_where_nothing_starts_without_an_initramfs(machine):
     assert read_only("on") == 0
     assert "GRUB_FORCE_PARTUUID=" in machine.read(OURS).splitlines()
     assert INITRDLESS not in machine.read(CONFIG)
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_on_that_cannot_turn_off_the_start_without_an_initramfs_takes_its_file_back(machine, capfd):
     starts_without_an_initramfs(machine)
     (machine.folder / "force-stays").write_text("", encoding="utf-8")
@@ -457,7 +453,6 @@ def test_on_that_cannot_turn_off_the_start_without_an_initramfs_takes_its_file_b
     assert machine.calls() == ["update-grub ", "update-grub "]
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_on_mends_an_earlier_setting_that_starts_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     machine.write(OURS, OLD_OURS)
@@ -471,7 +466,6 @@ def test_on_mends_an_earlier_setting_that_starts_without_an_initramfs(machine, c
     assert machine.calls() == ["update-grub "]
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_on_dry_run_says_it_would_mend_an_earlier_setting_and_changes_nothing(machine, capfd):
     starts_without_an_initramfs(machine)
     machine.write(OURS, OLD_OURS)
@@ -483,7 +477,6 @@ def test_on_dry_run_says_it_would_mend_an_earlier_setting_and_changes_nothing(ma
     assert (machine.read(OURS), machine.calls()) == (OLD_OURS, [])
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_status_says_the_next_start_would_be_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     machine.write(OURS, OLD_OURS)
@@ -495,7 +488,6 @@ def test_status_says_the_next_start_would_be_without_an_initramfs(machine, capfd
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_status_says_the_last_start_was_without_an_initramfs(machine, capfd):
     machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=PARTUUID=a4ab ro console=ttyS0 rd.overlay panic=-1\n")
     (machine.folder / "initrd-time").write_text("0\n", encoding="utf-8")
@@ -509,7 +501,6 @@ def test_status_says_the_last_start_was_without_an_initramfs(machine, capfd):
     assert machine.calls() == ["systemctl show --property=InitRDTimestampMonotonic --value"]
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_status_says_the_last_start_had_its_initramfs_but_no_layer(machine, capfd):
     machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=1 ro quiet rd.overlay\n")
     assert read_only("status") == 246
@@ -517,7 +508,6 @@ def test_status_says_the_last_start_had_its_initramfs_but_no_layer(machine, capf
             in capfd.readouterr().out)
 
 
-@pytest.mark.xfail(strict=True, reason=WAITING)
 def test_status_says_when_it_cannot_tell_how_the_last_start_was_made(machine, capfd):
     machine.write("proc/cmdline", "BOOT_IMAGE=/vmlinuz root=UUID=1 ro quiet rd.overlay\n")
     machine.fails("systemctl", "Failed to connect to bus: No such file or directory")
