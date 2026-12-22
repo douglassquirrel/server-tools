@@ -11,7 +11,7 @@ from servertools.cardbase import (
 from servertools.cardload import _read_memory, is_loaded, stop_service
 from servertools.cardreserve import command_reserve
 from servertools.cardservices import get_services_list
-from servertools.cardstate import active_reservation
+from servertools.cardstate import active_reservation, looking  # noqa: F401  (used by the next mend)
 
 
 def command_free(folder, args, clock):
