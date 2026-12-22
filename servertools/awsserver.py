@@ -146,7 +146,7 @@ def aws_error(err):
     return None, lines[-1] if lines else "(it said nothing)"
 
 
-def with_address(text, name, address):
+def with_address(text, name, address, prog="vmiao-server"):
     """The settings text with the server's address line, and nothing else, given the new address."""
     lines = text.splitlines(keepends=True)
     inside, found = False, []
@@ -156,7 +156,7 @@ def with_address(text, name, address):
         elif inside and ADDRESS_LINE.match(line):
             found.append(number)
     if len(found) != 1:
-        raise Refused(f"vmiao-server: the settings file has no one address line in [server {name}] to write the new "
+        raise Refused(f"{prog}: the settings file has no one address line in [server {name}] to write the new "
                       f"address in: write it there by hand, address = {address}", 179)
     match = ADDRESS_LINE.match(lines[found[0]])
     lines[found[0]] = match.group(1) + address + match.group(3)
@@ -188,7 +188,7 @@ def totp(key, step):
     return f"{number % 1_000_000:06d}"
 
 
-def read_seed(text, secret_set="SET"):
+def read_seed(text, secret_set="SET", prog="vmiao-server"):
     """The key in a base32 seed, as the phone took it: spaces and case do not matter."""
     letters = "".join(text.split()).upper()
     try:
@@ -196,24 +196,24 @@ def read_seed(text, secret_set="SET"):
     except (binascii.Error, ValueError):
         key = b""
     if len(key) < 10:   # 80 bits at least (RFC 4226); a seed made as the README says has 160
-        raise Refused("vmiao-server: TOTP_SEED in the environment is not a base32 seed: put the seed shown "
+        raise Refused(f"{prog}: TOTP_SEED in the environment is not a base32 seed: put the seed shown "
                       f"when it was made into the secret set again with  secrets set {secret_set} TOTP_SEED",
                       172)
     return key
 
 
-def accept_code(code, key, now, last_step):
+def accept_code(code, key, now, last_step, prog="vmiao-server"):
     """The step of a code from the phone, if it is current and later than the last one taken."""
     if not CODE.fullmatch(code):
-        raise Refused("vmiao-server: a code is the 6 digits the phone's authenticator app shows for "
-                      "vmiao-server; nothing was done", 173, "not six digits")
+        raise Refused(f"{prog}: a code is the 6 digits the phone's authenticator app shows for "
+                      f"{prog}; nothing was done", 173, "not six digits")
     for step in range(int(now - CODE_BACK) // STEP, int(now + CODE_AHEAD) // STEP + 1):
         if hmac.compare_digest(totp(key, step), code):
             if step <= last_step:
-                raise Refused("vmiao-server: that code has been taken already: send the next one the "
+                raise Refused(f"{prog}: that code has been taken already: send the next one the "
                               "phone shows; nothing was done", 173, "taken already")
             return step
-    raise Refused("vmiao-server: that code is not the phone's current one: send the code the phone shows "
+    raise Refused(f"{prog}: that code is not the phone's current one: send the code the phone shows "
                   "now (if it keeps happening, check the phone's clock); nothing was done", 173,
                   "not the current one")
 
@@ -316,7 +316,16 @@ def choose_server(settings, name, path):
 
 
 class Run:
-    """One run: its arguments, clock, settings and server, checked before AWS is asked anything."""
+    """One run: its arguments, clock, settings and server, checked before AWS is asked anything. The words that name
+    the command, its files and the machine are the run's, so that ning-server's runs share the steps that use them."""
+
+    prog = "vmiao-server"      # the command, at the head of each message
+    files = "aws-server"       # the start of its files' names: the record, the code file, the OK given ahead
+    machine = "virtual Miao"   # what a dialog calls the server
+
+    @property
+    def secret(self):
+        return self.aws["secret"]
 
     def __init__(self, args, clock):
         self.args, self.clock = args, clock
@@ -398,7 +407,7 @@ class Run:
         if self.server["card"] is None or info["state"] != "running":
             return None
         if info["address"] != self.server["address"]:
-            return {"problem": "the settings do not have the server's address yet: vmiao-server start brings them up "
+            return {"problem": f"the settings do not have the server's address yet: {self.prog} start brings them up "
                                "to it"}
         command = servers.remote(self.server["card"] + ["status", "--json"])
         try:
@@ -413,7 +422,7 @@ class Run:
         if done.returncode != 0:
             return {"problem": f"card status exit {done.returncode}"}
         try:
-            return read_card(done.stdout, info["since"].timestamp())
+            return read_card(done.stdout, info["since"].timestamp() if info["since"] else None, self.prog)
         except ValueError as error:
             return {"problem": str(error)}
 
@@ -442,7 +451,7 @@ class Record:
 
     def __init__(self, run):
         self.run = run
-        self.path = run.settings["log"] / f"aws-server-{utc(run.clock.now(), '%Y-%m-%d')}.log"
+        self.path = run.settings["log"] / f"{run.files}-{utc(run.clock.now(), '%Y-%m-%d')}.log"
 
     def line(self, words):
         stamp = utc(self.run.clock.now(), "%Y-%m-%dT%H:%M:%SZ")
@@ -451,7 +460,7 @@ class Record:
             with open(self.path, "a", encoding="utf-8") as record:
                 record.write(f"{stamp} {self.run.name} {self.run.args.verb}: {words}\n")
         except OSError as error:
-            raise Refused(f"vmiao-server: the record {self.path} cannot be written ({error.strerror or error}): "
+            raise Refused(f"{self.run.prog}: the record {self.path} cannot be written ({error.strerror or error}): "
                           "check the log folder in the settings; nothing further was done", 179) from None
 
 
@@ -495,40 +504,40 @@ def approve(run, record, words):
         return
     if code == 0 and "gave up:true" in out:
         record.line("the dialog's answer: none (it gave up)")
-        raise Refused("vmiao-server: not approved: nobody answered the dialog in 5 minutes; nothing was done", 173)
+        raise Refused(f"{run.prog}: not approved: nobody answered the dialog in 5 minutes; nothing was done", 173)
     if code != 0 and "(-128)" in err:
         record.line("the dialog's answer: Cancel")
-        raise Refused("vmiao-server: not approved: the dialog was cancelled; nothing was done", 173)
+        raise Refused(f"{run.prog}: not approved: the dialog was cancelled; nothing was done", 173)
     if code != 0:
         record.line(f"the dialog could not be shown: {err}")
-        raise Refused(f"vmiao-server: not approved: the dialog could not be shown ({err}): give --code with the code "
+        raise Refused(f"{run.prog}: not approved: the dialog could not be shown ({err}): give --code with the code "
                       "the phone shows; nothing was done", 173)
     record.line(f"the dialog's answer: {out!r}")
-    raise Refused(f"vmiao-server: not approved: the dialog's answer was not {button}; nothing was done", 173)
+    raise Refused(f"{run.prog}: not approved: the dialog's answer was not {button}; nothing was done", 173)
 
 
 def take_code(run, record):
     """Take the phone's code once: checked against the seed, and its step kept so it is never taken again."""
     record.line("asked for the OK by a code from the phone")
-    key = read_seed(run.need("TOTP_SEED"), run.aws["secret"])
-    path = run.settings["log"] / "aws-server-last-code"
+    key = read_seed(run.need("TOTP_SEED"), run.secret, run.prog)
+    path = run.settings["log"] / f"{run.files}-last-code"
     try:
         text = path.read_text(encoding="utf-8") if path.exists() else "0\n"
     except OSError as error:
-        raise Refused(f"vmiao-server: {path} cannot be read ({error.strerror}); nothing was done", 179) from None
+        raise Refused(f"{run.prog}: {path} cannot be read ({error.strerror}); nothing was done", 179) from None
     if not text.strip().isdigit():
-        raise Refused(f"vmiao-server: {path} does not hold a step number: look at it, and remove it only if no code "
+        raise Refused(f"{run.prog}: {path} does not hold a step number: look at it, and remove it only if no code "
                       "has been taken in the last two minutes; nothing was done", 179)
     try:
-        step = accept_code(run.args.code, key, run.clock.now(), int(text))
+        step = accept_code(run.args.code, key, run.clock.now(), int(text), run.prog)
     except Refused as refused:
         record.line(f"the code was refused: {refused.reason}")
         raise
-    write_whole(path, f"{step}\n", "the code file")
+    write_whole(path, f"{step}\n", "the code file", run.prog)
     record.line("the code was taken")
 
 
-def write_whole(path, text, what):
+def write_whole(path, text, what, prog="vmiao-server"):
     """Write a file whole: to a new file beside it, given its mode, then moved into its place."""
     real = Path(os.path.realpath(path))
     new = real.with_name(f".{real.name}.aws-server-new")
@@ -539,7 +548,7 @@ def write_whole(path, text, what):
         os.replace(new, real)
     except OSError as error:
         new.unlink(missing_ok=True)
-        raise Refused(f"vmiao-server: {what} {path} cannot be written ({error.strerror or error})", 179) from None
+        raise Refused(f"{prog}: {what} {path} cannot be written ({error.strerror or error})", 179) from None
 
 
 def wait_for(run, record, want, passing):
@@ -608,7 +617,7 @@ def catch_up(run, record, address):
     try:
         held = known_hosts.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise Refused(f"vmiao-server: {known_hosts} cannot be read ({error})", 179) from None
+        raise Refused(f"{run.prog}: {known_hosts} cannot be read ({error})", 179) from None
     known = known_keys(held, old, port)
     for attempt in range(20):
         if attempt:
@@ -623,13 +632,13 @@ def catch_up(run, record, address):
             break
     else:
         record.line(f"no answer on the ssh port at {address} after 20 tries")
-        raise Refused(f"vmiao-server: {run.name} is running at {address} but does not answer on its ssh port after 20 "
-                      "tries: try vmiao-server start again in a few minutes (it asks no OK for a running server). It "
+        raise Refused(f"{run.prog}: {run.name} is running at {address} but does not answer on its ssh port after 20 "
+                      f"tries: try {run.prog} start again in a few minutes (it asks no OK for a running server). It "
                       "costs money while it runs; nothing was written.", 178)
     good = [key for key in keys if key in known]
     if not good:
         record.line(f"THE HOST KEY AT {address} IS NOT THE ONE KNOWN")
-        raise Refused(f"vmiao-server: THE HOST KEY AT {address} IS NOT THE ONE KNOWN FOR {run.name}: do not connect to "
+        raise Refused(f"{run.prog}: THE HOST KEY AT {address} IS NOT THE ONE KNOWN FOR {run.name}: do not connect to "
                       "it, and tell Squirrel. The server is running (it costs money); nothing was written.", 177)
     say(record, f"the host key at {address} is the one known", f"the host key at {address} is the one known for "
                                                                 f"{run.name}")
@@ -637,13 +646,13 @@ def catch_up(run, record, address):
     new_lines = [f"{host} {kind} {blob}\n" for kind, blob in good if (kind, blob) not in known_keys(held, address, port)]
     if new_lines:
         write_whole(known_hosts, held + ("" if held.endswith("\n") or not held else "\n") + "".join(new_lines),
-                    "known_hosts")
+                    "known_hosts", run.prog)
         say(record, f"added the host key line for {address} to {known_hosts}")
     try:
         text = run.path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise Refused(f"vmiao-server: {run.path} cannot be read ({error})", 179) from None
-    write_whole(run.path, with_address(text, run.name, address), "the settings file")
+        raise Refused(f"{run.prog}: {run.path} cannot be read ({error})", 179) from None
+    write_whole(run.path, with_address(text, run.name, address, run.prog), "the settings file", run.prog)
     say(record, f"wrote the address {address} into {run.path}")
 
 
@@ -671,9 +680,6 @@ def start(run):
     return 0
 
 
-ALLOWED = "aws-server-stop-allowed.json"
-
-
 def ok_ahead_words(allowance, reason=True):
     """How an OK given ahead was given, until when, and (unless reason=False) why, in a few words."""
     return (f"{allowance['how']}, until {utc(allowance['until'], '%Y-%m-%dT%H:%MZ')}"
@@ -684,21 +690,21 @@ def allow_stop(run):
     """Squirrel's OK, now, for one stop without asking later; kept signed with the seed, for stop --unattended."""
     record = Record(run)
     record.line(f"run from {os.getcwd()}")
-    key = read_seed(run.need("TOTP_SEED"), run.aws["secret"])
+    key = read_seed(run.need("TOTP_SEED"), run.secret, run.prog)
     now = run.clock.now()
     allowance = {"server": run.name, "given": now, "until": now + run.args.within, "reason": run.args.reason,
                  "how": "code" if run.args.code is not None else "dialog"}
     until = utc(allowance["until"], "%H:%MZ")
-    approve(run, record, f"Allow virtual Miao {run.name} to be stopped once, without asking, until {until}?"
+    approve(run, record, f"Allow {run.machine} {run.name} to be stopped once, without asking, until {until}?"
                          + (f" ({run.args.reason})" if run.args.reason else ""))
-    path = run.settings["log"] / ALLOWED
+    path = run.settings["log"] / f"{run.files}-stop-allowed.json"
     if path.exists():
         try:
-            old = check_allowance(path.read_text(encoding="utf-8"), key, run.name, now)
+            old = check_allowance(path.read_text(encoding="utf-8"), key, run.name, now, run.prog)
             record.line(f"replaced the OK given ahead until {utc(old['until'], '%Y-%m-%dT%H:%MZ')}, not used")
         except (Refused, OSError, UnicodeDecodeError):
             record.line("replaced an OK given ahead that could not be used")
-    write_whole(path, json.dumps(signed(allowance, key)) + "\n", "the OK given ahead")
+    write_whole(path, json.dumps(signed(allowance, key)) + "\n", "the OK given ahead", run.prog)
     until = utc(allowance["until"], "%Y-%m-%dT%H:%MZ")
     say(record, f"one stop allowed without asking, until {until}"
         + (f" ({run.args.reason})" if run.args.reason else ""),
@@ -708,20 +714,20 @@ def allow_stop(run):
 
 def ok_given_ahead(run, record, key):
     """The OK given ahead for this server, checked; a refusal if there is none that may be used."""
-    path = run.settings["log"] / ALLOWED
+    path = run.settings["log"] / f"{run.files}-stop-allowed.json"
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         record.line("no OK given ahead")
-        raise Refused(f"vmiao-server: not approved: no OK has been given ahead for an unattended stop of {run.name} "
-                      "(vmiao-server allow-stop gives one); nothing was done", 173) from None
+        raise Refused(f"{run.prog}: not approved: no OK has been given ahead for an unattended stop of {run.name} "
+                      f"({run.prog} allow-stop gives one); nothing was done", 173) from None
     except (OSError, UnicodeDecodeError) as error:
-        raise Refused(f"vmiao-server: {path} cannot be read ({error}); nothing was done", 179) from None
+        raise Refused(f"{run.prog}: {path} cannot be read ({error}); nothing was done", 179) from None
     try:
-        return check_allowance(text, key, run.name, run.clock.now())
+        return check_allowance(text, key, run.name, run.clock.now(), run.prog)
     except Refused as refused:
         record.line(f"the OK given ahead was refused: {refused.reason}")
-        raise Refused(f"vmiao-server: not approved: the OK given ahead cannot be used: {refused.reason}; nothing was "
+        raise Refused(f"{run.prog}: not approved: the OK given ahead cannot be used: {refused.reason}; nothing was "
                       "done", 173) from None
 
 
@@ -732,22 +738,22 @@ def unattended(run, record, info, key):
     card = run.ask_card(info)
     if card is not None:
         say(record, card_line(card, run.clock.now()))
-        if "problem" in card or card["idle_since"] is None:
+        if "problem" in card or (card["idle_since"] is None and not card.get("idle_unknown")):
             what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
                     else f"would cut off work on the card ({card_parts(card)})")
             record.line(f"refused: the stop {what}; the OK given ahead is kept")
-            raise Refused(f"vmiao-server: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
+            raise Refused(f"{run.prog}: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
     if run.args.dry_run:
         print(f"dry run: the OK given ahead would be used ({ok_ahead_words(allowance, reason=False)})")
         return
-    path = run.settings["log"] / ALLOWED
+    path = run.settings["log"] / f"{run.files}-stop-allowed.json"
     try:
-        os.replace(path, path.with_name(ALLOWED + ".used"))
+        os.replace(path, path.with_name(path.name + ".used"))
     except FileNotFoundError:
-        raise Refused(f"vmiao-server: not approved: the OK given ahead for {run.name} was used meanwhile; nothing was "
+        raise Refused(f"{run.prog}: not approved: the OK given ahead for {run.name} was used meanwhile; nothing was "
                       "done", 173) from None
     except OSError as error:
-        raise Refused(f"vmiao-server: the OK given ahead {path} cannot be used up ({error.strerror}); nothing was "
+        raise Refused(f"{run.prog}: the OK given ahead {path} cannot be used up ({error.strerror}); nothing was "
                       "done", 179) from None
     say(record, f"used the OK given ahead ({ok_ahead_words(allowance)})",
         f"using the OK given ahead ({ok_ahead_words(allowance)})")
@@ -839,7 +845,7 @@ CHECKIP = "https://checkip.amazonaws.com"
 GROUPS_QUERY = "Reservations[0].Instances[0].SecurityGroups[].GroupId"
 
 
-def mac_address():
+def mac_address(prog="vmiao-server"):
     """This Mac's public address over IPv4, as AWS's checkip page sees it (ssh to the server goes out over IPv4, and a
     mobile network can give IPv6 another address); a refusal if it cannot be found."""
     try:
@@ -855,7 +861,7 @@ def mac_address():
         why = f"curl could not be started: {error.strerror or error}"
     except ValueError:
         why = f"it answered {done.stdout.strip()[:40]!r}"
-    raise Refused(f"vmiao-server: the Mac's public address could not be found ({why}, from {CHECKIP}): check the "
+    raise Refused(f"{prog}: the Mac's public address could not be found ({why}, from {CHECKIP}): check the "
                   "network", 174)
 
 
@@ -925,11 +931,11 @@ NOT_PUBLIC = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.25
               "192.168.0.0/16", "224.0.0.0/4", "240.0.0.0/4")
 
 
-def public_ipv4(mac):
+def public_ipv4(mac, prog="vmiao-server"):
     """A refusal unless the Mac's address is one public IPv4 address."""
     where = ipaddress.ip_address(mac)
     if where.version != 4 or any(where in ipaddress.ip_network(block) for block in NOT_PUBLIC):
-        raise Refused(f"vmiao-server: the Mac's address now, {mac}, is not one public IPv4 address, so no rule is "
+        raise Refused(f"{prog}: the Mac's address now, {mac}, is not one public IPv4 address, so no rule is "
                       "added for it: nothing was done", 183)
 
 
@@ -1086,7 +1092,7 @@ def main(argv, clock=None):
         return refused.code
 
 
-def read_card(text, started):
+def read_card(text, started, prog="vmiao-server"):
     """What runs, waits and holds the card, from `card status --json`; if nothing, since when it has been idle (the
     later of the last job's end and the server's start). A ValueError if the answer is not in card's form."""
     try:
@@ -1097,9 +1103,12 @@ def read_card(text, started):
                 "waiting": len(waiting),
                 "reserved": None if held is None else {"who": str(held["who"]), "until": float(held["until"])}}
     except (ValueError, TypeError, KeyError, AttributeError):
-        raise ValueError("card's answer is not in the form vmiao-server knows") from None
+        raise ValueError(f"card's answer is not in the form {prog} knows") from None
     idle = card["running"] is None and not card["waiting"] and card["reserved"] is None
-    card["idle_since"] = max([started, *ended]) if idle else None
+    known = [moment for moment in (started, *ended) if moment is not None]
+    if idle and not known:
+        card["idle_unknown"] = True   # idle, but since when is not known (a start ning-server did not make)
+    card["idle_since"] = max(known) if idle and known else None
     return card
 
 
@@ -1122,6 +1131,8 @@ def card_line(card, now):
     if card["idle_since"] is not None:
         idle = span(max(0, int(now - card["idle_since"]) // 60))
         return f"card: idle since {utc(card['idle_since'], '%Y-%m-%dT%H:%MZ')} ({idle})"
+    if card.get("idle_unknown"):
+        return "card: idle (since when, not known)"
     return f"card: {card_parts(card)}"
 
 
@@ -1132,6 +1143,8 @@ def card_sentence(card, now):
     if card["idle_since"] is not None:
         idle = f" ({span(max(0, int(now - card['idle_since']) // 60))})"
         return f"The card has been idle since {utc(card['idle_since'], '%H:%MZ')}{idle}."
+    if card.get("idle_unknown"):
+        return "The card is idle."
     return f"On the card: {card_parts(card)}. A stop cuts that off."
 
 
@@ -1172,9 +1185,9 @@ def signed(allowance, key):
     return {**{field: allowance[field] for field in ALLOWANCE_FIELDS}, "signature": signature(allowance, key)}
 
 
-def check_allowance(text, key, name, now):
+def check_allowance(text, key, name, now, prog="vmiao-server"):
     """The OK given ahead in `text`, if vmiao-server signed it, for this server, and it is not past its time."""
-    unsigned = Refused("", 173, "not signed by vmiao-server")
+    unsigned = Refused("", 173, f"not signed by {prog}")
     try:
         record = json.loads(text)
         allowance = {field: record[field] for field in ALLOWANCE_FIELDS}
