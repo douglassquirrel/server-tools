@@ -2106,7 +2106,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   an ordinary user (the account `miao`), each service's START runs in a scope of that user's own user manager. A service then outlives the
   `server-job` or ssh session whose card job started it, and only its STOP ends it. This mends the shared model that died with the film's
   `server-job` on virtual Miao. It needs linger on for the user (`loginctl enable-linger miao`, as root). Without linger card refuses the
-  job plainly (130). Tried on a Lima machine (all of qiang's checks passed), not yet on virtual Miao. **And card takes a silent service
+  job plainly (130). Tried on a Lima machine (all of qiang's checks passed), then on virtual Miao with a real shared model (in use there since 14:16Z). **And card takes a silent service
   off its record when a job is queued** (tasks 186 and 187, with its import added here), not only at a job's end, so `card status` stops listing a service killed from
   outside. Nothing changes for a card.conf without `SCOPE=user`, but for that record.
 - 21 December 2026: **`server-setup service-account --home FOLDER`** (qiang's guidance, Squirrel: a real home for `miao`; written by Miao, tasks 182 and 183): the account's home is a folder that is root's and that the account cannot write in, so `~/.NAME.conf` files can be found there; refused when its parent is not root's or others can write it (the sticky bit does not help an owner). See docs/server-setup.md, "service-account". Built, tried on Lima, and applied on virtual Miao on 22 December 2026 (`/data/work` root's again; the home `/data/work/miao-home`; `usermod` refuses an account with running processes, so the two units that run as miao were stopped and started again for it).
