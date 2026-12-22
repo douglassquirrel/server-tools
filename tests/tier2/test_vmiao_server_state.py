@@ -163,7 +163,6 @@ def test_runs_as_a_program(aws_site, monkeypatch):
     assert (done.returncode, done.stdout, done.stderr) == (0, "aws: stopped\n", "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_several_servers_the_default_is_used(aws_site, clock, capfd):
     # PLAN.md "A default server in the settings file" (Settled 215)
     aws_site.describe("stopped")

@@ -306,12 +306,11 @@ def address_range(text):
 
 
 def choose_server(settings, name, path):
-    """The server's name: the one given, or the only one in the settings file."""
-    if name:
-        return name
+    """The server's name: the one given, else the only one in the settings file, else the file's default."""
+    chosen = servers.chosen_server(settings, name)
+    if chosen is not None:
+        return chosen
     names = sorted(settings["servers"])
-    if len(names) == 1:
-        return names[0]
     raise Refused("vmiao-server: the settings file has more than one server: name one with --server "
                   f"({', '.join(names)})" if names else f"vmiao-server: {path} names no server", 170)
 
