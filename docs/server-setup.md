@@ -12,6 +12,7 @@ server-setup [--settings FILE] [--server NAME] driver list
 server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
 server-setup [--settings FILE] [--server NAME] update [--dry-run]
 server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]
+server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]
 server-setup [--settings FILE] [--server NAME] block on [--minutes N] [--dry-run]
 server-setup [--settings FILE] [--server NAME] block keep|status|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] block report [--out FOLDER]
@@ -121,7 +122,8 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 243 | `stick check`: the files are not as listed, or the list cannot be read |
 | 186 | `packages fetch`: refused: nothing was downloaded, and the folder is as it was |
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
-| 188 | `packages check`: the folder of packages is not as listed, or its list cannot be read |
+| 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked |
+| 189 | `--packages FOLDER`: a package wanted is not in the folder, or something it needs is not |
 | 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install` or `first-boot`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
@@ -470,8 +472,8 @@ server-setup packages check --packages FOLDER
 
 A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
 architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
-file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, and `packages check`.** The `--packages
-FOLDER` flag of `first-boot`, `log on`, `driver install` and `update`, which install from it alone, is to come.
+file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `log on --packages FOLDER`** (see
+"log"), which installs from it alone. The same flag on `first-boot`, `driver install` and `update` is to come.
 
 **`packages fetch`** runs on an Ubuntu machine that has a network, never on the server the packages are for: on a Mac, in a Lima machine. It
 needs `apt-get`, `dpkg-deb` and Ubuntu's keyring (`/usr/share/keyrings/ubuntu-archive-keyring.gpg`), which every Ubuntu has; no root, no
@@ -943,6 +945,31 @@ and the account that logged in behind it, through sudo too.
 - `log off` takes away exactly what `log on` set up, with no dialog: our four files, the setuid, the audit log's
   ceiling (back to the values `log on` found) and the message of the day (back on). tlog and auditd stay installed.
 - `--dry-run`, with `on` or `off`, says what it would change, and changes nothing.
+- **`log on --packages FOLDER`** takes tlog and auditd from a folder of packages on the server (a drive plugged into it; `server-setup
+  packages fetch` made the folder) and from nowhere else, so the step needs no network. FOLDER is the folder's path on the server and begins
+  with `/`; it goes there as an argument, never as text in a script, so it may hold spaces and quotes. After the read, and before your OK is
+  asked, one more ssh call **looks at the folder**: `packages check`'s own code is run there by the server's `python3` (a wrong checksum, a
+  missing file or a file too many refuses with **exit 188** and the check's own lines), then apt is asked, with the folder as its only
+  source, whether it could install each missing package from it; one it could not is named, **exit 189**. Nothing is installed or changed
+  in either case, and the OK is not asked. The change then gives apt that folder alone: through a link in a temporary folder, with lists
+  and a cache of its own, so the server's own sources and package lists are neither read nor changed; the temporary folder is removed.
+  When both packages are installed already it says so and does not look at the folder. `--dry-run` does the look and says how many
+  packages would come from the folder. Without the flag, `log on` is as before (apt over the network).
+
+With the flag, on the Lima machine `setup-test` (where both packages are installed already), 23 December 2026:
+
+```
+$ ./server-setup --server setup-test log on --packages "/tmp/pkg-try/drive it's \$HOME/packages" --dry-run
+server-setup: setup-test: log on: tlog and auditd are installed: nothing is taken from /tmp/pkg-try/drive it's $HOME/packages
+server-setup: setup-test: log on: would write /usr/local/sbin/server-tools-session
+...
+server-setup: setup-test: --dry-run: nothing was changed
+```
+
+The look itself, tried there the same day with a folder fetched for another small package: as listed, `5 packages as listed (resolute
+arm64, made 2026-12-23T10:16:50Z)`; a package not in the folder, `not in ... on the server, or something it needs is not: cowsay`
+(189); one byte of a package changed, `is not the file listed: its SHA-256 is different` (188); and the install from the folder alone
+worked, leaving no temporary folder. It has not yet been run on a server where tlog and auditd are missing.
 
 **Reading the logs**, on the server, through `server-run SERVER 'COMMAND'` or at a terminal there:
 

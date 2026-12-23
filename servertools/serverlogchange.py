@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 
-from servertools import serverdriver, serverlog, servers
+from servertools import serverdriver, serverfromfolder, serverlog, serverplace, servers
 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 900
@@ -77,10 +77,14 @@ def _revert_sshd_lines(s, user):
     return lines
 
 
-def on_script(facts, user):
+def on_script(facts, user, from_folder=False):
+    """The change. With from_folder, its first argument is a folder of packages on the server, and tlog and auditd come from it alone."""
     missing = [p for p in ("tlog", "auditd") if facts["packages"].get(p) != "ii"]
     lines = ["set -e", "export DEBIAN_FRONTEND=noninteractive"]
-    if missing:
+    if missing and from_folder:
+        lines += serverfromfolder.source_lines()
+        lines.append(f"apt-get $from install -y -q {' '.join(missing)} >/dev/null")
+    elif missing:
         lines.append(f"apt-get install -y -q {' '.join(missing)} >/dev/null")
 
     w = serverlog.WRAPPER
@@ -165,12 +169,17 @@ def _ask_ok(name, words):
         return False, "the dialog was cancelled"
     return False, f"the dialog could not be shown ({err})"
 
-def _say_would_on(name, facts, found):
+def _say_would_on(name, facts, found, folder=None, looked=None):
     missing = [p for p in ("tlog", "auditd") if facts["packages"].get(p) != "ii"]
     for i, (ok, _) in enumerate(found):
         if ok:
             continue
-        if i == 0:
+        if i == 0 and folder:
+            would = looked["would"]
+            need = "it needs" if would == 1 else "they need"
+            _print_out(name, f"log on: would install: {', '.join(missing)}, from {folder} on the server alone "
+                             f"({serverfromfolder.counted(would, 'package')} with what {need})")
+        elif i == 0:
             _print_out(name, f"log on: would install: {', '.join(missing)}")
         elif 1 <= i <= 4:
             paths = [serverlog.WRAPPER, serverlog.SSHD_FILE, serverlog.TMPFILES_FILE, serverlog.RULES_FILE]
@@ -186,8 +195,10 @@ def _say_would_on(name, facts, found):
             _print_out(name, "log on: would turn Ubuntu's message of the day off for ssh sessions")
 
 
-def _change(settings, server, name, action, script):
-    cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
+def _change(settings, server, name, action, script, words=()):
+    cmd = servers.remote(["sh", "-s", "--", *words]) if words else "sh -s"
+    if server["user"] != "root":
+        cmd = f"sudo -n {cmd}"
     argv = servers.ssh_argv(settings, server, cmd)
     try:
         done = subprocess.run(argv, input=script, capture_output=True, timeout=INSTALL_TIME_LIMIT, text=True,
@@ -248,7 +259,9 @@ def _ask_on(name, user):
     return 0
 
 
-def log_on(settings, server, name, dry_run=False):
+def log_on(settings, server, name, dry_run=False, packages=None):
+    """Turn the log on. With packages (a folder of packages on the server), what is not installed comes from that folder alone, once a look at
+    it has found it as listed and holding what is wanted."""
     facts, code = serverlog.read_facts(settings, server, name)
     if code != 0:
         return code
@@ -256,14 +269,22 @@ def log_on(settings, server, name, dry_run=False):
     if all(ok for ok, _ in ps):
         _print_out(name, "log on: already complete (9 of 9): nothing changed")
         return 0
+    missing = [p for p in ("tlog", "auditd") if facts["packages"].get(p) != "ii"]
+    folder, looked = (packages if missing else None), None
+    if packages and not missing:
+        _print_out(name, f"log on: tlog and auditd are installed: nothing is taken from {packages}")
+    if folder:
+        code, looked = serverfromfolder.look(serverplace.Place(name, settings, server), "log on", folder, missing, 220)
+        if code != 0:
+            return code
     if dry_run:
-        _say_would_on(name, facts, ps)
+        _say_would_on(name, facts, ps, folder, looked)
         _print_out(name, "--dry-run: nothing was changed")
         return 0
     code = _ask_on(name, server["user"])
     if code != 0:
         return code
-    code = _change(settings, server, name, "on", on_script(facts, server["user"]))
+    code = _change(settings, server, name, "on", on_script(facts, server["user"], bool(folder)), (folder,) if folder else ())
     if code != 0:
         return code
     _print_out(name, "log on: the change was made; our ssh setting is taken out again by itself in two minutes "

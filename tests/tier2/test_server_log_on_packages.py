@@ -15,9 +15,12 @@ from conftest import STUBS
 from test_server_log import (
     COMPLETE,
     COMPLETE_LINES,
+    FILES,
     FRESH,
     PAM_ON,
     READ,
+    SSHD,
+    SSHD_ROOT,
     Answers,
     as_user,
     read_answer,
@@ -27,8 +30,6 @@ from test_server_log_change import CHANGED_ON, KEPT, PROVE, Dialog, on_script
 from test_server_packages_check import DEBS, MANIFEST, index, write_sums
 
 from servertools import serverlogchange, serverpackages, servers, serversetup
-
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 FOLDER = "/mnt/t7/it's $HOME/packages"
 NOT_LISTED, NOT_THERE = 188, 189
@@ -95,17 +96,16 @@ def run(site, dry_run=False, folder=FOLDER):
     return serverlogchange.log_on(settings, server, "gex", dry_run, folder)
 
 
-def on_answers(answers, first=FRESH, looked=LOOKED):
+def on_answers(answers, first=FRESH, looked=LOOKED, after=COMPLETE):
     answers.call(1, first)
     answers.call(2, looked)
     answers.call(3)
     answers.call(4, "@@kept@@\n")
-    answers.call(5, COMPLETE)
+    answers.call(5, after)
 
 
 # The look, then the change from the folder alone.
 
-@waiting
 def test_on_looks_at_the_folder_then_installs_from_it_alone(site, answers, dialog, capfd):
     on_answers(answers)
     assert run(site) == 0
@@ -115,7 +115,6 @@ def test_on_looks_at_the_folder_then_installs_from_it_alone(site, answers, dialo
     assert len(dialog.calls()) == 1
 
 
-@waiting
 def test_the_folders_path_is_in_no_script_only_an_argument(site, answers, dialog):
     on_answers(answers)
     assert run(site) == 0
@@ -123,7 +122,6 @@ def test_the_folders_path_is_in_no_script_only_an_argument(site, answers, dialog
         assert "t7" not in answers.sent(number) and "$HOME" not in answers.sent(number)
 
 
-@waiting
 def test_only_the_package_missing_is_looked_for_and_installed(site, answers, dialog):
     on_answers(answers, first=read_answer(packages=("tlog ii ", "auditd rc "), files={}, pam=tuple(PAM_ON)),
                looked=f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ auditd\n@@would@@ 3\n")
@@ -132,7 +130,6 @@ def test_only_the_package_missing_is_looked_for_and_installed(site, answers, dia
     assert answers.sent(3) == on_script_from_folder(missing=("auditd",))
 
 
-@waiting
 def test_with_both_installed_the_folder_is_not_looked_at_and_the_change_is_todays(site, answers, dialog, capfd):
     answers.call(1, read_answer(files={}, pam=tuple(PAM_ON)))
     answers.call(2)
@@ -144,17 +141,17 @@ def test_with_both_installed_the_folder_is_not_looked_at_and_the_change_is_today
     assert answers.sent(2) == on_script(missing=())
 
 
-@waiting
 def test_as_another_user_the_look_and_the_change_go_through_sudo(site, answers, dialog):
     as_user(site, "ana")
-    on_answers(answers)
+    files = dict(FILES)
+    files[SSHD] = SSHD_ROOT.replace("User root", "User ana")
+    on_answers(answers, after=read_answer(files=files))
     assert run(site) == 0
     calls = [call[-1] for call in site.ssh_calls()]
     assert calls[1:3] == [command(FOLDER, "tlog", "auditd", user="ana"), command(FOLDER, user="ana")]
     assert answers.sent(3) == on_script_from_folder(user="ana")
 
 
-@waiting
 def test_dry_run_looks_at_the_folder_says_from_where_and_changes_nothing(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, LOOKED)
@@ -167,7 +164,6 @@ def test_dry_run_looks_at_the_folder_says_from_where_and_changes_nothing(site, a
     assert dialog.calls() == []
 
 
-@waiting
 def test_dry_run_of_one_package_says_one(site, answers, dialog, capfd):
     answers.call(1, read_answer(packages=("tlog ii ",), files={}, pam=tuple(PAM_ON)))
     answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ auditd\n@@would@@ 1\n")
@@ -184,7 +180,6 @@ def refused(site, dialog, capfd, *lines):
     return True
 
 
-@waiting
 def test_a_folder_that_is_not_as_listed_is_refused_with_the_checks_own_words(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, "@@check@@ 188\n", err=("server-setup: packages: tlog_14-2.1_amd64.deb is not the file listed: its SHA-256 is different\n"
@@ -195,7 +190,6 @@ def test_a_folder_that_is_not_as_listed_is_refused_with_the_checks_own_words(sit
                    f"log on: {FOLDER} on the server is not as listed: {NOTHING}")
 
 
-@waiting
 def test_a_server_without_python_cannot_check_the_folder(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, "@@check@@ 127\n", err="sh: 3: python3: not found\n")
@@ -203,7 +197,6 @@ def test_a_server_without_python_cannot_check_the_folder(site, answers, dialog, 
     assert refused(site, dialog, capfd, f"log on: python3 is not on the server, so {FOLDER} cannot be checked there: {NOTHING}")
 
 
-@waiting
 def test_an_index_apt_cannot_read_is_refused_with_apts_last_words(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@index@@ E: Some index files failed to download.\n")
@@ -212,7 +205,6 @@ def test_an_index_apt_cannot_read_is_refused_with_apts_last_words(site, answers,
                                         f"{NOTHING}")
 
 
-@waiting
 def test_a_package_that_is_not_in_the_folder_is_named(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@absent@@ auditd\n@@would@@ 0\n")
@@ -221,7 +213,6 @@ def test_a_package_that_is_not_in_the_folder_is_named(site, answers, dialog, cap
                                         "again with it (server-setup packages fetch)")
 
 
-@waiting
 def test_dry_run_refuses_a_missing_package_too(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@absent@@ tlog\n@@absent@@ auditd\n@@would@@ 0\n")
@@ -230,7 +221,6 @@ def test_dry_run_refuses_a_missing_package_too(site, answers, dialog, capfd):
                                         "folder again with it (server-setup packages fetch)")
 
 
-@waiting
 @pytest.mark.parametrize("answer", ["", "@@check@@ many\n", f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n"])
 def test_an_answer_that_does_not_say_all_it_should_is_refused(site, answers, dialog, capfd, answer):
     answers.call(1, FRESH)
@@ -239,7 +229,6 @@ def test_an_answer_that_does_not_say_all_it_should_is_refused(site, answers, dia
     assert refused(site, dialog, capfd, f"log on: the look at {FOLDER} on the server gave no answer that can be read: {NOTHING}")
 
 
-@waiting
 def test_a_look_that_fails_on_the_server_is_a_read_that_failed(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, "", err="sudo: a password is required\n", code=1)
@@ -247,7 +236,6 @@ def test_a_look_that_fails_on_the_server_is_a_read_that_failed(site, answers, di
     assert refused(site, dialog, capfd, f"log on: the read failed (exit 1): sudo: a password is required: the look at {FOLDER}; {NOTHING}")
 
 
-@waiting
 def test_a_server_that_stops_answering_at_the_look_is_203(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2, "", err="ssh: connect to host 203.0.113.7 port 22: Connection refused\n", code=255)
@@ -284,7 +272,6 @@ def look_here(folder, *names):
     return done
 
 
-@waiting
 def test_the_look_run_here_checks_the_folder_and_asks_apt_for_each_name(drive):
     folder, world = drive
     done = look_here(folder, "tlog", "cowsay", "libexample1")
@@ -296,13 +283,11 @@ def test_the_look_run_here_checks_the_folder_and_asks_apt_for_each_name(drive):
     assert str(folder) not in (world / "calls").read_text(encoding="utf-8")          # apt never sees the folder's own path
 
 
-@waiting
 def test_the_look_run_here_counts_what_would_be_installed(drive):
     folder, _ = drive
     assert look_here(folder, "tlog", "libexample1").stdout.endswith("@@there@@ tlog\n@@there@@ libexample1\n@@would@@ 2\n")
 
 
-@waiting
 def test_the_look_run_here_stops_at_a_folder_that_is_not_as_listed_before_apt_is_asked(drive):
     folder, world = drive
     (folder / "tlog_14-2.1_amd64.deb").write_bytes(b"tlog, inventeD\n")
@@ -313,7 +298,6 @@ def test_the_look_run_here_stops_at_a_folder_that_is_not_as_listed_before_apt_is
     assert not (world / "calls").exists()
 
 
-@waiting
 def test_the_look_run_here_says_when_apt_cannot_read_the_index(drive):
     folder, world = drive
     (world / "update.code").write_text("100", encoding="utf-8")
@@ -335,19 +319,16 @@ def setup(*args):
     return serversetup.main(list(args), now=lambda: 1_800_000_000.0)
 
 
-@waiting
 def test_log_on_hands_the_folder_over(handed):
     assert setup("log", "on", "--packages", FOLDER, "--dry-run") == 0
     assert handed == [("gex", True, FOLDER)]
 
 
-@waiting
 def test_log_on_without_the_flag_is_as_today(handed):
     assert setup("log", "on") == 0
     assert handed == [("gex", False, None)]
 
 
-@waiting
 @pytest.mark.parametrize("action", ["off", "status"])
 def test_the_folder_is_for_log_on_only(handed, capfd, action):
     assert setup("log", action, "--packages", FOLDER) == 2
@@ -355,7 +336,6 @@ def test_the_folder_is_for_log_on_only(handed, capfd, action):
     assert capfd.readouterr().err == "server-setup: --packages is for log on\n"
 
 
-@waiting
 @pytest.mark.parametrize("folder", ["packages", "./packages", "~/packages", ""])
 def test_a_folder_that_is_not_a_whole_path_on_the_server_is_refused(handed, capfd, folder):
     assert setup("log", "on", "--packages", folder) == 2
@@ -368,7 +348,6 @@ def test_a_shortened_flag_is_refused(handed):
     assert handed == []
 
 
-@waiting
 def test_the_help_names_the_flag_and_its_exit_codes(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out

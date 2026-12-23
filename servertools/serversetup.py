@@ -86,6 +86,8 @@ def add_verbs(subparsers):
                                   allow_abbrev=False)
     p_log.add_argument("action", choices=["status", "on", "off"])
     p_log.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+    p_log.add_argument("--packages", metavar="FOLDER", help="log on: a folder of packages on the server (server-setup packages fetch made it): "
+                       "tlog and auditd come from it alone, with no network")
 
     serveroffline.add_verbs(subparsers)
     serverbox.add_verbs(subparsers)
@@ -103,6 +105,7 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] update [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]\n"
+              "server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]\n"
               + serveroffline.USAGE + "\n" + serverbox.USAGE,
         description=("Set up a server from the Mac: inspect its facts, check its graphics card, record a baseline, "
                      "hold its driver and kernel, install the driver, update it all deliberately, keep a log there of "
@@ -230,12 +233,12 @@ def do_update(settings, server, name, dry_run):
     return serverupdate.update(settings, server, name, dry_run)
 
 
-def do_log(settings, server, name, action, dry_run):
+def do_log(settings, server, name, action, dry_run, packages=None):
     """Run log on the server."""
     if action == "status":
         return serverlog.status(settings, server, name)
     if action == "on":
-        return serverlogchange.log_on(settings, server, name, dry_run)
+        return serverlogchange.log_on(settings, server, name, dry_run, packages)
     return serverlogchange.log_off(settings, server, name, dry_run)
 
 
@@ -250,6 +253,12 @@ def refuse_early(args):
     if args.verb == "log" and args.action == "status" and args.dry_run:
         print("server-setup: --dry-run is for log on and log off", file=sys.stderr)
         return 2
+    if args.verb == "log" and args.packages is not None:
+        wrong = ("--packages is for log on" if args.action != "on" else
+                 None if args.packages.startswith("/") else "--packages FOLDER is the folder's path on the server: it begins with /")
+        if wrong:
+            print(f"server-setup: {wrong}", file=sys.stderr)
+            return 2
     return serveroffline.refuse_early(args)
 
 
@@ -268,7 +277,7 @@ def _run_other_verbs(args, settings, server, name, now):
     if args.verb == "update":
         return do_update(settings, server, name, args.dry_run)
     if args.verb == "log":
-        return do_log(settings, server, name, args.action, args.dry_run)
+        return do_log(settings, server, name, args.action, args.dry_run, args.packages)
 
 
 def run_command(args, now):
