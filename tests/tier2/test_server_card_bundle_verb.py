@@ -7,7 +7,7 @@ from conftest import FIRST
 
 from servertools import servercard
 
-VERBS = "status, reserve, release, run, wait, usage, stop, services, cancel-stop, window, free, install and bundle"
+VERBS = "status, reserve, release, run, wait, log, usage, stop, services, cancel-stop, window, free, install and bundle"
 
 
 def test_the_bundle_verb_makes_a_release_with_no_settings_file(site, install, tmp_path, capfd):
@@ -24,6 +24,7 @@ def test_the_bundle_verb_passes_on_the_exit_code_and_words_of_the_module(site, i
     assert capfd.readouterr().err.startswith("server-card: bundle takes only --out FOLDER")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unknown_verb_names_bundle_among_the_verbs(site, capfd):
     assert servercard.main(["frobnicate"]) == 2
     assert capfd.readouterr().err == f"server-card: 'frobnicate' is not a verb of card: the verbs are {VERBS}\n"
