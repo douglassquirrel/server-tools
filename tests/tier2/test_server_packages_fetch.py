@@ -14,8 +14,6 @@ from conftest import STUBS
 
 from servertools import serverpackages, serversetup
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0
 MADE = "2027-01-15T08:00:00Z"
 REFUSED, FAILED, NOT_LISTED = 186, 187, 188
@@ -125,7 +123,6 @@ def world(tmp_path, monkeypatch):
 
 # The folder it makes.
 
-@waiting
 def test_fetch_makes_the_folder_with_its_index_its_manifest_and_its_list(world, capfd):
     assert world.fetch() == 0
     out, err = capfd.readouterr()
@@ -140,7 +137,6 @@ def test_fetch_makes_the_folder_with_its_index_its_manifest_and_its_list(world, 
     assert err == ""
 
 
-@waiting
 def test_the_folder_fetch_makes_passes_check(world, capfd):
     assert world.fetch() == 0
     capfd.readouterr()
@@ -148,20 +144,17 @@ def test_the_folder_fetch_makes_passes_check(world, capfd):
     assert capfd.readouterr().out == said(f"3 packages as listed (resolute amd64, made {MADE})")
 
 
-@waiting
 def test_the_work_folder_is_gone_after_a_fetch(world):
     assert world.fetch() == 0
     assert sorted(path.name for path in world.out.parent.iterdir()) == ["packages"]
 
 
-@waiting
 def test_an_empty_folder_that_is_there_is_filled(world):
     world.out.mkdir()
     assert world.fetch() == 0
     assert (world.out / "SHA256SUMS").read_text(encoding="utf-8") == sums(world.out)
 
 
-@waiting
 def test_a_file_apt_left_that_its_list_does_not_name_is_not_taken(world):
     world.listed("tlog_14-2.1_amd64.deb", "libexample1_2.0-1_all.deb")
     assert world.fetch("tlog") == 0
@@ -171,7 +164,6 @@ def test_a_file_apt_left_that_its_list_does_not_name_is_not_taken(world):
 
 # What apt is asked.
 
-@waiting
 def test_apt_is_asked_with_files_of_its_own_and_the_names_after_two_dashes(world):
     assert world.fetch() == 0
     start = options(world.work)
@@ -186,7 +178,6 @@ def test_apt_is_asked_with_files_of_its_own_and_the_names_after_two_dashes(world
     ]
 
 
-@waiting
 def test_apt_reads_ubuntus_sources_only_an_empty_record_and_speaks_english(world):
     assert world.fetch() == 0
     by = f"[arch=amd64 signed-by={world.keyring}]"
@@ -197,7 +188,6 @@ def test_apt_reads_ubuntus_sources_only_an_empty_record_and_speaks_english(world
     assert world.seen("language") == "C\n"
 
 
-@waiting
 def test_an_architecture_that_is_not_amd64_comes_from_the_ports_mirror(world, capfd):
     assert world.fetch(release="noble", arch="arm64") == 0
     by = f"[arch=arm64 signed-by={world.keyring}]"
@@ -209,7 +199,6 @@ def test_an_architecture_that_is_not_amd64_comes_from_the_ports_mirror(world, ca
     assert capfd.readouterr().out.startswith(said("asking apt for 2 names and all they depend on, for noble arm64: the package lists first"))
 
 
-@waiting
 def test_the_names_of_an_installed_file_are_asked_for_after_the_names_given(world, tmp_path, capfd):
     kept = tmp_path / "kept list.txt"
     kept.write_text("auditd\t1:4.1.2-1ubuntu0.1\n\n# a note, not a name\nlibexample1:amd64 2.0-1\ntlog\n  ufw  \n", encoding="utf-8")
@@ -220,7 +209,6 @@ def test_the_names_of_an_installed_file_are_asked_for_after_the_names_given(worl
     assert capfd.readouterr().out.startswith(said("asking apt for 5 names and all they depend on, for resolute amd64: the package lists first"))
 
 
-@waiting
 def test_one_name_is_one_name_and_one_package_one_package(world, capfd):
     world.listed("libexample1_2.0-1_all.deb")
     assert world.fetch("libexample1") == 0
@@ -231,7 +219,6 @@ def test_one_name_is_one_name_and_one_package_one_package(world, capfd):
 
 # --dry-run: everything up to the download.
 
-@waiting
 def test_dry_run_asks_apt_what_would_come_and_downloads_nothing(world, capfd):
     assert world.fetch(dry_run=True) == 0
     out, err = capfd.readouterr()
@@ -241,7 +228,6 @@ def test_dry_run_asks_apt_what_would_come_and_downloads_nothing(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 def test_dry_run_passes_on_a_refusal_of_apts(world, capfd):
     world.fails("uris", "E: Unable to locate package no-such-package\n")
     assert world.fetch("no-such-package", dry_run=True) == REFUSED
@@ -258,7 +244,6 @@ def refused(world, capfd, *lines):
     return True
 
 
-@waiting
 def test_a_folder_that_is_not_empty_is_refused_and_left_as_it_was(world, capfd):
     world.out.mkdir()
     (world.out / "old_1.0_amd64.deb").write_bytes(b"from before\n")
@@ -267,7 +252,6 @@ def test_a_folder_that_is_not_empty_is_refused_and_left_as_it_was(world, capfd):
     assert [(path.name, path.read_bytes()) for path in world.out.iterdir()] == [("old_1.0_amd64.deb", b"from before\n")]
 
 
-@waiting
 def test_a_file_in_the_folders_place_is_refused(world, capfd):
     world.out.write_text("a file\n", encoding="utf-8")
     assert world.fetch() == REFUSED
@@ -275,7 +259,6 @@ def test_a_file_in_the_folders_place_is_refused(world, capfd):
     assert world.out.read_text(encoding="utf-8") == "a file\n"
 
 
-@waiting
 def test_a_folder_whose_own_folder_is_not_there_is_refused(world, capfd):
     world.out = world.out.parent / "not made" / "packages"
     assert world.fetch() == REFUSED
@@ -283,7 +266,6 @@ def test_a_folder_whose_own_folder_is_not_there_is_refused(world, capfd):
     assert not world.out.parent.exists()
 
 
-@waiting
 def test_a_work_folder_left_by_a_stopped_fetch_is_refused_and_kept(world, capfd):
     world.work.mkdir()
     (world.work / "status").write_text("", encoding="utf-8")
@@ -295,7 +277,6 @@ def test_a_work_folder_left_by_a_stopped_fetch_is_refused_and_kept(world, capfd)
     assert not world.out.exists()
 
 
-@waiting
 @pytest.mark.parametrize("name", ["it's", "two words", "$HOME", "Tlog", "-oAPT::Get::Simulate=1", "tlog=14-2.1", "", "tlog\nauditd", "tlög", "t", "tlog:",
                                   "tlog;id", "../tlog"])
 def test_a_name_that_is_not_a_packages_name_never_reaches_apt(world, capfd, name):
@@ -304,7 +285,6 @@ def test_a_name_that_is_not_a_packages_name_never_reaches_apt(world, capfd, name
     assert world.nothing_made()
 
 
-@waiting
 def test_a_line_of_an_installed_file_that_is_not_a_name_is_refused_with_its_line(world, tmp_path, capfd):
     kept = tmp_path / "kept.txt"
     kept.write_text("tlog\nauditd\n$(reboot) 1.0\nufw\n", encoding="utf-8")
@@ -313,14 +293,12 @@ def test_a_line_of_an_installed_file_that_is_not_a_name_is_refused_with_its_line
                                  "after it if any)")
 
 
-@waiting
 def test_an_installed_file_that_is_not_there_is_refused(world, tmp_path, capfd):
     gone = tmp_path / "no such list.txt"
     assert world.fetch("tlog", installed=[str(gone)]) == REFUSED
     assert refused(world, capfd, f"{gone} cannot be read: No such file or directory")
 
 
-@waiting
 def test_an_installed_file_that_is_not_text_is_refused(world, tmp_path, capfd):
     kept = tmp_path / "kept.bin"
     kept.write_bytes(b"\xff\xfe\x00tlog\n")
@@ -328,7 +306,6 @@ def test_an_installed_file_that_is_not_text_is_refused(world, tmp_path, capfd):
     assert refused(world, capfd, f"{kept} cannot be read: it is not text")
 
 
-@waiting
 def test_an_installed_file_with_no_name_in_it_is_refused(world, tmp_path, capfd):
     kept = tmp_path / "kept.txt"
     kept.write_text("\n# nothing yet\n", encoding="utf-8")
@@ -336,21 +313,18 @@ def test_an_installed_file_with_no_name_in_it_is_refused(world, tmp_path, capfd)
     assert refused(world, capfd, f"{kept} names no package: one name a line is expected")
 
 
-@waiting
 @pytest.mark.parametrize("release", ["resolute main", "", "Resolute", "../resolute", "resolute\ndeb http://elsewhere.example/ubuntu resolute main", "26.04"])
 def test_a_release_that_is_not_a_releases_name_never_reaches_the_sources(world, capfd, release):
     assert world.fetch(release=release) == REFUSED
     assert refused(world, capfd, f"--release {release!r} is not a release's name: one word in small letters, as resolute")
 
 
-@waiting
 @pytest.mark.parametrize("arch", ["amd64 trusted=yes", "", "AMD64", "amd64]", "x86/64"])
 def test_an_architecture_that_is_not_one_word_never_reaches_the_sources(world, capfd, arch):
     assert world.fetch(arch=arch) == REFUSED
     assert refused(world, capfd, f"--arch {arch!r} is not an architecture's name: one word, as amd64 or arm64")
 
 
-@waiting
 @pytest.mark.parametrize("missing", ["apt-get", "dpkg-deb"])
 def test_a_machine_without_apt_or_dpkg_is_refused(world, capfd, tmp_path, monkeypatch, missing):
     programs = tmp_path / "programs"
@@ -364,7 +338,6 @@ def test_a_machine_without_apt_or_dpkg_is_refused(world, capfd, tmp_path, monkey
     assert world.nothing_made()
 
 
-@waiting
 def test_a_machine_without_ubuntus_keyring_is_refused(world, capfd):
     world.keyring.unlink()
     assert world.fetch() == REFUSED
@@ -375,7 +348,6 @@ def test_a_machine_without_ubuntus_keyring_is_refused(world, capfd):
 
 # Refused by apt, before anything is downloaded: its own words are passed on, and no folder is left.
 
-@waiting
 def test_with_no_network_it_refuses_with_apts_words_and_makes_nothing(world, capfd):
     world.fails("update", NO_NETWORK)
     assert world.fetch() == REFUSED
@@ -389,7 +361,6 @@ def test_with_no_network_it_refuses_with_apts_words_and_makes_nothing(world, cap
     assert world.nothing_made()
 
 
-@waiting
 def test_a_name_apt_does_not_know_is_refused_before_any_download(world, capfd):
     world.fails("uris", "E: Unable to locate package no-such-package\n")
     assert world.fetch("tlog", "no-such-package") == REFUSED
@@ -402,7 +373,6 @@ def test_a_name_apt_does_not_know_is_refused_before_any_download(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 def test_only_the_last_ten_lines_of_apts_words_are_passed_on(world, capfd):
     world.fails("uris", "".join(f"E: line {number}\n" for number in range(1, 13)))
     assert world.fetch() == REFUSED
@@ -410,7 +380,6 @@ def test_only_the_last_ten_lines_of_apts_words_are_passed_on(world, capfd):
     assert lines[:-1] == [f"server-setup: packages: apt-get: E: line {number}" for number in range(3, 13)]
 
 
-@waiting
 def test_a_list_from_apt_with_nothing_in_it_is_refused(world, capfd):
     world.listed()
     assert world.fetch() == REFUSED
@@ -419,7 +388,6 @@ def test_a_list_from_apt_with_nothing_in_it_is_refused(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 @pytest.mark.parametrize("line", ["Reading package lists...", "'http://archive.ubuntu.com/ubuntu/pool/main/t/tlog.deb' ../tlog.deb 10 MD5Sum:0",
                                   "'http://archive.ubuntu.com/ubuntu/pool/main/t/tlog.deb' tlog.deb many MD5Sum:0",
                                   "'http://archive.ubuntu.com/ubuntu/pool/main/t/tlog.txt' tlog.txt 10 MD5Sum:0"])
@@ -434,7 +402,6 @@ def test_a_line_of_apts_list_that_is_not_a_package_file_and_its_size_is_refused(
 
 # Failed after the download began: no folder that looks finished is left.
 
-@waiting
 def test_a_download_that_fails_leaves_no_folder(world, capfd):
     world.fails("download", "E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/main/t/tlog/tlog_14-2.1_amd64.deb  Connection timed out\n")
     assert world.fetch() == FAILED
@@ -446,7 +413,6 @@ def test_a_download_that_fails_leaves_no_folder(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 def test_a_file_apt_said_it_would_download_and_did_not_leave_fails(world, capfd):
     (world.folder / "pool" / "libexample1_2.0-1_all.deb").unlink()
     assert world.fetch() == FAILED
@@ -455,7 +421,6 @@ def test_a_file_apt_said_it_would_download_and_did_not_leave_fails(world, capfd)
     assert world.nothing_made()
 
 
-@waiting
 def test_a_file_dpkg_cannot_read_as_a_package_fails(world, capfd):
     (world.folder / "control" / "libexample1_2.0-1_all.deb").unlink()
     assert world.fetch() == FAILED
@@ -466,7 +431,6 @@ def test_a_file_dpkg_cannot_read_as_a_package_fails(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 @pytest.mark.parametrize("gone", ["Package", "Version", "Architecture"])
 def test_a_package_that_does_not_say_what_it_is_fails(world, capfd, gone):
     control = world.folder / "control" / "tlog_14-2.1_amd64.deb"
@@ -477,7 +441,6 @@ def test_a_package_that_does_not_say_what_it_is_fails(world, capfd, gone):
     assert world.nothing_made()
 
 
-@waiting
 def test_a_folder_that_cannot_be_written_fails_and_is_not_finished(world, capfd):
     if os.geteuid() == 0:
         pytest.skip("root writes in every folder")
@@ -493,7 +456,6 @@ def test_a_folder_that_cannot_be_written_fails_and_is_not_finished(world, capfd)
     assert not world.work.exists()
 
 
-@waiting
 def test_a_folder_that_does_not_pass_its_own_check_fails(world, capfd, monkeypatch):
     monkeypatch.setattr(serverpackages, "check", lambda folder: NOT_LISTED)
     assert world.fetch() == FAILED
@@ -515,26 +477,22 @@ def packages(*args):
     return serversetup.main(["packages", *args], now=lambda: NOW)
 
 
-@waiting
 def test_fetch_is_handed_over_with_every_flag_and_its_exit_code_comes_back(calls):
     assert packages("fetch", "--out", "/data/t7 packages", "--release", "resolute", "--arch", "arm64", "--package", "tlog", "--installed", "kept.txt",
                     "--package", "auditd", "--installed", "more.txt", "--dry-run") == FAILED
     assert calls == [("fetch", "/data/t7 packages", "resolute", "arm64", ["tlog", "auditd"], ["kept.txt", "more.txt"], True, NOW)]
 
 
-@waiting
 def test_fetch_is_for_amd64_unless_told(calls):
     assert packages("fetch", "--out", "packages", "--release", "resolute", "--package", "tlog") == FAILED
     assert calls == [("fetch", "packages", "resolute", "amd64", ["tlog"], [], False, NOW)]
 
 
-@waiting
 def test_fetch_needs_only_a_list_of_installed_packages_for_its_names(calls):
     assert packages("fetch", "--out", "packages", "--release", "resolute", "--installed", "kept.txt") == FAILED
     assert calls == [("fetch", "packages", "resolute", "amd64", [], ["kept.txt"], False, NOW)]
 
 
-@waiting
 @pytest.mark.parametrize("args", [("--release", "resolute", "--package", "tlog"), ("--out", "packages", "--package", "tlog"),
                                   ("--out", "packages", "--release", "resolute")])
 def test_fetch_without_its_folder_its_release_or_a_name_is_refused(calls, capfd, args):
@@ -544,14 +502,12 @@ def test_fetch_without_its_folder_its_release_or_a_name_is_refused(calls, capfd,
                                       "--installed FILE\n")
 
 
-@waiting
 def test_fetch_takes_no_folder_of_packages_to_read(calls, capfd):
     assert packages("fetch", "--out", "packages", "--release", "resolute", "--package", "tlog", "--packages", "/mnt/t7/packages") == 2
     assert calls == []
     assert capfd.readouterr().err == "server-setup: --packages is for packages check: fetch fills the folder --out names\n"
 
 
-@waiting
 @pytest.mark.parametrize("flag, value", [("--out", "packages"), ("--release", "resolute"), ("--arch", "arm64"), ("--package", "tlog"),
                                          ("--installed", "kept.txt"), ("--dry-run", None)])
 def test_check_takes_none_of_fetchs_flags(calls, capfd, flag, value):
@@ -560,14 +516,12 @@ def test_check_takes_none_of_fetchs_flags(calls, capfd, flag, value):
     assert capfd.readouterr().err == f"server-setup: {flag} is for packages fetch\n"
 
 
-@waiting
 def test_check_without_a_folder_says_what_it_needs(calls, capfd):
     assert packages("check") == 2
     assert calls == []
     assert capfd.readouterr().err == "server-setup: packages check needs --packages FOLDER\n"
 
 
-@waiting
 @pytest.mark.parametrize("flag, value", [("--server", "box"), ("--settings", "servers.conf")])
 def test_fetch_takes_no_server_and_no_settings_file(calls, capfd, flag, value):
     assert serversetup.main([flag, value, "packages", "fetch", "--out", "packages", "--release", "resolute", "--package", "tlog"], now=lambda: NOW) == 2
@@ -583,7 +537,6 @@ def test_a_shortened_flag_of_fetch_is_refused(calls, short):
     assert calls == []
 
 
-@waiting
 def test_the_help_names_fetch_and_its_two_exit_codes(capfd):
     assert serversetup.main(["--help"]) == 0
     out = capfd.readouterr().out

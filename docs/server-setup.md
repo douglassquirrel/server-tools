@@ -31,6 +31,7 @@ server-setup network off --here [--dry-run]
 server-setup network reopen --here [--dry-run]
 server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
 server-setup stick check --to FOLDER
+server-setup packages fetch --out FOLDER --release NAME [--arch ARCH] (--package NAME | --installed FILE)... [--dry-run]
 server-setup packages check --packages FOLDER
 server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]
 server-setup read-only status --here
@@ -118,6 +119,9 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 241 | `network open`: its record cannot be written |
 | 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
 | 243 | `stick check`: the files are not as listed, or the list cannot be read |
+| 186 | `packages fetch`: refused: nothing was downloaded, and the folder is as it was |
+| 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
+| 188 | `packages check`: the folder of packages is not as listed, or its list cannot be read |
 | 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install` or `first-boot`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
@@ -460,15 +464,67 @@ server-setup: stick: 108 files as listed (server-tools 7e575b09d855, filled 2026
 ### packages
 
 ```
+server-setup packages fetch --out FOLDER --release NAME [--arch ARCH] (--package NAME | --installed FILE)... [--dry-run]
 server-setup packages check --packages FOLDER
 ```
 
 A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
-architecture, when the folder was made, the names asked for) and `SHA256SUMS` over every file but itself. **So far only the check is built**
-(23 December 2026): the command that makes such a folder (`packages fetch`) and the `--packages FOLDER` flag of `first-boot`, `log on`,
-`driver install` and `update`, which install from it alone, are to come.
+architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
+file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, and `packages check`.** The `--packages
+FOLDER` flag of `first-boot`, `log on`, `driver install` and `update`, which install from it alone, is to come.
 
-`packages check` runs where the folder is, with no settings file and no server. It passes (exit 0) only when every file in the list is there
+**`packages fetch`** runs on an Ubuntu machine that has a network, never on the server the packages are for: on a Mac, in a Lima machine. It
+needs `apt-get`, `dpkg-deb` and Ubuntu's keyring (`/usr/share/keyrings/ubuntu-archive-keyring.gpg`), which every Ubuntu has; no root, no
+settings file and no server. It installs nothing, and changes nothing on the machine it runs on but FOLDER and, while it runs, a work folder
+beside it (`FOLDER.fetching`, removed at the end whatever happened).
+
+1. **The names** are each `--package NAME` and the first word of each line of each `--installed FILE`: a kept list of a server's packages, a
+   name a line (what follows the name on its line, such as a version, is not read; empty lines and lines that begin `#` are passed over). A
+   name asked twice is asked once.
+2. **apt is asked** for those names and all they depend on, for the one release (`--release resolute`) and the one architecture (`--arch`,
+   amd64 unless given). It is run with files of its own in the work folder and **an empty record of what is installed**, so what comes does
+   not depend on what this machine, or the server, already has. It reads Ubuntu's own sources only, the release with its `-updates` and
+   `-security`, from `archive.ubuntu.com` and `security.ubuntu.com` for amd64 (and i386) and from `ports.ubuntu.com` for any other
+   architecture, and checks Ubuntu's signatures as it downloads. This machine's own sources and apt settings are not read. What a package
+   only recommends is not fetched: name it too if it is wanted.
+3. It says how many packages would be downloaded and how big they are. **`--dry-run` stops there**: nothing is downloaded and FOLDER is not
+   made (the package lists are fetched, into the work folder).
+4. It downloads, writes the index from what each package says of itself (`dpkg-deb -f`), then `MANIFEST`, and last of all `SHA256SUMS`,
+   without which no check passes. Then it checks the folder as `packages check` does.
+
+FOLDER must not be there yet, or be empty; the folder it is to be made in must be there. Nothing of a package's name reaches apt unless it is
+a name (small letters, digits and `+ . -`, with `:ARCHITECTURE` after it if any), and names go to apt after `--`, as names only.
+
+It refuses with **exit 186**, nothing downloaded and FOLDER as it was, when: a name, the release or the architecture is not one; an
+`--installed` file cannot be read or names nothing; FOLDER is a file or is not empty, or its own folder is not there; a work folder is left
+from a fetch that was stopped (look at it and remove it); `apt-get`, `dpkg-deb` or the keyring is not there; the package lists cannot be
+fetched (no network, or no such release); apt does not know a name or cannot meet what it needs. apt's own last lines are passed on, each
+after `apt-get:`. It fails with **exit 187**, leaving no finished folder, when the download fails, a downloaded file is not a package, FOLDER
+cannot be written, or the folder it wrote does not pass its own check.
+
+On a Lima machine (Ubuntu 26.04, arm64), 23 December 2026:
+
+```
+$ ./server-setup packages fetch --out /tmp/pkg-try/out/packages --release resolute --arch arm64 --package tlog --package auditd --dry-run
+server-setup: packages: asking apt for 2 names and all they depend on, for resolute arm64: the package lists first
+server-setup: packages: 65 packages to download, 15.6 MB
+server-setup: packages: --dry-run: nothing was downloaded and /tmp/pkg-try/out/packages was not made
+$ ./server-setup packages fetch --out /tmp/pkg-try/out/packages --release resolute --arch arm64 --package tlog --package auditd
+server-setup: packages: asking apt for 2 names and all they depend on, for resolute arm64: the package lists first
+server-setup: packages: 65 packages to download, 15.6 MB
+server-setup: packages: downloading
+server-setup: packages: 65 packages as listed (resolute arm64, made 2026-12-23T09:50:36Z)
+server-setup: packages: /tmp/pkg-try/out/packages is made: on the machine with no network, give it as --packages FOLDER
+$ ./server-setup packages fetch --out /tmp/pkg-try/out/p2 --release resolute --arch arm64 --package tlog --package no-such-package-xyz
+server-setup: packages: asking apt for 2 names and all they depend on, for resolute arm64: the package lists first
+server-setup: packages: apt-get: E: Unable to locate package no-such-package-xyz
+server-setup: packages: apt cannot give what was asked (apt-get, exit 100): a name it does not know, or one whose needs cannot be met for resolute arm64: nothing was downloaded and /tmp/pkg-try/out/p2 is as it was
+```
+
+apt, given that folder as its only source, resolved an install of both packages from it alone (simulated: 65 newly installed), and said of
+a package that is not in it `E: Unable to locate package`.
+
+**`packages check`** runs where the folder is, with no settings file and no server. It passes (exit 0) only when every file in the list is there
 with its SHA-256, no other file is in the folder, the index names exactly the `.deb` files with the sums of the list, and `MANIFEST` says the
 release, the architecture and when it was made. It says every problem, by file, and ends with exit 188. It reads only: nothing is written,
 changed or installed.

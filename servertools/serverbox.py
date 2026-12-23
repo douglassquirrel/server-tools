@@ -39,6 +39,7 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup network reopen --here [--dry-run]\n"
          "server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]\n"
          "server-setup stick check --to FOLDER\n"
+         "server-setup packages fetch --out FOLDER --release NAME [--arch ARCH] (--package NAME | --installed FILE)... [--dry-run]\n"
          "server-setup packages check --packages FOLDER\n"
          "server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\n"
          "server-setup read-only status --here\n"
@@ -64,6 +65,8 @@ EXIT_CODES = (
     "  241  network open: its record cannot be written\n"
     "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
     "  243  stick check: the files are not as listed, or the list cannot be read\n"
+    "  186  packages fetch: refused: nothing was downloaded, and the folder is as it was\n"
+    "  187  packages fetch: the download or the writing failed: no finished folder was left\n"
     "  188  packages check: the folder of packages is not as listed, or its list cannot be read\n"
     "  244  read-only on or off: refused: nothing was changed; update, driver install or first-boot: refused while the system disk is read-only\n"
     "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
@@ -102,6 +105,18 @@ def _add_stick_flags(parser):
     parser.add_argument("--programs", metavar="FOLDER", help="a folder of Ubuntu packages (.deb) for the burn-in, put beside the tools")
     parser.add_argument("--commit", metavar="REF", help="the commit to take, in place of the newest")
     parser.add_argument("--dry-run", action="store_true", help="say what would be written, and write nothing")
+
+
+def _add_packages_flags(parser):
+    parser.add_argument("action", choices=["fetch", "check"])
+    parser.add_argument("--packages", metavar="FOLDER", help="check: the folder of packages, with its SHA256SUMS")
+    parser.add_argument("--out", metavar="FOLDER", help="fetch: the folder to make; not there yet, or empty")
+    parser.add_argument("--release", metavar="NAME", help="fetch: the Ubuntu release the packages are for, such as resolute")
+    parser.add_argument("--arch", metavar="ARCH", help="fetch: the architecture they are for (amd64 unless given)")
+    parser.add_argument("--package", metavar="NAME", action="append", default=[], help="fetch: a package to fetch, with all it depends on")
+    parser.add_argument("--installed", metavar="FILE", action="append", default=[],
+                        help="fetch: a list of packages, a name a line, each fetched with all it depends on")
+    parser.add_argument("--dry-run", action="store_true", help="fetch: ask apt what would be downloaded, and download nothing")
 
 
 def _add_read_only_flags(parser):
@@ -169,9 +184,8 @@ def add_verbs(subparsers):
     p_stick = subparsers.add_parser("stick", allow_abbrev=False, help="put our tools on a drive for a machine with no network, or check them there")
     _add_stick_flags(p_stick)
     p_packages = subparsers.add_parser("packages", allow_abbrev=False,
-                                       help="check a folder of Ubuntu packages made for a machine with no network")
-    p_packages.add_argument("action", choices=["check"])
-    p_packages.add_argument("--packages", metavar="FOLDER", required=True, help="the folder of packages, with its SHA256SUMS")
+                                       help="make a folder of Ubuntu packages for a machine with no network, or check one")
+    _add_packages_flags(p_packages)
     p_readonly = subparsers.add_parser("read-only", allow_abbrev=False, help="make a machine's system disk read-only at every start, with a layer in memory over it")
     _add_read_only_flags(p_readonly)
     p_folder_links = subparsers.add_parser("folder-links", allow_abbrev=False, help="make folders on /data/work and links to them, so that what programs write there is kept")
@@ -272,6 +286,15 @@ def _wrong_packages(args):
     """What is wrong with packages' flags, in words; None if nothing."""
     if args.server or args.settings:
         return f"packages {args.action} works on a folder at this machine: it takes no --server and no --settings"
+    if args.action == "check":
+        for flag in ("--out", "--release", "--arch", "--package", "--installed", "--dry-run"):
+            if getattr(args, flag[2:].replace("-", "_")) not in (None, False, []):
+                return f"{flag} is for packages fetch"
+        return None if args.packages else "packages check needs --packages FOLDER"
+    if args.packages:
+        return "--packages is for packages check: fetch fills the folder --out names"
+    if not (args.out and args.release and (args.package or args.installed)):
+        return "packages fetch needs --out FOLDER, --release NAME and at least one --package NAME or --installed FILE"
     return None
 
 
@@ -354,7 +377,7 @@ def run_here(args, now):
     if args.verb == "stick":
         return _run_stick(args, now)
     if args.verb == "packages":
-        return serverpackages.check(args.packages)
+        return _run_packages(args, now)
     if args.verb == "read-only":
         return _run_read_only(args)
     if args.verb == "folder-links":
@@ -394,6 +417,12 @@ def _run_stick(args, now):
     if args.action == "fill":
         return serverstick.fill(args.to, args.expect, args.programs, args.commit, args.dry_run, now())
     return serverstick.check(args.to)
+
+
+def _run_packages(args, now):
+    if args.action == "fetch":
+        return serverpackages.fetch(args.out, args.release, args.arch or "amd64", args.package, args.installed, args.dry_run, now())
+    return serverpackages.check(args.packages)
 
 
 def _run_read_only(args):
