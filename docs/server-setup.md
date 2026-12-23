@@ -497,7 +497,8 @@ a name (small letters, digits and `+ . -`, with `:ARCHITECTURE` after it if any)
 
 It refuses with **exit 186**, nothing downloaded and FOLDER as it was, when: a name, the release or the architecture is not one; an
 `--installed` file cannot be read or names nothing; FOLDER is a file or is not empty, or its own folder is not there; a work folder is left
-from a fetch that was stopped (look at it and remove it); `apt-get`, `dpkg-deb` or the keyring is not there; the package lists cannot be
+from a fetch that was stopped (look at it and remove it), or the work folder cannot be made; `apt-get`, `dpkg-deb` or the keyring is not
+there; the account it runs as has no name; the package lists cannot be
 fetched (no network, or no such release); apt does not know a name or cannot meet what it needs. apt's own last lines are passed on, each
 after `apt-get:`. It fails with **exit 187**, leaving no finished folder, when the download fails, a downloaded file is not a package, FOLDER
 cannot be written, or the folder it wrote does not pass its own check.

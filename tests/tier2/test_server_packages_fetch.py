@@ -16,8 +16,6 @@ from conftest import STUBS
 
 from servertools import serverpackages, serversetup
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0
 MADE = "2027-01-15T08:00:00Z"
 REFUSED, FAILED, NOT_LISTED = 186, 187, 188
@@ -221,7 +219,6 @@ def test_one_name_is_one_name_and_one_package_one_package(world, capfd):
                                           f"{world.out} is made: on the machine with no network, give it as --packages FOLDER")
 
 
-@waiting
 def test_a_folder_named_from_where_we_stand_reaches_apt_as_a_whole_path(world, capfd, monkeypatch):
     monkeypatch.chdir(world.out.parent)
     assert serverpackages.fetch("packages", "resolute", "amd64", ["tlog", "auditd"], [], False, NOW) == 0
@@ -251,7 +248,6 @@ class Shared(io.RawIOBase):
         return len(data)
 
 
-@waiting
 def test_each_line_is_said_as_it_happens_so_a_log_both_streams_share_is_in_order(world, monkeypatch):
     log = []
     held_back = io.TextIOWrapper(io.BufferedWriter(Shared(log), 65536), encoding="utf-8")                   # as stdout is when it is a file
@@ -397,7 +393,6 @@ def test_a_machine_without_ubuntus_keyring_is_refused(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 def test_a_place_where_the_work_folder_cannot_be_made_is_refused(world, capfd):
     if os.geteuid() == 0:
         pytest.skip("root writes in every folder")
@@ -411,7 +406,6 @@ def test_a_place_where_the_work_folder_cannot_be_made_is_refused(world, capfd):
     assert world.nothing_made()
 
 
-@waiting
 def test_an_account_with_no_name_is_refused(world, capfd, monkeypatch):
     def no_name(number):
         raise KeyError(f"getpwuid(): uid not found: {number}")

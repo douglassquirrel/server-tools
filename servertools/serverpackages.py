@@ -36,7 +36,7 @@ class PackagesError(Exception):
 
 
 def _say(words):
-    print(f"server-setup: packages: {words}")
+    print(f"server-setup: packages: {words}", flush=True)      # at once: a log that both streams share stays in order, and shows a long step
 
 
 def _fail(words, code=NOT_LISTED):
@@ -238,13 +238,34 @@ def _sources(release, arch):
             f"deb {by} {security} {release}-security {PARTS}\n")
 
 
-def _apt(work, arch):
+def _user():
+    """The name of the account we run as, which apt is told to fetch as."""
+    try:
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except KeyError:
+        raise _Stop(REFUSED, f"this account (number {os.geteuid()}) has no name on this machine: apt cannot be run as it") from None
+
+
+def _prepare(work, out, release, arch):
+    """Make the work folder with what apt needs to find in it: its folders, an empty record of what is installed, the sources."""
+    try:
+        work.mkdir()
+        for part in WORK_PARTS:
+            (work / part).mkdir(parents=True)
+        (work / "status").write_text("", encoding="utf-8")
+        (work / "sources.list").write_text(_sources(release, arch), encoding="utf-8")
+    except OSError as error:
+        raise _Stop(REFUSED, f"{work} cannot be made: {error.strerror}: fetch keeps apt's own files there while it runs: nothing was "
+                             f"downloaded and {out} is as it was") from None
+
+
+def _apt(work, arch, user):
     """apt-get with files of its own in the work folder, one architecture, and nothing of this machine's: not its sources, not its settings, not
     its record of what is installed."""
     own = [f"Dir::State={work}/state", f"Dir::State::status={work}/status", f"Dir::Cache={work}/cache", f"Dir::Etc::sourcelist={work}/sources.list",
            "Dir::Etc::sourceparts=-", f"Dir::Etc::preferencesparts={work}/etc/preferences.d", f"Dir::Etc::main={work}/etc/none",
            f"Dir::Etc::parts={work}/etc/apt.conf.d", f"APT::Architecture={arch}", f"APT::Architectures={arch}", "Debug::NoLocking=1",
-           f"APT::Sandbox::User={pwd.getpwuid(os.geteuid()).pw_name}", "Acquire::Languages=none", "APT::Install-Recommends=false"]
+           f"APT::Sandbox::User={user}", "Acquire::Languages=none", "APT::Install-Recommends=false"]
     return ["apt-get", *(word for pair in own for word in ("-o", pair))]
 
 
@@ -314,14 +335,9 @@ def _write(out, archives, described, head):
                             "again") from None
 
 
-def _fetch(out, work, release, arch, names, dry_run, now):
+def _fetch(out, work, apt, release, arch, names, dry_run, now):
     untouched = f"nothing was downloaded and {out} is as it was"
     none_made = f"no folder was made, {out} is as it was"
-    for part in WORK_PARTS:
-        (work / part).mkdir(parents=True)
-    (work / "status").write_text("", encoding="utf-8")
-    (work / "sources.list").write_text(_sources(release, arch), encoding="utf-8")
-    apt = _apt(work, arch)
     depend = "it depends" if len(names) == 1 else "they depend"
     _say(f"asking apt for {_counted(len(names), 'name')} and all {depend} on, for {release} {arch}: the package lists first")
     done = _run([*apt, "-q", "-o", "APT::Update::Error-Mode=any", "update"])
@@ -358,16 +374,17 @@ def fetch(out, release, arch, packages, installed, dry_run, now):
     """Make the folder OUT of packages for RELEASE and ARCH: the names in PACKAGES and in each file of INSTALLED (a name a line), with all they
     depend on. 0 only when the folder is made and passes its own check; with dry_run, when apt has said what would come. The work folder beside
     OUT, where apt keeps its own files, is removed whatever happens."""
-    out = Path(out)
+    out = Path(os.path.abspath(out))           # apt reads a path that does not begin at / as one under its own folder, not ours
     work = out.with_name(out.name + ".fetching")
     try:
         names = _names(packages, installed)
         _refuse_unless_ready(out, work, release, arch)
+        apt = _apt(work, arch, _user())
     except _Stop as stop:
         return _fail(str(stop), stop.code)
     try:
-        work.mkdir()
-        return _fetch(out, work, release, arch, names, dry_run, now)
+        _prepare(work, out, release, arch)
+        return _fetch(out, work, apt, release, arch, names, dry_run, now)
     except _Stop as stop:
         return _fail(str(stop), stop.code)
     finally:
