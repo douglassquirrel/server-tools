@@ -186,7 +186,7 @@ SIGNALS = (signal.SIGINT, signal.SIGTERM)
 KEPT = {"file": None, "lock": threading.Lock()}
 GONE = set()
 RUN_CODES = {"stopped at limit": 122, "could not start": 123, "card stopped": 124, "gone": 127,
-             "stopped by card stop": 128}
+             "stopped by card stop": 128, "stopped, idle": 135}
 
 
 def on_signal(number, _frame):

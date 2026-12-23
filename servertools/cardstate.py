@@ -395,7 +395,8 @@ def ending_line(entry):
         extra = over_expected(entry, took_seconds)
         middle = {"stopped at limit": f"stopped at its limit at {when} after {took}{extra}",
                   "card stopped": f"stopped with card at {when} after {took}{extra}",
-                  "stopped by card stop": f"stopped by card stop at {when} after {took}{extra}"}.get(
+                  "stopped by card stop": f"stopped by card stop at {when} after {took}{extra}",
+                  "stopped, idle": f"stopped at {when} after {took}{extra}, being idle with another job waiting"}.get(
                       entry["how"], f"ended at {when} with exit {entry['exit']} after {took}{extra}")
     return f"{head} {middle}: {describe(entry)}"
 

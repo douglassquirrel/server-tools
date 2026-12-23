@@ -125,7 +125,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -216,6 +216,16 @@ card: job 1 ended with exit 0 after 0s.
   and started again from the beginning when the reservation ends. Carrying on from where it got
   is the command's own business. Without it, `card` says before the job starts that it cannot be
   stopped, and a reservation waits for it.
+- `--idle-check COMMAND`, with `--stoppable`: for a job that holds the card while what it serves may be doing nothing (a chat model
+  waiting for the next message). COMMAND is one argument, a program and its arguments as you would type them
+  (`--idle-check "llama-swap-job idle q27-fp8"`); card splits it into words and runs it **with no shell**, so nothing in it is
+  expanded. It must exit 0 when the job is idle and anything else when it is not or cannot tell. card runs it only while the job
+  runs **and another job waits that could start** if this one were not running (the queue's order, a reservation and the long-jobs
+  window decide that as always), at each look of its own, giving it 10 seconds. When it says idle, the job is stopped as for a
+  reservation and **ended, not put back**: `job 4 was idle and job 5 waits: it was stopped, and is not put back.`, exit 135; what it
+  served starts it again when it is next wanted. A check that cannot be run, or does not end in time, counts as not idle, and card
+  says so once. A job is never stopped on a doubt, and never while nobody waits. What "idle" means is the check's own business:
+  card looks at nothing of the job's.
 - `--no-wait`: if it cannot start at once, refuse (exit 121) rather than wait.
 - `--no-output`: the job's output goes nowhere: its stdout and stderr go to `/dev/null`, nothing of them is kept in `output/N.log` and nothing is copied to card's own
   streams (for a job that serves private words). Card's own lines about the job (queued, starts, ended) are said and kept as for any job, and its end is recorded as
@@ -2135,6 +2145,7 @@ run stopped before its end; `ning-server --help` lists them.
 | 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, or there is no release to go back to: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
 | 134 | `run`: refused, because root called card against a queue folder that belongs to another user (the account `miao`): a job started by root would run as root and leave root's files in that user's folders; nothing was queued (21 December 2026) | run card as that user: `sudo -n -u miao card run ...`, or from the Mac `server-card --run-as miao run ...` |
+| 135 | `run`: the job was idle (its own `--idle-check` said so) and was stopped for a waiting job; it is not put back (23 December 2026) | nothing: what the job served starts it again when it is next wanted |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
@@ -2198,6 +2209,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 23 December 2026: **`card run --stoppable --idle-check COMMAND` is new**: a job that holds the card while what it serves is doing nothing (a chat model nobody is using) no longer keeps other jobs waiting. While another job waits that could start, card runs the job's own check (a program and its arguments, as one argument; no shell); when it exits 0 the job is stopped and ended, not put back (new exit code 135), and the waiting job starts. Anything but exit 0 leaves the job running. A job without the flag is as before; so are reservations and the long-jobs window. For those who queue jobs behind such a job: nothing to change.
 - 23 December 2026: **`server-setup update --here --packages FOLDER` is new**: the deliberate update of a machine with no network, run at its own keyboard as root, from a folder of packages on a drive (made by `packages fetch`) and from nowhere else (`docs/server-setup.md`, "update"). The folder is checked first (exit 188); the OK is the typed word `update`; the hold is let go and put back; **it does not restart the machine: it says to.** Under the read-only layer it is refused (exit 244) with the order to follow. New exit code 185: refused before anything was changed (it needs root, or the read failed). `update` over ssh is as before.
 - 23 December 2026: **`server-setup driver install --packages FOLDER` is new**: the NVIDIA driver and its utilities come from a folder of packages on the server (made by `packages fetch`) and from nowhere else, with no network (`docs/server-setup.md`, "driver"). `ubuntu-drivers` is asked with the folder as apt's only source, so the driver chosen is one the folder offers; the folder is checked on the server first (exit 188) and a package of the driver that is not in it is named (exit 189), before the OK is asked. **A folder for the driver must hold the driver's own package, `nvidia-driver-NAME`, as well as the three that are installed**: name it to `packages fetch` too. Without the flag `driver install` is as before.
 - 23 December 2026: **`server-setup first-boot --packages FOLDER` is new**: the full upgrade, the packages named with `--package` and `ufw` come from a folder of packages on the server (made by `packages fetch`) and from nowhere else, with no network (`docs/server-setup.md`, "first-boot"). The folder is checked on the server first (exit 188) and a package that is not in it is named (exit 189), before the OK is asked; the number of upgrades it plans with is counted from the folder. Without the flag first-boot is unchanged. Mind the two flags: `--package NAME` names a package, `--packages FOLDER` the folder.

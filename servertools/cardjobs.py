@@ -20,6 +20,7 @@ from servertools.cardbase import (
     to_caller,
 )
 from servertools.cardgone import forget_gone_services, forget_silent_services
+from servertools.cardidle import gives_card_to
 from servertools.cardload import GaveWay, start_used, stop_unused
 from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
@@ -44,7 +45,8 @@ def new_job(state, args, now):
             "boot": cardstate.boot_id(),
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
-            "no_output": bool(getattr(args, "no_output", False))}
+            "no_output": bool(getattr(args, "no_output", False)),
+            **({"idle_check": args.idle_check} if getattr(args, "idle_check", None) else {})}
 
 
 def queue_owner(path):
@@ -286,6 +288,8 @@ def run_queued(folder, job, clock):
             f"({stop_signal()}).")
     elif outcome == "stopped by card stop":
         say(f"job {number} was stopped by card stop.")
+    elif outcome == "stopped, idle":
+        say(f"job {number} was idle and job {job['idle_for']} waits: it was stopped, and is not put back.")
     else:
         say(f"job {number} ended with exit {code} after "
             f"{format_duration(clock.now() - job['started'])}.")
@@ -372,8 +376,8 @@ def end_leftovers(child, number, grace, clock):
 
 
 def watch(folder, job, child, clock):
-    """Wait for the job to end, stopping it at its limit, for card stop or for a reservation;
-    (outcome, code)."""
+    """Wait for the job to end, stopping it at its limit, for card stop, for a reservation, for a short job by day, or,
+    idle, for any job that waits; (outcome, code)."""
     grace = folder.conf["GRACE"]
     while True:
         code = clock.wait_for(child, POLL)
@@ -392,6 +396,9 @@ def watch(folder, job, child, clock):
         job["gave_way_to"] = gives_way_to(state, folder.conf, job, clock.now())
         if job["gave_way_to"] is not None:
             return "gave way", stop(child, job["id"], grace, clock)
+        job["idle_for"] = gives_card_to(state, folder.conf, job, clock.now())
+        if job["idle_for"] is not None:
+            return "stopped, idle", stop(child, job["id"], grace, clock)
 
 
 def put_back(folder, number, clock, requeued=True):

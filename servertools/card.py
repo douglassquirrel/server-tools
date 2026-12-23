@@ -24,6 +24,7 @@ from servertools.cardbase import (
     say,
 )
 from servertools.cardfree import command_free
+from servertools.cardidle import parse_check
 from servertools.cardjobs import (
     check_name,
     command_run,
@@ -70,7 +71,8 @@ EXIT_CODES = """exit codes:
   131  the queue's folder, or a file in it, cannot be read or written by card's user
   132  install-release: the release file is refused or cannot be read, or it is older than the current one and --allow-older was not given (nothing was changed)
   133  install-release: the release could not be put in its folder, or current could not be switched
-  134  run: refused, because root called it against a queue that belongs to another user (nothing was queued)"""
+  134  run: refused, because root called it against a queue that belongs to another user (nothing was queued)
+  135  the job was idle and was stopped for a waiting job (run --idle-check); it is not put back"""
 
 
 def build_parser():
@@ -93,6 +95,9 @@ def build_parser():
                      help="the time the job is expected to take, at most its limit (default: the limit)")
     run.add_argument("--stoppable", action="store_true",
                      help="it may be stopped for a reservation and started again after")
+    run.add_argument("--idle-check", metavar="COMMAND",
+                     help="with --stoppable: a program and its arguments, as one argument, that exits 0 when the job is idle; while "
+                          "another job waits that could start, card runs it (with no shell) and ends an idle job at once, not putting it back")
     run.add_argument("--no-wait", action="store_true",
                      help="if it cannot start at once, refuse instead of waiting")
     run.add_argument("--name", help="(needed) a very short name for the job, 1 to 40 characters, shown with its "
@@ -201,6 +206,7 @@ def parse(argv):
                             "card run --who NAME --name TEXT --limit DURATION -- COMMAND", 2)
         args.limit = parse_duration(args.limit)
         _check_run_expect(args)
+        args.idle_check = parse_check(args.idle_check, args.stoppable)
         if args.name is None:
             raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
                             'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '

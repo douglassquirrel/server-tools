@@ -13,8 +13,6 @@ from conftest import START, STUBS, card_main, other_job, read_state
 
 from servertools import cardstate
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 CHECK = str(STUBS / "idle-check")
 JOB = str(STUBS / "long-first-time")
 STOPPED = "card: job 1 was idle and job 2 waits: it was stopped, and is not put back."
@@ -70,7 +68,6 @@ def job_lines(capsys):
 
 # Idle, and another job waits: stopped and ended.
 
-@waiting
 def test_an_idle_stoppable_job_is_stopped_and_ended_when_another_job_waits(clock, folder, idle, stand_in_process, capsys):
     idle.says(0)
     seen = {}
@@ -84,7 +81,6 @@ def test_an_idle_stoppable_job_is_stopped_and_ended_when_another_job_waits(clock
     assert seen["jobs"][0]["idle_check"] == [CHECK, "q27-fp8"]
 
 
-@waiting
 def test_its_end_is_worded_in_the_jobs_record(clock, folder, idle, stand_in_process):
     idle.says(0)
     another_waits(clock, folder, idle, stand_in_process)
@@ -93,7 +89,6 @@ def test_its_end_is_worded_in_the_jobs_record(clock, folder, idle, stand_in_proc
     assert "stopped at 08:00Z after " in line and ", being idle with another job waiting: " in line
 
 
-@waiting
 def test_the_checks_words_reach_it_as_they_are_with_no_shell(clock, folder, idle, stand_in_process):
     idle.says(0)
     another_waits(clock, folder, idle, stand_in_process)
@@ -103,7 +98,6 @@ def test_the_checks_words_reach_it_as_they_are_with_no_shell(clock, folder, idle
 
 # Not stopped: the job runs on to its limit (exit 122).
 
-@waiting
 @pytest.mark.parametrize("answer", [1, 3, 124])
 def test_a_job_that_is_not_idle_or_cannot_tell_runs_on(clock, folder, idle, stand_in_process, capsys, answer):
     idle.says(answer)
@@ -113,14 +107,12 @@ def test_a_job_that_is_not_idle_or_cannot_tell_runs_on(clock, folder, idle, stan
     assert [(entry["id"], entry["how"]) for entry in read_state(folder)["ended"]] == [(1, "stopped at limit")]
 
 
-@waiting
 def test_with_no_job_waiting_the_check_is_never_run(clock, folder, idle):
     idle.says(0)
     assert run(clock, folder) == 122
     assert idle.calls() == []
 
 
-@waiting
 def test_a_waiting_job_that_may_not_start_does_not_have_the_check_run(clock, folder, idle, stand_in_process):
     idle.says(0)
     assert card_main(clock, "--dir", str(folder), "reserve", "1h") == 0          # for the owner, ana, whose own job runs on
@@ -129,7 +121,6 @@ def test_a_waiting_job_that_may_not_start_does_not_have_the_check_run(clock, fol
     assert idle.calls() == []
 
 
-@waiting
 def test_a_check_that_cannot_be_run_is_not_idle_and_is_said_once(clock, folder, idle, stand_in_process, capsys):
     another_waits(clock, folder, idle, stand_in_process)
     assert run(clock, folder, check="/nowhere/idle-check q27-fp8") == 122
@@ -137,7 +128,6 @@ def test_a_check_that_cannot_be_run_is_not_idle_and_is_said_once(clock, folder, 
     assert said == ["card: job 1: its idle check cannot be run (/nowhere/idle-check: No such file or directory): the job is taken as not idle."]
 
 
-@waiting
 def test_a_check_that_does_not_end_in_time_is_not_idle_and_is_said_once(clock, folder, idle, stand_in_process, capsys, monkeypatch):
     monkeypatch.setattr(__import__("servertools.cardidle", fromlist=["x"]), "LIMIT", 0.3)
     idle.says("hang")
@@ -155,7 +145,6 @@ def test_a_stoppable_job_with_no_check_runs_on_as_today(clock, folder, idle, sta
 
 # The flag.
 
-@waiting
 @pytest.mark.parametrize("check, stoppable, words", [
     (f"{CHECK} q27-fp8", False, "card: --idle-check is for a job that may be stopped: add --stoppable"),
     ("", True, "card: --idle-check needs the check's command, a program and its arguments, as one argument"),
@@ -167,7 +156,6 @@ def test_a_check_that_cannot_be_is_refused_and_nothing_is_queued(clock, folder, 
     assert not idle.mark.exists()
 
 
-@waiting
 def test_the_help_names_the_flag_and_the_exit_code(clock, capsys):
     assert card_main(clock, "run", "--help") == 0
     assert "--idle-check COMMAND" in capsys.readouterr().out
