@@ -60,4 +60,5 @@ def test_on_a_plain_disk_each_goes_on_and_driver_list_works_under_the_layer(site
 
 
 def test_the_help_says_the_exit_code():
-    assert ("  244  read-only on or off: refused: nothing was changed; update, driver install or first-boot: refused while the system disk is read-only\n") in serversetup.EXIT_CODES
+    # the whole line: test_server_setup_help_codes.py
+    assert "\n  244  read-only on or off: refused: nothing was changed; update, driver install" in serversetup.EXIT_CODES
