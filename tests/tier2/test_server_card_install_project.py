@@ -261,7 +261,6 @@ def test_server_tools_own_install_is_never_written_over_by_a_checkout(site, claw
     ["--who", WHO, "--checkout"],
     ["--who", WHO, "--checkout", "somewhere", "--keep"],
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_install_refuses_arguments_it_does_not_take_naming_both_forms(site, claw, tmp_path, capfd, arguments):
     assert server_card("install", *arguments) == 2
     assert capfd.readouterr().err == USAGE

@@ -7,7 +7,6 @@ the server's disk; its name has a space and an apostrophe in it."""
 import os
 import re
 
-import pytest
 from conftest import FIRST, SECOND, STUBS, git_calls
 
 from servertools import servercard
@@ -138,7 +137,6 @@ def test_a_server_it_cannot_reach_is_143(site, install, capfd):
     assert "server-card: cannot reach server gex (ssh exit 255)" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_install_takes_no_other_argument(site, install, capfd):
     assert server_card("install", "--keep") == 2
     assert capfd.readouterr().err == (

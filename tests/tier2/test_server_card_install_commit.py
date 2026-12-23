@@ -88,7 +88,6 @@ def test_the_ref_goes_to_git_as_one_argument_as_given(site, install, tmp_path):
     ["--commit", "a", "extra"],            # anything else
     ["--commit=a"],                        # not this form
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_arguments_install_does_not_take_are_refused_before_git_or_ssh(site, install, tmp_path, capfd, args):
     assert server_card("install", *args) == 2
     assert capfd.readouterr().err == USAGE

@@ -26,8 +26,9 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
   143  the server cannot be reached (it may be stopped); server-card never starts a server
   144  install, bundle: it could not be done (the message says why)"""
 
-INSTALL_USAGE = ("server-card: install takes only --dry-run, --commit REF and --who PROJECT --checkout FOLDER: "
-                 "server-card install [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
+INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT "
+                 "--checkout FOLDER: server-card install [--who PROJECT --checkout FOLDER] [--commit REF] "
+                 "[--sudo] [--dry-run]")
 PROJECT_NAME = servers.NAME
 
 
