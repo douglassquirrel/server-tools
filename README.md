@@ -352,7 +352,8 @@ card: the reservation for ana is ended.
 ### card usage
 
 Each job that ran, and each reservation when it ends, adds a line to `usage.log` in the folder:
-who, from, to. `usage [--since YYYY-MM-DD] [--json]` sums the finished use by name, to share the
+who, from, to. A job that is stopped and put back in the queue (for a reservation, or for a short job by day) adds a
+line for each time it ran; its times are added, and it is counted once. `usage [--since YYYY-MM-DD] [--json]` sums the finished use by name, to share the
 server's cost; a job run during its own project's reservation counts under both. Reads only.
 
 ```
@@ -812,7 +813,7 @@ server-card [--settings FILE] [--server NAME] [--run-as USER] VERB [card's own a
 ```
 
 Run on the Mac, so a project takes and releases the card on a server without writing ssh. VERB is
-one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `usage`, `stop`, `services`, `cancel-stop`, `window` and `free` (or `install` and `bundle`, server-card's own: below); its arguments are
+one of `card`'s own: `status`, `reserve`, `release`, `run`, `wait`, `log`, `usage`, `stop`, `services`, `cancel-stop`, `window` and `free` (or `install` and `bundle`, server-card's own: below); its arguments are
 passed to `card` on the server exactly as given, and `card`'s output and exit code come back.
 
 **`--run-as USER`** (21 December 2026; qiang's ask at Squirrel's word, bernstein's mail of 22:16Z; written by Miao, task 181): card is run on the server as that user, as `sudo -n -u USER -- CARD ARGUMENTS` (card itself, with no `sh -c`: on Miao the sudoers rule names card alone), so the job card starts, its output and its files are USER's, not the login's. It is needed because `card run` called by root against a queue that `miao` owns is refused (exit 134). Given before the verb; a name that is not 1 to 31 of a-z, 0-9, _ and -, beginning with a letter, is refused before any connection (exit 2), and so is `--run-as` with `install` or `bundle`. Without it nothing changes. `server-card` now also refuses a shortened flag (exit 2).
@@ -824,6 +825,7 @@ server-card release --who film-director --free
 server-card status
 server-card usage --since 2026-12-01
 server-card wait 7 --output
+server-card log 7
 server-card stop 7 --who film-director
 server-card services --check comfyui
 server-card cancel-stop --who local-llm-trial
@@ -2246,6 +2248,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 23 December 2026: **`card usage` counts the time a job ran before it was stopped and put back in the queue** (for a reservation, or for a short job by day); that time was left out before. `usage.log` has a line for each time such a job ran, with the same `id`, and `card usage` counts the job once. Time lost before the server has this release stays lost.
+- 23 December 2026: **`server-card log JOB` is new**: card's own `log` on the server, so a job's kept output is read from the Mac at once, whether the job waits, runs or has ended.
 - 23 December 2026: **`server-copy put` of a folder that holds a read-only folder (mode 555, say) now works for a user on the server who is not root** (`--run-as miao`): it ended in exit 156 before, part of the files copied, because the Mac's `tar` packs a folder's files some way after the folder and the server's had by then set its mode. The server's `tar` is now told to set folders' modes last (`--delay-directory-restore`, GNU tar's own option).
 - 23 December 2026: **`card log JOB` and `card wait JOB --output` say the same plain line and exit 131 also where card's user may not enter the folder `output/` at all**; that still ended in a Python traceback.
 - 23 December 2026: **which server a command uses is now decided in one place for all nine commands that reach one**: the rule, the words and the exit codes are as they were, but for `server-job` with a settings file that names no server, which now says `server-job: FILE names no server` as the others do (exit 200, as before).

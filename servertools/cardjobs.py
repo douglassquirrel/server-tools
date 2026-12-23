@@ -31,6 +31,7 @@ from servertools.cardstate import (
     label,
     looking,
     no_such_job,
+    note_use,
     record_end,
     why_waiting,
 )
@@ -417,13 +418,16 @@ def watch(folder, job, child, clock):
 
 def put_back(folder, number, clock, requeued=True, ran=True):
     """Put a stopped job back in the queue: at its head after a reservation (the reservation is returned), or among
-    the long jobs after giving way to a short one by day."""
-    with folder.changing(clock.now()) as state:
+    the long jobs after giving way to a short one by day. Logs any time it had run."""
+    now = clock.now()
+    with folder.changing(now) as state:
         job = next(other for other in state["jobs"] if other["id"] == number)
+        if job["started"] is not None:
+            note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"], "to": now})
         job["state"], job["started"], job["requeued"] = "waiting", None, requeued
         if ran:
             job["ran"] = True
-        return active_reservation(state, clock.now())
+        return active_reservation(state, now)
 
 
 def command_stop(folder, args, clock):

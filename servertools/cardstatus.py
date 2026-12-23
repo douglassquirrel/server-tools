@@ -217,6 +217,27 @@ def kept_output(folder, number):
         raise CardError(f"card: cannot read job {number}'s kept output, {path} ({why}): {PERMISSION_HOW}", 131) from None
 
 
+def sum_uses(uses, since):
+    """Sum card's log of use by name, counting each job once however often it ran."""
+    by = {}
+    seen_jobs = set()
+    for use in uses:
+        start = use["from"] if since is None else max(use["from"], since)
+        if use["to"] <= start:
+            continue
+        sums = by.setdefault(use["who"], {"jobs": 0, "job_count": 0, "reserved": 0, "reservation_count": 0})
+        time_key, count_key = (("jobs", "job_count") if use["kind"] == "job" else ("reserved", "reservation_count"))
+        sums[time_key] += use["to"] - start
+        if count_key == "reservation_count":
+            sums[count_key] += 1
+        else:
+            key = (use["who"], use["id"])
+            if key not in seen_jobs:
+                seen_jobs.add(key)
+                sums[count_key] += 1
+    return by
+
+
 def command_usage(folder, args, clock):
     """card usage: the card's finished use, summed by name, from the log of use. Reads only."""
     since = None
@@ -229,17 +250,7 @@ def command_usage(folder, args, clock):
     path = folder.path / "usage.log"
     uses = ([json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             if path.exists() else [])
-    by = {}
-    for use in uses:
-        start = use["from"] if since is None else max(use["from"], since)
-        if use["to"] <= start:
-            continue
-        sums = by.setdefault(use["who"], {"jobs": 0, "job_count": 0, "reserved": 0,
-                                          "reservation_count": 0})
-        time_key, count_key = (("jobs", "job_count") if use["kind"] == "job"
-                               else ("reserved", "reservation_count"))
-        sums[time_key] += use["to"] - start
-        sums[count_key] += 1
+    by = sum_uses(uses, since)
     if args.json:
         print(json.dumps({"since": args.since, "by": by}))
         return 0

@@ -9,10 +9,7 @@ from test_card_usage import usage_lines, write_usage
 
 from servertools import card, cardjobs
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@waiting
 @pytest.mark.parametrize("requeued", [True, False])     # after a reservation; after giving way to a short job
 def test_putting_a_job_back_logs_the_time_it_ran(folder, clock, requeued):
     write_state(folder, [waiting_job(1, started=START - 600)], next_number=2)
@@ -27,7 +24,6 @@ def test_a_job_put_back_before_it_had_started_logs_nothing(folder, clock):
     assert not (folder / "usage.log").exists()
 
 
-@waiting
 def test_a_job_that_ran_twice_has_a_line_for_each_time_and_the_reservation_between(clock, folder, mark, capsys):  # noqa: F811
     clock.at(3, reserve_once_begun(clock, folder, mark))
     assert run_stoppable(clock, folder) == 0
@@ -38,7 +34,6 @@ def test_a_job_that_ran_twice_has_a_line_for_each_time_and_the_reservation_betwe
     assert first["from"] == START and first["from"] < first["to"] <= second["from"] <= second["to"]
 
 
-@waiting
 def test_usage_adds_the_times_of_a_job_that_ran_twice_and_counts_it_once(clock, folder, capsys):
     write_usage(folder,
                 {"kind": "job", "who": "film", "id": 1, "from": START, "to": START + 600},
@@ -54,7 +49,6 @@ def test_usage_adds_the_times_of_a_job_that_ran_twice_and_counts_it_once(clock, 
         "  voices: jobs 1m (1), reserved 0s (0)\n")
 
 
-@waiting
 def test_usage_as_json_counts_such_a_job_once_too(clock, folder, capsys):
     write_usage(folder,
                 {"kind": "job", "who": "film", "id": 1, "from": START, "to": START + 600},
