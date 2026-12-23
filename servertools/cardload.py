@@ -355,7 +355,28 @@ def _start_one_service(folder, job, service, name, clock):
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})
         loaded[name] = {"since": now, "job": job["id"]}
+        _mark_starting(state, job["id"], name)
+    try:
+        _start_and_wait(folder, job, service, name, clock)
+    finally:
+        with folder.changing(clock.now()) as state:
+            _mark_starting(state, job["id"], None)
 
+
+def _mark_starting(state, number, name):
+    """Write in the job's own entry the service it is starting now, or take the mark away (name None). While the mark is
+    there the service is on the loaded record but does not answer yet, and the check made when another job is queued
+    (cardgone.forget_silent_services) leaves it alone."""
+    for other in state.get("jobs", []):
+        if other["id"] == number:
+            if name is None:
+                other.pop("starting", None)
+            else:
+                other["starting"] = name
+
+
+def _start_and_wait(folder, job, service, name, clock):
+    """Run the service's START and wait for it to answer. Raises CardError on failure."""
     if folder.conf.get("SCOPE") is True and "sandbox" not in service:
         _ensure_linger(job["id"])
 

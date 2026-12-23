@@ -14,11 +14,18 @@ def forget_gone_services(folder, job, clock):
 
 
 def forget_silent_services(folder, job, clock):
-    """When a job is queued: for every service on the loaded record, whether or not the job uses it, if its HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
+    """When a job is queued: for every service on the loaded record, whether or not the job uses it, but one a running job is still starting, if its HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
     if not folder.conf.get("SERVICES"):
         return []
-    names = list(folder.load().get("loaded", {}).keys())
+    record = folder.load()
+    starting = _being_started(record)
+    names = [name for name in record.get("loaded", {}) if name not in starting]
     return _forget(folder, job, clock, names)
+
+
+def _being_started(record):
+    """The services a job running now is still starting (cardload marks the job): on the record, and not answering yet."""
+    return {job["starting"] for job in record.get("jobs", []) if job.get("state") == "running" and job.get("starting")}
 
 
 def _forget(folder, job, clock, names):

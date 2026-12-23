@@ -547,7 +547,9 @@ card: job 10: SCOPE=user in card.conf cannot start standin-a: miao's user manage
 
 **A service that has gone is taken off card's record.** When a job is queued, card asks HEALTH of every service on its record of loaded
 services. When a job ends, it asks the services that job used or kept. One whose HEALTH says twice, 2 seconds apart, that nothing answers is
-taken off the record, and the job's output says so. Then `card status` no longer lists it, and the next job that uses it starts it again:
+taken off the record, and the job's output says so. A service that a running job is still starting is left alone when another job is
+queued: it is on the record from the moment card starts it, and does not answer until it is up. Once a service is taken off, `card status`
+no longer lists it, and the next job that uses it starts it again:
 
 ```
 card: job 8: standin-a is gone (HEALTH says nothing answers): taken off the loaded record.
@@ -2196,6 +2198,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 23 December 2026: **card no longer takes a service off its record while another job is still starting it.** A job queued while a running job's service was starting (a big model takes minutes) got no answer from that service's HEALTH and said "is gone (HEALTH says nothing answers): taken off the loaded record"; `card status` then showed the service as "not started by card", without the job that started it or since when. Now card marks the running job while it starts a service (`starting` in the job's entry of `state.json`, there only during the start), and the check made when a job is queued passes over that service. Nothing to change in how card is called; a program that reads `state.json` may see the new key.
 - 23 December 2026: **`server-job --here` run by a service account with linger (such as `miao`) runs in that account's own systemd manager**, with no sudo. A program running as `miao`, such as a page, can now start and stop its own runs. Root, accounts without linger and `--run-as` are as before. Runs started before this are read as before. See "server-job".
 - 23 December 2026: **New command `ning-server`**, which starts, stops and looks at a server on Nebius, as `vmiao-server` does on AWS. It works through Nebius's own `nebius` tool and a service account's key held in a secret set. A stop is always asked of Nebius. See "ning-server". It has not yet been run against Nebius: the service account and the secret set come first.
 - 22 December 2026: **A settings file may name a default server**: `default = NAME` under `[project]`. With several servers in the file, a command given no `--server` uses that one, where it asked which before. It must name a server of the file. See "The settings file". `vmiao-server` also refuses a shortened flag now (exit 2), as every other command does.

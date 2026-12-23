@@ -19,8 +19,6 @@ import pytest
 from conftest import card_main, end, other_job, read_state, stand_in_process, write_state  # noqa: F401  (fixtures)
 from test_card_gone import gone_lines, marks, service, services, write_service  # noqa: F401  (fixtures)
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def another_job_is_starting(folder, process, name):
     """The record as another card process leaves it while its job 1 starts `name`: the job running and marked, the service on the loaded record."""
@@ -45,7 +43,6 @@ def the_other_job_ends(clock, marks, process, after=10):
     clock.at(after, action)
 
 
-@waiting
 def test_a_service_another_running_job_is_still_starting_stays_on_the_record(clock, folder, services, marks, stand_in_process, capsys):
     another_job_is_starting(folder, stand_in_process, "alpha")      # alpha does not answer yet
     the_other_job_ends(clock, marks, stand_in_process)
@@ -89,7 +86,6 @@ def copying_start(folder, marks):
     return marks / "at-start.json"
 
 
-@waiting
 def test_while_a_service_starts_the_jobs_entry_names_it(clock, folder, copying_start):
     assert run(clock, folder, "true", uses="alpha") == 0
     at_start = json.loads(copying_start.read_text(encoding="utf-8"))
