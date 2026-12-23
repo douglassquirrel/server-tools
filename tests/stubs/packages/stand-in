@@ -1,5 +1,6 @@
 #!/bin/sh
-# Stand-in for apt-get and dpkg-deb in the tests of server-setup packages fetch (each a link to this file, on PATH only in those tests). It reaches no
+# Stand-in for apt-get and dpkg-deb in the tests of server-setup packages fetch and of --packages FOLDER (each a link to this file, on PATH only in
+# those tests). It reaches no
 # network and installs nothing. The test's world is the folder $PACKAGES_TEST_DIR. Each call goes to its file calls: the program's name on a line, then
 # each argument on a line of its own after two spaces. With NAME.code there, that step says NAME.err on stderr and exits with that code, having done
 # nothing more (NAME: update, uris, download, dpkg-deb).
@@ -7,6 +8,8 @@
 #       empty, not empty or missing, and in language-seen the LC_ALL it was run with.
 #   apt-get ... --print-uris install -- NAMES: prints the file uris, as apt's own list of what it would download.
 #   apt-get ... install -- NAMES: copies every file of pool/ into archives/ of the cache folder it was given, as a download would.
+#   apt-get ... -s install -- NAMES: a simulated install: says `Inst NAME (stand-in)` for each name when every name has a file NAME_* in pool/;
+#       with one that has none, says nothing on stdout and fails as apt does for a package it cannot find (step simulate).
 #   dpkg-deb -f FILE: prints control/NAME for the file's name; with none there, fails as dpkg-deb does on a file that is not a package.
 PATH=/usr/bin:/bin
 d=$PACKAGES_TEST_DIR; name=${0##*/}
@@ -19,9 +22,9 @@ if [ "$name" = dpkg-deb ]; then
   if [ ! -e "$control" ]; then echo "dpkg-deb: error: '$2' is not a Debian format archive" >&2; exit 2; fi
   cat "$control"; exit 0
 fi
-verb=install; names=no
+verb=install; names=no; wanted=; simulated=no
 for a in "$@"; do
-  if [ "$names" = yes ]; then continue; fi
+  if [ "$names" = yes ]; then wanted="$wanted $a"; continue; fi
   case "$a" in
     --) names=yes ;;
     Dir::Cache=*) cache=${a#Dir::Cache=} ;;
@@ -29,13 +32,18 @@ for a in "$@"; do
     Dir::State::status=*) status=${a#Dir::State::status=} ;;
     update) verb=update ;;
     --print-uris) verb=uris ;;
+    -s) simulated=yes ;;
   esac
 done
+if [ "$simulated" = yes ]; then verb=simulate; fi
 case "$verb" in
   update) cp "$sources" "$d/sources-seen"
     if [ -s "$status" ]; then echo "not empty"; elif [ -e "$status" ]; then echo empty; else echo missing; fi > "$d/status-seen"
     echo "${LC_ALL:-unset}" > "$d/language-seen"
     fail update; echo "Reading package lists..." ;;
   uris) fail uris; cat "$d/uris" ;;
+  simulate) fail simulate
+    for n in $wanted; do ls "$d/pool/${n}_"* >/dev/null 2>&1 || { echo "E: Unable to locate package $n" >&2; exit 100; }; done
+    for n in $wanted; do echo "Inst $n (stand-in)"; done ;;
   install) fail download; mkdir -p "$cache/archives/partial"; cp "$d/pool/"* "$cache/archives/"; echo "Download complete and in download only mode" ;;
 esac
