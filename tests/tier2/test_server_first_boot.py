@@ -277,6 +277,6 @@ def test_a_shortened_flag_is_refused(site, answers, dialog, capfd):
 def test_help_names_the_verb_and_its_exit_codes(capfd):
     assert serversetup.main(["--help"]) == 0
     out = capfd.readouterr().out
-    assert "first-boot [--package NAME]... [--dry-run]" in out
+    assert "first-boot [--package NAME]... [--packages FOLDER] [--dry-run]" in out
     for code in ("231", "232", "233"):
         assert f"  {code}  first-boot" in out

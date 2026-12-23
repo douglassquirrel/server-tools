@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from servertools import serverdriver, serverhold, serverplace
+from servertools import serverdriver, serverfromfolder, serverhold, serverplace
 
 TIME_LIMIT = 120
 CHANGE_TIME_LIMIT = 3600
@@ -64,6 +64,9 @@ apt-get purge -y snapd $apt >/dev/null
 printf '%s\\n' "# server-tools' server-setup first-boot: snapd is kept out; remove this file to allow it again." \\
   'Package: snapd' 'Pin: release *' 'Pin-Priority: -10' > {SNAPD_FILE}
 """
+# With --packages FOLDER: the folder made apt's only source, in place of the fetch; from then on every apt-get of the change sees nothing else.
+FROM_FOLDER = ("".join(f"{line}\n" for line in serverfromfolder.SOURCE) + f"{serverfromfolder.UPDATE} >/dev/null\n" + 'apt="$apt $from"\n')
+FETCH_FROM_FOLDER = "reading the index of the folder of packages"
 STEPS = {"updates": "turning automatic updates off", "fetch": "fetching the package lists", "snapd": "removing snapd",
          "upgrade": "the upgrade", "packages": "installing the packages", "ufw": "turning the firewall on"}
 
@@ -173,8 +176,9 @@ def counted(number, thing):
     return f"{number} {thing}" if number == 1 else f"{number} {thing}s"
 
 
-def would_lines(facts, steps):
-    """The dry run's lines, one a step."""
+def would_lines(facts, steps, folder=None):
+    """The dry run's lines, one a step. With a folder of packages on the server, the upgrade and the packages come from it alone."""
+    alone = f" (from {folder} on the server alone)"
     lines = []
     if "updates" in steps:
         timers = f", and {counted(len(facts['timers']), 'timer')}: {', '.join(facts['timers'])}" if facts["timers"] else ""
@@ -182,9 +186,10 @@ def would_lines(facts, steps):
     if "snapd" in steps:
         lines.append(f"would remove snapd and keep it out (our file {SNAPD_FILE}): no snap needs it")
     if "upgrade" in steps:
-        lines.append(f"would upgrade {counted(facts['upgrades'], 'package')} (by the package lists as last fetched; it fetches them first)")
+        lines.append(f"would upgrade {counted(facts['upgrades'], 'package')}"
+                     + (alone if folder else " (by the package lists as last fetched; it fetches them first)"))
     if "packages" in steps:
-        lines.append(f"would install {counted(len(missing(facts)), 'package')}: {', '.join(missing(facts))}")
+        lines.append(f"would install {counted(len(missing(facts)), 'package')}: {', '.join(missing(facts))}{alone if folder else ''}")
     if "ufw" in steps:
         line = f"would turn the firewall on: ssh in from {home_network(facts)} only, all other connections in denied"
         if facts.get("ufwpkg", "")[1:2] != "i":
@@ -210,16 +215,17 @@ def question(name, facts, steps):
     return f"Set up {name} for use? It {said}. It does not reboot."
 
 
-def change_script(facts, steps):
-    """The change, as one shell script; its arguments are the packages to install. Each step says when it is done."""
-    parts = [START]
+def change_script(facts, steps, from_folder=False):
+    """The change, as one shell script; its arguments are the packages to install. Each step says when it is done. With from_folder its first
+    argument is a folder of packages on the server, which is then apt's only source: the package lists are not fetched from the network."""
+    parts = [START, "packages=$1; shift\n"] if from_folder else [START]
     if "updates" in steps:
         parts.append(UPDATES_OFF)
         if facts["timers"]:
             parts.append(f"systemctl disable --now {' '.join(facts['timers'])} >/dev/null 2>&1\n")
         parts.append("echo '@@did@@ updates'\n")
     if "upgrade" in steps or "packages" in steps or ("ufw" in steps and facts.get("ufwpkg", "")[1:2] != "i"):
-        parts += [FETCH, "echo '@@did@@ fetch'\n"]
+        parts += [FROM_FOLDER if from_folder else FETCH, "echo '@@did@@ fetch'\n"]
     if "snapd" in steps:
         parts += [SNAPD_OUT, "echo '@@did@@ snapd'\n"]
     if "upgrade" in steps:
@@ -275,9 +281,9 @@ def summary(facts):
 class _Run(serverplace.Place):
     """One run against one server: its calls and its lines."""
 
-    def __init__(self, settings, server, name, packages):
+    def __init__(self, settings, server, name, packages, folder=None):
         super().__init__(name, settings, server)
-        self.packages = packages
+        self.packages, self.folder = packages, folder
 
     def read(self):
         """The facts and 0, or None and the exit code, said."""
@@ -308,7 +314,8 @@ class _Run(serverplace.Place):
 
     def change(self, facts, steps):
         """Run the change; 0, or the exit code, said."""
-        code, out, err = self.ask(change_script(facts, steps), self.packages, CHANGE_TIME_LIMIT)
+        words = [self.folder, *self.packages] if self.folder else self.packages
+        code, out, err = self.ask(change_script(facts, steps, bool(self.folder)), words, CHANGE_TIME_LIMIT)
         if code is None or code == 255:
             return self.fail("first-boot: the server stopped answering during the change: it may still be going on; run first-boot "
                              "--dry-run in a few minutes", 203)
@@ -316,7 +323,8 @@ class _Run(serverplace.Place):
             return 0
         did = re.findall(r"^@@did@@ ([a-z]+)$", out, re.MULTILINE)
         failed = next((step for step in steps_in_script(steps, facts) if step not in did), steps[-1])
-        return self.fail(f"first-boot: {STEPS[failed]} failed on the server (exit {code}): {serverplace.last_line(err)}; done before it: "
+        what = FETCH_FROM_FOLDER if failed == "fetch" and self.folder else STEPS[failed]
+        return self.fail(f"first-boot: {what} failed on the server (exit {code}): {serverplace.last_line(err)}; done before it: "
                          f"{', '.join(did) or 'nothing'}; run first-boot again to go on", 232)
 
 
@@ -338,26 +346,43 @@ def ask_ok(words):
     return False, f"the dialog could not be shown ({serverplace.last_line(done.stderr)})"
 
 
-def first_boot(settings, server, name, packages=(), dry_run=False):
-    """Make the fresh server ready; the exit code."""
+def _look_at_folder(run, facts):
+    """Look at the folder of packages on the server for what would be installed; 0, the facts then holding the folder's count of upgrades."""
+    names = missing(facts) + (["ufw"] if ufw_wanted(facts) and facts.get("ufwpkg", "")[1:2] != "i" else [])
+    code, found = serverfromfolder.look(run, "first-boot", run.folder, names, 232)
+    if code == 0:
+        facts["upgrades"] = found["upgrades"]
+    return code
+
+
+def first_boot(settings, server, name, packages=(), dry_run=False, folder=None):
+    """Make the fresh server ready; the exit code. With folder (a folder of packages on the server), the upgrade, the packages and ufw come
+    from it alone."""
     for package in packages:
         if not PACKAGE.fullmatch(package):
             print(f"server-setup: --package: '{package}' is not a package name", file=sys.stderr)
             return 2
-    run = _Run(settings, server, name, list(packages))
+    if folder is not None and serverfromfolder.wrong_folder(folder):
+        print(f"server-setup: {serverfromfolder.wrong_folder(folder)}", file=sys.stderr)
+        return 2
+    run = _Run(settings, server, name, list(packages), folder)
     facts, code = run.read()
     if facts is None:
         return code
     if facts["hold"] == "yes":
         return run.fail("first-boot: the hold is on, so this is no longer a first boot: use server-setup update; nothing was changed", 231)
     run.say(f"first-boot: {facts['release']}")
+    if folder:
+        code = _look_at_folder(run, facts)
+        if code != 0:
+            return code
     steps = plan(facts)
     run.notes(facts)
     if not steps:
         run.say(f"first-boot: nothing to do: {summary(facts)}")
         return 0
     if dry_run:
-        for line in would_lines(facts, steps):
+        for line in would_lines(facts, steps, folder):
             run.say(f"first-boot: {line}")
         run.say("--dry-run: nothing was changed")
         return 0
@@ -376,7 +401,7 @@ def _look_again(run):
     if wrong:
         return run.fail(f"first-boot: not as asked afterwards: {'; '.join(wrong)}", 232)
     run.notes(facts)
-    if facts["upgrades"]:
+    if facts["upgrades"] and not run.folder:          # with a folder, the server's own lists were not fetched: they say nothing of now
         run.say(f"first-boot: note: {counted(facts['upgrades'], 'upgrade')} are still offered: run first-boot again, or leave them")
     run.say(f"first-boot: done: {summary(facts)}")
     return 0

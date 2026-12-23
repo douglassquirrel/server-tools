@@ -31,8 +31,6 @@ from test_server_packages_check import DEBS, MANIFEST, index, write_sums
 
 from servertools import serverlogchange, serverpackages, servers, serversetup
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 FOLDER = "/mnt/t7/it's $HOME/packages"
 NOT_LISTED, NOT_THERE = 188, 189
 AS_LISTED = "65 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
@@ -109,7 +107,6 @@ def on_answers(answers, first=FRESH, looked=LOOKED, after=COMPLETE):
 
 # The look, then the change from the folder alone.
 
-@waiting
 def test_on_looks_at_the_folder_then_installs_from_it_alone(site, answers, dialog, capfd):
     on_answers(answers)
     assert run(site) == 0
@@ -227,7 +224,7 @@ def test_dry_run_refuses_a_missing_package_too(site, answers, dialog, capfd):
 
 @pytest.mark.parametrize("answer", [
     "", "@@check@@ many\n", f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n",
-    pytest.param(f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@there@@ auditd\n@@would@@ 65\n", marks=waiting)])
+    f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@there@@ auditd\n@@would@@ 65\n"])
 def test_an_answer_that_does_not_say_all_it_should_is_refused(site, answers, dialog, capfd, answer):
     answers.call(1, FRESH)
     answers.call(2, answer)
@@ -278,7 +275,6 @@ def look_here(folder, *names):
     return done
 
 
-@waiting
 def test_the_look_run_here_checks_the_folder_and_asks_apt_for_each_name(drive):
     folder, world = drive
     done = look_here(folder, "tlog", "cowsay", "libexample1")
@@ -290,7 +286,6 @@ def test_the_look_run_here_checks_the_folder_and_asks_apt_for_each_name(drive):
     assert str(folder) not in (world / "calls").read_text(encoding="utf-8")          # apt never sees the folder's own path
 
 
-@waiting
 def test_the_look_run_here_counts_what_would_be_installed(drive):
     folder, _ = drive
     assert look_here(folder, "tlog", "libexample1").stdout.endswith("@@there@@ tlog\n@@there@@ libexample1\n@@would@@ 2\n@@upgrades@@ 0\n")
@@ -365,7 +360,6 @@ def test_the_help_names_the_flag_and_its_exit_codes(capfd):
     assert "  189  --packages FOLDER: a package wanted is not in the folder, or something it needs is not\n" in out
 
 
-@waiting
 def test_the_look_run_here_counts_what_a_full_upgrade_from_the_folder_would_change(drive):
     folder, world = drive
     (world / "upgrades").write_text("Inst libc6 [2.43-2] (2.43-3 stand-in)\nInst tzdata [2026a] (2026b stand-in)\nConf libc6\n", encoding="utf-8")

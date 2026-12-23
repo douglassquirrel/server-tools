@@ -28,7 +28,7 @@ VERBS = ("first-boot", "accept", "network", "stick", "packages", "read-only", "f
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
-USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]\n"
+USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--packages FOLDER] [--dry-run]\n"
          "server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]\n"
          "server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...\n"
          "             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]\n"
@@ -169,6 +169,8 @@ def add_verbs(subparsers):
     p_first = subparsers.add_parser("first-boot", allow_abbrev=False,
                                     help="make a fresh server ready: upgraded, no automatic updates, no snapd")
     p_first.add_argument("--package", metavar="NAME", action="append", default=[], help="a package to install too")
+    p_first.add_argument("--packages", metavar="FOLDER", help="a folder of packages on the server (server-setup packages fetch made it): the "
+                         "upgrade, the packages and ufw come from it alone, with no network")
     p_first.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
     p_accept = subparsers.add_parser("accept", allow_abbrev=False, help="compare a new machine with what is expected of it, or test it under load")
     p_accept.add_argument("--here", action="store_true", help="this machine, not a server over ssh")
@@ -462,4 +464,4 @@ def run(args, settings, server, name):
         if args.action == "status":
             return servernetworkstatus.network_status(place, args.now())
         return servernetworkstatus.network_open(place, int(args.days), args.now())
-    return serverfirstboot.first_boot(settings, server, name, args.package, args.dry_run)
+    return serverfirstboot.first_boot(settings, server, name, args.package, args.dry_run, args.packages)

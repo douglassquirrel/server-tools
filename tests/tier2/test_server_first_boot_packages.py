@@ -16,8 +16,6 @@ from test_server_log_on_packages import FOLDER, SOURCE, UPDATE, command, look_sc
 
 from servertools import serverfirstboot, serversetup
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 AS_LISTED = "430 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 ALONE = f"from {FOLDER} on the server alone"
 NOTHING = "nothing was installed, nothing was changed"
@@ -63,7 +61,6 @@ def fresh(answers, change="@@did@@ updates\n@@did@@ fetch\n@@did@@ snapd\n@@did@
 
 # The dry run: the read and the look, and what would come from the folder.
 
-@waiting
 def test_dry_run_looks_at_the_folder_and_counts_the_upgrade_from_it(site, answers, dialog, capfd):
     answers.call(1, facts(wanted=("libgl1 ",), upgrades=9))
     answers.call(2, looked("libgl1", would=4, upgrades=12))
@@ -81,7 +78,6 @@ def test_dry_run_looks_at_the_folder_and_counts_the_upgrade_from_it(site, answer
     assert dialog.calls() == []
 
 
-@waiting
 def test_only_the_packages_not_installed_are_looked_for(site, answers, dialog):
     answers.call(1, facts(wanted=("libgl1 ", "ffmpeg ii ", "bubblewrap ")))
     answers.call(2, looked("libgl1", "bubblewrap", would=6))
@@ -89,7 +85,6 @@ def test_only_the_packages_not_installed_are_looked_for(site, answers, dialog):
     assert site.ssh_calls()[1][-1] == command(FOLDER, "libgl1", "bubblewrap")
 
 
-@waiting
 def test_with_nothing_to_install_the_folder_is_still_looked_at_for_the_upgrade(site, answers, dialog, capfd):
     answers.call(1, done(upgrades=9))
     answers.call(2, looked(upgrades=0))
@@ -102,7 +97,6 @@ def test_with_nothing_to_install_the_folder_is_still_looked_at_for_the_upgrade(s
 
 # The change: every step that asks apt asks it for the folder alone.
 
-@waiting
 def test_it_reads_looks_asks_changes_from_the_folder_and_reads_again(site, answers, dialog, capfd):
     fresh(answers)
     assert first_boot("--package", "libgl1", "--packages", FOLDER) == 0
@@ -115,7 +109,6 @@ def test_it_reads_looks_asks_changes_from_the_folder_and_reads_again(site, answe
                         "not reboot.")
 
 
-@waiting
 def test_no_step_fetches_from_the_network_and_the_folders_path_is_in_no_script(site, answers, dialog):
     fresh(answers)
     assert first_boot("--package", "libgl1", "--packages", FOLDER) == 0
@@ -126,7 +119,6 @@ def test_no_step_fetches_from_the_network_and_the_folders_path_is_in_no_script(s
         assert "t7" not in answers.sent(number) and "$HOME" not in answers.sent(number) and "libgl1" not in answers.sent(number)
 
 
-@waiting
 def test_an_upgrade_alone_comes_from_the_folder(site, answers, dialog):
     answers.call(1, done(upgrades=0))
     answers.call(2, looked(upgrades=3))
@@ -138,7 +130,6 @@ def test_an_upgrade_alone_comes_from_the_folder(site, answers, dialog):
     assert dialog.calls()[0][-2] == "Set up gex for use? It upgrades 3 packages. It does not reboot."
 
 
-@waiting
 def test_a_change_that_asks_apt_nothing_makes_no_source(site, answers, dialog):
     answers.call(1, facts(snapd="", kept_out="yes", upgrades=0))
     answers.call(2, looked(upgrades=0))
@@ -150,7 +141,6 @@ def test_a_change_that_asks_apt_nothing_makes_no_source(site, answers, dialog):
     assert ("mktemp" in script, "apt-get" in script, site.ssh_calls()[2][-1]) == (False, False, command(FOLDER))
 
 
-@waiting
 def test_a_firewall_program_that_is_missing_is_looked_for_and_comes_from_the_folder(site, answers, dialog):
     answers.call(1, with_ufw(done(), package=""))
     answers.call(2, looked("ufw", would=1, upgrades=0))
@@ -162,7 +152,6 @@ def test_a_firewall_program_that_is_missing_is_looked_for_and_comes_from_the_fol
     assert script.index(SOURCE_STEP) < script.index("apt-get install -y ufw $apt >/dev/null\n") < script.index("ufw --force enable")
 
 
-@waiting
 def test_as_another_user_the_look_and_the_change_go_through_sudo(site, answers, dialog):
     as_user(site, "ana")
     fresh(answers)
@@ -171,7 +160,6 @@ def test_as_another_user_the_look_and_the_change_go_through_sudo(site, answers, 
     assert calls[1:3] == [command(FOLDER, "libgl1", user="ana"), command(FOLDER, "libgl1", user="ana")]
 
 
-@waiting
 def test_upgrades_the_servers_own_lists_still_offer_are_not_said_afterwards(site, answers, dialog, capfd):
     fresh(answers, after=done(wanted=("libgl1 ii ",), upgrades=9))
     assert first_boot("--package", "libgl1", "--packages", FOLDER) == 0
@@ -180,7 +168,6 @@ def test_upgrades_the_servers_own_lists_still_offer_are_not_said_afterwards(site
     assert out.endswith(said("first-boot: done: upgraded, automatic updates off, snapd kept out, 1 package installed"))
 
 
-@waiting
 @pytest.mark.parametrize("which", ["the look", "the change"])
 def test_the_scripts_are_right_for_sh(site, answers, dialog, which):
     fresh(answers)
@@ -199,7 +186,6 @@ def refused(site, dialog, capfd, *lines):
     return True
 
 
-@waiting
 def test_a_folder_that_is_not_as_listed_is_refused_with_the_checks_own_words(site, answers, dialog, capfd):
     answers.call(1, facts(wanted=("libgl1 ",)))
     answers.call(2, "@@check@@ 188\n", err=("server-setup: packages: libgl1_1.7.0-1_amd64.deb is listed and is not there\n"
@@ -210,7 +196,6 @@ def test_a_folder_that_is_not_as_listed_is_refused_with_the_checks_own_words(sit
                    f"first-boot: {FOLDER} on the server is not as listed: {NOTHING}")
 
 
-@waiting
 @pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
 def test_a_package_that_is_not_in_the_folder_is_named(site, answers, dialog, capfd, dry_run):
     answers.call(1, facts(wanted=("libgl1 ", "ffmpeg ")))
@@ -220,7 +205,6 @@ def test_a_package_that_is_not_in_the_folder_is_named(site, answers, dialog, cap
                                         "folder again with it (server-setup packages fetch)")
 
 
-@waiting
 def test_a_look_that_fails_on_the_server_is_a_read_that_failed(site, answers, dialog, capfd):
     answers.call(1, facts(wanted=("libgl1 ",)))
     answers.call(2, "", err="mktemp: failed to create directory\n", code=1)
@@ -229,21 +213,18 @@ def test_a_look_that_fails_on_the_server_is_a_read_that_failed(site, answers, di
                                         f"{NOTHING}")
 
 
-@waiting
 def test_under_the_read_only_layer_it_is_refused_before_the_folder_is_looked_at(site, answers, dialog, capfd):
     answers.call(1, "@@layer@@ overlay\n" + facts(wanted=("libgl1 ",)))
     assert first_boot("--package", "libgl1", "--packages", FOLDER) == 244
     assert (len(site.ssh_calls()), dialog.calls()) == (1, [])
 
 
-@waiting
 def test_once_the_hold_is_on_it_is_refused_before_the_folder_is_looked_at(site, answers, dialog, capfd):
     answers.call(1, facts(hold="yes"))
     assert first_boot("--packages", FOLDER) == 231
     assert (len(site.ssh_calls()), dialog.calls()) == (1, [])
 
 
-@waiting
 def test_the_folders_index_that_cannot_be_read_at_the_change_is_the_step_named(site, answers, dialog, capfd):
     fresh(answers, change="@@did@@ updates\n")
     answers.call(3, "@@did@@ updates\n", err="E: Some index files failed to download.\n", code=100)
@@ -254,7 +235,6 @@ def test_the_folders_index_that_cannot_be_read_at_the_change_is_the_step_named(s
 
 # The command line.
 
-@waiting
 @pytest.mark.parametrize("folder", ["packages", "./packages", "~/t7/packages", "libgl1", ""])
 def test_a_folder_that_is_not_a_whole_path_on_the_server_is_refused_before_any_call(site, answers, dialog, capfd, folder):
     assert first_boot("--packages", folder) == 2
@@ -267,7 +247,6 @@ def test_a_shortened_flag_is_refused(site, answers, dialog):
     assert site.ssh_calls() == []
 
 
-@waiting
 def test_the_help_names_the_flag(capfd):
     assert serversetup.main(["--help"]) == 0
     assert "server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--packages FOLDER] [--dry-run]\n" in capfd.readouterr().out

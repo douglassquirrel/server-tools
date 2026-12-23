@@ -26,6 +26,11 @@ SOURCE = (
 UPDATE = "apt-get $from -q -o APT::Update::Error-Mode=any update"
 
 
+def wrong_folder(folder):
+    """What is wrong with the flag's value, in words; None if it can be a folder's whole path on the server."""
+    return None if folder.startswith("/") else "--packages FOLDER is the folder's path on the server: it begins with /"
+
+
 def source_lines():
     """The lines that make the folder (the script's first argument) apt's only source: after them, `apt-get $from ...` sees nothing else."""
     return ["packages=$1", *SOURCE, f"{UPDATE} >/dev/null"]
@@ -38,7 +43,8 @@ def look_script():
              'echo "@@check@@ $checked"', '[ "$checked" = 0 ] || exit 0', *SOURCE,
              f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; exit 0; fi',
              'for p in "$@"; do if apt-get $from -s install -- "$p" >/dev/null 2>&1; then echo "@@there@@ $p"; else echo "@@absent@@ $p"; fi; done',
-             'echo "@@would@@ $(apt-get $from -s install -- "$@" 2>/dev/null | grep -c \'^Inst\')"']
+             'echo "@@would@@ $(apt-get $from -s install -- "$@" 2>/dev/null | grep -c \'^Inst\')"',
+             'echo "@@upgrades@@ $(apt-get $from -s full-upgrade 2>/dev/null | grep -c \'^Inst\')"']
     return "\n".join(lines) + "\n"
 
 
@@ -55,7 +61,7 @@ def _read(out):
             there.append(value)
         elif key == "@@absent@@":
             absent.append(value)
-        elif key in ("@@check@@", "@@index@@", "@@would@@"):
+        elif key in ("@@check@@", "@@index@@", "@@would@@", "@@upgrades@@"):
             marks[key[2:-2]] = value
         elif line.startswith("server-setup: packages: ") and "as listed" in line:
             says = line[len("server-setup: packages: "):]
@@ -63,7 +69,8 @@ def _read(out):
 
 
 def look(place, verb, folder, names, read_failed):
-    """Look at the folder on the server before VERB installs NAMES from it. (0, what was found) when it is as listed and holds them all; else what
+    """Look at the folder on the server before VERB installs NAMES from it. (0, what was found: how many packages installing them would bring, and
+    how many a full upgrade from the folder alone would change) when it is as listed and holds them all; else what
     is wrong is said and the code is the verb's own for a read that failed, 203, 188 (not as listed, or it cannot be checked) or 189 (a package
     is not in it)."""
     code, out, err = place.ask(look_script(), [folder, *names])
@@ -82,12 +89,12 @@ def look(place, verb, folder, names, read_failed):
         return place.fail(f"{verb}: {folder} on the server is not as listed: {NOTHING}", NOT_LISTED), None
     if "index" in marks:
         return place.fail(f"{verb}: apt cannot read the index of {folder} on the server ({marks['index']}): {NOTHING}", NOT_LISTED), None
-    would = marks.get("would", "")
-    if set(there) | set(absent) != set(names) or not would.isdigit():
+    would, upgrades = marks.get("would", ""), marks.get("upgrades", "")
+    if set(there) | set(absent) != set(names) or not would.isdigit() or not upgrades.isdigit():
         return place.fail(f"{verb}: the look at {folder} on the server gave no answer that can be read: {NOTHING}", NOT_LISTED), None
     if absent:
         missing = ", ".join(name for name in names if name in absent)
         return place.fail(f"{verb}: not in {folder} on the server, or something it needs is not: {missing}: {NOTHING}; make the folder again "
                           "with it (server-setup packages fetch)", NOT_THERE), None
     place.say(f"{verb}: {folder} on the server: {says}")
-    return 0, {"would": int(would)}
+    return 0, {"would": int(would), "upgrades": int(upgrades)}

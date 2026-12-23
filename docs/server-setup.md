@@ -21,7 +21,7 @@ server-setup [--settings FILE] [--server NAME] names stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] memlog start [--minutes N]
 server-setup [--settings FILE] [--server NAME] memlog stop|report [--out FOLDER]
 server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PATH]... [--checksums]
-server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]
+server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--packages FOLDER] [--dry-run]
 server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]
 server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...
              [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]
@@ -139,7 +139,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 ### first-boot
 
 ```
-server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--dry-run]
+server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--packages FOLDER] [--dry-run]
 ```
 
 Makes a fresh Ubuntu server ready for the rest of its set-up. It reads the server, asks your OK in a dialog that says what will change,
@@ -156,6 +156,34 @@ changes it, and reads it again:
 Steps already done are left out, so it can be run again: after a failure it says which step failed and what was done before it, and a second
 run goes on from there. It does not reboot: a `note` says when a reboot is wanted. It is refused once `hold on` has been run (231):
 `update` is for later. `--dry-run` says each step and changes nothing. The change is given an hour.
+
+**With `--packages FOLDER`** (23 December 2026) the upgrade, the packages you name and `ufw` come from a folder of packages on the server
+(a drive plugged into it; `server-setup packages fetch` made the folder) and from nowhere else: no step fetches the package lists from the
+network. FOLDER is the folder's path on the server and begins with `/`; mind that it is `--packages`, with an s, and that `--package NAME`
+still names each package to install. After the read, one more ssh call looks at the folder, as for `log on --packages` (see "log"): the
+folder must be as its own list says (**exit 188** if not) and hold each package first-boot would install, `ufw` among them when it is
+missing (**exit 189** names one that is not there); nothing is installed or changed in either case, and the OK is not asked. The look
+also says how many packages a full upgrade **from the folder alone** would change, and that is the number first-boot plans with and
+asks your OK for: the server's own package lists are not used. In the change, the folder is made apt's only source where the lists
+would have been fetched, and every `apt-get` after it sees nothing else. Afterwards nothing is said of upgrades the server's own lists
+may still offer, since they were not fetched. Without the flag, first-boot is as before.
+
+On the Lima machine `setup-test`, 23 December 2026, with a folder fetched there for one small package:
+
+```
+$ ./server-setup --server setup-test first-boot --package hello --packages "/tmp/pkg-try/drive it's \$HOME/packages" --dry-run
+server-setup: setup-test: first-boot: Ubuntu 26.04.1 LTS
+server-setup: setup-test: first-boot: /tmp/pkg-try/drive it's $HOME/packages on the server: 5 packages as listed (resolute arm64, made 2026-12-23T10:26:46Z)
+server-setup: setup-test: first-boot: note: the firewall is left off, since this ssh session comes from UNKNOWN, outside 192.168.5.0/24: turning it on would shut it out
+server-setup: setup-test: first-boot: would install 1 package: hello (from /tmp/pkg-try/drive it's $HOME/packages on the server alone)
+server-setup: setup-test: --dry-run: nothing was changed
+$ ./server-setup --server setup-test first-boot --package hello --package cowsay --packages "/tmp/pkg-try/drive it's \$HOME/packages" --dry-run
+server-setup: setup-test: first-boot: Ubuntu 26.04.1 LTS
+server-setup: setup-test: first-boot: not in /tmp/pkg-try/drive it's $HOME/packages on the server, or something it needs is not: cowsay: nothing was installed, nothing was changed; make the folder again with it (server-setup packages fetch)
+```
+
+The step that installs the packages was then run there by itself and installed `hello` from the folder alone. **The whole change with the
+flag (the upgrade among its steps, after the dialog) has not yet been run on a real machine.**
 
 On the throwaway Ubuntu machine, 19 December 2026:
 
@@ -472,8 +500,8 @@ server-setup packages check --packages FOLDER
 
 A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
 architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
-file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `log on --packages FOLDER`** (see
-"log"), which installs from it alone. The same flag on `first-boot`, `driver install` and `update` is to come.
+file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on` and
+`first-boot`** (see "log" and "first-boot"), which install from it alone. The same flag on `driver install` and `update` is to come.
 
 **`packages fetch`** runs on an Ubuntu machine that has a network, never on the server the packages are for: on a Mac, in a Lima machine. It
 needs `apt-get`, `dpkg-deb` and Ubuntu's keyring (`/usr/share/keyrings/ubuntu-archive-keyring.gpg`), which every Ubuntu has; no root, no
