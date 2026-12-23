@@ -5,6 +5,8 @@ the OK given ahead, the card, the host key check) and has its own for Nebius: th
 Nebius's command-line tool `nebius`, its states and its firewall of named rules.
 """
 import argparse
+import base64
+import binascii
 import ipaddress
 import json
 import os
@@ -154,6 +156,22 @@ def nebius_refusal(run, what, done, role):
     return Refused(f"{PROG}: Nebius refused to {what}: {nebius_words(done.stderr)}", 174)
 
 
+def private_key(value, secret):
+    """The key's PEM text, from NEBIUS_PRIVATE_KEY: the PEM text itself, or the key file in base64 on one line (a secret
+    set holds no value with a line break: open question 133); a refusal for anything else, never naming the value."""
+    text = value
+    if "PRIVATE KEY-----" not in text:
+        try:
+            text = base64.b64decode("".join(value.split()), validate=True).decode("utf-8")
+        except (binascii.Error, ValueError, UnicodeDecodeError):
+            text = ""
+    if "PRIVATE KEY-----" not in text:
+        raise Refused(f"{PROG}: NEBIUS_PRIVATE_KEY in the environment is neither a private key in PEM form nor one in "
+                      f"base64 on one line: put it into the secret set again, as  base64 < KEY.pem | tr -d '\\n' | "
+                      f"secrets set --stdin {secret} NEBIUS_PRIVATE_KEY", 172)
+    return text if text.endswith("\n") else text + "\n"
+
+
 def choose_server(settings, name, path):
     """The server's name: the one given, else the only one in the settings file, else the file's default."""
     chosen = servers.chosen_server(settings, name)
@@ -252,10 +270,7 @@ class Run(aws.Run):
         self.keep_failed = False
         for variable in KEY_VALUES:
             self.need(variable)
-        if "PRIVATE KEY-----" not in os.environ["NEBIUS_PRIVATE_KEY"]:
-            raise Refused(f"{PROG}: NEBIUS_PRIVATE_KEY in the environment is not a private key in PEM form (it has no "
-                          "BEGIN PRIVATE KEY line): put the key's whole text into the secret set again with  secrets "
-                          f"set {self.secret} NEBIUS_PRIVATE_KEY", 172)
+        self.key_text = private_key(os.environ["NEBIUS_PRIVATE_KEY"], self.secret)
         self.folder = None      # the key's private folder, made at the first call to nebius
         self.since = None       # when ning-server's own last start was asked for, from the state file
         self.since_read = False
@@ -276,11 +291,10 @@ class Run(aws.Run):
         self.folder = tempfile.mkdtemp(prefix="ning-server-")   # mode 700
         os.chmod(self.folder, 0o700)
         key = os.path.join(self.folder, "key.pem")
-        text = os.environ["NEBIUS_PRIVATE_KEY"]
         handle = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(handle, "w", encoding="utf-8") as written:
             os.fchmod(written.fileno(), 0o600)
-            written.write(text if text.endswith("\n") else text + "\n")
+            written.write(self.key_text)
         config = os.path.join(self.folder, "config.yaml")
         done = self.nebius_run(["-c", config, "profile", "create", PROFILE, "--endpoint", ENDPOINT,
                                 "--service-account-id", os.environ["NEBIUS_SERVICE_ACCOUNT_ID"],

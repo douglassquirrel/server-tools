@@ -2061,7 +2061,7 @@ differs:
   `nebius_secret` (the secret set's name, for messages) and `hourly_cost` (`1.80 USD`): all four or none. A server
   with `aws_` lines is vmiao-server's, and ning-server says so (170).
 - **The key:** the secret set holds `NEBIUS_SERVICE_ACCOUNT_ID`, `NEBIUS_PUBLIC_KEY_ID`, `NEBIUS_PRIVATE_KEY` (the
-  whole PEM text) and, for `--code`, `allow-stop` and `--unattended`, `TOTP_SEED`. For each run ning-server makes a
+  PEM text, or, since a secret set holds no value with a line break, the key file in base64 on one line:  `base64 < KEY.pem | tr -d '\n' | secrets set --stdin SET NEBIUS_PRIVATE_KEY`) and, for `--code`, `allow-stop` and `--unattended`, `TOTP_SEED`. For each run ning-server makes a
   folder of its own (mode 700, in the Mac's temporary folder) holding the key (`key.pem`, mode 600) and a settings
   file for `nebius` (`nebius -c FOLDER/config.yaml profile create ning-server … --skip-auth`), and gives every call
   `-c FOLDER/config.yaml -p ning-server`. `nebius` runs with that folder as its home and without the key or the seed in
