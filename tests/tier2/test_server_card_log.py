@@ -2,11 +2,9 @@
 job waits, runs or has ended, with no login (open question 154; Squirrel, 23 December 2026)."""
 import subprocess
 
-import pytest
 from conftest import STUBS, ended_job
 from test_server_card import server_card
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 SERVER_CARD = str(STUBS.parent.parent / "server-card")
 
 
