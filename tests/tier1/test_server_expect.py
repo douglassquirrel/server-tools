@@ -2,8 +2,6 @@
 "server-setup accept"). KEY=VALUE lines, as card.conf's. The values here are invented."""
 import pytest
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 WHOLE = """\
 # Example box, from its build sheet
 PROCESSOR=Example 9000X
@@ -50,10 +48,10 @@ def test_spaces_around_the_key_and_the_value_do_not_count():
 
 
 @pytest.mark.parametrize("line, words", [
-    pytest.param("COLOUR=red", ("unknown key 'COLOUR': it knows PROCESSOR, RELEASE, SECURE_BOOT, DRIVER, CUDA, CARD, CARD_MEMORY, CARD_POWER, "
-                                "MEMORY, MODULES, DISK and DISK_HOURS"), marks=WAITING),
-    pytest.param("SECURE_BOOT=yes", "SECURE_BOOT: 'yes' is not on or off", marks=WAITING),
-    pytest.param("SECURE_BOOT=ON", "SECURE_BOOT: 'ON' is not on or off", marks=WAITING),
+    ("COLOUR=red", ("unknown key 'COLOUR': it knows PROCESSOR, RELEASE, SECURE_BOOT, DRIVER, CUDA, CARD, CARD_MEMORY, CARD_POWER, MEMORY, "
+                    "MODULES, DISK and DISK_HOURS")),
+    ("SECURE_BOOT=yes", "SECURE_BOOT: 'yes' is not on or off"),
+    ("SECURE_BOOT=ON", "SECURE_BOOT: 'ON' is not on or off"),
     ("MEMORY", "'MEMORY' is not KEY=VALUE"),
     ("PROCESSOR=", "PROCESSOR has no value"),
     ("MEMORY=250", "MEMORY: '250' is not a size such as 250G"),
@@ -69,7 +67,6 @@ def test_a_wrong_line_is_named_by_its_number(line, words):
     assert refusal(f"# a comment\n\n{line}\n") == f"line 3: {words}"
 
 
-@WAITING
 @pytest.mark.parametrize("state", ["on", "off"])
 def test_secure_boot_is_expected_on_or_off(state):
     """Qiang's Request 31: the state accept compares the machine's Secure Boot with."""

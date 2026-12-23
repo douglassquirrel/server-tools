@@ -10,6 +10,8 @@ class ExpectError(Exception):
 _TABLE = {
     "PROCESSOR": ("processor", re.compile(r".+"), lambda m: m.group(0), None),
     "RELEASE": ("release", re.compile(r".+"), lambda m: m.group(0), None),
+    "SECURE_BOOT": ("secure_boot", re.compile(r"(on|off)"), lambda m: m.group(1),
+                    "is not on or off"),
     "DRIVER": ("driver", re.compile(r".+"), lambda m: m.group(0), None),
     "CUDA": ("cuda", re.compile(r"([0-9]+)\.([0-9]+)"), lambda m: (int(m[1]), int(m[2])),
              "is not a version such as 13.2"),
