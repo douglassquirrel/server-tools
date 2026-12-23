@@ -10,6 +10,7 @@ server-setup [--settings FILE] [--server NAME] hold status
 server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] driver list
 server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
+server-setup [--settings FILE] [--server NAME] driver install --packages FOLDER [--driver NAME] [--dry-run]
 server-setup [--settings FILE] [--server NAME] update [--dry-run]
 server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]
@@ -500,8 +501,13 @@ server-setup packages check --packages FOLDER
 
 A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
 architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
-file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on` and
-`first-boot`** (see "log" and "first-boot"), which install from it alone. The same flag on `driver install` and `update` is to come.
+file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on`,
+`first-boot` and `driver install`** (see "log", "first-boot" and "driver"), which install from it alone. The same flag on `update` is to come.
+
+**A folder for `driver install` must hold the driver's own package**, `nvidia-driver-NAME` (say `--package nvidia-driver-595-server-open`), as
+well as the three that are installed (`nvidia-headless-no-dkms-NAME`, the kernel's `linux-modules-nvidia-NAME-FLAVOUR`, `nvidia-utils-BRANCH`):
+Ubuntu's `ubuntu-drivers` offers a driver only where apt's lists hold the package that says which cards it is for, and that is
+`nvidia-driver-NAME` alone. It is not installed; with what it depends on it made the folder about 130 MB bigger when measured (branch 595, arm64, 23 December 2026).
 
 **`packages fetch`** runs on an Ubuntu machine that has a network, never on the server the packages are for: on a Mac, in a Lima machine. It
 needs `apt-get`, `dpkg-deb` and Ubuntu's keyring (`/usr/share/keyrings/ubuntu-archive-keyring.gpg`), which every Ubuntu has; no root, no
@@ -865,6 +871,17 @@ install -y nvidia-utils-BRANCH-server` (or `nvidia-utils-BRANCH`).
 - `--dry-run` says what it would install, after the same checks, and opens no dialog.
 - It never reboots and never holds: when it is done it says so, and what to do next (reboot, `server-setup check`,
   `server-setup hold on`). The install is given 30 minutes.
+- **`--packages FOLDER`** (a folder that `packages fetch` made, by its whole path on the server: a drive plugged into it): the driver comes
+  from that folder and from nowhere else, with no network. Three things differ from the above. (1) The read asks `ubuntu-drivers list` with the
+  folder as apt's only source, so the drivers offered, and the one chosen, are the folder's: one that offers none, or not the driver named,
+  is refused (exit 210) with what it does offer; it must hold the driver's own package `nvidia-driver-NAME` (see "packages"). (2) After the
+  checks above and before the OK, one more call looks at the folder as root: it is checked against its own list (exit 188 when a file is not
+  as listed, when apt cannot read its index, or when the look cannot be made) and apt is asked whether `nvidia-headless-no-dkms-NAME`, the
+  modules package the list names and the utilities can each be installed from the folder alone (exit 189 names what cannot). (3) The install
+  runs `ubuntu-drivers install --gpgpu` and the `apt-get install` of the utilities with the folder as their only source: a file of apt's
+  options in a temporary folder on the server, named to them by `APT_CONFIG`, and removed at the end. The server's own package sources and
+  lists are neither read nor changed, and the folder's path reaches the server only as an argument. `--dry-run` does the read and the look,
+  says how many packages would come from the folder, and opens no dialog. `driver list` does not take the flag.
 
 On virtual Miao, 12 December 2026 (reading only; the hold is on there):
 

@@ -1,13 +1,17 @@
 """server-setup driver: list the NVIDIA drivers Ubuntu offers a server, and install one, Ubuntu's own way
 (`ubuntu-drivers install --gpgpu`), only with the hold off, the card idle and Squirrel's OK in a dialog. PLAN.md,
 "server-setup", "Phase 2", 2b, says what it does.
+
+With a folder of packages on the server (`driver install --packages FOLDER`; PLAN.md, "Packages from a drive") the driver comes from that folder
+alone: the read asks `ubuntu-drivers list` with the folder as apt's only source, so the driver chosen is one the folder offers; a look at the
+folder (serverfromfolder.py) comes before the OK; and the install gives ubuntu-drivers, and the apt-get it starts, that one source.
 """
 import re
 import shlex
 import subprocess
 import sys
 
-from servertools import serverhold, serverplace, servers
+from servertools import serverfromfolder, serverhold, serverplace, servers
 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 1800
@@ -15,8 +19,9 @@ DIALOG = ['on run argv',
           ('display dialog (item 1 of argv) buttons {"Cancel", (item 2 of argv)} default button "Cancel" '
            'cancel button "Cancel" with icon caution giving up after 300'),
           'end run']
+LIST = "ubuntu-drivers list --gpgpu 2>/dev/null; "
 READ = (serverplace.LAYER_READ + "; echo \"@@tool@@ $(command -v ubuntu-drivers >/dev/null 2>&1 && echo yes || echo no)\"; "
-        "ubuntu-drivers list --gpgpu 2>/dev/null; "
+        + LIST +
         "echo \"@@running@@ $(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null "
         "| head -1)\"; echo @@installed@@; dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' "
         "'nvidia-headless-no-dkms-*' 'nvidia-driver-*' 2>/dev/null; "
@@ -24,15 +29,29 @@ READ = (serverplace.LAYER_READ + "; echo \"@@tool@@ $(command -v ubuntu-drivers 
         + serverhold.READ)
 
 PKG_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*")
+HINT = ("it offers a driver only when the folder holds the driver's own package (nvidia-driver-NAME: name it to server-setup packages fetch as "
+        "well) and the driver is for this card")
+
+
+def read_script():
+    """The read for a folder of packages (the script's first argument): today's read, after the folder is made apt's one source for
+    `ubuntu-drivers list` and for nothing else of the read. When apt cannot read the folder's index it says so in a line of its own, and reads on."""
+    with_it = serverfromfolder.WITH
+    lines = [*serverfromfolder.config_lines(),
+             f'if ! {with_it} {serverfromfolder.INDEX} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi',
+             READ.replace(LIST, f"{with_it} {LIST}")]
+    return "\n".join(lines) + "\n"
 
 
 def read_drivers(text):
-    """Read the server's answer into facts."""
+    """Read the server's answer into facts. "index" is there only when the read from a folder said that apt could not read its index."""
     parts = {"tool": False, "offered": [], "running": "", "installed": [], "card": []}
     current = None
     for line in text.splitlines():
         if line.startswith("@@next@@"):
             break
+        elif line.startswith("@@index@@"):
+            parts["index"] = line[len("@@index@@"):].strip()
         elif line.startswith("@@tool@@"):
             parts["tool"] = line.strip().endswith("yes")
             current = "offered"
@@ -130,20 +149,27 @@ def choose(facts, wanted):
     return (None, "no -server-open driver is offered: name one with --driver")
 
 
-def install_script(suffix, utils):
-    """The shell script for the install."""
+def install_script(suffix, utils, from_folder=False):
+    """The shell script for the install. From a folder of packages (the script's first argument), every program it starts is given the folder as
+    apt's only source, the folder's index is read first, and a step that fails ends it."""
     quoted_nvidia = shlex.quote(f"nvidia:{suffix}")
     quoted_utils = shlex.quote(utils)
-    return (f"ubuntu-drivers install --gpgpu {quoted_nvidia} && DEBIAN_FRONTEND=noninteractive apt-get install -y "
-            f"{quoted_utils}\n")
+    install = (f"ubuntu-drivers install --gpgpu {quoted_nvidia} && DEBIAN_FRONTEND=noninteractive apt-get install -y "
+               f"{quoted_utils}\n")
+    if not from_folder:
+        return install
+    lines = [*serverfromfolder.config_lines(), f"export {serverfromfolder.WITH}", f"{serverfromfolder.INDEX} >/dev/null && {install}"]
+    return "\n".join(lines)
 
 
-def _run_read(settings, server, name):
+def _run_read(settings, server, name, folder=None):
     """Run the read command; returns stdout or raises Refused-like logic via tuple."""
-    argv = servers.ssh_argv(settings, server, READ)
+    if folder:
+        argv, sent = servers.ssh_argv(settings, server, servers.remote(["sh", "-s", "--", folder])), {"input": read_script()}
+    else:
+        argv, sent = servers.ssh_argv(settings, server, READ), {"stdin": subprocess.DEVNULL}
     try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT, text=True,
-                              check=False)
+        done = subprocess.run(argv, capture_output=True, timeout=TIME_LIMIT, text=True, check=False, **sent)
     except subprocess.TimeoutExpired:
         print(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.",
               file=sys.stderr)
@@ -156,8 +182,8 @@ def _run_read(settings, server, name):
     return done.stdout, 0
 
 
-def _read_facts(settings, server, name, action):
-    out, code = _run_read(settings, server, name)
+def _read_facts(settings, server, name, action, folder=None):
+    out, code = _run_read(settings, server, name, folder)
     if code != 0:
         return None, None, code
     if action == "install" and serverplace.refused_under_layer(name, "driver install", out):
@@ -168,6 +194,10 @@ def _read_facts(settings, server, name, action):
         print(f"server-setup: {name}: ubuntu-drivers is not on the server (Ubuntu's package ubuntu-drivers-common): "
               "nothing was changed", file=sys.stderr)
         return None, None, 211
+    if folder and "index" in facts:
+        print(f"server-setup: {name}: driver install: apt cannot read the index of {folder} on the server ({facts['index']}): "
+              f"{serverfromfolder.NOTHING}", file=sys.stderr)
+        return None, None, serverfromfolder.NOT_LISTED
     return facts, hold_facts, 0
 
 
@@ -195,8 +225,9 @@ def _do_list(name, facts):
     return 0
 
 
-def _ask_ok(name, driver_name):
-    words = (f"Install the NVIDIA driver {driver_name} on {name}? The card changes to it at the next reboot.")
+def _ask_ok(name, driver_name, folder=None):
+    alone = f", from {folder} on the server alone" if folder else ""
+    words = (f"Install the NVIDIA driver {driver_name} on {name}{alone}? The card changes to it at the next reboot.")
     try:
         done = subprocess.run(["osascript", "-e", DIALOG[0], "-e", DIALOG[1], "-e", DIALOG[2], "--", words, "Install"],
                               capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
@@ -218,9 +249,9 @@ def _ask_ok(name, driver_name):
     return False, f"the dialog could not be shown ({stderr})"
 
 
-def _run_install(settings, server, name, script):
-    cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
-    argv = servers.ssh_argv(settings, server, cmd)
+def _run_install(settings, server, name, script, folder=None):
+    cmd = servers.remote(["sh", "-s", "--", folder]) if folder else "sh -s"
+    argv = servers.ssh_argv(settings, server, cmd if server["user"] == "root" else f"sudo -n {cmd}")
     try:
         done = subprocess.run(argv, input=script, capture_output=True, timeout=INSTALL_TIME_LIMIT, text=True,
                               check=False)
@@ -261,11 +292,27 @@ def _read_again(settings, server, name):
     return read_drivers(done.stdout), 0
 
 
-def _check_preconditions(name, facts, hold_facts, wanted):
+def _why_from_folder(folder, facts, wanted, why):
+    """Why no driver was chosen, when the drivers offered are the folder's: a folder that offers none, or not the one named, lacks its package."""
+    offered = [driver_name for driver_name, _ in facts["offered"]]
+    if offered and (not wanted or wanted in offered):
+        return why
+    offers = f"{', '.join(offered)}, not {wanted}" if offered else "no driver"
+    return f"driver install: from {folder} on the server ubuntu-drivers offers {offers}: {HINT}; {serverfromfolder.NOTHING}"
+
+
+def _look_names(facts, chosen, d_facts):
+    """The packages the install brings, which the folder must hold: what `ubuntu-drivers install --gpgpu` hands apt-get (the driver without its
+    desktop parts, and the kernel's modules package the list names, if it names one) and the utilities."""
+    modules = dict(facts["offered"]).get(chosen, "")
+    return [f"nvidia-headless-no-dkms-{d_facts['suffix']}", *([modules] if PKG_NAME.fullmatch(modules) else []), d_facts["utils"]]
+
+
+def _check_preconditions(name, facts, hold_facts, wanted, folder=None):
     """Check choice, state, hold and card. Returns (chosen, exit_code)."""
     chosen, why = choose(facts, wanted)
     if not chosen:
-        print(f"server-setup: {name}: {why}", file=sys.stderr)
+        print(f"server-setup: {name}: {_why_from_folder(folder, facts, wanted, why) if folder else why}", file=sys.stderr)
         return None, 210
     if driver_state(facts, chosen):
         print(f"server-setup: {name}: driver install: {chosen} is installed already: nothing was installed")
@@ -281,12 +328,18 @@ def _check_preconditions(name, facts, hold_facts, wanted):
     return chosen, 0
 
 
-def _say_dry_run(name, chosen, d_facts):
+def _say_dry_run(name, chosen, d_facts, folder=None, looked=None):
     """Print what a dry run would do."""
     utils = d_facts["utils"]
     suffix = d_facts["suffix"]
-    print(f"server-setup: {name}: driver install: would install {chosen} and {utils} (ubuntu-drivers install "
-          f"--gpgpu nvidia:{suffix}, then apt-get install -y {utils})")
+    how = f"ubuntu-drivers install --gpgpu nvidia:{suffix}, then apt-get install -y {utils}"
+    if folder:
+        would = looked["would"]
+        how = (f", from {folder} on the server alone ({serverfromfolder.counted(would, 'package')} with what "
+               f"{'it needs' if would == 1 else 'they need'}; {how})")
+    else:
+        how = f" ({how})"
+    print(f"server-setup: {name}: driver install: would install {chosen} and {utils}{how}")
     print(f"server-setup: {name}: --dry-run: nothing was changed")
 
 
@@ -305,34 +358,42 @@ def _finish_install(settings, server, name, chosen, utils):
     return 214
 
 
-def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run):
-    """Run driver install checks and action."""
-    chosen, code = _check_preconditions(name, facts, hold_facts, wanted)
+def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run, folder=None):
+    """Run driver install checks and action. With a folder of packages on the server, a look at it comes after the checks and before the OK:
+    it must be as listed and hold what the install brings."""
+    chosen, code = _check_preconditions(name, facts, hold_facts, wanted, folder)
     if chosen is None:
         return code
     d_facts = driver_facts(chosen)
+    looked = None
+    if folder:
+        code, looked = serverfromfolder.look(serverplace.Place(name, settings, server), "driver install", folder,
+                                             _look_names(facts, chosen, d_facts), serverfromfolder.NOT_LISTED)
+        if code != 0:
+            return code
     if dry_run:
-        _say_dry_run(name, chosen, d_facts)
+        _say_dry_run(name, chosen, d_facts, folder, looked)
         return 0
-    ok, reason = _ask_ok(name, chosen)
+    ok, reason = _ask_ok(name, chosen, folder)
     if not ok:
         print(f"server-setup: {name}: not approved: {reason}; nothing was installed", file=sys.stderr)
         return 213
-    script = install_script(d_facts["suffix"], d_facts["utils"])
-    _, code = _run_install(settings, server, name, script)
+    script = install_script(d_facts["suffix"], d_facts["utils"], bool(folder))
+    _, code = _run_install(settings, server, name, script, folder)
     if code != 0:
         return code
     return _finish_install(settings, server, name, chosen, d_facts["utils"])
 
 
-def driver(settings, server, name, action, wanted=None, dry_run=False):
-    """Run driver list or install on the server; returns the exit code."""
-    facts, hold_facts, code = _read_facts(settings, server, name, action)
+def driver(settings, server, name, action, wanted=None, dry_run=False, packages=None):
+    """Run driver list or install on the server; returns the exit code. With packages (a folder of packages on the server), install takes the
+    driver from that folder alone."""
+    facts, hold_facts, code = _read_facts(settings, server, name, action, packages)
     if code != 0:
         return code
 
     if action == "list":
         return _do_list(name, facts)
     elif action == "install":
-        return _do_install(settings, server, name, facts, hold_facts, wanted, dry_run)
+        return _do_install(settings, server, name, facts, hold_facts, wanted, dry_run, packages)
     return 2

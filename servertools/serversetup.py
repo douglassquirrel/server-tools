@@ -14,6 +14,7 @@ from servertools import (
     serverbox,
     serverdriver,
     serverfacts,
+    serverfromfolder,
     serverhold,
     serverlog,
     serverlogchange,
@@ -79,6 +80,8 @@ def add_verbs(subparsers):
     p_driver.add_argument("action", choices=["list", "install"])
     p_driver.add_argument("--driver", metavar="NAME", help="the driver to install (default: see --help)")
     p_driver.add_argument("--dry-run", action="store_true", help="say what would be installed, and install nothing")
+    p_driver.add_argument("--packages", metavar="FOLDER", help="driver install: a folder of packages on the server (server-setup packages fetch "
+                          "made it): the driver comes from it alone, with no network")
     p_update = subparsers.add_parser("update", help="update the server deliberately, and reboot it",
                                      allow_abbrev=False)
     p_update.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
@@ -103,6 +106,7 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] hold on|off [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] driver list\n"
               "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
+              "server-setup [--settings FILE] [--server NAME] driver install --packages FOLDER [--driver NAME] [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] update [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]\n"
@@ -223,9 +227,9 @@ def do_hold(settings, server, name, action, dry_run):
     return serverhold.hold(settings, server, name, action, dry_run)
 
 
-def do_driver(settings, server, name, action, driver_name, dry_run):
+def do_driver(settings, server, name, action, driver_name, dry_run, packages=None):
     """Run driver on the server."""
-    return serverdriver.driver(settings, server, name, action, driver_name, dry_run)
+    return serverdriver.driver(settings, server, name, action, driver_name, dry_run, packages)
 
 
 def do_update(settings, server, name, dry_run):
@@ -250,6 +254,11 @@ def refuse_early(args):
     if args.verb == "driver" and args.action == "list" and (args.driver or args.dry_run):
         print("server-setup: --driver and --dry-run are for driver install", file=sys.stderr)
         return 2
+    if args.verb == "driver" and args.packages is not None:
+        wrong = "--packages is for driver install" if args.action != "install" else serverfromfolder.wrong_folder(args.packages)
+        if wrong:
+            print(f"server-setup: {wrong}", file=sys.stderr)
+            return 2
     if args.verb == "log" and args.action == "status" and args.dry_run:
         print("server-setup: --dry-run is for log on and log off", file=sys.stderr)
         return 2
@@ -273,7 +282,7 @@ def _run_other_verbs(args, settings, server, name, now):
     if args.verb == "hold":
         return do_hold(settings, server, name, args.action, args.dry_run)
     if args.verb == "driver":
-        return do_driver(settings, server, name, args.action, args.driver, args.dry_run)
+        return do_driver(settings, server, name, args.action, args.driver, args.dry_run, args.packages)
     if args.verb == "update":
         return do_update(settings, server, name, args.dry_run)
     if args.verb == "log":

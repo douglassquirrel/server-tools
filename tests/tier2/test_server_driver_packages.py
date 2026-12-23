@@ -20,8 +20,6 @@ from test_server_log_on_packages import FOLDER, SOURCE, command, look_script
 
 from servertools import serverdriver, serverplace, servers, serversetup
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOT_LISTED, NOT_THERE = 188, 189
 AS_LISTED = "43 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 NOTHING = "nothing was installed, nothing was changed"
@@ -93,7 +91,6 @@ def fresh(answers, first=None, second=None, after=AFTER):
 
 # The read from the folder, the look, the install from the folder alone, the read again.
 
-@waiting
 def test_it_reads_from_the_folder_looks_asks_installs_from_it_alone_and_reads_again(site, answers, dialog, capfd):
     fresh(answers)
     assert driver(site) == 0
@@ -107,7 +104,6 @@ def test_it_reads_from_the_folder_looks_asks_installs_from_it_alone_and_reads_ag
     assert call[-2:] == [WORDS, "Install"]
 
 
-@waiting
 def test_the_folders_path_is_in_no_script_only_an_argument(site, answers, dialog):
     fresh(answers)
     assert driver(site) == 0
@@ -115,7 +111,6 @@ def test_the_folders_path_is_in_no_script_only_an_argument(site, answers, dialog
         assert "t7" not in answers.sent(number) and "$HOME" not in answers.sent(number)
 
 
-@waiting
 def test_as_another_user_the_read_is_as_that_user_and_the_look_and_install_go_through_sudo(site, answers, dialog):
     as_user(site, "ana")
     fresh(answers)
@@ -124,7 +119,6 @@ def test_as_another_user_the_read_is_as_that_user_and_the_look_and_install_go_th
     assert calls[:3] == [command(FOLDER), command(FOLDER, *NAMES, user="ana"), command(FOLDER, user="ana")]
 
 
-@waiting
 def test_a_driver_named_is_looked_for_and_installed_from_the_folder(site, answers, dialog):
     names = ("nvidia-headless-no-dkms-620-open", "linux-modules-nvidia-620-open-aws", "nvidia-utils-620")
     fresh(answers, second=looked(*names), after=read_answer(installed=("nvidia-headless-no-dkms-620-open ii ",)))
@@ -133,7 +127,6 @@ def test_a_driver_named_is_looked_for_and_installed_from_the_folder(site, answer
     assert answers.sent(3) == install_script("620-open", "nvidia-utils-620")
 
 
-@waiting
 def test_a_driver_offered_with_no_modules_package_is_looked_for_without_one(site, answers, dialog):
     offered = ("nvidia-driver-620-server-open", "nvidia-driver-595-server-open, (kernel modules provided by None)")
     names = (NAMES[0], NAMES[2])
@@ -142,7 +135,6 @@ def test_a_driver_offered_with_no_modules_package_is_looked_for_without_one(site
     assert site.ssh_calls()[1][-1] == command(FOLDER, *names)
 
 
-@waiting
 def test_dry_run_reads_and_looks_says_from_where_and_changes_nothing(site, answers, dialog, capfd):
     fresh(answers)
     assert driver(site, dry_run=True) == 0
@@ -155,14 +147,12 @@ def test_dry_run_reads_and_looks_says_from_where_and_changes_nothing(site, answe
     assert dialog.calls() == []
 
 
-@waiting
 def test_dry_run_of_one_package_says_one(site, answers, dialog, capfd):
     fresh(answers, second=looked(*NAMES, would=1))
     assert driver(site, dry_run=True) == 0
     assert f"{ALONE} (1 package with what it needs; ubuntu-drivers install" in capfd.readouterr().out
 
 
-@waiting
 @pytest.mark.parametrize("which", [1, 3])
 def test_the_scripts_are_right_for_sh(site, answers, dialog, which):
     fresh(answers)
@@ -179,7 +169,6 @@ def refused(site, dialog, capfd, *lines, calls=1, out=""):
     return True
 
 
-@waiting
 def test_an_index_apt_cannot_read_at_the_read_is_refused_with_apts_last_words(site, answers, dialog, capfd):
     answers.call(1, "@@index@@ E: Some index files failed to download.\n" + read_answer(offered=(), **FRESH))
     assert driver(site) == NOT_LISTED
@@ -187,7 +176,6 @@ def test_an_index_apt_cannot_read_at_the_read_is_refused_with_apts_last_words(si
                                         f"download.): {NOTHING}")
 
 
-@waiting
 def test_under_the_read_only_layer_it_is_refused_before_anything_is_said_of_the_folder(site, answers, dialog, capfd):
     answers.call(1, "@@index@@ E: Some index files failed to download.\n@@layer@@ overlay\n" + read_answer(offered=(), **FRESH))
     assert driver(site) == 244
@@ -195,14 +183,12 @@ def test_under_the_read_only_layer_it_is_refused_before_anything_is_said_of_the_
     assert site.ssh_calls()[0][-1] == command(FOLDER)
 
 
-@waiting
 def test_a_folder_that_offers_no_driver_is_210_and_says_what_a_folder_must_hold(site, answers, dialog, capfd):
     answers.call(1, read_answer(offered=(), **FRESH))
     assert driver(site) == 210
     assert refused(site, dialog, capfd, f"driver install: from {FOLDER} on the server ubuntu-drivers offers no driver: {HINT}; {NOTHING}")
 
 
-@waiting
 def test_a_driver_named_that_the_folder_does_not_offer_is_210_with_what_it_does_offer(site, answers, dialog, capfd):
     answers.call(1, read_answer(offered=tuple(OFFERED[:2]), **FRESH))
     assert driver(site, "nvidia-driver-999-server-open") == 210
@@ -210,7 +196,6 @@ def test_a_driver_named_that_the_folder_does_not_offer_is_210_with_what_it_does_
                                         f"nvidia-driver-620-server-open, not nvidia-driver-999-server-open: {HINT}; {NOTHING}")
 
 
-@waiting
 @pytest.mark.parametrize("wanted, offered, words", [
     ("nvidia-driver-595-server", tuple(OFFERED), "nvidia-driver-595-server is not an open driver: the card needs the open kernel module"),
     (None, tuple(OFFERED[2:3]), "no -server-open driver is offered: name one with --driver")])
@@ -221,7 +206,6 @@ def test_a_choice_refused_for_another_reason_is_210_in_todays_words(site, answer
     assert site.ssh_calls()[0][-1] == command(FOLDER)
 
 
-@waiting
 @pytest.mark.parametrize("first, code", [(read_answer(hold=HOLD_ON, **FRESH), 209), (read_answer(card=("4242",), **FRESH), 212),
                                          (read_answer(tool=False, offered=(), **FRESH), 211)])
 def test_the_hold_the_card_and_a_missing_ubuntu_drivers_refuse_before_the_folder_is_looked_at(site, answers, dialog, capfd, first, code):
@@ -230,7 +214,6 @@ def test_the_hold_the_card_and_a_missing_ubuntu_drivers_refuse_before_the_folder
     assert [call[-1] for call in site.ssh_calls()] == [command(FOLDER)] and dialog.calls() == []
 
 
-@waiting
 def test_a_driver_installed_already_takes_nothing_from_the_folder(site, answers, dialog, capfd):
     answers.call(1, read_answer())
     assert driver(site) == 0
@@ -240,7 +223,6 @@ def test_a_driver_installed_already_takes_nothing_from_the_folder(site, answers,
 
 # Refused after the look: nothing is installed, nothing is changed, and the OK is not asked.
 
-@waiting
 def test_a_folder_that_is_not_as_listed_is_refused_with_the_checks_own_words(site, answers, dialog, capfd):
     answers.call(1, read_answer(**FRESH))
     answers.call(2, "@@check@@ 188\n", err=("server-setup: packages: nvidia-utils-620-server_620.70.06_amd64.deb is not the file listed: its "
@@ -253,7 +235,6 @@ def test_a_folder_that_is_not_as_listed_is_refused_with_the_checks_own_words(sit
                    f"driver install: {FOLDER} on the server is not as listed: {NOTHING}", calls=2)
 
 
-@waiting
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_a_package_of_the_driver_that_is_not_in_the_folder_is_named(site, answers, dialog, capfd, dry_run):
     answers.call(1, read_answer(**FRESH))
@@ -263,7 +244,6 @@ def test_a_package_of_the_driver_that_is_not_in_the_folder_is_named(site, answer
                                         f"{NOTHING}; make the folder again with it (server-setup packages fetch)", calls=2)
 
 
-@waiting
 def test_a_look_that_fails_on_the_server_is_a_folder_that_cannot_be_checked(site, answers, dialog, capfd):
     as_user(site, "ana")
     answers.call(1, read_answer(**FRESH))
@@ -273,7 +253,6 @@ def test_a_look_that_fails_on_the_server_is_a_folder_that_cannot_be_checked(site
                                         f"{NOTHING}", calls=2)
 
 
-@waiting
 def test_a_server_that_stops_answering_at_the_look_is_203(site, answers, dialog, capfd):
     answers.call(1, read_answer(**FRESH))
     answers.call(2, "", err="ssh: connect to host 203.0.113.7 port 22: Connection refused\n", code=255)
@@ -283,7 +262,6 @@ def test_a_server_that_stops_answering_at_the_look_is_203(site, answers, dialog,
 
 # After the look: the OK, and an install that fails.
 
-@waiting
 def test_not_approved_is_213_after_the_look_and_installs_nothing(site, answers, dialog, capfd):
     fresh(answers)
     dialog.answer("", "execution error: User cancelled. (-128)\n", 1)
@@ -293,7 +271,6 @@ def test_not_approved_is_213_after_the_look_and_installs_nothing(site, answers, 
     assert len(site.ssh_calls()) == 2
 
 
-@waiting
 def test_an_install_from_the_folder_that_fails_is_214_with_its_last_words(site, answers, dialog, capfd):
     fresh(answers)
     answers.call(3, err="E: Unable to locate package nvidia-driver-lrm-620-server-open\n", code=100)
@@ -343,7 +320,6 @@ def config_seen(world):
     return text.replace(one, "$one")
 
 
-@waiting
 def test_the_read_run_here_asks_ubuntu_drivers_with_the_folder_as_apts_only_source(world):
     folder, world = world
     done = run_here(importlib.import_module("servertools.serverdriver").read_script(), folder)
@@ -356,7 +332,6 @@ def test_the_read_run_here_asks_ubuntu_drivers_with_the_folder_as_apts_only_sour
     assert "ubuntu-drivers\n  list\n  --gpgpu\n" in calls and str(folder) not in calls
 
 
-@waiting
 def test_the_read_run_here_says_when_apt_cannot_read_the_folders_index_and_reads_on(world):
     folder, world = world
     (world / "update.code").write_text("100", encoding="utf-8")
@@ -365,7 +340,6 @@ def test_the_read_run_here_says_when_apt_cannot_read_the_folders_index_and_reads
     assert done.stdout.startswith("@@index@@ E: Some index files failed to download.\n") and "@@tool@@ yes\n" in done.stdout
 
 
-@waiting
 def test_the_install_run_here_gives_every_program_it_starts_the_folder_as_apts_only_source(world):
     folder, world = world
     script = importlib.import_module("servertools.serverdriver").install_script("620-server-open", "nvidia-utils-620-server", True)
@@ -378,7 +352,6 @@ def test_the_install_run_here_gives_every_program_it_starts_the_folder_as_apts_o
                      "apt-get\n  install\n  -y\n  nvidia-utils-620-server\n")
 
 
-@waiting
 @pytest.mark.parametrize("step, code, then", [("update", 100, "apt-get\n"), ("ubuntu-drivers", 1, "apt-get\nubuntu-drivers\n")])
 def test_the_install_run_here_stops_at_the_step_that_fails_with_its_exit_code(world, step, code, then):
     folder, world = world
@@ -403,26 +376,22 @@ def setup(*args):
     return serversetup.main(list(args), now=lambda: 1_800_000_000.0)
 
 
-@waiting
 def test_driver_install_hands_the_folder_over(handed):
     assert setup("driver", "install", "--packages", FOLDER, "--driver", "nvidia-driver-620-open", "--dry-run") == 0
     assert handed == [("gex", "install", "nvidia-driver-620-open", True, FOLDER)]
 
 
-@waiting
 def test_driver_install_without_the_flag_hands_no_folder(handed):
     assert setup("driver", "install") == 0
     assert handed == [("gex", "install", None, False, None)]
 
 
-@waiting
 def test_the_folder_is_for_driver_install_only(handed, capfd):
     assert setup("driver", "list", "--packages", FOLDER) == 2
     assert handed == []
     assert capfd.readouterr().err == "server-setup: --packages is for driver install\n"
 
 
-@waiting
 @pytest.mark.parametrize("folder", ["packages", "./packages", "~/packages", ""])
 def test_a_folder_that_is_not_a_whole_path_on_the_server_is_refused(handed, capfd, folder):
     assert setup("driver", "install", "--packages", folder) == 2
@@ -435,7 +404,6 @@ def test_a_shortened_flag_is_refused(handed):
     assert handed == []
 
 
-@waiting
 def test_the_help_names_the_flag(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out

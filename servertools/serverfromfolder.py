@@ -24,6 +24,21 @@ SOURCE = (
      '-o Acquire::Languages=none -o APT::Sandbox::User=root"'),
 )
 UPDATE = "apt-get $from -q -o APT::Update::Error-Mode=any update"
+# For a program that starts apt itself (ubuntu-drivers): the same options in a file, which the variable APT_CONFIG names to apt, to python3-apt and
+# to whatever they start. Checked on Ning, 23 December 2026 (Settled 222): `ubuntu-drivers list` then offers only what the one source holds.
+CONFIG_ENDS = "SERVER_TOOLS_APT_ENDS"
+CONFIG = (
+    f'cat > "$one/apt.conf" <<{CONFIG_ENDS}',
+    'Dir::Etc::sourcelist "$one/only.list";',
+    'Dir::Etc::sourceparts "-";',
+    'Dir::State::lists "$one/lists";',
+    'Dir::Cache "$one/cache";',
+    'Acquire::Languages "none";',
+    'APT::Sandbox::User "root";',
+    CONFIG_ENDS,
+)
+WITH = 'APT_CONFIG="$one/apt.conf"'
+INDEX = "apt-get -q -o APT::Update::Error-Mode=any update"      # with APT_CONFIG: reads the folder's index into the lists of our own
 
 
 def wrong_folder(folder):
@@ -34,6 +49,12 @@ def wrong_folder(folder):
 def source_lines():
     """The lines that make the folder (the script's first argument) apt's only source: after them, `apt-get $from ...` sees nothing else."""
     return ["packages=$1", *SOURCE, f"{UPDATE} >/dev/null"]
+
+
+def config_lines():
+    """The lines that make the folder (the script's first argument) the only source of every program then run with `APT_CONFIG="$one/apt.conf"`
+    (WITH) in front, or after `export` of it: nothing is read from the folder until one of them is (INDEX first)."""
+    return ["packages=$1", *SOURCE, *CONFIG]
 
 
 def look_script():
