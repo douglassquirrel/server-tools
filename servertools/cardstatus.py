@@ -8,6 +8,7 @@ from pathlib import Path
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardservices import services_part
 from servertools.cardstate import (
+    PERMISSION_HOW,
     active_reservation,
     describe,
     end_of,
@@ -178,10 +179,10 @@ def command_wait(folder, args, clock):
     if not args.output:
         print(ending_line(entry))
         return run_code(entry)
-    path = folder.output_path(args.job)
-    if path.exists():
+    data = kept_output(folder, args.job)
+    if data is not None:
         sys.stdout.flush()
-        sys.stdout.buffer.write(path.read_bytes())
+        sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
     else:
         say(f"job {args.job} kept no output.")
@@ -194,14 +195,26 @@ def command_log(folder, args, clock):
     state = looking(folder, clock.now())
     if not any(job["id"] == args.job for job in state["jobs"]) and not end_of(state, args.job):
         raise no_such_job(args.job)
-    path = folder.output_path(args.job)
-    if path.exists():
+    data = kept_output(folder, args.job)
+    if data is not None:
         sys.stdout.flush()
-        sys.stdout.buffer.write(path.read_bytes())
+        sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
     else:
         say(f"job {args.job} kept no output.")
     return 0
+
+
+def kept_output(folder, number):
+    """The bytes of the job's kept output, or None when it is not there."""
+    path = folder.output_path(number)
+    if not path.exists():
+        return None
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        why = "permission denied" if isinstance(error, PermissionError) else error.strerror
+        raise CardError(f"card: cannot read job {number}'s kept output, {path} ({why}): {PERMISSION_HOW}", 131) from None
 
 
 def command_usage(folder, args, clock):

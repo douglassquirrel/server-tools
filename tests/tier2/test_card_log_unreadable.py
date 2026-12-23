@@ -10,7 +10,6 @@ import pathlib
 import pytest
 from conftest import card_main, read_state, write_state
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 HOW = "run card as the queue's owner, or ask its owner"
 
 
@@ -41,7 +40,6 @@ def denied(path):
     return PermissionError(13, "Permission denied", str(path))
 
 
-@WAITING
 def test_log_of_an_output_it_may_not_read_is_131_with_one_plain_line(folder, clock, capfd, monkeypatch):
     write_state(folder, ended=[ended(1)], next_number=2)
     path = keep_output(folder, 1)
@@ -50,7 +48,6 @@ def test_log_of_an_output_it_may_not_read_is_131_with_one_plain_line(folder, clo
     assert capfd.readouterr() == ("", f"card: cannot read job 1's kept output, {path} (permission denied): {HOW}\n")
 
 
-@WAITING
 def test_wait_with_output_it_may_not_read_is_131_with_the_same_line(folder, clock, capfd, monkeypatch):
     write_state(folder, ended=[ended(1)], next_number=2)
     path = keep_output(folder, 1)
@@ -59,7 +56,6 @@ def test_wait_with_output_it_may_not_read_is_131_with_the_same_line(folder, cloc
     assert capfd.readouterr() == ("", f"card: cannot read job 1's kept output, {path} (permission denied): {HOW}\n")
 
 
-@WAITING
 @pytest.mark.parametrize("verb", [("log", "1"), ("wait", "1", "--output")])
 def test_any_other_failure_to_read_it_is_131_with_the_systems_words(folder, clock, capfd, monkeypatch, verb):
     write_state(folder, ended=[ended(1)], next_number=2)
@@ -69,7 +65,6 @@ def test_any_other_failure_to_read_it_is_131_with_the_systems_words(folder, cloc
     assert capfd.readouterr() == ("", f"card: cannot read job 1's kept output, {path} (Input/output error): {HOW}\n")
 
 
-@WAITING
 def test_the_refusal_names_the_job_asked_for_and_changes_nothing(folder, clock, capfd, monkeypatch):
     write_state(folder, ended=[ended(1), ended(12)], next_number=13)
     keep_output(folder, 1)
