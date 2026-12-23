@@ -8,7 +8,7 @@ from test_server_accept_read import answer
 from test_server_job_here import Here
 from test_server_log import NOT_ANSWERING, Answers
 
-from servertools import serverclock, serverexposure, serverlook, serversetup
+from servertools import serverclock, serverexposure, serverlook, serversecureboot, serversetup
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 EXPECT = "PROCESSOR=Example 9000X\nCARD=Example RTX 9\nCARD_POWER=600W\nMEMORY=250G\n"
@@ -50,7 +50,8 @@ for r in /sys/class/rfkill/*; do if [ -e "$r/type" ]; then echo "$(cat "$r/name"
 echo @@end@@
 """.lstrip("\n")
 # What a box shows to the network and its clock are read too, before the end marker (Settled 164).
-READ = READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + "echo @@end@@\n")
+# Secure Boot's state is read last (Settled 227).
+READ = READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + "echo @@end@@\n")
 
 
 @pytest.fixture
@@ -84,6 +85,7 @@ def lines(out, place):
     return [line[len(start):] for line in out.splitlines()]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path, monkeypatch, capfd):
     monkeypatch.chdir(tmp_path)
     here.answers.call(1, answer())
@@ -95,6 +97,7 @@ def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path,
     assert (here.sh_calls(), here.answers.sent(1)) == ([["-s", "--"]], READ)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     here.answers.call(1, answer())
     accept("--here", "--expect", expect)
@@ -105,6 +108,7 @@ def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     assert (site.ssh_calls()[0][-1], answers.sent(1)) == ("sh -s --", READ)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_read_only_reads():
     from servertools import serveraccept
     assert serveraccept.READ == READ
@@ -236,3 +240,30 @@ def test_a_work_disk_that_is_not_one_fails_the_whole_accept(here, expect, capfd)
     assert ("NOT OK: /data/work a disk of its own: no: nothing is mounted there, so what is written is lost at the next restart (expected yes)"
             in said)
     assert said[-1] == "accept NOT passed: 1 not ok, 13 ok, 12 to note"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("said, wanted, line, last, code", [
+    ("uefi 1", "on", "ok: Secure Boot: on (expected on)", "accept passed: 8 ok, 12 to note", 0),
+    ("uefi 0", "on", "NOT OK: Secure Boot: off (expected on)", "accept NOT passed: 1 not ok, 7 ok, 12 to note", 234),
+    ("bios", "on", "NOT OK: Secure Boot: cannot be read: this machine was started by BIOS, not UEFI (expected on)",
+     "accept NOT passed: 1 not ok, 7 ok, 12 to note", 234),
+    ("bios", None, "to note: Secure Boot: cannot be read: this machine was started by BIOS, not UEFI", "accept passed: 7 ok, 13 to note", 0)])
+def test_secure_boots_state_is_said_last_beside_the_one_expected(here, tmp_path, capfd, said, wanted, line, last, code):
+    """Qiang's Request 31: ok when it is the state expected, NOT OK when it differs or cannot be read, only noted with nothing expected."""
+    path = tmp_path / "example box.conf"
+    path.write_text(EXPECT + (f"SECURE_BOOT={wanted}\n" if wanted else ""), encoding="utf-8")
+    here.answers.call(1, answer().replace("@@end@@\n", f"@@secureboot@@ {said}\n@@end@@\n"))
+    assert accept("--here", "--expect", path) == code
+    out, err = capfd.readouterr()
+    assert (lines(out, "here")[-2:], err) == ([line, last], "")
+
+
+def test_an_answer_with_no_secure_boot_line_gives_no_such_line(here, tmp_path, capfd):
+    """An older read: nothing is said of Secure Boot, even when a state is expected."""
+    path = tmp_path / "example box.conf"
+    path.write_text(EXPECT + "SECURE_BOOT=on\n", encoding="utf-8")
+    here.answers.call(1, answer())
+    assert accept("--here", "--expect", path) == 0
+    said = lines(capfd.readouterr().out, "here")
+    assert (not any("Secure Boot" in line for line in said), said[-1]) == (True, "accept passed: 7 ok, 12 to note")
