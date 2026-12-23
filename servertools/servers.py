@@ -91,6 +91,22 @@ def chosen_server(settings, given):
     return settings.get("default")
 
 
+def pick_server(settings, given, program, refused, code):
+    """Return the server name if one is determined; otherwise raise refused with a message and code."""
+    name = chosen_server(settings, given)
+    if name is not None:
+        return name
+
+    servers_dict = settings.get("servers", {})
+    if len(servers_dict) > 1:
+        names = ", ".join(sorted(servers_dict.keys()))
+        message = f"{program}: the settings file has more than one server: name one with --server ({names})"
+    else:
+        message = f"{program}: {settings['path']} names no server"
+
+    raise refused(message, code)
+
+
 def read_project(section, folder, wrong):
     """The [project] section: the log folder and known_hosts."""
     for key in section:

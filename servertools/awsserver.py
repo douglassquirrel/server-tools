@@ -305,16 +305,6 @@ def address_range(text):
         raise argparse.ArgumentTypeError(f"{text!r} is not an address range, such as 203.0.113.5/32") from None
 
 
-def choose_server(settings, name, path):
-    """The server's name: the one given, else the only one in the settings file, else the file's default."""
-    chosen = servers.chosen_server(settings, name)
-    if chosen is not None:
-        return chosen
-    names = sorted(settings["servers"])
-    raise Refused("vmiao-server: the settings file has more than one server: name one with --server "
-                  f"({', '.join(names)})" if names else f"vmiao-server: {path} names no server", 170)
-
-
 class Run:
     """One run: its arguments, clock, settings and server, checked before AWS is asked anything. The words that name
     the command, its files and the machine are the run's, so that ning-server's runs share the steps that use them."""
@@ -332,7 +322,7 @@ class Run:
         self.path = servers.settings_path(args.settings)
         try:
             self.settings = servers.read_settings(self.path, "vmiao-server")
-            self.name = choose_server(self.settings, args.server, self.path)
+            self.name = servers.pick_server(self.settings, args.server, "vmiao-server", Refused, 170)
             self.server = servers.check_server(self.settings, self.name, "vmiao-server", need_all=args.verb != "stop")
         except servers.ServerError as error:
             raise Refused(error.message, OWN_CODES[error.code]) from None

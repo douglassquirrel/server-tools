@@ -163,31 +163,14 @@ def build_parser():
     return parser
 
 
-def _pick_server_name(args, settings):
-    name = servers.chosen_server(settings, args.server)
-    if name is None:
-        server_names = sorted(settings.get("servers", {}))
-        if not server_names:
-            print("server-job: the settings file has no servers", file=sys.stderr)
-        else:
-            names_str = ", ".join(server_names)
-            print(f"server-job: the settings file has more than one server: name one with --server ({names_str})",
-                  file=sys.stderr)
-        return None, 200
-    return name, 0
-
-
 def get_server(args):
     path = servers.settings_path(args.settings)
     try:
         settings = servers.read_settings(path, "server-job")
+        target_server = servers.pick_server(settings, args.server, "server-job", servers.ServerError, 200)
     except servers.ServerError as e:
         print(e.message, file=sys.stderr)
         return None, None, None, 200
-
-    target_server, code = _pick_server_name(args, settings)
-    if code != 0:
-        return None, None, None, code
 
     try:
         server = servers.check_server(settings, target_server, "server-job")

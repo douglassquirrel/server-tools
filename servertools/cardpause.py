@@ -56,24 +56,12 @@ def build_parser():
     return parser
 
 
-def choose_server(settings, name, path):
-    """The server's name: the one given, or the only one in the settings file."""
-    chosen = servers.chosen_server(settings, name)
-    if chosen is None:
-        names = sorted(settings["servers"])
-        message = ("card-pause: the settings file has more than one server: name one with "
-                   f"--server ({', '.join(names)})" if names else
-                   f"card-pause: {path} names no server")
-        raise Refused(message, 140)
-    return chosen
-
-
 def server_for(args):
     """The settings and the server, checked as after-job checks them; no connection yet."""
     path = servers.settings_path(args.settings)
     try:
         settings = servers.read_settings(path, "card-pause")
-        name = choose_server(settings, args.server, path)
+        name = servers.pick_server(settings, args.server, "card-pause", Refused, 140)
         server = servers.check_server(settings, name, "card-pause")
     except servers.ServerError as error:
         raise Refused(error.message, OWN_CODES[error.code]) from None

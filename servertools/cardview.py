@@ -352,11 +352,7 @@ def server_for(args):
     path = servers.settings_path(args.settings)
     try:
         settings = servers.read_settings(path, "card-view")
-        names = sorted(settings["servers"])
-        name = servers.chosen_server(settings, args.server)
-        if name is None:
-            raise Refused("card-view: the settings file has more than one server: name one with --server "
-                          f"({', '.join(names)})" if names else f"card-view: {path} names no server", 160)
+        name = servers.pick_server(settings, args.server, "card-view", Refused, 160)
         server = servers.check_server(settings, name, "card-view")
     except servers.ServerError as error:
         raise Refused(error.message, OWN_CODES[error.code]) from None

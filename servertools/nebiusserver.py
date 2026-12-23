@@ -172,16 +172,6 @@ def private_key(value, secret):
     return text if text.endswith("\n") else text + "\n"
 
 
-def choose_server(settings, name, path):
-    """The server's name: the one given, else the only one in the settings file, else the file's default."""
-    chosen = servers.chosen_server(settings, name)
-    if chosen is not None:
-        return chosen
-    names = sorted(settings["servers"])
-    raise Refused(f"{PROG}: the settings file has more than one server: name one with --server ({', '.join(names)})"
-                  if names else f"{PROG}: {path} names no server", 170)
-
-
 def build_parser():
     parser = argparse.ArgumentParser(
         prog=PROG, allow_abbrev=False,
@@ -259,7 +249,7 @@ class Run(aws.Run):
         self.path = servers.settings_path(args.settings)
         try:
             self.settings = servers.read_settings(self.path, PROG)
-            self.name = choose_server(self.settings, args.server, self.path)
+            self.name = servers.pick_server(self.settings, args.server, PROG, Refused, 170)
             self.server = servers.check_server(self.settings, self.name, PROG, need_all=args.verb != "stop")
         except servers.ServerError as error:
             raise Refused(error.message, OWN_CODES[error.code]) from None

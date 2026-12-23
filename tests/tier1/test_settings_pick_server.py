@@ -4,8 +4,6 @@ import pytest
 
 from servertools import servers
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 class Refused(Exception):
     """A command's own failure, as each command has it: a message and an exit code."""

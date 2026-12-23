@@ -156,23 +156,12 @@ def check_arguments(args):
         _check_copy(args)
 
 
-def choose_server(settings, name, path):
-    """The server's name: the one given, or the only one in the settings file."""
-    chosen = servers.chosen_server(settings, name)
-    if chosen is not None:
-        return chosen
-    names = sorted(settings["servers"])
-    raise Refused("server-copy: the settings file has more than one server: name one with "
-                  f"--server ({', '.join(names)})" if names else
-                  f"server-copy: {path} names no server", 150)
-
-
 def server_for(args):
     """The settings, the server's name and the server, checked (L1); no connection yet."""
     path = servers.settings_path(args.settings)
     try:
         settings = servers.read_settings(path, "server-copy")
-        name = choose_server(settings, args.server, path)
+        name = servers.pick_server(settings, args.server, "server-copy", Refused, 150)
         lenient = (args.direction == "get" and not args.remove) or args.direction == "home"
         need_all = not lenient
         server = servers.check_server(settings, name, "server-copy", need_all=need_all)
@@ -183,7 +172,6 @@ def server_for(args):
         return settings, name, dict(server, name=name, run_as=args.run_as)
     except servers.ServerError as error:
         raise Refused(error.message, error.code + 30) from None
-
 
 
 # Run on the server by its python3, with one JSON argument: what to look at. Prints its answer as JSON:
@@ -415,8 +403,9 @@ def put(args, settings, name, server, progress):
     folder = args.paths[-1]
     sources = [Path(path).absolute() for path in args.paths[:-1]]
     for source in sources:
+        # The Mac's tar does not pack a folder's files straight after the folder; without this, a read-only folder's mode is set before its files are in.
         command = (servers.remote(["mkdir", "-p", "--", folder]) + " && "
-                   + servers.remote(["tar", "-C", folder, "-xf", "-"]))
+                   + servers.remote(["tar", "--delay-directory-restore", "-C", folder, "-xf", "-"]))
         pipe(["tar", "--no-xattrs", "-C", str(source.parent), "-cf", "-", source.name],
              servers.ssh_argv(settings, server, command), source, name, "second", progress)
     sent = [item for source in sources for item in files_under(source.parent, [source.name])]

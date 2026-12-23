@@ -21,12 +21,6 @@ COMMANDS = {
     "awsserver": ("vmiao-server", 170, ["state"]),
     "nebiusserver": ("ning-server", 170, ["state"]),
 }
-WAITING = set(COMMANDS)     # the modules whose code is still to be written
-
-
-def commands(waiting):
-    mark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-    return [pytest.param(name, marks=mark if name in waiting else ()) for name in COMMANDS]
 
 
 def run(name, capfd):
@@ -38,7 +32,7 @@ def run(name, capfd):
     return module.main(args), capfd.readouterr().err
 
 
-@pytest.mark.parametrize("name", commands(WAITING))
+@pytest.mark.parametrize("name", COMMANDS)
 def test_the_command_asks_the_one_chooser_with_its_own_name_and_code(site, capfd, monkeypatch, name):
     program, code, _args = COMMANDS[name]
     asked = []
@@ -53,7 +47,7 @@ def test_the_command_asks_the_one_chooser_with_its_own_name_and_code(site, capfd
     assert site.ssh_calls() == []
 
 
-@pytest.mark.parametrize("name", commands(WAITING))
+@pytest.mark.parametrize("name", COMMANDS)
 def test_the_command_keeps_no_copy_of_the_chooser(name):
     text = pathlib.Path(importlib.import_module(f"servertools.{name}").__file__).read_text(encoding="utf-8")
     for word in ("more than one server", "chosen_server", "def choose_server", "def _pick_server_name"):
@@ -61,7 +55,7 @@ def test_the_command_keeps_no_copy_of_the_chooser(name):
 
 
 # server-job alone said it in other words ("the settings file has no servers"), without the file's name
-@pytest.mark.parametrize("name", commands(WAITING & {"serverjobcli"}))
+@pytest.mark.parametrize("name", COMMANDS)
 def test_a_settings_file_with_no_server_is_the_commands_own_refusal(site, capfd, name):
     program, code, _args = COMMANDS[name]
     site.settings.write_text("[project]\nlog = server log\nknown_hosts = known_hosts\n", encoding="utf-8")

@@ -4,11 +4,8 @@ who is not root, had by then set the folder's mode, and could write nothing in i
 --delay-directory-restore sets the folders' modes last (PLAN.md, "One chooser and two mends")."""
 import shlex
 
-import pytest
-
 from servertools import servercopy
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 UNPACK = "tar --delay-directory-restore -C {folder} -xf -"
 
 
