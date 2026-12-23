@@ -4,11 +4,7 @@ flushes each line; `fail` writes to stderr, which Python does not hold back."""
 import io
 import sys
 
-import pytest
-
 from servertools import serverplace
-
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 class Kept(io.StringIO):
@@ -23,7 +19,6 @@ class Kept(io.StringIO):
         super().flush()
 
 
-@WAITING
 def test_each_line_said_is_flushed_as_it_is_said(monkeypatch):
     out = Kept()
     monkeypatch.setattr(sys, "stdout", out)
@@ -33,7 +28,6 @@ def test_each_line_said_is_flushed_as_it_is_said(monkeypatch):
     assert out.flushed == ["server-setup: gex: first-boot: one\n", "server-setup: gex: first-boot: one\nserver-setup: gex: first-boot: two\n"]
 
 
-@WAITING
 def test_what_was_said_is_in_the_file_before_a_failure_is(monkeypatch):
     """Both streams into one file, as `>> LOG 2>&1` does: the order they were written in is the order they are read in."""
     out = Kept()

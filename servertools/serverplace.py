@@ -53,7 +53,7 @@ class Place:
         return done.returncode, done.stdout, done.stderr
 
     def say(self, line):
-        print(f"server-setup: {self.name}: {line}")
+        print(f"server-setup: {self.name}: {line}", flush=True)
 
     def fail(self, line, code):
         """Say a failure; gives its exit code back."""
