@@ -62,7 +62,6 @@ def test_refuses_an_empty_value(line):
     assert refusal(GOOD + line + "\n") == (129, f"card: service alpha: alpha.conf: {key} is empty")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unknown_setting_names_all_eleven():
     assert refusal(GOOD.replace("NEEDS=56G", "COLOUR=red")) == (
         129, ("card: service alpha: alpha.conf line 6: unknown setting 'COLOUR': a service file has START, STOP, "

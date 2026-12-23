@@ -8,7 +8,12 @@ import subprocess
 
 from servertools import cardroom, sandboxset
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
-from servertools.cardservices import find_service_file, get_services_list, parse_service
+from servertools.cardservices import (
+    find_service_file,
+    get_services_list,
+    not_offered_why,
+    parse_service,
+)
 from servertools.cardwindow import gives_way_to
 
 HEALTH_LIMIT = 10
@@ -204,6 +209,7 @@ def start_used(folder, job, clock):
             _refuse_unusable(job, name, unusable_map)
 
         service = usable_names[name]
+        _refuse_not_offered(job, name, service)
         if ask_health(service):
             keep_on_record(folder, name, clock)
             continue
@@ -212,6 +218,13 @@ def start_used(folder, job, clock):
         started.append(name)
 
     return started
+
+
+def _refuse_not_offered(job, name, service):
+    """Raise a CardError refusing a service whose ONLY_WHERE path has gone since the job was queued."""
+    why = not_offered_why(service)
+    if why:
+        raise CardError(f"card: job {job['id']}: service {name} is not offered on this machine: {why}: the job is not run.", 130)
 
 
 def _refuse_unusable(job, name, unusable_map):

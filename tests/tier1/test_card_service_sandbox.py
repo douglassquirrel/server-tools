@@ -37,7 +37,6 @@ def test_refuses_an_empty_sandbox():
     assert (caught.value.code, caught.value.message) == (129, "card: service alpha: alpha.conf: SANDBOX is empty")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_unknown_setting_message_names_sandbox_too():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD + "COLOUR=red\n", "alpha")

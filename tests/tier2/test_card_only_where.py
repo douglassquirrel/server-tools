@@ -11,8 +11,6 @@ import shlex
 import pytest
 from conftest import START, card_main, read_state, write_state
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def service(marks, name, maintainer="model-manager-tools", stop=None, start=None, where=None):
     up = shlex.quote(str(marks / f"{name}.up"))
@@ -87,21 +85,18 @@ def stopped(marks):
 # card services
 
 
-@waiting
 def test_with_a_folder_at_the_path_the_service_is_listed_with_one_more_line(clock, folder, services, marks, where, capsys):
     where.mkdir()
     assert card(clock, folder, "services") == 0
     assert capsys.readouterr().out == lines(marks, "alpha") + lines(marks, "beta") + f"  only where: {where}\n"
 
 
-@waiting
 def test_a_file_at_the_path_counts_as_there(clock, folder, services, marks, where, capsys):
     where.write_text("anything\n", encoding="utf-8")
     assert card(clock, folder, "services") == 0
     assert capsys.readouterr().out == lines(marks, "alpha") + lines(marks, "beta") + f"  only where: {where}\n"
 
 
-@waiting
 def test_a_link_that_leads_to_a_folder_counts_as_there(clock, folder, services, marks, where, tmp_path, capsys):
     (tmp_path / "elsewhere").mkdir()
     where.symlink_to(tmp_path / "elsewhere")
@@ -109,20 +104,17 @@ def test_a_link_that_leads_to_a_folder_counts_as_there(clock, folder, services, 
     assert capsys.readouterr().out == lines(marks, "alpha") + lines(marks, "beta") + f"  only where: {where}\n"
 
 
-@waiting
 def test_with_nothing_at_the_path_the_service_is_not_offered_and_that_is_no_fault(clock, folder, services, marks, where, capsys):
     assert card(clock, folder, "services") == 0
     assert capsys.readouterr().out == lines(marks, "alpha") + f"beta: not offered on this machine: {where} is not there\n"
 
 
-@waiting
 def test_a_link_that_leads_nowhere_is_not_there(clock, folder, services, marks, where, tmp_path, capsys):
     where.symlink_to(tmp_path / "no such folder")
     assert card(clock, folder, "services") == 0
     assert capsys.readouterr().out == lines(marks, "alpha") + f"beta: not offered on this machine: {where} is not there\n"
 
 
-@waiting
 def test_the_path_is_asked_afresh_at_each_call(clock, folder, services, marks, where, capsys):
     assert card(clock, folder, "services") == 0
     assert "beta: not offered on this machine" in capsys.readouterr().out
@@ -134,7 +126,6 @@ def test_the_path_is_asked_afresh_at_each_call(clock, folder, services, marks, w
     assert capsys.readouterr().out == lines(marks, "alpha") + f"beta: not offered on this machine: {where} is not there\n"
 
 
-@waiting
 def test_json_gives_the_path_of_a_service_that_has_one_and_an_empty_third_list(clock, folder, services, marks, where, capsys):
     where.mkdir()
     assert card(clock, folder, "services", "--json") == 0
@@ -144,7 +135,6 @@ def test_json_gives_the_path_of_a_service_that_has_one_and_an_empty_third_list(c
     assert (said["unusable"], said["not_offered"]) == ([], [])
 
 
-@waiting
 def test_json_names_a_service_not_offered_in_a_third_list_and_in_neither_of_the_two(clock, folder, services, where, capsys):
     assert card(clock, folder, "services", "--json") == 0
     said = json.loads(capsys.readouterr().out)
@@ -154,7 +144,6 @@ def test_json_names_a_service_not_offered_in_a_third_list_and_in_neither_of_the_
     assert list(said) == ["services", "unusable", "not_offered", "loaded"]
 
 
-@waiting
 def test_a_wrong_file_is_still_a_fault_and_the_one_not_offered_is_named_after_it(clock, folder, services, marks, where, capsys):
     write_service(services, "gamma", service(marks, "gamma"), mode=0o664)
     assert card(clock, folder, "services") == 129
@@ -163,7 +152,6 @@ def test_a_wrong_file_is_still_a_fault_and_the_one_not_offered_is_named_after_it
         f"beta: not offered on this machine: {where} is not there\n")
 
 
-@waiting
 def test_a_path_that_is_not_whole_makes_the_file_wrong_whatever_is_there(clock, folder, services, marks, capsys):
     write_service(services, "beta", service(marks, "beta", where="the store/models"))
     assert card(clock, folder, "services") == 129
@@ -174,14 +162,12 @@ def test_a_path_that_is_not_whole_makes_the_file_wrong_whatever_is_there(clock, 
 # card services --check
 
 
-@waiting
 def test_check_passes_a_service_whose_path_is_there(clock, folder, services, where, capsys):
     where.mkdir()
     assert card(clock, folder, "services", "--check", "beta") == 0
     assert capsys.readouterr().out == "card: service beta: the file is right, and its programs are there (sh, sh, test).\n"
 
 
-@waiting
 def test_check_says_a_service_is_not_offered_before_it_looks_for_its_programs(clock, folder, services, marks, where, capsys):
     write_service(services, "beta", service(marks, "beta", start="/no/such/program up", where=where))
     assert card(clock, folder, "services", "--check", "beta") == 136
@@ -198,7 +184,6 @@ def test_check_of_a_wrong_file_is_the_file_s_fault_first(clock, folder, services
 # card run --uses and --keeps
 
 
-@waiting
 def test_a_job_that_uses_the_service_runs_where_the_path_is_there(clock, folder, services, marks, where, tmp_path):
     where.mkdir()
     ran = tmp_path / "ran"
@@ -207,7 +192,6 @@ def test_a_job_that_uses_the_service_runs_where_the_path_is_there(clock, folder,
     assert read_state(folder)["loaded"] == {"beta": {"since": START, "job": 1}}
 
 
-@waiting
 @pytest.mark.parametrize("flag", ["--uses", "--keeps"])
 def test_a_job_naming_a_service_not_offered_is_refused_with_nothing_queued_or_stopped(clock, folder, services, marks, where,
                                                                                     tmp_path, capsys, flag):
@@ -220,7 +204,6 @@ def test_a_job_naming_a_service_not_offered_is_refused_with_nothing_queued_or_st
     assert stopped(marks) == [] and (marks / "alpha.up").exists() and not (marks / "beta.up").exists()
 
 
-@waiting
 def test_it_is_refused_in_a_dry_run_too(clock, folder, services, where, tmp_path, capsys):
     assert run(clock, folder, tmp_path / "ran", "--uses", "beta", "--dry-run") == 136
     assert capsys.readouterr().err == f"card: --uses beta: service beta is not offered on this machine: {where} is not there\n"
@@ -231,7 +214,6 @@ def test_a_name_that_is_no_service_is_told_only_of_the_services_offered(clock, f
     assert capsys.readouterr().err == "card: --uses zeta: there is no service 'zeta': the services are alpha\n"
 
 
-@waiting
 def test_a_path_that_goes_after_the_job_was_queued_refuses_the_job_at_its_start(clock, folder, services, marks, where, tmp_path,
                                                                                capsys):
     """gamma is loaded and not used by the job, so it is stopped before beta is started: its STOP takes beta's path away."""
@@ -250,7 +232,6 @@ def test_a_path_that_goes_after_the_job_was_queued_refuses_the_job_at_its_start(
 # a service already loaded
 
 
-@waiting
 def test_a_loaded_service_whose_path_has_gone_is_still_stopped_by_its_stop(clock, folder, services, marks, where, tmp_path,
                                                                           capsys):
     loaded(folder, {"beta": {"since": START - 600, "job": 3}})
@@ -263,7 +244,6 @@ def test_a_loaded_service_whose_path_has_gone_is_still_stopped_by_its_stop(clock
     assert read_state(folder)["loaded"] == {}
 
 
-@waiting
 def test_a_loaded_service_whose_path_has_gone_is_not_among_the_services_offered(clock, folder, services, marks, where, capsys):
     loaded(folder, {"beta": {"since": START - 600, "job": 3}})
     (marks / "beta.up").touch()

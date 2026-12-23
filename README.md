@@ -490,6 +490,39 @@ learn that from `card services --json`; each line is optional:
   runs `systemctl stop card-svc-NAME` first, then the service's own STOP, also when the set has gone since (a loaded service is always stoppable); a unit that is not there
   is harmless. `services` shows `sandbox: SET`, and `--json` has `sandbox`. **Tried on a Lima machine on 21 December 2026 (a START that returns at once and leaves a child in its own session: the child, the pid file in the memory disk, STOP and HEALTH all fine; card run inside a sandboxed unit worked as root, which starts its own sandboxed unit); not yet on virtual Miao, and not as a user other than root.**
 
+- `ONLY_WHERE` (23 December 2026; model-manager-tools' Request 52): a whole path (it begins with `/`). **The service is offered only on a machine where something is at
+  that path**: a folder, a file, or a link that leads to one. It is for one set of service files that goes to several machines, when what a service needs (a model's folder)
+  is on some and not on others. The path is taken as text (spaces are kept; nothing in it is expanded, and it is never given to a shell) and asked of the file system afresh
+  at every call, so a model copied in later is offered with no other change. Where the path is there the service is as any other; `services` shows `only where: PATH` and
+  `--json` has `only_where` (only for a service whose file has the line). **Where it is not there:** `services` leaves the service out of its list and names it apart, after
+  the files that cannot be used (`NAME: not offered on this machine: PATH is not there`), and that is no fault: no exit 129 for it. `--json` names it in a third list,
+  `not_offered` (`name` and `why`), which is always there, empty when every service is offered. `services --check NAME`, `run --uses NAME` and `run --keeps NAME` refuse
+  with that reason and **exit 136**, before anything is queued, stopped or started; a path that goes after a job was queued refuses the job at its start (130). A service
+  that is already loaded when its path goes is still card's: it is counted as loaded and stopped by its STOP as any other. A value that does not begin with `/` makes the
+  file unusable (129), as any bad line does. An older card does not know the line and calls a file that has it unusable: put the line in a file only where every machine's
+  card is this version or later.
+
+```
+$ ./card services
+chat (model-manager-tools), needs 60G
+  start: sh -c 'echo starting'
+  stop: /bin/echo stopping
+  health: /bin/echo ok
+  endpoint: http://127.0.0.1:8000/v1/chat/completions
+  model: example/chat-model
+  context: 131072 tokens
+big: not offered on this machine: /private/tmp/try/store/big-model is not there
+$ ./card services --check big
+card: service big: not offered on this machine: /private/tmp/try/store/big-model is not there
+$ ./card run --who ana --name try --limit 1m --uses big -- true
+card: --uses big: service big is not offered on this machine: /private/tmp/try/store/big-model is not there
+$ mkdir /private/tmp/try/store/big-model
+$ ./card services --check big
+card: service big: the file is right, and its programs are there (sh, /bin/echo, /bin/echo).
+```
+
+(Run on a Mac on 23 December 2026 in an invented folder, whose long path is cut to `/private/tmp/try` here; the first `services` exits 0, the two refusals 136.)
+
 A bad one makes the file unusable, with the line and why (`chat.conf line 9: CONTEXT: 'lots' is not a whole number
 of tokens: give one such as 131072`). `services` shows each one given after `health:`; `--json` gives `endpoint`,
 `model` and `context` for every service, null where not given. From an invented folder:
@@ -504,7 +537,7 @@ chat (model-manager-tools), needs 60G
   model: example/chat-model
   context: 131072 tokens
 $ ./card services --json
-{"services": [{"name": "chat", "start": ["sh", "-c", "echo starting"], "stop": ["/bin/echo", "stopping"], "health": ["/bin/echo", "ok"], "maintainer": "model-manager-tools", "needs": "60G", "wait": 600, "endpoint": "http://127.0.0.1:8000/v1/chat/completions", "model": "example/chat-model", "context": 131072}], "unusable": []}
+{"services": [{"name": "chat", "start": ["sh", "-c", "echo starting"], "stop": ["/bin/echo", "stopping"], "health": ["/bin/echo", "ok"], "maintainer": "model-manager-tools", "needs": "60G", "wait": 600, "endpoint": "http://127.0.0.1:8000/v1/chat/completions", "model": "example/chat-model", "context": 131072}], "unusable": [], "not_offered": [], "loaded": null}
 ```
 
 Before a job runs, `card run` stops the loaded services the job neither uses nor keeps, and starts those
@@ -515,8 +548,9 @@ file, not a link. NAME is letters, digits, `.`, `_` and `-`, starting with a let
 files in the folder are passed over.
 
 `services` lists each service in name order, then each file that cannot be used, with why, and
-exits 129 if there is one; `--json` gives the same as `{"services": [...], "unusable": [{"name",
-"why"}]}`. `services --check NAME` reads that one file the same way and looks whether each
+exits 129 if there is one, then each service not offered on this machine (`ONLY_WHERE`, above), which is no fault;
+`--json` gives the same as `{"services": [...], "unusable": [{"name", "why"}], "not_offered": [{"name",
+"why"}], "loaded": ...}`. `services --check NAME` reads that one file the same way and looks whether each
 command's program is there (a path that can be run, or found on PATH); it runs nothing. From an
 invented folder:
 
@@ -2146,6 +2180,7 @@ run stopped before its end; `ning-server --help` lists them.
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
 | 134 | `run`: refused, because root called card against a queue folder that belongs to another user (the account `miao`): a job started by root would run as root and leave root's files in that user's folders; nothing was queued (21 December 2026) | run card as that user: `sudo -n -u miao card run ...`, or from the Mac `server-card --run-as miao run ...` |
 | 135 | `run`: the job was idle (its own `--idle-check` said so) and was stopped for a waiting job; it is not put back (23 December 2026) | nothing: what the job served starts it again when it is next wanted |
+| 136 | `run --uses`, `run --keeps`, `services --check`: the service named is not offered on this machine: its file is right, but nothing is at its `ONLY_WHERE` path; nothing was queued, stopped or started (23 December 2026) | use a service that is offered (`card services`), or put what the path names on this machine |
 
 Every message goes to stderr, starts with `card:` and says what happened and what to do.
 
@@ -2209,6 +2244,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 23 December 2026: **a card service file may say `ONLY_WHERE=/whole/path`** (model-manager-tools' Request 52): the service is then offered only on a machine where something is at that path. Where it is not, `card services` names it apart (`NAME: not offered on this machine: PATH is not there`) with no exit 129, and `services --check`, `run --uses` and `run --keeps` refuse it with the new **exit 136**. **For whoever reads `card services --json`:** it has a third list now, `not_offered`, always there; `services` and `unusable` are as before. **For whoever writes service files:** a card older than this one calls a file with the line unusable, so add the line only once every machine's card knows it. Files without the line are as before. See "card services".
 - 23 December 2026: **`card run --stoppable --idle-check COMMAND` is new**: a job that holds the card while what it serves is doing nothing (a chat model nobody is using) no longer keeps other jobs waiting. While another job waits that could start, card runs the job's own check (a program and its arguments, as one argument; no shell); when it exits 0 the job is stopped and ended, not put back (new exit code 135), and the waiting job starts. Anything but exit 0 leaves the job running. A job without the flag is as before; so are reservations and the long-jobs window. For those who queue jobs behind such a job: nothing to change.
 - 23 December 2026: **`server-setup update --here --packages FOLDER` is new**: the deliberate update of a machine with no network, run at its own keyboard as root, from a folder of packages on a drive (made by `packages fetch`) and from nowhere else (`docs/server-setup.md`, "update"). The folder is checked first (exit 188); the OK is the typed word `update`; the hold is let go and put back; **it does not restart the machine: it says to.** Under the read-only layer it is refused (exit 244) with the order to follow. New exit code 185: refused before anything was changed (it needs root, or the read failed). `update` over ssh is as before.
 - 23 December 2026: **`server-setup driver install --packages FOLDER` is new**: the NVIDIA driver and its utilities come from a folder of packages on the server (made by `packages fetch`) and from nowhere else, with no network (`docs/server-setup.md`, "driver"). `ubuntu-drivers` is asked with the folder as apt's only source, so the driver chosen is one the folder offers; the folder is checked on the server first (exit 188) and a package of the driver that is not in it is named (exit 189), before the OK is asked. **A folder for the driver must hold the driver's own package, `nvidia-driver-NAME`, as well as the three that are installed**: name it to `packages fetch` too. Without the flag `driver install` is as before.

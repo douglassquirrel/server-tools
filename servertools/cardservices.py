@@ -18,7 +18,8 @@ from servertools.cardbase import (
     unquote,
 )
 
-SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT", "ENDPOINT", "MODEL", "CONTEXT", "SANDBOX")
+SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT", "ENDPOINT", "MODEL", "CONTEXT", "SANDBOX",
+                "ONLY_WHERE")
 
 
 def service_error(name, message):
@@ -50,6 +51,35 @@ def parse_sandbox(value, number, name):
     return value
 
 
+def parse_only_where(value, number, name):
+    """Validate ONLY_WHERE, a whole path taken as text; raises CardError (code 129) if it does not begin with /."""
+    if not value.startswith("/"):
+        raise service_error(name, f"{name}.conf line {number}: ONLY_WHERE: '{value}' is not a whole path: give one beginning /")
+    return value
+
+
+def not_offered_why(service):
+    """Why a service whose file is right is not offered on this machine (nothing is at its ONLY_WHERE path now), or None when it
+    is offered. Asked of the file system at each call: a link that leads nowhere is not there."""
+    path = service.get("only_where")
+    if path is None or os.path.exists(path):
+        return None
+    return f"{path} is not there"
+
+
+def split_offered(usable):
+    """(the services offered on this machine, [{"name", "why"}] for those whose ONLY_WHERE path is not there), each in the order given."""
+    offered = []
+    not_offered = []
+    for service in usable:
+        why = not_offered_why(service)
+        if why:
+            not_offered.append({"name": service["name"], "why": why})
+        else:
+            offered.append(service)
+    return offered, not_offered
+
+
 def apply_service_setting(data, key, value, number, name):
     """Apply one setting from a service file to the data dictionary."""
     if key in ("START", "STOP", "HEALTH"):
@@ -68,6 +98,8 @@ def apply_service_setting(data, key, value, number, name):
         data["context"] = parse_context(value, number, name)
     elif key == "SANDBOX":
         data["sandbox"] = parse_sandbox(value, number, name)
+    elif key == "ONLY_WHERE":
+        data["only_where"] = parse_only_where(value, number, name)
 
 
 def parse_service(text, name):
@@ -123,7 +155,7 @@ def parse_service_line(line, number, name):
     if key not in SERVICE_KEYS:
         raise service_error(
             name,
-            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT and SANDBOX"
+            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX and ONLY_WHERE"
         )
     return key, raw_value
 
@@ -180,7 +212,9 @@ def format_command(command):
 
 
 def get_services_list(folder):
-    """Get the list of usable services and unusable files from the configured folder."""
+    """Get the list of usable services and unusable files from the configured folder. Usable is every service whose file is
+    right, whether or not it is offered on this machine (ONLY_WHERE): what is loaded is asked of all of them. `split_offered`
+    tells the two apart for whoever lists the services or starts one."""
     services_dir_str = folder.conf.get("SERVICES")
     if not services_dir_str:
         return [], [], None
@@ -252,6 +286,8 @@ def print_service(service):
         print(f"  context: {service['context']} tokens")
     if service.get("sandbox"):
         print(f"  sandbox: {service['sandbox']}")
+    if service.get("only_where"):
+        print(f"  only where: {service['only_where']}")
 
 
 def card_total(conf):
@@ -293,19 +329,26 @@ def command_services(folder, args, clock):
         return 0
 
     room = loaded_room(folder, usable)
+    offered, not_offered = split_offered(usable)
     if args.json:
         loaded = cardroom.loaded_json(*room) if room else None
-        print(json.dumps({"services": usable, "unusable": unusable, "loaded": loaded}))
-        return 129 if unusable else 0
+        print(json.dumps({"services": offered, "unusable": unusable, "not_offered": not_offered, "loaded": loaded}))
+    else:
+        print_services(offered, unusable, not_offered, room)
+    return 129 if unusable else 0
 
-    for service in usable:
+
+def print_services(offered, unusable, not_offered, room):
+    """Print what `card services` says: the services offered, the files that cannot be used, the services not offered on this
+    machine, and the Loaded line when the card's memory is known."""
+    for service in offered:
         print_service(service)
     for bad in unusable:
         print(f"{bad['name']}: cannot be used: {bad['why']}")
+    for absent in not_offered:
+        print(f"{absent['name']}: not offered on this machine: {absent['why']}")
     if room:
         print(cardroom.loaded_line(*room))
-
-    return 129 if unusable else 0
 
 
 def do_check_service(folder, name):
@@ -323,6 +366,10 @@ def do_check_service(folder, name):
             sandboxset.read_set(service_data["sandbox"])
         except sandboxset.SandboxSetError as error:
             raise service_error(name, error.message) from None
+
+    why = not_offered_why(service_data)
+    if why:
+        raise CardError(f"card: service {name}: not offered on this machine: {why}", 136)
 
     programs = []
     for key in ("start", "stop", "health"):
@@ -388,21 +435,27 @@ def check_services(folder, uses, keeps):
     usable, unusable, err = get_services_list(folder)
     if err:
         raise err
-    usable_names = {service["name"] for service in usable}
-    services_dir_str = folder.conf.get("SERVICES")
-    services_dir = resolve_services_folder(services_dir_str, folder.path)
+    offered, not_offered = split_offered(usable)
+    usable_names = {service["name"] for service in offered}
+    services_dir = resolve_services_folder(folder.conf.get("SERVICES"), folder.path)
     for kind, names in (("uses", uses), ("keeps", keeps)):
         for name in names:
-            if name in usable_names:
-                continue
-            bad = next((item for item in unusable if item["name"] == name), None)
-            if bad:
-                raise CardError(f"card: --{kind} {name}: service {name} cannot be used: {bad['why']}", 121)
-            all_names = sorted(usable_names)
-            if not all_names:
-                raise CardError(f"card: --{kind} {name}: there is no service '{name}': the SERVICES folder {services_dir} holds none", 121)
-            list_str = format_name_list(all_names)
-            raise CardError(f"card: --{kind} {name}: there is no service '{name}': the services are {list_str}", 121)
+            if name not in usable_names:
+                raise named_service_refusal(kind, name, unusable, not_offered, sorted(usable_names), services_dir)
+
+
+def named_service_refusal(kind, name, unusable, not_offered, offered_names, services_dir):
+    """The CardError for a service a job names (--uses or --keeps) that is not among those offered: its file cannot be used (121),
+    it is not offered on this machine (136), or there is no such service (121)."""
+    bad = next((item for item in unusable if item["name"] == name), None)
+    if bad:
+        return CardError(f"card: --{kind} {name}: service {name} cannot be used: {bad['why']}", 121)
+    absent = next((item for item in not_offered if item["name"] == name), None)
+    if absent:
+        return CardError(f"card: --{kind} {name}: service {name} is not offered on this machine: {absent['why']}", 136)
+    if not offered_names:
+        return CardError(f"card: --{kind} {name}: there is no service '{name}': the SERVICES folder {services_dir} holds none", 121)
+    return CardError(f"card: --{kind} {name}: there is no service '{name}': the services are {format_name_list(offered_names)}", 121)
 
 
 def services_part(job):
