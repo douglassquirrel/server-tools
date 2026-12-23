@@ -107,6 +107,7 @@ def on_answers(answers, first=FRESH, looked=LOOKED, after=COMPLETE):
 
 # The look, then the change from the folder alone.
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_looks_at_the_folder_then_installs_from_it_alone(site, answers, dialog, capfd):
     on_answers(answers)
     assert run(site) == 0

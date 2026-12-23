@@ -207,6 +207,7 @@ def test_on_without_the_ok_is_223_and_changes_nothing(site, answers, dialog, cap
 
 # log on: the change, the proof and the read again
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_sends_the_change_then_proves_it_then_reads_again(site, answers, dialog, capfd):
     on_answers(answers)
     assert run(site, "on") == 0
@@ -349,6 +350,7 @@ def test_off_dry_run_says_each_thing_it_would_do(site, answers, dialog, capfd):
     assert len(site.ssh_calls()) == 1
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_takes_the_ssh_setting_out_first_puts_back_the_values_and_reads_again(site, answers, dialog, capfd):
     answers.call(1, COMPLETE)
     answers.call(2)

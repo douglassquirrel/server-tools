@@ -53,6 +53,7 @@ READ = (
     "grep -E '^ *(max_log_file|num_logs|max_log_file_action) *=' /etc/audit/auditd.conf 2>/dev/null\n"
     "echo @@pam@@\n"
     "grep pam_motd /etc/pam.d/sshd 2>/dev/null\n"
+    'echo "@@layer@@ $(findmnt -no FSTYPE / 2>/dev/null)"\n'
     "true\n")
 OURS_CONF = ["max_log_file = 200", "num_logs = 10", "max_log_file_action = ROTATE"]
 UBUNTU_CONF = ["max_log_file = 8", "num_logs = 5", "max_log_file_action = ROTATE"]
@@ -159,6 +160,7 @@ def test_the_ceiling_and_the_mark_are_the_plans():
     assert serverlog.MOTD_MARK == "#server-tools-log# "
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_read_is_the_plans_and_writes_nothing():
     assert serverlog.READ == READ
     assert ">" not in READ.replace("2>/dev/null", "").replace(">&2", "")
@@ -235,6 +237,7 @@ def test_status_with_every_piece_on_says_each_and_is_complete(site, answers, cap
     assert capfd.readouterr() == (said(*COMPLETE_LINES, "log complete (9 of 9)"), "")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_makes_one_call_sending_the_read_to_sh_on_stdin(site, answers, capfd):
     answers.call(1, COMPLETE)
     status(site)
