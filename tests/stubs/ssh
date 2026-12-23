@@ -10,9 +10,10 @@
 # With $AFTER_TEST_SSH_ANSWERS naming a folder, call N (counted in its file count) keeps what it is sent on standard
 # input in N.in, hangs if N.hang is there, prints N to stdout and N.err to stderr if there, and exits N.code (default 0).
 # Otherwise it runs its last argument, the
-# command for the server, with sh here, standing in for the server's shell.
+# command for the server, with sh here, standing in for the server's shell; the server's own tar is tests/stubs/servertar/tar.
 for a in "$@"; do printf '%s\0' "$a"; done >> "$AFTER_TEST_SSH_LOG"
 printf '\036' >> "$AFTER_TEST_SSH_LOG"
+PATH="${0%/*}/servertar:$PATH"
 eval "command=\${$#}"
 case "$command" in
   *"$AFTER_TEST_SSH_FAIL_IF"*) may_fail=yes ;;

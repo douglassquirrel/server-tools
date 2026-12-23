@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in for the server's tar, which is GNU tar (Ubuntu's): the stand-in ssh puts this folder first on the PATH of the
+# command for the server. It takes GNU tar's --delay-directory-restore, which the Mac's own tar refuses, and leaves it
+# out: the Mac's tar sets every folder's mode last without being told. All else goes to this machine's tar.
+for a in "$@"; do
+  shift
+  [ "$a" = --delay-directory-restore ] || set -- "$@" "$a"
+done
+exec /usr/bin/tar "$@"
