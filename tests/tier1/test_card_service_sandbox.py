@@ -37,8 +37,9 @@ def test_refuses_an_empty_sandbox():
     assert (caught.value.code, caught.value.message) == (129, "card: service alpha: alpha.conf: SANDBOX is empty")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_unknown_setting_message_names_sandbox_too():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD + "COLOUR=red\n", "alpha")
     assert caught.value.message == ("card: service alpha: alpha.conf line 5: unknown setting 'COLOUR': a service file has START, STOP, "
-                                   "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT and SANDBOX")
+                                   "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX and ONLY_WHERE")
