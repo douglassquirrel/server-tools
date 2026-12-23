@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stand-in ubuntu-drivers for the driver read's list line (tests/tier2/test_server_driver_list_failed.py). It always warns on stderr, as the real
+# one does for a user who is not root. With DRIVERS_LIST_EXIT unset or 0 it prints one invented driver and exits 0; otherwise it prints nothing on
+# stdout, a second, invented line on stderr, and exits with that code. It reads nothing and writes nothing.
+echo "Warning: 'ubuntu-drivers list' is not being run as root; some driver packages may be omitted." >&2
+if [ "${DRIVERS_LIST_EXIT:-0}" = 0 ]; then
+  echo "nvidia-driver-620-server-open, (kernel modules provided by linux-modules-nvidia-620-server-open-generic)"
+  exit 0
+fi
+echo "invented: this kernel is not one the list is made for" >&2
+exit "$DRIVERS_LIST_EXIT"

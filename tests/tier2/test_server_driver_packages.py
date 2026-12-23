@@ -38,7 +38,7 @@ INDEX = "apt-get -q -o APT::Update::Error-Mode=any update"
 
 def read_script():
     """Today's read, begun by the folder made apt's only source, with `ubuntu-drivers list` (and nothing else of the read) given it."""
-    today = "ubuntu-drivers list --gpgpu 2>/dev/null; "
+    today = "ubuntu-drivers list --gpgpu 2>&1 1>&3"
     assert serverdriver.READ.count(today) == 1
     lines = ["packages=$1", *SOURCE, *CONFIG,
              f'if ! {WITH} {INDEX} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi',
@@ -91,6 +91,7 @@ def fresh(answers, first=None, second=None, after=AFTER):
 
 # The read from the folder, the look, the install from the folder alone, the read again.
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_reads_from_the_folder_looks_asks_installs_from_it_alone_and_reads_again(site, answers, dialog, capfd):
     fresh(answers)
     assert driver(site) == 0
