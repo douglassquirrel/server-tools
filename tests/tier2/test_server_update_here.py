@@ -17,13 +17,13 @@ from test_server_job_here import Here
 from test_server_log_on_packages import FOLDER, SOURCE, UPDATE, look_script
 from test_server_update import (
     AFTER_UPGRADE,
-    BEFORE,
     FILE,
     HELD,
     HOLD_OFF_SCRIPT,
+    SIM,
     hold_part,
-    read_answer,
 )
+from test_server_update import read_answer as answer_over_ssh
 
 from servertools import (
     serverbox,
@@ -50,12 +50,50 @@ ORDER = ("update: the order on a machine whose system disk is read-only: close t
          "this update; restart; server-setup accept --here; server-setup read-only on --here")
 
 
+ARCHIVE = "Ubuntu:26.04/resolute-updates [amd64]"
+MODULES = "linux-modules-nvidia-595-server-open-7.0.0-1024-aws"
+NEEDS = f"{MODULES} linux-image-7.0.0-1024-aws | linux-image-unsigned-7.0.0-1024-aws, nvidia-kernel-common-595-server (>= 595.112.07)"
+WOULD = "update: after the upgrade the kernel booted next would be 7.0.0-1024-aws, with the NVIDIA module 595.112.07, as the driver"
+LEFT = 184
+# The read's part on the machine as the upgrade would leave it: dpkg's record copied with the hold taken out, the full upgrade simulated against
+# the copy from the folder alone, and what each modules package it would install needs, asked of the folder.
+AFTER_LINES = [
+    'eval "$(apt-config shell record Dir::State::status/f 2>/dev/null)"',
+    ("if sed 's/^Status: hold ok installed$/Status: install ok installed/' \"${record:-/var/lib/dpkg/status}\" > \"$one/record\" 2>/dev/null "
+     '&& apt-get $from -s -q -o Dir::State::status="$one/record" dist-upgrade > "$one/after" 2>/dev/null; then'),
+    "  echo @@after@@; grep -E '^(Inst|Remv) ' \"$one/after\"",
+    ("  echo @@aftermodules@@; sed -n 's/^Inst \\(linux-modules-nvidia-[^ ]*\\) .*(\\([^ ]*\\) .*/\\1 \\2/p' \"$one/after\" "
+     "| while read -r name version; do"),
+    "    echo \"$name $(apt-cache $from show \"$name=$version\" 2>/dev/null | sed -n 's/^Depends: //p' | head -1)\"",
+    "  done",
+    "  echo @@afterend@@",
+    "fi",
+]
+
+
+def after_part(changes, needs=(NEEDS,)):
+    return "@@after@@\n" + "".join(f"{c}\n" for c in changes) + "@@aftermodules@@\n" + "".join(f"{n}\n" for n in needs) + "@@afterend@@\n"
+
+
+AFTER = after_part([*SIM, f"Inst {MODULES} (7.0.0-1024.25 {ARCHIVE})", f"Inst linux-image-aws [7.0.0-1021.21] (7.0.0-1024.25 {ARCHIVE})"])
+
+
+def read_answer(after=AFTER, **parts):
+    """The machine's answer to the read: what the upgrade would leave, then the answer `update` over ssh reads."""
+    return after + answer_over_ssh(**parts)
+
+
+BEFORE = read_answer()
+
+
 def read_script():
-    """Today's read, begun by the folder made apt's only source: the simulated upgrade and each held package's candidate come from it alone."""
+    """Today's read, begun by the folder made apt's only source: the simulated upgrade and each held package's candidate come from it alone.
+    Before it, what the upgrade would leave with the hold let go."""
     simulated, candidate = "apt-get -s -q dist-upgrade", "apt-cache policy"
     assert serverupdate.READ.count(simulated) == 1 and serverupdate.READ.count(candidate) == 1
     read = serverupdate.READ.replace(simulated, "apt-get $from -s -q dist-upgrade").replace(candidate, "apt-cache $from policy")
-    lines = ["packages=$1", *SOURCE, f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi', read]
+    lines = ["packages=$1", *SOURCE, f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi',
+             *AFTER_LINES, read]
     return "\n".join(lines) + "\n"
 
 
@@ -109,11 +147,12 @@ def words_of(here):
 
 # The whole update, at the keyboard.
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_puts_the_hold_back(here, capfd):
     whole(here)
     assert update() == 0
     assert capfd.readouterr() == (said(
-        f"update: {FOLDER} on the server: {AS_LISTED}",
+        f"update: {FOLDER} on the server: {AS_LISTED}", WOULD,
         f"update: upgraded {ALONE}",
         "update: the kernel booted next, 7.0.0-1024-aws, has the NVIDIA module 595.112.07, as the driver",
         "hold complete (3 of 3 held, and our file)", DONE), "")
@@ -152,12 +191,13 @@ def test_with_no_nvidia_driver_there_is_no_module_to_match(here, capfd):
     assert said("update: no NVIDIA driver installed: no module to match") in capfd.readouterr().out
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_dry_run_reads_and_looks_says_what_would_change_and_asks_nothing(here, capfd):
     here.answers.call(1, read_answer(heldnew=("nvidia-utils-595-server 595.112.07-0ubuntu1 595.114.02-0ubuntu1", "linux-aws 7.0.0-1021.21 (none)")))
     here.answers.call(2, LOOKED)
     assert update("--dry-run") == 0
     assert capfd.readouterr() == (said(
-        f"update: {FOLDER} on the server: {AS_LISTED}",
+        f"update: {FOLDER} on the server: {AS_LISTED}", WOULD,
         f"update: would change 4 packages (1 new, 2 upgraded, 1 removed), {ALONE}",
         "update: held, newer offered: nvidia-utils-595-server 595.112.07-0ubuntu1 -> 595.114.02-0ubuntu1",
         "update: then the hold put back; nothing restarts the machine: restart it yourself afterwards (running kernel 7.0.0-1018-aws now)",
@@ -311,15 +351,18 @@ def apt_calls(world):
     return [call for call in calls if call[0] == "apt-get"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_read_run_here_simulates_the_upgrade_from_the_folder_alone(world):
     folder, world = world
     done = run_here(__import__("servertools.serverupdatehere", fromlist=["x"]).read_script(), folder)
     assert "@@sim@@\nInst libc6 [2.43-2] (2.43-3 stand-in [amd64])\n@@heldnew@@\n" in done.stdout and "@@index@@" not in done.stdout
     source = (world / "sources-seen").read_text(encoding="utf-8")
     assert source.startswith("deb [trusted=yes] file:/tmp/server-tools-packages.") and source.endswith("/from ./\n")
-    index, simulated = apt_calls(world)[:2]
+    index, free, simulated = apt_calls(world)[:3]
     assert index[-1] == "update" and simulated[-3:] == ["-s", "-q", "dist-upgrade"]
-    for call in (index, simulated):
+    assert free[-5:-2] == ["-s", "-q", "-o"] and free[-1] == "dist-upgrade"
+    assert free[-2].startswith("Dir::State::status=/tmp/server-tools-packages.") and free[-2].endswith("/record")
+    for call in (index, free, simulated):
         assert any(word.startswith("Dir::Etc::sourcelist=/tmp/server-tools-packages.") for word in call) and "Dir::Etc::sourceparts=-" in call
     assert str(folder) not in (world / "calls").read_text(encoding="utf-8")
 
@@ -338,6 +381,127 @@ def test_the_upgrade_run_here_reads_the_folders_index_then_upgrades_from_it_alon
     done = run_here(module.upgrade_script(None), folder)
     assert (done.returncode, done.stderr) == (100, "E: Some index files failed to download.\n")
     assert len(apt_calls(world)) == 1
+
+
+# What the upgrade would leave, worked out before anything is changed (qiang's Request 30; Settled 226).
+
+HEADLESS = "nvidia-headless-no-dkms-595-server-open"
+NOT_CHANGED = "the card would not work after a restart; nothing was changed"
+AGAIN = (f"update: {FOLDER} on the server holds no NVIDIA modules for that kernel that are of that driver: make the folder again when Ubuntu "
+         "offers them (server-setup packages fetch), and update then")
+
+
+def left(here, capfd, answer, *lines, more=()):
+    """The update refused for what it would leave: after the read and the look, with nothing asked and nothing changed."""
+    here.answers.call(1, answer)
+    here.answers.call(2, LOOKED)
+    assert update(*more) == LEFT
+    assert capfd.readouterr() == (said(f"update: {FOLDER} on the server: {AS_LISTED}"), said(*lines))
+    assert len(here.sh_calls()) == 2 and here.keyboard.asked == []
+    return True
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("more", [(), ("--dry-run",)])
+def test_a_new_kernel_with_no_modules_for_it_in_the_folder_is_refused_before_the_word_is_asked(here, capfd, more):
+    assert left(here, capfd, read_answer(after=after_part(SIM, needs=())),
+                f"update: after the upgrade the kernel booted next would be 7.0.0-1024-aws, with no NVIDIA module, not 595.112.07 as the driver "
+                f"would be: {NOT_CHANGED}", AGAIN, more=more)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_new_kernel_whose_modules_are_of_another_driver_is_refused(here, capfd):
+    needs = (f"{MODULES} linux-image-7.0.0-1024-aws, nvidia-kernel-common-595-server (>= 595.130.02)",)
+    assert left(here, capfd, read_answer(after=after_part([*SIM, f"Inst {MODULES} (7.0.0-1024.25 {ARCHIVE})"], needs=needs)),
+                "update: after the upgrade the kernel booted next would be 7.0.0-1024-aws, with the NVIDIA module 595.130.02, not 595.112.07 as "
+                f"the driver would be: {NOT_CHANGED}", AGAIN)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_newer_driver_with_no_modules_of_it_for_the_kernel_that_stays_is_refused(here, capfd):
+    changes = [f"Inst {HEADLESS} [595.112.07-0ubuntu1] (595.130.02-0ubuntu1 {ARCHIVE})"]
+    assert left(here, capfd, read_answer(after=after_part(changes, needs=())),
+                "update: after the upgrade the kernel booted next would be 7.0.0-1021-aws, with the NVIDIA module 595.112.07, not 595.130.02 as "
+                f"the driver would be: {NOT_CHANGED}", AGAIN)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_upgrade_that_would_remove_the_driver_is_refused(here, capfd):
+    assert left(here, capfd, read_answer(after=after_part([f"Remv {HEADLESS} [595.112.07-0ubuntu1]"], needs=())),
+                f"update: the upgrade would remove the NVIDIA driver ({HEADLESS}) and put none in its place: nothing was changed")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_read_without_the_part_on_what_the_upgrade_would_leave_is_refused(here, capfd):
+    assert left(here, capfd, read_answer(after=""),
+                "update: what the upgrade would leave could not be worked out (the upgrade could not be simulated with the hold let go): "
+                "nothing was changed")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_modules_that_do_not_say_which_driver_they_are_of_are_refused(here, capfd):
+    assert left(here, capfd, read_answer(after=after_part([*SIM, f"Inst {MODULES} (7.0.0-1024.25 {ARCHIVE})"], needs=(f"{MODULES} ",))),
+                "update: what the upgrade would leave could not be worked out (the NVIDIA modules package for 7.0.0-1024-aws does not say "
+                "which driver it is of): nothing was changed")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_when_neither_the_kernel_nor_the_driver_changes_it_says_so_and_goes_on(here, capfd):
+    here.answers.call(1, read_answer(after=after_part([f"Inst libc6 [2.43-2] (2.43-3 {ARCHIVE})"], needs=())))
+    here.answers.call(2, LOOKED)
+    assert update("--dry-run") == 0
+    assert said("update: after the upgrade the kernel booted next would be 7.0.0-1021-aws, with the NVIDIA module 595.112.07, as the "
+                "driver") in capfd.readouterr().out
+
+
+def test_with_no_nvidia_driver_nothing_is_worked_out_and_nothing_said_of_it(here, capfd):
+    answer = read_answer(after=after_part(SIM, needs=()), next_module="", driver_version="")
+    whole(here, before=answer, after=read_answer(sim=(), next_kernel="7.0.0-1024-aws", held=(), file=None, next_module="", driver_version=""))
+    assert update() == 0
+    assert "after the upgrade" not in capfd.readouterr().out
+
+
+@pytest.fixture
+def dpkg_record(world):
+    """dpkg's record in the stand-ins' world, one package held; the upgrade the stand-in simulates against a copy of it; what a modules package
+    says of itself."""
+    folder, world = world
+    (world / "record").write_text("Package: linux-image-aws\nStatus: hold ok installed\nVersion: 7.0.0-1021.21\n\n"
+                                  "Package: libc6\nStatus: install ok installed\nVersion: 2.43-2\n", encoding="utf-8")
+    (world / "upgrades-free").write_text(f"Inst linux-image-aws [7.0.0-1021.21] (7.0.0-1024.25 stand-in [amd64])\n"
+                                         f"Inst {MODULES} (7.0.0-1024.25 stand-in [amd64])\nConf {MODULES} (7.0.0-1024.25 stand-in [amd64])\n",
+                                         encoding="utf-8")
+    (world / "show").mkdir()
+    (world / "show" / f"{MODULES}=7.0.0-1024.25").write_text(f"Package: {MODULES}\nDepends: {NEEDS.split(' ', 1)[1]}\n", encoding="utf-8")
+    return folder, world
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_read_run_here_simulates_the_upgrade_with_the_hold_let_go_against_a_copy_of_dpkgs_record(dpkg_record):
+    folder, world = dpkg_record
+    before = (world / "record").read_text(encoding="utf-8")
+    done = run_here(__import__("servertools.serverupdatehere", fromlist=["x"]).read_script(), folder)
+    assert done.stdout.startswith(
+        f"@@after@@\nInst linux-image-aws [7.0.0-1021.21] (7.0.0-1024.25 stand-in [amd64])\nInst {MODULES} (7.0.0-1024.25 stand-in [amd64])\n"
+        f"@@aftermodules@@\n{NEEDS}\n@@afterend@@\n@@boot@@ ")
+    assert (world / "record-seen").read_text(encoding="utf-8") == before.replace("hold ok installed", "install ok installed")
+    assert (world / "record").read_text(encoding="utf-8") == before                      # dpkg's own record is as it was
+    shown = [line for line in (world / "calls").read_text(encoding="utf-8").split("\n") if line.startswith("  ")]
+    assert f"  {MODULES}=7.0.0-1024.25" in shown and str(folder) not in (world / "calls").read_text(encoding="utf-8")
+
+
+def test_the_read_run_here_says_nothing_of_it_when_dpkgs_record_cannot_be_copied(world):
+    folder, world = world
+    done = run_here(__import__("servertools.serverupdatehere", fromlist=["x"]).read_script(), folder)
+    assert "@@after" not in done.stdout and done.stdout.startswith("@@boot@@ ")
+    assert [call[-1] for call in apt_calls(world)][:2] == ["update", "dist-upgrade"]     # the index, then today's simulation alone
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_help_names_the_new_exit_code(capfd):
+    assert serversetup.main(["--help"], now=lambda: 1_800_000_000.0) == 0
+    assert ("  184  update --here: refused before anything was changed: the upgrade would leave the kernel booted next without the driver's "
+            "NVIDIA module\n") in capfd.readouterr().out
 
 
 # The command line.

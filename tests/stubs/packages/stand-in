@@ -14,6 +14,10 @@
 #   dpkg-deb -f FILE: prints control/NAME for the file's name; with none there, fails as dpkg-deb does on a file that is not a package.
 # Run with APT_CONFIG set, any of them adds its name to the file configured, copies the file the variable names to config-seen, and takes its
 # sources file and its cache folder from that file (`Dir::Etc::sourcelist "FILE";`, `Dir::Cache "FOLDER";`) unless its arguments give them.
+#   apt-get ... -s dist-upgrade with Dir::State::status=FILE: a full upgrade simulated against a copy of dpkg's record: copies FILE to
+#       record-seen and prints the file upgrades-free, if it is there.
+#   apt-config shell NAME Dir::State::status/f: says where dpkg's record is: the world's file record if it is there (as NAME='PATH').
+#   apt-cache ... show NAME=VERSION: prints the file show/NAME=VERSION, if it is there, and nothing else.
 #   ubuntu-drivers list ...: prints the file drivers, if it is there (the drivers offered, as `ubuntu-drivers list --gpgpu` prints them).
 #   ubuntu-drivers install ...: says what it was asked to install, and installs nothing (step ubuntu-drivers, for both verbs).
 PATH=/usr/bin:/bin
@@ -24,6 +28,14 @@ if [ -n "${APT_CONFIG:-}" ]; then
   echo "$name" >> "$d/configured"; cp "$APT_CONFIG" "$d/config-seen"
   conf() { sed -n "s|^$1 \"\\(.*\\)\";\$|\\1|p" "$APT_CONFIG"; }
   sources=$(conf Dir::Etc::sourcelist); cache=$(conf Dir::Cache)
+fi
+if [ "$name" = apt-config ]; then
+  if [ -e "$d/record" ]; then echo "$2='$d/record'"; else echo "$2='/var/lib/dpkg/status'"; fi
+  exit 0
+fi
+if [ "$name" = apt-cache ]; then
+  for a in "$@"; do last=$a; done
+  cat "$d/show/$last" 2>/dev/null; exit 0
 fi
 if [ "$name" = ubuntu-drivers ]; then
   fail ubuntu-drivers
@@ -41,7 +53,7 @@ if [ "$name" = dpkg-deb ]; then
   if [ ! -e "$control" ]; then echo "dpkg-deb: error: '$2' is not a Debian format archive" >&2; exit 2; fi
   cat "$control"; exit 0
 fi
-verb=install; names=no; wanted=; simulated=no; upgrading=no
+verb=install; names=no; wanted=; simulated=no; upgrading=no; status=
 for a in "$@"; do
   if [ "$names" = yes ]; then wanted="$wanted $a"; continue; fi
   case "$a" in
@@ -63,6 +75,7 @@ case "$verb" in
     fail update; echo "Reading package lists..." ;;
   uris) fail uris; cat "$d/uris" ;;
   simulate) fail simulate
+    if [ "$upgrading" = yes ] && [ -n "$status" ]; then cp "$status" "$d/record-seen"; cat "$d/upgrades-free" 2>/dev/null; exit 0; fi
     if [ "$upgrading" = yes ]; then cat "$d/upgrades" 2>/dev/null; exit 0; fi
     for n in $wanted; do ls "$d/pool/${n}_"* >/dev/null 2>&1 || { echo "E: Unable to locate package $n" >&2; exit 100; }; done
     for n in $wanted; do echo "Inst $n (stand-in)"; done ;;
