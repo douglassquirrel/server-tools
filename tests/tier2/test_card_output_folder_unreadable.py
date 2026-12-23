@@ -9,8 +9,6 @@ import pytest
 from conftest import card_main, write_state
 from test_card_log_unreadable import HOW, ended, keep_output
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def refuse_all(monkeypatch, name, error):
     """Every way pathlib looks at the file called name raises error; every other file is as usual."""
@@ -25,7 +23,6 @@ def refuse_all(monkeypatch, name, error):
         monkeypatch.setattr(pathlib.Path, method, fake)
 
 
-@waiting
 @pytest.mark.parametrize("verb", [("log", "1"), ("wait", "1", "--output")])
 def test_an_output_folder_it_may_not_enter_is_131_with_one_plain_line(folder, clock, capfd, monkeypatch, verb):
     write_state(folder, ended=[ended(1)], next_number=2)

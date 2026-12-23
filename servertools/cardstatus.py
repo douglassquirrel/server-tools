@@ -208,10 +208,10 @@ def command_log(folder, args, clock):
 def kept_output(folder, number):
     """The bytes of the job's kept output, or None when it is not there."""
     path = folder.output_path(number)
-    if not path.exists():
-        return None
     try:
         return path.read_bytes()
+    except FileNotFoundError:
+        return None
     except OSError as error:
         why = "permission denied" if isinstance(error, PermissionError) else error.strerror
         raise CardError(f"card: cannot read job {number}'s kept output, {path} ({why}): {PERMISSION_HOW}", 131) from None
