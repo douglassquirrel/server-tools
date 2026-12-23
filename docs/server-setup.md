@@ -31,6 +31,7 @@ server-setup network off --here [--dry-run]
 server-setup network reopen --here [--dry-run]
 server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]
 server-setup stick check --to FOLDER
+server-setup packages check --packages FOLDER
 server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]
 server-setup read-only status --here
 server-setup read-only off --here [--dry-run]
@@ -454,6 +455,30 @@ $ cd /mnt/t7/server-tools/current
 $ sha256sum -c --quiet SHA256SUMS
 $ ./tools/server-setup stick check --to /mnt/t7
 server-setup: stick: 108 files as listed (server-tools 7e575b09d855, filled 2026-12-19T07:35:16Z)
+```
+
+### packages
+
+```
+server-setup packages check --packages FOLDER
+```
+
+A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
+architecture, when the folder was made, the names asked for) and `SHA256SUMS` over every file but itself. **So far only the check is built**
+(23 December 2026): the command that makes such a folder (`packages fetch`) and the `--packages FOLDER` flag of `first-boot`, `log on`,
+`driver install` and `update`, which install from it alone, are to come.
+
+`packages check` runs where the folder is, with no settings file and no server. It passes (exit 0) only when every file in the list is there
+with its SHA-256, no other file is in the folder, the index names exactly the `.deb` files with the sums of the list, and `MANIFEST` says the
+release, the architecture and when it was made. It says every problem, by file, and ends with exit 188. It reads only: nothing is written,
+changed or installed.
+
+```
+$ ./server-setup packages check --packages /mnt/t7/packages
+server-setup: packages: 3 packages as listed (resolute amd64, made 2026-12-23T09:30:00Z)
+$ ./server-setup packages check --packages /mnt/t7/packages
+server-setup: packages: tlog_14-2.1_amd64.deb is not the file listed: its SHA-256 is different
+server-setup: packages: NOT as listed: 1 problem: nothing from this folder is to be installed
 ```
 
 ### read-only

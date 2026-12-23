@@ -16,13 +16,15 @@ from servertools import (
     servernetworkreopen,
     servernetworkstatus,
     servernotraces,
+    serverpackages,
     serverreadonly,
     serverstick,
 )
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
 
-VERBS = ("first-boot", "accept", "network", "stick", "read-only", "folder-links", "log-folders", "no-traces", "service-account")
+VERBS = ("first-boot", "accept", "network", "stick", "packages", "read-only", "folder-links", "log-folders", "no-traces",
+         "service-account")
 NOT_HERE = "--here is this machine: it takes no --server and no --settings"
 DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 
@@ -37,6 +39,7 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
          "server-setup network reopen --here [--dry-run]\n"
          "server-setup stick fill --to FOLDER [--expect FILE] [--programs FOLDER] [--commit REF] [--dry-run]\n"
          "server-setup stick check --to FOLDER\n"
+         "server-setup packages check --packages FOLDER\n"
          "server-setup read-only on --here [--network-open] [--work-on-the-system-disk] [--dry-run]\n"
          "server-setup read-only status --here\n"
          "server-setup read-only off --here [--dry-run]\n"
@@ -61,6 +64,7 @@ EXIT_CODES = (
     "  241  network open: its record cannot be written\n"
     "  242  stick fill: refused, or the drive cannot be written: what was there is as it was\n"
     "  243  stick check: the files are not as listed, or the list cannot be read\n"
+    "  188  packages check: the folder of packages is not as listed, or its list cannot be read\n"
     "  244  read-only on or off: refused: nothing was changed; update, driver install or first-boot: refused while the system disk is read-only\n"
     "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
     "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed\n"
@@ -164,6 +168,10 @@ def add_verbs(subparsers):
     p_network.add_argument("--dry-run", action="store_true", help="say what would be closed, and close nothing")
     p_stick = subparsers.add_parser("stick", allow_abbrev=False, help="put our tools on a drive for a machine with no network, or check them there")
     _add_stick_flags(p_stick)
+    p_packages = subparsers.add_parser("packages", allow_abbrev=False,
+                                       help="check a folder of Ubuntu packages made for a machine with no network")
+    p_packages.add_argument("action", choices=["check"])
+    p_packages.add_argument("--packages", metavar="FOLDER", required=True, help="the folder of packages, with its SHA256SUMS")
     p_readonly = subparsers.add_parser("read-only", allow_abbrev=False, help="make a machine's system disk read-only at every start, with a layer in memory over it")
     _add_read_only_flags(p_readonly)
     p_folder_links = subparsers.add_parser("folder-links", allow_abbrev=False, help="make folders on /data/work and links to them, so that what programs write there is kept")
@@ -260,6 +268,13 @@ def _wrong_stick(args):
     return None
 
 
+def _wrong_packages(args):
+    """What is wrong with packages' flags, in words; None if nothing."""
+    if args.server or args.settings:
+        return f"packages {args.action} works on a folder at this machine: it takes no --server and no --settings"
+    return None
+
+
 def _wrong_read_only(args):
     """What is wrong with read-only's flags, in words; None if nothing."""
     if not args.here:
@@ -326,7 +341,8 @@ def run_here(args, now):
     """Run a verb that needs no settings file, or refuse its flags; the exit code, or None for any other verb."""
     if args.verb == "first-boot" or args.verb not in VERBS:
         return None
-    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "read-only": _wrong_read_only,
+    checkers = {"accept": _wrong_accept, "network": _wrong_network, "stick": _wrong_stick, "packages": _wrong_packages,
+                "read-only": _wrong_read_only,
                 "folder-links": _wrong_folder_links, "log-folders": _wrong_log_folders, "no-traces": _wrong_no_traces,
                 "service-account": _wrong_service_account}
     checker = checkers.get(args.verb)
@@ -337,6 +353,8 @@ def run_here(args, now):
             return 2
     if args.verb == "stick":
         return _run_stick(args, now)
+    if args.verb == "packages":
+        return serverpackages.check(args.packages)
     if args.verb == "read-only":
         return _run_read_only(args)
     if args.verb == "folder-links":
