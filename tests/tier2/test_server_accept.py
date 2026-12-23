@@ -85,7 +85,6 @@ def lines(out, place):
     return [line[len(start):] for line in out.splitlines()]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path, monkeypatch, capfd):
     monkeypatch.chdir(tmp_path)
     here.answers.call(1, answer())
@@ -97,7 +96,6 @@ def test_at_the_box_it_needs_no_settings_file_and_no_ssh(here, expect, tmp_path,
     assert (here.sh_calls(), here.answers.sent(1)) == ([["-s", "--"]], READ)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     here.answers.call(1, answer())
     accept("--here", "--expect", expect)
@@ -108,7 +106,6 @@ def test_over_ssh_the_lines_are_the_same(site, answers, here, expect, capfd):
     assert (site.ssh_calls()[0][-1], answers.sent(1)) == ("sh -s --", READ)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_read_only_reads():
     from servertools import serveraccept
     assert serveraccept.READ == READ
@@ -242,7 +239,6 @@ def test_a_work_disk_that_is_not_one_fails_the_whole_accept(here, expect, capfd)
     assert said[-1] == "accept NOT passed: 1 not ok, 13 ok, 12 to note"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("said, wanted, line, last, code", [
     ("uefi 1", "on", "ok: Secure Boot: on (expected on)", "accept passed: 8 ok, 12 to note", 0),
     ("uefi 0", "on", "NOT OK: Secure Boot: off (expected on)", "accept NOT passed: 1 not ok, 7 ok, 12 to note", 234),

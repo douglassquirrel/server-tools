@@ -5,7 +5,14 @@ import re
 import sys
 import time
 
-from servertools import serverclock, serverexpect, serverexposure, serverlook, serverreport
+from servertools import (
+    serverclock,
+    serverexpect,
+    serverexposure,
+    serverlook,
+    serverreport,
+    serversecureboot,
+)
 from servertools.serveracceptjudge import judge
 from servertools.serversensors import read_smart
 
@@ -49,7 +56,7 @@ for r in /sys/class/rfkill/*; do if [ -e "$r/type" ]; then echo "$(cat "$r/name"
 echo @@end@@
 """.lstrip("\n")
 
-READ = _READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + "echo @@end@@\n")
+READ = _READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + "echo @@end@@\n")
 
 
 def read_accept(text):
@@ -75,6 +82,9 @@ def read_accept(text):
     look = serverlook.read_look(text)
     if look is not None:
         facts["look"] = look
+    secure_boot = serversecureboot.read_secure_boot(text)
+    if secure_boot is not None:
+        facts["secure_boot"] = secure_boot
     return facts
 
 

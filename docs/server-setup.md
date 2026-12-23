@@ -224,6 +224,17 @@ you leave out is only noted. Without the file only the disks' health and the ker
 | `MODULES` | `MODULES=4x64G` | that many memory modules, all alike, of that size |
 | `DISK` (once for each) | `DISK=2T Example SSD` | a disk within a tenth of that size, with that text in its model |
 | `DISK_HOURS` | `DISK_HOURS=50` | no disk has been on for longer |
+| `SECURE_BOOT` | `SECURE_BOOT=on` | Secure Boot is in that state: `on` or `off`, nothing else |
+
+**Secure Boot's state is the last line** (23 December 2026): `on` or `off`, read from the firmware's own `SecureBoot` variable under
+`/sys/firmware/efi/efivars` (no `mokutil` needed). On a machine started by BIOS there is nothing to read and the line says so. With `SECURE_BOOT=`
+in the file, a state that differs, and a state that cannot be read, are both `NOT OK`; with nothing expected the line is only noted. On a server
+started by BIOS, 23 December 2026, without the key and then with `SECURE_BOOT=on`:
+
+```
+server-setup: ning: accept: to note: Secure Boot: cannot be read: this machine was started by BIOS, not UEFI
+server-setup: ning: accept: NOT OK: Secure Boot: cannot be read: this machine was started by BIOS, not UEFI (expected on)
+```
 
 With no graphics driver yet the card is only seen on the bus and `to note`: run it again once the driver is in. The disks' health needs `smartctl`
 (Ubuntu's `smartmontools`) on the machine; without it, it is `to note`. `--out FOLDER` also writes the lines to a file of its own there, never
