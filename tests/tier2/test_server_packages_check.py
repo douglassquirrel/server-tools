@@ -170,6 +170,46 @@ def test_a_file_that_cannot_be_read_is_said_not_a_traceback(folder, capfd):
     assert capfd.readouterr().err == said("tlog_14-2.1_amd64.deb cannot be read: Permission denied", not_listed(1))
 
 
+def test_a_list_that_is_not_text_is_refused(folder, capfd):
+    (folder / "SHA256SUMS").write_bytes(b"\xff\xfe not text\n")
+    assert serverpackages.check(str(folder)) == NOT_LISTED
+    assert capfd.readouterr().err == said(f"{folder}/SHA256SUMS cannot be read: it is not text: the list is damaged")
+
+
+def test_an_index_that_cannot_be_read_is_said_once(folder, capfd):
+    if os.geteuid() == 0:
+        pytest.skip("root reads every file")
+    (folder / "Packages").chmod(0)
+    try:
+        assert serverpackages.check(str(folder)) == NOT_LISTED
+    finally:
+        (folder / "Packages").chmod(0o644)
+    assert capfd.readouterr().err == said("Packages cannot be read: Permission denied", not_listed(1))
+
+
+def test_a_manifest_that_cannot_be_read_does_not_say_what_the_folder_holds(folder, capfd):
+    if os.geteuid() == 0:
+        pytest.skip("root reads every file")
+    (folder / "MANIFEST").chmod(0)
+    try:
+        assert serverpackages.check(str(folder)) == NOT_LISTED
+    finally:
+        (folder / "MANIFEST").chmod(0o644)
+    assert capfd.readouterr().err == said("MANIFEST cannot be read: Permission denied",
+                                          "MANIFEST does not say the release, the architecture and when it was made", not_listed(2))
+
+
+def test_a_folder_that_cannot_be_listed_is_refused(folder, capfd):
+    if os.geteuid() == 0:
+        pytest.skip("root lists every folder")
+    folder.chmod(0o300)
+    try:
+        assert serverpackages.check(str(folder)) == NOT_LISTED
+    finally:
+        folder.chmod(0o755)
+    assert capfd.readouterr().err == said(f"{folder} cannot be read: Permission denied")
+
+
 # The command line: handed to serverpackages, with no settings file read.
 
 @pytest.fixture

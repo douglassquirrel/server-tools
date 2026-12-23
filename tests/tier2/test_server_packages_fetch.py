@@ -6,13 +6,17 @@ apt-get and dpkg-deb are stand-ins (tests/stubs/packages), the only programs on 
 are invented bytes. apt's lines are as the Ubuntu 26.04 machine gave them on 23 December 2026 (apt 3.2.2). The sizes in apt's list are invented too,
 and are not the sizes of the invented files. The folder's path has a space, an apostrophe and a $."""
 import hashlib
+import io
 import os
 import pwd
+import sys
 
 import pytest
 from conftest import STUBS
 
 from servertools import serverpackages, serversetup
+
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 NOW = 1_800_000_000.0
 MADE = "2027-01-15T08:00:00Z"
@@ -217,6 +221,53 @@ def test_one_name_is_one_name_and_one_package_one_package(world, capfd):
                                           f"{world.out} is made: on the machine with no network, give it as --packages FOLDER")
 
 
+@waiting
+def test_a_folder_named_from_where_we_stand_reaches_apt_as_a_whole_path(world, capfd, monkeypatch):
+    monkeypatch.chdir(world.out.parent)
+    assert serverpackages.fetch("packages", "resolute", "amd64", ["tlog", "auditd"], [], False, NOW) == 0
+    assert world.calls()[0] == ("apt-get", [*options(world.work), "-q", "-o", "APT::Update::Error-Mode=any", "update"])
+    assert capfd.readouterr().out.endswith(said(f"{world.out} is made: on the machine with no network, give it as --packages FOLDER"))
+
+
+def test_an_empty_line_in_apts_list_is_passed_over(world):
+    uris = world.folder / "uris"
+    uris.write_text(uris.read_text(encoding="utf-8").replace("\n", "\n\n"), encoding="utf-8")
+    assert world.fetch() == 0
+    assert sorted(path.name for path in world.out.iterdir() if path.name.endswith(".deb")) == sorted(DEBS)
+
+
+class Shared(io.RawIOBase):
+    """The bytes of two streams in the order they reach the file the streams share."""
+
+    def __init__(self, log):
+        super().__init__()
+        self.log = log
+
+    def writable(self):
+        return True
+
+    def write(self, data):
+        self.log.append(bytes(data))
+        return len(data)
+
+
+@waiting
+def test_each_line_is_said_as_it_happens_so_a_log_both_streams_share_is_in_order(world, monkeypatch):
+    log = []
+    held_back = io.TextIOWrapper(io.BufferedWriter(Shared(log), 65536), encoding="utf-8")                   # as stdout is when it is a file
+    at_once = io.TextIOWrapper(io.BufferedWriter(Shared(log), 65536), encoding="utf-8", line_buffering=True)  # as stderr is
+    monkeypatch.setattr(sys, "stdout", held_back)
+    monkeypatch.setattr(sys, "stderr", at_once)
+    world.fails("update", NO_NETWORK)
+    assert world.fetch() == REFUSED
+    held_back.flush()
+    assert b"".join(log).decode("utf-8") == said(
+        ASKING, "apt-get: E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/resolute/InRelease  Could not resolve 'archive.ubuntu.com'",
+        "apt-get: E: Some index files failed to download. They have been ignored, or old ones used instead.",
+        "the package lists could not be fetched (apt-get update, exit 100): there is no network here, or no release 'resolute' for amd64: "
+        f"nothing was downloaded and {world.out} is as it was")
+
+
 # --dry-run: everything up to the download.
 
 def test_dry_run_asks_apt_what_would_come_and_downloads_nothing(world, capfd):
@@ -343,6 +394,30 @@ def test_a_machine_without_ubuntus_keyring_is_refused(world, capfd):
     assert world.fetch() == REFUSED
     assert refused(world, capfd, f"{world.keyring} is not there: apt could not check that what it downloads is Ubuntu's: this is not an Ubuntu "
                                  "machine, or its package ubuntu-keyring is gone")
+    assert world.nothing_made()
+
+
+@waiting
+def test_a_place_where_the_work_folder_cannot_be_made_is_refused(world, capfd):
+    if os.geteuid() == 0:
+        pytest.skip("root writes in every folder")
+    world.out.parent.chmod(0o555)
+    try:
+        assert world.fetch() == REFUSED
+    finally:
+        world.out.parent.chmod(0o755)
+    assert refused(world, capfd, f"{world.work} cannot be made: Permission denied: fetch keeps apt's own files there while it runs: nothing was "
+                                 f"downloaded and {world.out} is as it was")
+    assert world.nothing_made()
+
+
+@waiting
+def test_an_account_with_no_name_is_refused(world, capfd, monkeypatch):
+    def no_name(number):
+        raise KeyError(f"getpwuid(): uid not found: {number}")
+    monkeypatch.setattr(pwd, "getpwuid", no_name)
+    assert world.fetch() == REFUSED
+    assert refused(world, capfd, f"this account (number {os.geteuid()}) has no name on this machine: apt cannot be run as it")
     assert world.nothing_made()
 
 
