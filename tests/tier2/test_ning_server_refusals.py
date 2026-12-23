@@ -25,9 +25,10 @@ def test_help_names_every_verb_and_the_exit_codes(clock, capfd):
 
 
 @pytest.mark.parametrize("line, words", [
-    ("nebius_instance = i-0123456789abcdef0", ("nebius_instance 'i-0123456789abcdef0' is not an instance id: it is "
-                                               "computeinstance- and lower-case letters and digits, such as "
-                                               "computeinstance-e05vmfpsxjxcphzxbm")),
+    pytest.param("nebius_instance = i-0123456789abcdef0",
+                 ("nebius_instance 'i-0123456789abcdef0' is not an instance id: it is computeinstance- and lower-case "
+                  "letters and digits, such as computeinstance-e00a1b2c3d4e5f"),
+                 marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
     ("nebius_instance = --id", "nebius_instance '--id' is not an instance id"),
     ("nebius_project = project e00", ("nebius_project 'project e00' is not a project id: it is project- and "
                                       "lower-case letters and digits")),
