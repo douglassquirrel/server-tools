@@ -14,7 +14,6 @@ from test_server_driver import FRESH, OFFERED, Answers, Dialog, driver, read_ans
 
 from servertools import serverdriver, serversetup
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LISTED = "ubuntu-drivers list --gpgpu 2>&1 1>&3"
 LINE = ('{ said=$(' + LISTED + '); listed=$?; } 3>&1; [ "$listed" = 0 ] || echo "@@listfailed@@ $listed $(printf \'%s\\n\' "$said" | tail -1)"; ')
 WORDS = "invented: this kernel is not one the list is made for"
@@ -52,7 +51,6 @@ def run_line(code):
 
 # the read
 
-@WAITING
 def test_the_read_lists_the_drivers_once_keeping_what_was_said_apart():
     assert serverdriver.READ.count(LINE) == 1
     assert serverdriver.READ.count("ubuntu-drivers list") == 1
@@ -71,7 +69,6 @@ def test_the_line_run_here_says_the_code_and_the_last_line_of_a_list_that_failed
     assert (done.stdout, done.stderr) == (f"@@listfailed@@ {code} {WORDS}\n", "")
 
 
-@WAITING
 @pytest.mark.parametrize("line, kept", [("@@listfailed@@ 1 " + WORDS, (1, WORDS)), ("@@listfailed@@ 2", (2, "")),
                                         ("@@listfailed@@ 1   two  words ", (1, "two  words"))])
 def test_the_facts_keep_the_code_and_the_words(line, kept):
@@ -86,7 +83,6 @@ def test_the_facts_say_nothing_of_it_when_the_list_worked():
 
 # the two verbs
 
-@WAITING
 @pytest.mark.parametrize("action", ["list", "install"])
 def test_a_list_that_failed_is_said_with_its_words_and_nothing_is_chosen(site, answers, dialog, capfd, action):
     answers.call(1, failed())
@@ -95,21 +91,18 @@ def test_a_list_that_failed_is_said_with_its_words_and_nothing_is_chosen(site, a
     assert (len(site.ssh_calls()), dialog.calls()) == (1, [])
 
 
-@WAITING
 def test_a_list_that_failed_saying_nothing_is_said_so(site, answers, dialog, capfd):
     answers.call(1, failed(code=3, words=""))
     assert driver(site, "list") == 210
     assert capfd.readouterr().err == FAILED.replace("(exit 1): " + WORDS, "(exit 3): it said nothing")
 
 
-@WAITING
 def test_drivers_listed_before_it_failed_are_not_offered(site, answers, dialog, capfd):
     answers.call(1, failed(offered=OFFERED))
     assert driver(site, "install", dry_run=True) == 210
     assert capfd.readouterr() == ("", FAILED)
 
 
-@WAITING
 def test_from_a_folder_too_it_is_said_before_the_folder_is_looked_at(site, answers, dialog, capfd):
     answers.call(1, failed())
     assert serversetup.main(["--settings", str(site.settings), "driver", "install", "--packages", FOLDER]) == 210

@@ -19,7 +19,8 @@ DIALOG = ['on run argv',
           ('display dialog (item 1 of argv) buttons {"Cancel", (item 2 of argv)} default button "Cancel" '
            'cancel button "Cancel" with icon caution giving up after 300'),
           'end run']
-LIST = "ubuntu-drivers list --gpgpu 2>/dev/null; "
+LIST = ('{ said=$(ubuntu-drivers list --gpgpu 2>&1 1>&3); listed=$?; } 3>&1; [ "$listed" = 0 ] || echo "@@listfailed@@ $listed $(printf \'%s\\n\' "$said" | tail -1)"; ')
+LISTED = "ubuntu-drivers list --gpgpu 2>&1 1>&3"
 READ = (serverplace.LAYER_READ + "; echo \"@@tool@@ $(command -v ubuntu-drivers >/dev/null 2>&1 && echo yes || echo no)\"; "
         + LIST +
         "echo \"@@running@@ $(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null "
@@ -39,7 +40,7 @@ def read_script():
     with_it = serverfromfolder.WITH
     lines = [*serverfromfolder.config_lines(),
              f'if ! {with_it} {serverfromfolder.INDEX} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi',
-             READ.replace(LIST, f"{with_it} {LIST}")]
+             READ.replace(LISTED, f"{with_it} {LISTED}")]
     return "\n".join(lines) + "\n"
 
 
@@ -52,6 +53,8 @@ def read_drivers(text):
             break
         elif line.startswith("@@index@@"):
             parts["index"] = line[len("@@index@@"):].strip()
+        elif line.startswith("@@listfailed@@"):
+            _parse_list_failed(parts, line)
         elif line.startswith("@@tool@@"):
             parts["tool"] = line.strip().endswith("yes")
             current = "offered"
@@ -71,6 +74,20 @@ def read_drivers(text):
             if s:
                 parts["card"].append(s)
     return parts
+
+
+def _parse_list_failed(parts, line):
+    """Keep the exit code and last line of a failed driver list."""
+    rest = line[len("@@listfailed@@"):].strip()
+    if not rest:
+        return
+    code_str, *words_parts = rest.split(maxsplit=1)
+    try:
+        code = int(code_str)
+    except ValueError:
+        return
+    words = words_parts[0].strip() if words_parts else ""
+    parts["list_failed"] = (code, words)
 
 
 def _parse_offered(parts, line):
@@ -194,6 +211,13 @@ def _read_facts(settings, server, name, action, folder=None):
         print(f"server-setup: {name}: ubuntu-drivers is not on the server (Ubuntu's package ubuntu-drivers-common): "
               "nothing was changed", file=sys.stderr)
         return None, None, 211
+    if "list_failed" in facts:
+        code, words = facts["list_failed"]
+        if not words:
+            words = "it said nothing"
+        print(f"server-setup: {name}: driver: ubuntu-drivers could not list the drivers on the server (exit {code}): "
+              f"{words}: so it is not known which drivers are offered; nothing was changed", file=sys.stderr)
+        return None, None, 210
     if folder and "index" in facts:
         print(f"server-setup: {name}: driver install: apt cannot read the index of {folder} on the server ({facts['index']}): "
               f"{serverfromfolder.NOTHING}", file=sys.stderr)
