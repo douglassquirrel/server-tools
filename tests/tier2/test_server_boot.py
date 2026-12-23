@@ -8,7 +8,7 @@ import os
 import pytest
 from conftest import STUBS
 
-from servertools import serverboot, servernetworkoff
+from servertools import serverboot, serverbootbase, servernetworkoff
 
 UNITS = "etc/systemd/system"
 PAGE = "server-boot-in-house-tools.page.service"
@@ -78,7 +78,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setenv("BOOT_TEST_DIR", str(tmp_path))
     monkeypatch.setenv("PATH", f"{STUBS / 'boot'}:/usr/bin:/bin")
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    monkeypatch.setattr(serverboot, "ROOT", found.root)
+    monkeypatch.setattr(serverbootbase, "ROOT", found.root)
     monkeypatch.setattr(servernetworkoff, "ROOT", found.root)
     monkeypatch.setattr(serverboot, "sleep", found.slept.append, raising=False)
     return found

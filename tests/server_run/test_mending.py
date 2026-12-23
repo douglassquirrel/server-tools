@@ -22,7 +22,7 @@ from test_server_run import (
     ADDRESS,
     COMMAND,
     PROGRAM,
-    SOURCE,
+    SOURCES,
     Running,
     ServerRunTest,
     alive,
@@ -436,25 +436,32 @@ class MendingTests(MendingTest):
 class SourceRuleTests(unittest.TestCase):
 
     def setUp(self):
-        with open(SOURCE, encoding="utf-8") as handle:
-            self.source = handle.read()
+        self.sources = {}       # every module of server-run's: its path and its text
+        for source in SOURCES:
+            with open(source, encoding="utf-8") as handle:
+                self.sources[source] = handle.read()
 
     def test_K3_no_function_is_longer_than_30_lines(self):
         """K3. One function is longer than the standard allows.
 
         Counted from the def line to the function's last line, docstring included."""
-        self.assertEqual(long_functions(ast.parse(self.source)), [])
+        for path, source in self.sources.items():
+            with self.subTest(os.path.basename(path)):
+                self.assertEqual(long_functions(ast.parse(source)), [])
 
     def test_K4_python_3_9_can_parse_the_program(self):
         """K4. Python 3.9."""
-        try:
-            ast.parse(self.source, filename=SOURCE, feature_version=(3, 9))
-        except SyntaxError as error:
-            self.fail(f"Python 3.9 cannot parse the program: {error}")
+        for path, source in self.sources.items():
+            try:
+                ast.parse(source, filename=path, feature_version=(3, 9))
+            except SyntaxError as error:
+                self.fail(f"Python 3.9 cannot parse the program: {error}")
 
     def test_K4_the_program_uses_no_syntax_or_library_call_newer_than_python_3_9(self):
         """K4. Python 3.9."""
-        self.assertEqual(newer_than_python_39(self.source), [])
+        for path, source in self.sources.items():
+            with self.subTest(os.path.basename(path)):
+                self.assertEqual(newer_than_python_39(source), [])
 
 
 if __name__ == "__main__":

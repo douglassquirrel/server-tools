@@ -4,7 +4,7 @@ server-boot add --sandbox, card's SANDBOX= and run --no-output", and open questi
 `server-boot --here mount add --path /run/NAME --size SIZE --mode MODE --owner USER` writes a systemd mount unit (tmpfs, `nosuid,nodev`, NEVER
 `noexec`: llama-swap is unpacked into it and run) under /etc/systemd/system, wanted by local-fs.target, and has systemd mount it. The machine
 is the invented one of test_server_boot.py (its /etc, /proc and /data under a folder; systemctl a stand-in); servertools/serverbootmount.py,
-which takes its root from servertools.serverboot.ROOT, so each test imports it itself."""
+which takes its root from servertools.serverbootbase.ROOT, so each test imports it itself."""
 import json
 import os
 
@@ -12,7 +12,7 @@ import pytest
 from conftest import STUBS
 from test_server_boot import LAYER, UNITS, Machine
 
-from servertools import serverboot, servernetworkoff
+from servertools import serverboot, serverbootbase, servernetworkoff
 
 MOUNT = "run-casual.mount"
 MEMINFO = "MemTotal:       16777216 kB\nMemFree:         8000000 kB\n"
@@ -48,7 +48,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setenv("BOOT_TEST_DIR", str(tmp_path))
     monkeypatch.setenv("PATH", f"{STUBS / 'boot'}:/usr/bin:/bin")
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    monkeypatch.setattr(serverboot, "ROOT", found.root)
+    monkeypatch.setattr(serverbootbase, "ROOT", found.root)
     monkeypatch.setattr(servernetworkoff, "ROOT", found.root)
     monkeypatch.setattr(serverboot, "sleep", found.slept.append, raising=False)
     return found

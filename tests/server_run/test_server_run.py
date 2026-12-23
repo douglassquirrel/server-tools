@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROGRAM = os.path.abspath(os.environ.get("SERVER_RUN") or os.path.join(HERE, "server-run"))
 STANDIN = os.path.join(HERE, "standin-ssh")
 # The program's code, read by the tests of its source; PROGRAM is the launcher that runs it.
-SOURCE = os.path.normpath(os.path.join(HERE, "..", "..", "servertools", "serverrun.py"))
+SOURCES = sorted(glob.glob(os.path.join(HERE, "..", "..", "servertools", "serverrun*.py")))   # server-run's own modules
 
 ADDRESS = "203.0.113.7"
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInventedHostKeyForTestsOnly0000000000"
@@ -1752,9 +1752,14 @@ class LogRefusedTests(ServerRunTest):
 class SourceTests(unittest.TestCase):
 
     def setUp(self):
-        with open(SOURCE, encoding="utf-8") as handle:
-            self.source = handle.read()
-        self.tree = ast.parse(self.source)
+        self.tree = ast.Module(body=[], type_ignores=[])    # every module of server-run's, as one
+        for source in SOURCES:
+            with open(source, encoding="utf-8") as handle:
+                self.tree.body += ast.parse(handle.read()).body
+
+    def test_every_module_of_server_run_is_read(self):
+        names = [os.path.basename(source) for source in SOURCES]
+        self.assertEqual(names, ["serverrun.py", "serverrunargs.py", "serverrunbase.py", "serverrunlog.py", "serverrunssh.py"])
 
     def test_first_line_is_env_python3(self):
         with open(PROGRAM, encoding="utf-8") as handle:
