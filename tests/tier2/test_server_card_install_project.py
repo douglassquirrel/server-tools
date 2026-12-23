@@ -13,8 +13,8 @@ from conftest import FIRST, SECOND, git_calls, no_line
 
 from servertools import servercard
 
-USAGE = ("server-card: install takes only --dry-run, --commit REF and --who PROJECT --checkout FOLDER: server-card "
-         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]\n")
+USAGE = ("server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT --checkout FOLDER: server-card "
+         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--dry-run]\n")
 WHO = "model-bench-tools"
 ID = FIRST[:12]
 
@@ -261,6 +261,7 @@ def test_server_tools_own_install_is_never_written_over_by_a_checkout(site, claw
     ["--who", WHO, "--checkout"],
     ["--who", WHO, "--checkout", "somewhere", "--keep"],
 ])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_install_refuses_arguments_it_does_not_take_naming_both_forms(site, claw, tmp_path, capfd, arguments):
     assert server_card("install", *arguments) == 2
     assert capfd.readouterr().err == USAGE
