@@ -34,8 +34,6 @@ from servertools import (
     serverupdate,
 )
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 REFUSED, NOT_LISTED = 185, 188
 AS_LISTED = "430 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 LOOKED = f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@would@@ 0\n@@upgrades@@ 3\n"
@@ -111,7 +109,6 @@ def words_of(here):
 
 # The whole update, at the keyboard.
 
-@waiting
 def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_puts_the_hold_back(here, capfd):
     whole(here)
     assert update() == 0
@@ -127,7 +124,6 @@ def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_put
     assert here.keyboard.asked == [QUESTION]
 
 
-@waiting
 def test_the_folders_path_is_in_no_script_only_an_argument_and_no_ssh_is_called(here, site):
     whole(here)
     assert update() == 0
@@ -136,7 +132,6 @@ def test_the_folders_path_is_in_no_script_only_an_argument_and_no_ssh_is_called(
     assert site.ssh_calls() == []
 
 
-@waiting
 @pytest.mark.parametrize("which", [1, 3])
 def test_the_scripts_are_right_for_sh(here, which):
     whole(here)
@@ -145,21 +140,18 @@ def test_the_scripts_are_right_for_sh(here, which):
     assert (checked.returncode, checked.stderr) == (0, "")
 
 
-@waiting
 def test_with_no_hold_on_the_upgrade_lets_nothing_go(here):
     whole(here, before=read_answer(held=(), file=None))
     assert update() == 0
     assert here.answers.sent(3) == upgrade_script(hold_off=None)
 
 
-@waiting
 def test_with_no_nvidia_driver_there_is_no_module_to_match(here, capfd):
     whole(here, after=read_answer(sim=(), next_kernel="7.0.0-1024-aws", held=(), file=None, next_module="", driver_version=""))
     assert update() == 0
     assert said("update: no NVIDIA driver installed: no module to match") in capfd.readouterr().out
 
 
-@waiting
 def test_dry_run_reads_and_looks_says_what_would_change_and_asks_nothing(here, capfd):
     here.answers.call(1, read_answer(heldnew=("nvidia-utils-595-server 595.112.07-0ubuntu1 595.114.02-0ubuntu1", "linux-aws 7.0.0-1021.21 (none)")))
     here.answers.call(2, LOOKED)
@@ -173,7 +165,6 @@ def test_dry_run_reads_and_looks_says_what_would_change_and_asks_nothing(here, c
     assert words_of(here) == [[FOLDER], [FOLDER]] and here.keyboard.asked == []
 
 
-@waiting
 def test_the_question_counts_the_held_packages_that_would_change_too(here):
     whole(here, before=read_answer(heldnew=("nvidia-utils-595-server 595.112.07-0ubuntu1 595.114.02-0ubuntu1",)))
     assert update() == 0
@@ -188,49 +179,42 @@ def refused(here, capfd, *lines, calls=1, out=""):
     return True
 
 
-@waiting
 def test_it_needs_root(here, capfd, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 501)
     assert update() == REFUSED
     assert refused(here, capfd, "update: it needs root: run it with sudo in front; nothing was changed", calls=0)
 
 
-@waiting
 def test_a_read_that_fails_is_refused_with_its_last_words(here, capfd):
     here.answers.call(1, "", err="mktemp: failed to create directory via template\n", code=1)
     assert update() == REFUSED
     assert refused(here, capfd, "update: the read failed (exit 1): mktemp: failed to create directory via template; nothing was changed")
 
 
-@waiting
 def test_under_the_read_only_layer_it_is_refused_with_the_order_to_follow(here, capfd):
     here.answers.call(1, "@@layer@@ overlay\n" + BEFORE)
     assert update() == 244
     assert refused(here, capfd, f"update: {serverplace.LAYERED}", ORDER)
 
 
-@waiting
 def test_an_index_apt_cannot_read_is_refused_with_apts_last_words(here, capfd):
     here.answers.call(1, "@@index@@ E: Some index files failed to download.\n" + read_answer(sim=()))
     assert update() == NOT_LISTED
     assert refused(here, capfd, f"update: apt cannot read the index of {FOLDER} on the server (E: Some index files failed to download.): {NOTHING}")
 
 
-@waiting
 def test_while_the_card_is_in_use_nothing_is_changed(here, capfd):
     here.answers.call(1, read_answer(card=("4242", "4343")))
     assert update() == 212
     assert refused(here, capfd, "the card is in use (2 processes): nothing was changed")
 
 
-@waiting
 def test_with_nothing_in_the_folder_to_change_it_says_so_and_looks_no_further(here, capfd):
     here.answers.call(1, read_answer(sim=(), kernel_now="7.0.0-1021-aws"))
     assert update() == 0
     assert refused(here, capfd, out=said("update: nothing to update, and the server runs its newest kernel: nothing was changed"))
 
 
-@waiting
 def test_a_folder_that_is_not_as_listed_is_refused_before_the_word_is_asked(here, capfd):
     here.answers.call(1, BEFORE)
     here.answers.call(2, "@@check@@ 188\n", err=("server-setup: packages: libc6_2.43-3_amd64.deb is not the file listed: its SHA-256 is different\n"
@@ -241,7 +225,6 @@ def test_a_folder_that_is_not_as_listed_is_refused_before_the_word_is_asked(here
                    f"update: {FOLDER} on the server is not as listed: {NOTHING}", calls=2)
 
 
-@waiting
 @pytest.mark.parametrize("typed", [["no"], ["Update now"], []])
 def test_anything_but_the_word_is_213_and_changes_nothing(here, capfd, typed):
     whole(here)
@@ -254,7 +237,6 @@ def test_anything_but_the_word_is_213_and_changes_nothing(here, capfd, typed):
 
 # After the word: what can go wrong, and the hold put back each time.
 
-@waiting
 def test_an_upgrade_that_fails_is_215_and_the_hold_is_put_back(here, capfd):
     here.answers.call(1, BEFORE)
     here.answers.call(2, LOOKED)
@@ -270,7 +252,6 @@ def test_an_upgrade_that_fails_is_215_and_the_hold_is_put_back(here, capfd):
     assert [here.answers.sent(number) for number in (4, 5, 6)] == [serverhold.READ + "\n", HOLD_ON_SCRIPT, serverhold.READ + "\n"]
 
 
-@waiting
 def test_a_next_kernel_whose_module_is_not_the_drivers_is_216_and_the_hold_is_put_back(here, capfd):
     whole(here, after=read_answer(sim=(), next_kernel="7.0.0-1024-aws", held=(), file=None, next_module="595.110.01"))
     assert update() == 216
@@ -280,7 +261,6 @@ def test_a_next_kernel_whose_module_is_not_the_drivers_is_216_and_the_hold_is_pu
                    "driver: do not restart this machine; the hold was put back\n")
 
 
-@waiting
 def test_a_hold_that_is_not_complete_afterwards_is_207(here, capfd):
     whole(here, held=hold_part("7.0.0-1024-aws", held=("linux-aws",)))
     assert update() == 207
@@ -289,7 +269,6 @@ def test_a_hold_that_is_not_complete_afterwards_is_207(here, capfd):
     assert err == "server-setup: here: update: upgraded, but the hold is not complete, as said above: run this update again\n"
 
 
-@waiting
 def test_a_machine_that_cannot_be_read_after_the_upgrade_is_207(here, capfd):
     whole(here)
     here.answers.call(4, "", err="sh: 1: apt-get: Input/output error\n", code=2)
@@ -322,10 +301,16 @@ def run_here(script, folder):
 
 
 def apt_calls(world):
-    return [call.split("\n  ") for call in (world / "calls").read_text(encoding="utf-8").rstrip("\n").split("\napt-get\n  ")]
+    """Each call of apt-get in the stand-ins' record: its name, then its arguments."""
+    calls = []
+    for line in (world / "calls").read_text(encoding="utf-8").splitlines():
+        if line.startswith("  "):
+            calls[-1].append(line[2:])
+        else:
+            calls.append([line])
+    return [call for call in calls if call[0] == "apt-get"]
 
 
-@waiting
 def test_the_read_run_here_simulates_the_upgrade_from_the_folder_alone(world):
     folder, world = world
     done = run_here(__import__("servertools.serverupdatehere", fromlist=["x"]).read_script(), folder)
@@ -339,7 +324,6 @@ def test_the_read_run_here_simulates_the_upgrade_from_the_folder_alone(world):
     assert str(folder) not in (world / "calls").read_text(encoding="utf-8")
 
 
-@waiting
 def test_the_upgrade_run_here_reads_the_folders_index_then_upgrades_from_it_alone_and_stops_where_a_step_fails(world):
     folder, world = world
     module = __import__("servertools.serverupdatehere", fromlist=["x"])
@@ -370,13 +354,11 @@ def setup(*args):
     return serversetup.main(list(args), now=lambda: 1_800_000_000.0)
 
 
-@waiting
 def test_update_here_hands_the_folder_over_and_reads_no_settings_file(handed):
     assert setup("update", "--here", "--packages", FOLDER, "--dry-run") == 0
     assert handed == [(FOLDER, True)]
 
 
-@waiting
 @pytest.mark.parametrize("args, words", [
     (("update", "--here"), "update --here takes its packages from a folder on this machine: add --packages FOLDER"),
     (("update", "--packages", FOLDER), "update --packages runs at the machine's own keyboard: add --here there"),
@@ -394,7 +376,6 @@ def test_a_shortened_flag_is_refused(here):
     assert here.sh_calls() == []
 
 
-@waiting
 def test_the_help_names_the_form_and_its_exit_code(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out

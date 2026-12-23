@@ -21,6 +21,7 @@ from servertools import (
     serveroffline,
     servers,
     serverupdate,
+    serverupdatehere,
 )
 
 TIME_LIMIT = 120
@@ -47,6 +48,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   216  update: the next kernel's NVIDIA module is not the driver's (not rebooted, the hold put back)
   217  update: the server did not come back within 10 minutes of the reboot
   218  update: back, but not as expected
+  185  update --here: refused before anything was changed (it needs root, or the read failed)
   219  log status: the command log is not complete
   220  log: the read failed on the server (sudo refused, say)
   221  log on or off: the change failed, or left the log not as asked
@@ -85,6 +87,9 @@ def add_verbs(subparsers):
     p_update = subparsers.add_parser("update", help="update the server deliberately, and reboot it",
                                      allow_abbrev=False)
     p_update.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing")
+    p_update.add_argument("--here", action="store_true", help="this machine, at its own keyboard, with no network: with --packages FOLDER")
+    p_update.add_argument("--packages", metavar="FOLDER", help="update --here: a folder of packages on this machine (server-setup packages fetch "
+                          "made it): the upgrade comes from it alone")
     p_log = subparsers.add_parser("log", help="keep a log on the server of what is run, or stop keeping it",
                                   allow_abbrev=False)
     p_log.add_argument("action", choices=["status", "on", "off"])
@@ -108,6 +113,7 @@ def build_parser():
               "server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] driver install --packages FOLDER [--driver NAME] [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] update [--dry-run]\n"
+              "server-setup update --here --packages FOLDER [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]\n"
               "server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]\n"
               + serveroffline.USAGE + "\n" + serverbox.USAGE,
@@ -246,8 +252,22 @@ def do_log(settings, server, name, action, dry_run, packages=None):
     return serverlogchange.log_off(settings, server, name, dry_run)
 
 
+def _wrong_update(args):
+    """What is wrong with update's flags, in words; None when they go together."""
+    if args.here and args.packages is None:
+        return "update --here takes its packages from a folder on this machine: add --packages FOLDER"
+    if args.packages is not None and not args.here:
+        return "update --packages runs at the machine's own keyboard: add --here there"
+    if args.here and (args.server or args.settings):
+        return serverbox.NOT_HERE
+    return serverfromfolder.wrong_folder(args.packages) if args.here else None
+
+
 def refuse_early(args):
     """Refuse bad arguments before checking the server. Returns 2 or None."""
+    if args.verb == "update" and _wrong_update(args):
+        print(f"server-setup: {_wrong_update(args)}", file=sys.stderr)
+        return 2
     if args.verb == "hold" and args.action == "status" and args.dry_run:
         print("server-setup: --dry-run is for hold on and hold off", file=sys.stderr)
         return 2
@@ -294,6 +314,8 @@ def run_command(args, now):
     early = refuse_early(args)
     if early is None:
         early = serverbox.run_here(args, now)
+    if early is None and args.verb == "update" and args.here:
+        early = serverupdatehere.update_here(args.packages, args.dry_run)
     if early is not None:
         return early
     try:

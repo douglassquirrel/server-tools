@@ -12,6 +12,7 @@ server-setup [--settings FILE] [--server NAME] driver list
 server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]
 server-setup [--settings FILE] [--server NAME] driver install --packages FOLDER [--driver NAME] [--dry-run]
 server-setup [--settings FILE] [--server NAME] update [--dry-run]
+server-setup update --here --packages FOLDER [--dry-run]
 server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]
 server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]
 server-setup [--settings FILE] [--server NAME] block on [--minutes N] [--dry-run]
@@ -121,6 +122,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 241 | `network open`: its record cannot be written |
 | 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
 | 243 | `stick check`: the files are not as listed, or the list cannot be read |
+| 185 | `update --here`: refused before anything was changed (it needs root, or the read failed) |
 | 186 | `packages fetch`: refused: nothing was downloaded, and the folder is as it was |
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
 | 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked |
@@ -502,7 +504,7 @@ server-setup packages check --packages FOLDER
 A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
 architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
 file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on`,
-`first-boot` and `driver install`** (see "log", "first-boot" and "driver"), which install from it alone. The same flag on `update` is to come.
+`first-boot` and `driver install`** (see "log", "first-boot" and "driver"), which install from it alone over ssh, **and `update --here --packages FOLDER`** (see "update"), run at the machine's own keyboard.
 
 **A folder for `driver install` must hold the driver's own package**, `nvidia-driver-NAME` (say `--package nvidia-driver-595-server-open`), as
 well as the three that are installed (`nvidia-headless-no-dkms-NAME`, the kernel's `linux-modules-nvidia-NAME-FLAVOUR`, `nvidia-utils-BRANCH`):
@@ -921,6 +923,23 @@ so that the hold never has to be broken by hand. In order, stopping at the first
    for at most 10 minutes (217).
 8. It reads the server again: the kernel running must be the one it expected, the driver running the one installed,
    and the hold complete (218 if not). Then it says to run `server-setup check`.
+
+**At a machine with no network: `update --here --packages FOLDER`** (23 December 2026). The closed machine cannot be reached from a Mac, so
+its update is run at its own keyboard, as root (`sudo server-setup update --here --packages FOLDER`), from a folder that `packages fetch` made,
+on a drive plugged into it. It needs no settings file and makes no ssh call. It is the update above with these differences:
+
+- Every question apt is asked is asked with the folder as its only source: what a full upgrade would change, each held package's newer
+  version, and the upgrade itself. The machine's own package sources and lists are neither read nor changed, and nothing is fetched.
+- Before anything is changed, the folder is looked at (see "packages"): it must be as its own list says (188, also when apt cannot read its
+  index).
+- Your OK is a typed word, `update`, at the keyboard (213 without it), not a dialog.
+- **It does not restart the machine.** When the upgrade is made, the next kernel's NVIDIA module matched (216) and the hold put back (207 if
+  it is not complete afterwards), it says to restart, then to run `server-setup accept --here`.
+- It refuses, changing nothing: without root, or when the machine cannot be read (185); while a process uses the card (212); and while the
+  system disk is read-only under its layer (244), when it also says the order to follow: close the private drives; `read-only off --here` and
+  restart; this update; restart; `accept --here`; `read-only on --here`.
+- `--dry-run` reads and looks, says what would change, and asks nothing. `--here` and `--packages` go only together; `update` over ssh takes
+  neither.
 
 **Under `read-only on` it is refused** (244; `driver install` and `first-boot` too): what it installs would be in the memory layer and gone at the next start, while a new kernel would stay on
 `/boot`, which is writable. The whole way:
