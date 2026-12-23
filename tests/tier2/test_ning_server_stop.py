@@ -2,10 +2,8 @@
 server (PLAN.md "ning-server", items 5 and 6)."""
 import json
 
-import pytest
 from conftest import INSTANCE, RFC_SEED, START, with_card
 
-XFAIL = pytest.mark.xfail(strict=True, reason="waiting for the code")
 IDLE = json.dumps({"reservation": None, "running": None, "waiting": [], "ended": [], "reservations_waiting": [],
                    "memory": None})
 BUSY = json.dumps({"reservation": None, "running": {"id": 7, "who": "film"}, "waiting": [], "ended": [],
@@ -37,7 +35,6 @@ def allow(site, clock, *args):
     assert ning(clock, "allow-stop", *args) == 0
 
 
-@XFAIL
 def test_stops_a_running_server_on_the_dialogs_stop(ning_site, clock, capfd):
     running_then_stopped(ning_site)
     ning_site.dialog(out="button returned:Stop, gave up:false\n")
@@ -54,7 +51,6 @@ def test_stops_a_running_server_on_the_dialogs_stop(ning_site, clock, capfd):
         assert line in log
 
 
-@XFAIL
 def test_the_stop_dialog_says_how_long_it_has_run_and_what_it_has_cost(ning_site, clock):
     running_then_stopped(ning_site)
     ning_site.dialog(out="button returned:Stop, gave up:false\n")
@@ -65,7 +61,6 @@ def test_the_stop_dialog_says_how_long_it_has_run_and_what_it_has_cost(ning_site
          "(2 h 0 min)."), "Stop"]
 
 
-@XFAIL
 def test_never_shuts_the_server_down_from_inside(ning_site, clock, monkeypatch):
     with_card(ning_site, IDLE, monkeypatch=monkeypatch)
     running_then_stopped(ning_site)
@@ -78,7 +73,6 @@ def test_never_shuts_the_server_down_from_inside(ning_site, clock, monkeypatch):
     assert "compute-instance-stop" in ning_site.commands()
 
 
-@XFAIL
 def test_cancel_stops_nothing(ning_site, clock):
     running_then_stopped(ning_site)
     ning_site.dialog(out="", exit=1, err="execution error: User cancelled. (-128)\n")
@@ -86,7 +80,6 @@ def test_cancel_stops_nothing(ning_site, clock):
     assert "compute-instance-stop" not in ning_site.commands()
 
 
-@XFAIL
 def test_stops_on_the_phones_code(ning_site, clock):
     running_then_stopped(ning_site)
     assert ning(clock, "stop", "--code", code_now()) == 0
@@ -94,7 +87,6 @@ def test_stops_on_the_phones_code(ning_site, clock):
     assert "compute-instance-stop" in ning_site.commands()
 
 
-@XFAIL
 def test_a_stopped_server_needs_nothing(ning_site, clock, capfd):
     ning_site.instance("STOPPED")
     assert ning(clock, "stop") == 0
@@ -102,7 +94,6 @@ def test_a_stopped_server_needs_nothing(ning_site, clock, capfd):
     assert ning_site.calls("osascript") == []
 
 
-@XFAIL
 def test_a_dry_run_asks_no_ok_and_stops_nothing(ning_site, clock, capfd):
     running_then_stopped(ning_site)
     assert ning(clock, "stop", "--dry-run") == 0
@@ -113,7 +104,6 @@ def test_a_dry_run_asks_no_ok_and_stops_nothing(ning_site, clock, capfd):
     assert "compute-instance-stop" not in ning_site.commands()
 
 
-@XFAIL
 def test_says_when_it_has_not_stopped_in_ten_minutes(ning_site, clock, capfd):
     ning_site.started_at("2027-01-15T06:00:00Z")
     ning_site.instance("RUNNING", "STOPPING")
@@ -125,7 +115,6 @@ def test_says_when_it_has_not_stopped_in_ten_minutes(ning_site, clock, capfd):
         "ning-server state\n")
 
 
-@XFAIL
 def test_a_refused_stop_is_reported(ning_site, clock, capfd):
     running_then_stopped(ning_site)
     ning_site.dialog(out="button returned:Stop, gave up:false\n")
@@ -138,7 +127,6 @@ def test_a_refused_stop_is_reported(ning_site, clock, capfd):
 
 # allow-stop and stop --unattended
 
-@XFAIL
 def test_allow_stop_asks_in_a_dialog_and_keeps_a_signed_ok(ning_site, clock, capfd):
     allow(ning_site, clock, "--reason", "night queue")
     [call] = ning_site.calls("osascript")
@@ -151,7 +139,6 @@ def test_allow_stop_asks_in_a_dialog_and_keeps_a_signed_ok(ning_site, clock, cap
     assert ning_site.calls("nebius") == []
 
 
-@XFAIL
 def test_an_unattended_stop_uses_the_ok_given_ahead(ning_site, clock, capfd):
     allow(ning_site, clock, "--reason", "night queue")
     clock.sleep(3600)
@@ -167,7 +154,6 @@ def test_an_unattended_stop_uses_the_ok_given_ahead(ning_site, clock, capfd):
     assert (ning_site.log / "ning-server-stop-allowed.json.used").exists()
 
 
-@XFAIL
 def test_an_unattended_stop_without_an_ok_is_refused(ning_site, clock, capfd):
     running_then_stopped(ning_site)
     assert ning(clock, "stop", "--unattended") == 173
@@ -177,7 +163,6 @@ def test_an_unattended_stop_without_an_ok_is_refused(ning_site, clock, capfd):
     assert "compute-instance-stop" not in ning_site.commands()
 
 
-@XFAIL
 def test_an_ok_given_to_vmiao_server_is_not_one_for_ning(ning_site, clock, capfd):
     ning_site.log.mkdir(exist_ok=True)
     (ning_site.log / "aws-server-stop-allowed.json").write_text('{"server": "ning"}\n', encoding="utf-8")
@@ -186,7 +171,6 @@ def test_an_ok_given_to_vmiao_server_is_not_one_for_ning(ning_site, clock, capfd
     assert "compute-instance-stop" not in ning_site.commands()
 
 
-@XFAIL
 def test_an_unattended_stop_refuses_while_card_has_work_and_keeps_the_ok(ning_site, clock, capfd, monkeypatch):
     with_card(ning_site, BUSY, monkeypatch=monkeypatch)
     allow(ning_site, clock)
@@ -198,6 +182,5 @@ def test_an_unattended_stop_refuses_while_card_has_work_and_keeps_the_ok(ning_si
     assert ok_file(ning_site).exists() and "compute-instance-stop" not in ning_site.commands()
 
 
-@XFAIL
 def test_unattended_and_a_code_together_are_bad_arguments(ning_site, clock):
     assert ning(clock, "stop", "--unattended", "--code", "123456") == 2

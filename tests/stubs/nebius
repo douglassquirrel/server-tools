@@ -8,8 +8,10 @@
 # $AWS_SERVER_TEST_DIR/answers/nebius.WORD-WORD-WORD.K.exit, with .out and .err beside it if the test wrote them; past
 # the last K the test wrote, the last one repeats. With no answer at all it says so and exits 99.
 d="$AWS_SERVER_TEST_DIR"
+PATH="$PATH:/usr/bin"   # dirname and stat are there, not in /bin (the tests' PATH is the stand-ins and /bin)
 total=$(cat "$d/calls/nebius.count" 2>/dev/null || echo 0); total=$((total + 1)); echo "$total" > "$d/calls/nebius.count"
 for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/nebius.$total"
+env > "$d/calls/nebius.$total.env"   # the environment it was given, for the tests that look at it
 bits() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
 config=""
 while [ $# -gt 0 ]; do

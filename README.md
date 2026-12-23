@@ -40,6 +40,8 @@ The seventh is **`vmiao-server`**, run on the Mac: it says whether a server on A
 since when and at what cost, and starts or stops it, each start or stop only with an OK for that
 one action (a dialog on the Mac, or the code a phone's authenticator app shows). After a start it
 checks the server's host key and writes the new address into the settings file.
+**`ning-server`** does the same for a server on Nebius (Ning), through Nebius's own command-line tool `nebius`; a stop
+is always asked of Nebius, never made by shutting the machine down from inside (see "ning-server").
 
 The eighth is **`server-up`**, run on the Mac: it says whether a server answers over ssh (up, not
 answering, or not set up), with no AWS key, and changes nothing.
@@ -77,6 +79,8 @@ nothing is left on the machine.
   `--stop`: `card` from server-tools 3959c15 or later (the first with `status --json`).
 - On the Mac, for `vmiao-server`: the AWS command-line tool (`brew install awscli`), an AWS key that
   may describe, start and stop the one instance, and a secret set holding it (see "vmiao-server").
+- On the Mac, for `ning-server`: Nebius's command-line tool (`brew install --cask nebius`), a service account's key
+  that may look at, start and stop the one machine, and a secret set holding it (see "ning-server").
 - For development: macOS or Linux with Python 3.9 or later.
 
 ## Installation
@@ -100,7 +104,7 @@ export CARD_DIR=~/card-queue
 Every user of the card must use the same folder (give it with `--dir DIR` or `CARD_DIR`).
 
 On the Mac, the tools that reach a server (`server-card`, `card-pause`, `after-job`, `server-run`, `server-copy`,
-`server-up`, `card-view`, `vmiao-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
+`server-up`, `card-view`, `vmiao-server`, `ning-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
 it in `--settings FILE`, then in `SERVER_TOOLS_SETTINGS`, then as `servers.conf` in the folder you run them from. To
 run them from any folder, name it once in your shell's startup file (`~/.zshrc` for Terminal's zsh), then open a new
 Terminal window:
@@ -2029,6 +2033,74 @@ permissions: `ec2:DescribeSecurityGroups`, `ec2:AuthorizeSecurityGroupIngress` a
 `ec2:RevokeSecurityGroupIngress`; AWS's refusal of any of them is 174 and names the one missing. A rule added and an
 old one then refused: said plainly, the old rule left. It never starts or stops the server.
 
+## ning-server
+
+```
+ning-server [--settings FILE] [--server NAME] state [--json]
+ning-server [--settings FILE] [--server NAME] start [--retry-minutes N] [--code CODE] [--dry-run]
+ning-server [--settings FILE] [--server NAME] stop [--code CODE | --unattended] [--dry-run]
+ning-server [--settings FILE] [--server NAME] allow-stop [--within DURATION] [--reason TEXT] [--code CODE]
+ning-server [--settings FILE] [--server NAME] firewall [--json]
+ning-server [--settings FILE] [--server NAME] let-me-in [--keep RANGE]... [--code CODE] [--dry-run]
+```
+
+`vmiao-server` for a machine on Nebius, with its own key and files. It is run on the Mac, through the secret set that
+holds the key, so the key is in the environment and nowhere else:
+
+```
+secrets run ning-example -- ning-server state
+ning: running at 203.0.113.20 since 2027-01-15T06:00Z (2 h 0 min, about 3.60 USD at 1.80 USD an hour)
+card: idle since 2027-01-15T06:00Z (2 h 0 min)
+```
+
+(from the tests' stand-ins: it has not yet been run against Nebius.) The OK for a start or a stop, `--code`,
+`allow-stop`, `stop --unattended` and the check of the host key after a start are as vmiao-server's (see there). What
+differs:
+
+- **The settings:** the server's section has `nebius_instance` (`computeinstance-…`), `nebius_project` (`project-…`),
+  `nebius_secret` (the secret set's name, for messages) and `hourly_cost` (`1.80 USD`): all four or none. A server
+  with `aws_` lines is vmiao-server's, and ning-server says so (170).
+- **The key:** the secret set holds `NEBIUS_SERVICE_ACCOUNT_ID`, `NEBIUS_PUBLIC_KEY_ID`, `NEBIUS_PRIVATE_KEY` (the
+  whole PEM text) and, for `--code`, `allow-stop` and `--unattended`, `TOTP_SEED`. For each run ning-server makes a
+  folder of its own (mode 700, in the Mac's temporary folder) holding the key (`key.pem`, mode 600) and a settings
+  file for `nebius` (`nebius -c FOLDER/config.yaml profile create ning-server … --skip-auth`), and gives every call
+  `-c FOLDER/config.yaml -p ning-server`. `nebius` runs with that folder as its home and without the key or the seed in
+  its environment, so it reads and writes nothing of your own `~/.nebius`. The folder is deleted when the run ends:
+  done, refused, Ctrl-C, the Terminal window closed or a TERM signal (130). The key is never in an argument, a message,
+  the record or the state file.
+- **Since when:** Nebius does not say when a machine was started, so `state` and `stop` take it from ning-server's
+  own record of its last start (`ning-server-state-NAME.json` beside the settings). Started any other way, it says
+  "started outside ning-server: since when, not known", and gives no cost so far.
+- **The states** are Nebius's, in lower case: starting, running, stopping, stopped, error and others. A start or a stop
+  is asked with `--async`, then the machine looked at every 6 seconds until it is running (with a public address) or
+  stopped, for 10 minutes at most (176).
+- **A stop is asked of Nebius,** never made by shutting the machine down from inside (that only restarts it, and it goes
+  on costing). So there is no `stop-after`, and card.conf on such a server has no `SHUTDOWN=` line.
+- **`--dry-run`:** Nebius has no dry run, so ning-server looks at the machine, checks a `--code` if one is given, says
+  what it would do and asks nothing more of Nebius.
+- **Nebius's refusals:** not enough resources (the CLI's exit 25) is 175, and with `--retry-minutes N` it asks again
+  every 3 minutes; a refused sign-in (7) names the secret set's three values; a refused permission (15) names what the
+  service account needs; any other is 174 with `nebius`'s own `Error:` line, never its trace or request ids.
+- **The firewall:** `firewall` reads the security groups on the machine's network card (`vpc security-group get`) and
+  their rules (`vpc security-rule list --parent-id GROUP --all`). The network's default group lets everything in and is
+  said to. Otherwise it lists the rules that allow TCP on the ssh port, or any port or protocol, by range and name, and
+  says whether one lets this Mac's address in. A deny rule over that address keeps it out (182). `let-me-in` adds a rule
+  of its own, named `ning-server-let-me-in-YYYYMMDDTHHMMZ` (Nebius's rules have names, not descriptions, and cannot be
+  changed), to the first group that is not a default one. It then deletes its own older rules (that name's start),
+  keeping any range given with `--keep`, and never another rule. With only the default group on the machine it refuses
+  (170): put the machine in a group of its own first.
+- **Its files:** `LOG/ning-server-YYYY-MM-DD.log` (the record), `LOG/ning-server-last-code`,
+  `LOG/ning-server-stop-allowed.json`, and `ning-server-state-NAME.json` beside the settings. An OK given ahead to
+  vmiao-server is not one for ning-server.
+
+**What the service account needs** (made by its owner in Nebius's console): the role
+`compute.instance-power-operator` on the one machine (state, start, stop), and, for `firewall` and `let-me-in`, the
+right to see and change the rules of its security group (Nebius's `editor` role, on that group alone if Nebius allows
+a grant on one group). Then make the secret set with the four values, and try `state` first.
+
+Its exit codes are vmiao-server's numbers for the same meanings, but no 180 (there is no `stop-after`), and 130 for a
+run stopped before its end; `ning-server --help` lists them.
+
 ## Errors and exit codes: card
 
 | Code | Meaning | What to do |
@@ -2113,6 +2185,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 23 December 2026: **New command `ning-server`**, which starts, stops and looks at a server on Nebius, as `vmiao-server` does on AWS. It works through Nebius's own `nebius` tool and a service account's key held in a secret set. A stop is always asked of Nebius. See "ning-server". It has not yet been run against Nebius: the service account and the secret set come first.
 - 22 December 2026: **A settings file may name a default server**: `default = NAME` under `[project]`. With several servers in the file, a command given no `--server` uses that one, where it asked which before. It must name a server of the file. See "The settings file". `vmiao-server` also refuses a shortened flag now (exit 2), as every other command does.
 - 22 December 2026: **`server-setup read-only on` now also turns off a start without an initramfs**, and `status` says when one happened
   (found on virtual Miao: AWS's Ubuntu cloud image sets `GRUB_FORCE_PARTUUID` in `/etc/default/grub.d/40-force-partuuid.cfg`, so GRUB's first entry

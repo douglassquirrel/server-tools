@@ -4,7 +4,6 @@ import json
 import pytest
 from conftest import INSTANCE, KNOWN_KEY, NING_ADDRESS, NING_NEW_ADDRESS, RFC_SEED, START
 
-XFAIL = pytest.mark.xfail(strict=True, reason="waiting for the code")
 DIALOG_TEXT = "Start Ning ning? It costs about 1.80 USD an hour while it runs."
 
 
@@ -23,7 +22,6 @@ def stopped_then_started(site, address=NING_ADDRESS):
     site.answer("compute-instance-start", 1, out='{"id": "computeoperation-e00start"}\n')
 
 
-@XFAIL
 def test_starts_a_stopped_server_on_the_dialogs_start(ning_site, clock, capfd):
     stopped_then_started(ning_site)
     ning_site.dialog()
@@ -40,7 +38,6 @@ def test_starts_a_stopped_server_on_the_dialogs_start(ning_site, clock, capfd):
     assert ning_site.calls("ssh-keyscan") == []   # the address is the one known: nothing to check again
 
 
-@XFAIL
 def test_the_dialog_names_the_action_and_the_cost_and_passes_its_words_as_data(ning_site, clock):
     stopped_then_started(ning_site)
     ning_site.dialog()
@@ -52,7 +49,6 @@ def test_the_dialog_names_the_action_and_the_cost_and_passes_its_words_as_data(n
     assert 'default button "Cancel"' in " ".join(script) and "giving up after 300" in " ".join(script)
 
 
-@XFAIL
 def test_keeps_when_it_started_it_for_state_and_stop(ning_site, clock):
     stopped_then_started(ning_site)
     ning_site.dialog()
@@ -61,7 +57,6 @@ def test_keeps_when_it_started_it_for_state_and_stop(ning_site, clock):
     assert (kept["state"], kept["since"]) == ("running", "2027-01-15T08:00:00Z")
 
 
-@XFAIL
 def test_records_the_asking_the_answer_and_each_call(ning_site, clock):
     stopped_then_started(ning_site)
     ning_site.dialog()
@@ -75,7 +70,6 @@ def test_records_the_asking_the_answer_and_each_call(ning_site, clock):
         assert line in log
 
 
-@XFAIL
 @pytest.mark.parametrize("out, exit, err", [
     ("", 1, "execution error: User cancelled. (-128)\n"),
     ("button returned:Stop, gave up:false\n", 0, ""),
@@ -88,7 +82,6 @@ def test_anything_but_start_starts_nothing(ning_site, clock, out, exit, err):
     assert "compute-instance-start" not in ning_site.commands()
 
 
-@XFAIL
 def test_starts_on_the_phones_code_without_a_dialog(ning_site, clock):
     stopped_then_started(ning_site)
     assert ning(clock, "start", "--code", code_now()) == 0
@@ -96,7 +89,6 @@ def test_starts_on_the_phones_code_without_a_dialog(ning_site, clock):
     assert "compute-instance-start" in ning_site.commands()
 
 
-@XFAIL
 def test_a_wrong_code_starts_nothing(ning_site, clock, capfd):
     stopped_then_started(ning_site)
     wrong = f"{(int(code_now()) + 1) % 1_000_000:06d}"
@@ -104,7 +96,6 @@ def test_a_wrong_code_starts_nothing(ning_site, clock, capfd):
     assert "compute-instance-start" not in ning_site.commands()
 
 
-@XFAIL
 def test_a_used_code_is_not_taken_twice(ning_site, clock, capfd):
     stopped_then_started(ning_site)
     code = code_now()
@@ -114,7 +105,6 @@ def test_a_used_code_is_not_taken_twice(ning_site, clock, capfd):
     assert ning(clock, "start", "--code", code) == 173
 
 
-@XFAIL
 def test_a_running_server_needs_nothing(ning_site, clock, capfd):
     ning_site.instance("RUNNING")
     assert ning(clock, "start") == 0
@@ -122,14 +112,12 @@ def test_a_running_server_needs_nothing(ning_site, clock, capfd):
     assert ning_site.calls("osascript") == [] and "compute-instance-start" not in ning_site.commands()
 
 
-@XFAIL
 def test_a_starting_server_is_waited_for_without_an_ok(ning_site, clock, capfd):
     ning_site.instance("STARTING", "STARTING", "RUNNING")
     assert ning(clock, "start") == 0
     assert ning_site.calls("osascript") == [] and "compute-instance-start" not in ning_site.commands()
 
 
-@XFAIL
 def test_a_dry_run_asks_no_ok_and_starts_nothing(ning_site, clock, capfd):
     ning_site.instance("STOPPED")
     assert ning(clock, "start", "--dry-run") == 0
@@ -141,7 +129,6 @@ def test_a_dry_run_asks_no_ok_and_starts_nothing(ning_site, clock, capfd):
     assert not ning_site.state_file().exists()
 
 
-@XFAIL
 def test_no_room_on_nebius_says_so_and_how_to_try_again(ning_site, clock, capfd):
     ning_site.instance("STOPPED")
     ning_site.dialog()
@@ -151,7 +138,6 @@ def test_no_room_on_nebius_says_so_and_how_to_try_again(ning_site, clock, capfd)
         "ning-server: Nebius has not enough resources to start ning now: try again later, or with --retry-minutes N\n")
 
 
-@XFAIL
 def test_retries_while_there_is_no_room_for_as_long_as_it_is_told(ning_site, clock):
     ning_site.instance("STOPPED", "STARTING", "RUNNING")
     ning_site.dialog()
@@ -163,7 +149,6 @@ def test_retries_while_there_is_no_room_for_as_long_as_it_is_told(ning_site, clo
     assert len(ning_site.calls("osascript")) == 1   # one OK covers the tries
 
 
-@XFAIL
 def test_says_when_it_is_not_running_after_ten_minutes(ning_site, clock, capfd):
     ning_site.instance("STOPPED", "STARTING")
     ning_site.dialog()
@@ -174,7 +159,6 @@ def test_says_when_it_is_not_running_after_ten_minutes(ning_site, clock, capfd):
         "ning-server state\n")
 
 
-@XFAIL
 def test_a_new_address_with_the_known_host_key_is_written_into_the_settings(ning_site, clock, capfd):
     stopped_then_started(ning_site, NING_NEW_ADDRESS)
     ning_site.dialog()
@@ -186,7 +170,6 @@ def test_a_new_address_with_the_known_host_key_is_written_into_the_settings(ning
     assert ning_site.known_hosts.read_text().endswith(f"{NING_NEW_ADDRESS} {' '.join(KNOWN_KEY)}\n")
 
 
-@XFAIL
 def test_a_new_address_with_another_host_key_changes_nothing(ning_site, clock, capfd):
     stopped_then_started(ning_site, NING_NEW_ADDRESS)
     ning_site.dialog()

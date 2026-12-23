@@ -2,15 +2,12 @@
 import pytest
 from conftest import set_setting
 
-XFAIL = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def ning(clock, *args):
     from servertools import nebiusserver
     return nebiusserver.main(list(args), clock=clock)
 
 
-@XFAIL
 @pytest.mark.parametrize("args", [["--serv", "ning", "state"], ["state", "--js"], ["start", "--dry"],
                                   ["stop", "--unatt"], ["let-me-in", "--kee", "198.51.100.0/24"]])
 def test_a_shortened_flag_is_refused(ning_site, clock, capfd, args):
@@ -18,7 +15,6 @@ def test_a_shortened_flag_is_refused(ning_site, clock, capfd, args):
     assert ning_site.calls("nebius") == []
 
 
-@XFAIL
 def test_help_names_every_verb_and_the_exit_codes(clock, capfd):
     assert ning(clock, "--help") == 0
     out = capfd.readouterr().out
@@ -28,7 +24,6 @@ def test_help_names_every_verb_and_the_exit_codes(clock, capfd):
     assert "stop-after" not in out
 
 
-@XFAIL
 @pytest.mark.parametrize("line, words", [
     ("nebius_instance = i-0123456789abcdef0", ("nebius_instance 'i-0123456789abcdef0' is not an instance id: it is "
                                                "computeinstance- and lower-case letters and digits, such as "
@@ -47,7 +42,6 @@ def test_refuses_a_nebius_line_not_in_its_form(ning_site, clock, capfd, line, wo
     assert ning_site.calls("nebius") == []
 
 
-@XFAIL
 def test_refuses_a_server_on_aws_and_names_vmiao_server(ning_site, clock, capfd):
     ning_site.settings.write_text(ning_site.settings.read_text().replace(
         "nebius_instance = computeinstance-e00testning0001\nnebius_project = project-e00testproject01\n"
@@ -60,7 +54,6 @@ def test_refuses_a_server_on_aws_and_names_vmiao_server(ning_site, clock, capfd)
     assert ning_site.calls("nebius") == []
 
 
-@XFAIL
 def test_refuses_a_server_whose_address_has_no_known_host_key(ning_site, clock, capfd):
     ning_site.known_hosts.write_text("# nothing yet\n", encoding="utf-8")
     assert ning(clock, "state") == 171
@@ -70,7 +63,6 @@ def test_refuses_a_server_whose_address_has_no_known_host_key(ning_site, clock, 
     assert ning_site.calls("nebius") == []
 
 
-@XFAIL
 @pytest.mark.parametrize("variable", ["NEBIUS_SERVICE_ACCOUNT_ID", "NEBIUS_PUBLIC_KEY_ID", "NEBIUS_PRIVATE_KEY"])
 def test_refuses_without_each_of_the_keys_values(ning_site, clock, capfd, monkeypatch, variable):
     monkeypatch.delenv(variable)
@@ -81,7 +73,6 @@ def test_refuses_without_each_of_the_keys_values(ning_site, clock, capfd, monkey
     assert ning_site.calls("nebius") == []
 
 
-@XFAIL
 def test_says_how_to_install_nebius_when_it_is_not_there(ning_site, clock, capfd, monkeypatch, tmp_path):
     empty = tmp_path / "no programs"
     empty.mkdir()
