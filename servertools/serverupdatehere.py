@@ -2,8 +2,14 @@
 packages on a drive plugged into it (PLAN.md, "Packages from a drive"; Settled 220). As root. It is server-setup update (serverupdate.py) with
 four differences: nothing goes over ssh; every question apt is asked is asked with the folder as its only source (serverfromfolder.py), and a
 look at the folder comes before anything is changed; the OK is a typed word, not a dialog; and the machine is not restarted: it says to.
-The hold is let go for the upgrade and put back after it, also when the upgrade fails or the next kernel has not the driver's module."""
+The hold is let go for the upgrade and put back after it, also when the upgrade fails or the next kernel has not the driver's module.
+
+Before anything is changed it works out what the upgrade would leave (Settled 226): the read simulates the full upgrade with the hold let go,
+against a copy of dpkg's record in which `hold` is made `install` (apt 3.2 does not show held packages to `--ignore-hold`), and asks the folder what
+each kernel's NVIDIA modules package it would install needs; `foretell` reads from that the driver's version afterwards, the kernel booted next,
+and that kernel's NVIDIA module. An upgrade that would leave that kernel without the driver's module is refused."""
 import os
+import re
 
 from servertools import (
     serverdriver,
@@ -14,23 +20,99 @@ from servertools import (
     serverupdate,
 )
 
-REFUSED, NOT_AS_ASKED = 185, 207
+REFUSED, NOT_AS_ASKED, LEFT = 185, 207, 184
 WORD = "update"
 UPGRADE = "DEBIAN_FRONTEND=noninteractive apt-get $from -y -q -o Dpkg::Options::=--force-confold dist-upgrade"
 SIMULATED, CANDIDATE = "apt-get -s -q dist-upgrade", "apt-cache policy"
 ORDER = ("the order on a machine whose system disk is read-only: close the private drives; server-setup read-only off --here and restart; "
          "this update; restart; server-setup accept --here; server-setup read-only on --here")
 AGAIN = "run this update again"
+# The read's part on the machine as the upgrade would leave it. Nothing of it is said when dpkg's record cannot be copied or apt cannot simulate.
+AFTER = (
+    'eval "$(apt-config shell record Dir::State::status/f 2>/dev/null)"',
+    ("if sed 's/^Status: hold ok installed$/Status: install ok installed/' \"${record:-/var/lib/dpkg/status}\" > \"$one/record\" 2>/dev/null "
+     '&& apt-get $from -s -q -o Dir::State::status="$one/record" dist-upgrade > "$one/after" 2>/dev/null; then'),
+    "  echo @@after@@; grep -E '^(Inst|Remv) ' \"$one/after\"",
+    ("  echo @@aftermodules@@; sed -n 's/^Inst \\(linux-modules-nvidia-[^ ]*\\) .*(\\([^ ]*\\) .*/\\1 \\2/p' \"$one/after\" "
+     "| while read -r name version; do"),
+    "    echo \"$name $(apt-cache $from show \"$name=$version\" 2>/dev/null | sed -n 's/^Depends: //p' | head -1)\"",
+    "  done",
+    "  echo @@afterend@@",
+    "fi",
+)
+DRIVER = ("nvidia-headless-no-dkms-", "nvidia-driver-")
+KERNEL_IMAGE = re.compile(r"linux-image-(?:unsigned-)?(\d.*)")
+MODULE_OF = re.compile(r"nvidia-kernel-common-[a-z0-9.+-]+ \(>= (\d[0-9.]*)")
+UNKNOWN = "what the upgrade would leave could not be worked out"
 
 
 def read_script():
     """Update's read for a folder of packages (the script's first argument): the folder is made apt's only source, then today's read is made
     with the simulated upgrade and each held package's candidate asked of that source. When apt cannot read the folder's index it says so in a
-    line of its own, and reads on."""
+    line of its own, and reads on. Before today's read comes what the upgrade would leave (AFTER)."""
     read = serverupdate.READ.replace(SIMULATED, "apt-get $from -s -q dist-upgrade").replace(CANDIDATE, "apt-cache $from policy")
     lines = ["packages=$1", *serverfromfolder.SOURCE,
-             f'if ! {serverfromfolder.UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi', read]
+             f'if ! {serverfromfolder.UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; fi', *AFTER, read]
     return "\n".join(lines) + "\n"
+
+
+def read_after(text):
+    """What the read says the upgrade would change with the hold let go: (the changes, as serverupdate reads a simulation's lines; what each
+    NVIDIA modules package among them needs, by name). None when that part of the answer is not there whole."""
+    lines = text.splitlines()
+    try:
+        first, middle, last = lines.index("@@after@@"), lines.index("@@aftermodules@@"), lines.index("@@afterend@@")
+    except ValueError:
+        return None
+    if not first < middle < last:
+        return None
+    parts = {"changes": []}
+    for line in lines[first + 1:middle]:
+        serverupdate._parse_change(parts, line)
+    needs = {}
+    for line in lines[middle + 1:last]:
+        name, _, said = line.partition(" ")
+        if name:
+            needs[name] = said.strip()
+    return parts["changes"], needs
+
+
+def _driver_after(driver, changes):
+    """(the driver's version after the changes, '' for none; the driver package removed with none put in its place, or None)."""
+    put = [new.split("-")[0] for action, name, _, new in changes if action == "Inst" and name.startswith(DRIVER)]
+    gone = [name for action, name, _, _ in changes if action == "Remv" and name.startswith(DRIVER)]
+    if put:
+        return put[0], None
+    return ("", gone[0]) if gone else (driver, None)
+
+
+def _kernel_after(kernel, changes):
+    """The kernel booted next after the changes: the newest, by its numbers, of today's and those newly installed."""
+    new = [found.group(1) for action, name, old, _ in changes
+           if action == "Inst" and not old and (found := KERNEL_IMAGE.fullmatch(name))]
+    return max([kernel, *new], key=lambda name: tuple(int(part) for part in re.findall(r"\d+", name)))
+
+
+def foretell(driver, module, kernel, changes, needs):
+    """The machine as the upgrade would leave it, from the driver's version, the next kernel's NVIDIA module and the kernel booted next as they
+    are now, the changes and what each modules package needs: (the kernel booted next; its NVIDIA module's version, '' for none, None when its
+    modules package does not say which driver it is of; the driver's version, '' for none; the driver package removed with none in its place,
+    or None). A modules package is of the version it needs of nvidia-kernel-common (`>= X`)."""
+    driver_after, removed = _driver_after(driver, changes)
+    kernel_after = _kernel_after(kernel, changes)
+    said, taken = [], False
+    for action, name, _, _ in changes:
+        if name.startswith("linux-modules-nvidia-") and name.endswith(f"-{kernel_after}"):
+            found = MODULE_OF.search(needs.get(name, ""))
+            said += [found.group(1) if found else None] if action == "Inst" else []
+            taken = taken or action == "Remv"
+    if said:
+        module_after = driver_after if driver_after in said else said[0]
+    elif taken:
+        module_after = ""
+    else:
+        module_after = module if kernel_after == kernel else ""
+    return kernel_after, module_after, driver_after, removed
 
 
 def upgrade_script(hold_off):
@@ -70,6 +152,27 @@ class _Update:
             return self.fail(f"apt cannot read the index of {self.folder} on the server ({drivers['index']}): {serverfromfolder.NOTHING}",
                              serverfromfolder.NOT_LISTED)
         return None
+
+    def left(self, facts, hold, out):
+        """What the upgrade would leave, worked out and said; None when the update may go on, else the exit code: nothing is changed."""
+        if not facts["driver_version"]:
+            return None
+        after = read_after(out)
+        if after is None:
+            return self.fail(f"{UNKNOWN} (the upgrade could not be simulated with the hold let go): nothing was changed", LEFT)
+        kernel, module, driver, removed = foretell(facts["driver_version"], facts["next_module"], hold["next"], *after)
+        if removed:
+            return self.fail(f"the upgrade would remove the NVIDIA driver ({removed}) and put none in its place: nothing was changed", LEFT)
+        if module is None:
+            return self.fail(f"{UNKNOWN} (the NVIDIA modules package for {kernel} does not say which driver it is of): nothing was changed", LEFT)
+        would = f"after the upgrade the kernel booted next would be {kernel}, with "
+        if module == driver:
+            self.say(f"{would}the NVIDIA module {module}, as the driver")
+            return None
+        self.fail(f"{would}{f'the NVIDIA module {module}' if module else 'no NVIDIA module'}, not {driver} as the driver would be: the card would "
+                  "not work after a restart; nothing was changed", LEFT)
+        return self.fail(f"either {self.folder} on the server holds no NVIDIA modules of that driver for that kernel, or apt would bring the new "
+                         "kernel and keep the driver's packages back: this update cannot be made from this folder as it is", LEFT)
 
     def say_dry_run(self, facts):
         changes = facts["changes"]
@@ -159,6 +262,9 @@ def update_here(folder, dry_run=False):
     code, _ = serverfromfolder.look(run.place, "update", folder, [], serverfromfolder.NOT_LISTED)
     if code != 0:
         return code
+    refused = run.left(facts, hold, out)
+    if refused is not None:
+        return refused
     if dry_run:
         run.say_dry_run(facts)
         return 0

@@ -122,6 +122,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 241 | `network open`: its record cannot be written |
 | 242 | `stick fill`: refused, or the drive cannot be written: what was there is as it was |
 | 243 | `stick check`: the files are not as listed, or the list cannot be read |
+| 184 | `update --here`: refused before anything was changed: the upgrade would leave the kernel booted next without the driver's NVIDIA module |
 | 185 | `update --here`: refused before anything was changed (it needs root, or the read failed) |
 | 186 | `packages fetch`: refused: nothing was downloaded, and the folder is as it was |
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
@@ -932,6 +933,20 @@ on a drive plugged into it. It needs no settings file and makes no ssh call. It 
   version, and the upgrade itself. The machine's own package sources and lists are neither read nor changed, and nothing is fetched.
 - Before anything is changed, the folder is looked at (see "packages"): it must be as its own list says (188, also when apt cannot read its
   index).
+- **Then it works out what the upgrade would leave, and refuses one that would leave the card without its driver** (184, nothing changed, in a dry
+  run too; 23 December 2026). It simulates the full upgrade from the folder as it will really be made, the hold let go (against a copy of dpkg's
+  record in its own temporary folder, in which `hold` is made `install`: apt 3.2 does not show held packages to `--ignore-hold`), and reads
+  from it: the driver's version afterwards (the new version of `nvidia-headless-no-dkms-*` or `nvidia-driver-*`, else today's); the kernel
+  booted next afterwards (the newest of today's and those it would newly install); and that kernel's NVIDIA module, which is the version its
+  `linux-modules-nvidia-*` package needs of `nvidia-kernel-common-*`, or today's module where the kernel and its modules package stay, or
+  none. When they agree it says so (`after the upgrade the kernel booted next would be KERNEL, with the NVIDIA module VERSION, as the
+  driver`) and goes on to ask for the word. When they do not, it says which kernel, which module and which driver, and stops; likewise
+  when the upgrade would remove the driver, or when this cannot be worked out. With no NVIDIA driver installed nothing is worked out.
+  **Why it matters:** asked for a full upgrade, apt keeps the driver's packages back when upgrading them would mean removing an older kernel's
+  modules package, and brings the new kernel all the same, which would then start without a module. Seen with apt 3.2.2 in a simulation on
+  Ubuntu 26.04.1 (23 December 2026): from driver 595.58.03 with kernel 7.0.0-14, a full upgrade brings kernel 7.0.0-48 and keeps eight NVIDIA
+  packages back. The check made after the upgrade (216) stays, for what a simulation cannot foresee. `update` over ssh has only that one.
+  Not yet tried on a machine with a card.
 - Your OK is a typed word, `update`, at the keyboard (213 without it), not a dialog.
 - **It does not restart the machine.** When the upgrade is made, the next kernel's NVIDIA module matched (216) and the hold put back (207 if
   it is not complete afterwards), it says to restart, then to run `server-setup accept --here`.

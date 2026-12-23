@@ -48,6 +48,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   216  update: the next kernel's NVIDIA module is not the driver's (not rebooted, the hold put back)
   217  update: the server did not come back within 10 minutes of the reboot
   218  update: back, but not as expected
+  184  update --here: refused before anything was changed: the upgrade would leave the kernel booted next without the driver's NVIDIA module
   185  update --here: refused before anything was changed (it needs root, or the read failed)
   219  log status: the command log is not complete
   220  log: the read failed on the server (sudo refused, say)
