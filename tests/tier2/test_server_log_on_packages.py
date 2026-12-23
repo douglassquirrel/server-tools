@@ -31,10 +31,12 @@ from test_server_packages_check import DEBS, MANIFEST, index, write_sums
 
 from servertools import serverlogchange, serverpackages, servers, serversetup
 
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 FOLDER = "/mnt/t7/it's $HOME/packages"
 NOT_LISTED, NOT_THERE = 188, 189
 AS_LISTED = "65 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
-LOOKED = f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@there@@ auditd\n@@would@@ 65\n"
+LOOKED = f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@there@@ auditd\n@@would@@ 65\n@@upgrades@@ 0\n"
 NOTHING = "nothing was installed, nothing was changed"
 ENDS = "SERVER_TOOLS_CHECK_ENDS"
 # What every script that uses the folder begins with, once $packages is its path: apt's one source, through a link, with lists and a cache of its own.
@@ -56,7 +58,8 @@ def look_script():
              'echo "@@check@@ $checked"', '[ "$checked" = 0 ] || exit 0', *SOURCE,
              f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; exit 0; fi',
              'for p in "$@"; do if apt-get $from -s install -- "$p" >/dev/null 2>&1; then echo "@@there@@ $p"; else echo "@@absent@@ $p"; fi; done',
-             'echo "@@would@@ $(apt-get $from -s install -- "$@" 2>/dev/null | grep -c \'^Inst\')"']
+             'echo "@@would@@ $(apt-get $from -s install -- "$@" 2>/dev/null | grep -c \'^Inst\')"',
+             'echo "@@upgrades@@ $(apt-get $from -s full-upgrade 2>/dev/null | grep -c \'^Inst\')"']
     return "\n".join(lines) + "\n"
 
 
@@ -106,6 +109,7 @@ def on_answers(answers, first=FRESH, looked=LOOKED, after=COMPLETE):
 
 # The look, then the change from the folder alone.
 
+@waiting
 def test_on_looks_at_the_folder_then_installs_from_it_alone(site, answers, dialog, capfd):
     on_answers(answers)
     assert run(site) == 0
@@ -124,7 +128,7 @@ def test_the_folders_path_is_in_no_script_only_an_argument(site, answers, dialog
 
 def test_only_the_package_missing_is_looked_for_and_installed(site, answers, dialog):
     on_answers(answers, first=read_answer(packages=("tlog ii ", "auditd rc "), files={}, pam=tuple(PAM_ON)),
-               looked=f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ auditd\n@@would@@ 3\n")
+               looked=f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ auditd\n@@would@@ 3\n@@upgrades@@ 0\n")
     assert run(site) == 0
     assert site.ssh_calls()[1][-1] == command(FOLDER, "auditd")
     assert answers.sent(3) == on_script_from_folder(missing=("auditd",))
@@ -166,7 +170,7 @@ def test_dry_run_looks_at_the_folder_says_from_where_and_changes_nothing(site, a
 
 def test_dry_run_of_one_package_says_one(site, answers, dialog, capfd):
     answers.call(1, read_answer(packages=("tlog ii ",), files={}, pam=tuple(PAM_ON)))
-    answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ auditd\n@@would@@ 1\n")
+    answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ auditd\n@@would@@ 1\n@@upgrades@@ 0\n")
     assert run(site, dry_run=True) == 0
     assert said(f"log on: would install: auditd, from {FOLDER} on the server alone (1 package with what it needs)") in capfd.readouterr().out
 
@@ -207,7 +211,7 @@ def test_an_index_apt_cannot_read_is_refused_with_apts_last_words(site, answers,
 
 def test_a_package_that_is_not_in_the_folder_is_named(site, answers, dialog, capfd):
     answers.call(1, FRESH)
-    answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@absent@@ auditd\n@@would@@ 0\n")
+    answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@absent@@ auditd\n@@would@@ 0\n@@upgrades@@ 0\n")
     assert run(site) == NOT_THERE
     assert refused(site, dialog, capfd, f"log on: not in {FOLDER} on the server, or something it needs is not: auditd: {NOTHING}; make the folder "
                                         "again with it (server-setup packages fetch)")
@@ -215,13 +219,15 @@ def test_a_package_that_is_not_in_the_folder_is_named(site, answers, dialog, cap
 
 def test_dry_run_refuses_a_missing_package_too(site, answers, dialog, capfd):
     answers.call(1, FRESH)
-    answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@absent@@ tlog\n@@absent@@ auditd\n@@would@@ 0\n")
+    answers.call(2, f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@absent@@ tlog\n@@absent@@ auditd\n@@would@@ 0\n@@upgrades@@ 0\n")
     assert run(site, dry_run=True) == NOT_THERE
     assert refused(site, dialog, capfd, f"log on: not in {FOLDER} on the server, or something it needs is not: tlog, auditd: {NOTHING}; make the "
                                         "folder again with it (server-setup packages fetch)")
 
 
-@pytest.mark.parametrize("answer", ["", "@@check@@ many\n", f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n"])
+@pytest.mark.parametrize("answer", [
+    "", "@@check@@ many\n", f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n",
+    pytest.param(f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@there@@ tlog\n@@there@@ auditd\n@@would@@ 65\n", marks=waiting)])
 def test_an_answer_that_does_not_say_all_it_should_is_refused(site, answers, dialog, capfd, answer):
     answers.call(1, FRESH)
     answers.call(2, answer)
@@ -272,20 +278,22 @@ def look_here(folder, *names):
     return done
 
 
+@waiting
 def test_the_look_run_here_checks_the_folder_and_asks_apt_for_each_name(drive):
     folder, world = drive
     done = look_here(folder, "tlog", "cowsay", "libexample1")
     assert (done.returncode, done.stderr) == (0, "")
     assert done.stdout == ("server-setup: packages: 3 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)\n@@check@@ 0\n"
-                           "@@there@@ tlog\n@@absent@@ cowsay\n@@there@@ libexample1\n@@would@@ 0\n")
+                           "@@there@@ tlog\n@@absent@@ cowsay\n@@there@@ libexample1\n@@would@@ 0\n@@upgrades@@ 0\n")
     source = (world / "sources-seen").read_text(encoding="utf-8")
     assert source.startswith("deb [trusted=yes] file:/tmp/server-tools-packages.") and source.endswith("/from ./\n")
     assert str(folder) not in (world / "calls").read_text(encoding="utf-8")          # apt never sees the folder's own path
 
 
+@waiting
 def test_the_look_run_here_counts_what_would_be_installed(drive):
     folder, _ = drive
-    assert look_here(folder, "tlog", "libexample1").stdout.endswith("@@there@@ tlog\n@@there@@ libexample1\n@@would@@ 2\n")
+    assert look_here(folder, "tlog", "libexample1").stdout.endswith("@@there@@ tlog\n@@there@@ libexample1\n@@would@@ 2\n@@upgrades@@ 0\n")
 
 
 def test_the_look_run_here_stops_at_a_folder_that_is_not_as_listed_before_apt_is_asked(drive):
@@ -355,3 +363,10 @@ def test_the_help_names_the_flag_and_its_exit_codes(capfd):
     assert "server-setup [--settings FILE] [--server NAME] log on --packages FOLDER [--dry-run]\n" in out
     assert "  188  packages check, or --packages FOLDER: the folder of packages is not as listed, or cannot be checked\n" in out
     assert "  189  --packages FOLDER: a package wanted is not in the folder, or something it needs is not\n" in out
+
+
+@waiting
+def test_the_look_run_here_counts_what_a_full_upgrade_from_the_folder_would_change(drive):
+    folder, world = drive
+    (world / "upgrades").write_text("Inst libc6 [2.43-2] (2.43-3 stand-in)\nInst tzdata [2026a] (2026b stand-in)\nConf libc6\n", encoding="utf-8")
+    assert look_here(folder, "tlog").stdout.endswith("@@there@@ tlog\n@@would@@ 1\n@@upgrades@@ 2\n")

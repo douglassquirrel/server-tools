@@ -10,6 +10,7 @@
 #   apt-get ... install -- NAMES: copies every file of pool/ into archives/ of the cache folder it was given, as a download would.
 #   apt-get ... -s install -- NAMES: a simulated install: says `Inst NAME (stand-in)` for each name when every name has a file NAME_* in pool/;
 #       with one that has none, says nothing on stdout and fails as apt does for a package it cannot find (step simulate).
+#   apt-get ... -s full-upgrade: a simulated full upgrade: prints the file upgrades, if it is there (its `Inst` lines), and nothing else.
 #   dpkg-deb -f FILE: prints control/NAME for the file's name; with none there, fails as dpkg-deb does on a file that is not a package.
 PATH=/usr/bin:/bin
 d=$PACKAGES_TEST_DIR; name=${0##*/}
@@ -22,7 +23,7 @@ if [ "$name" = dpkg-deb ]; then
   if [ ! -e "$control" ]; then echo "dpkg-deb: error: '$2' is not a Debian format archive" >&2; exit 2; fi
   cat "$control"; exit 0
 fi
-verb=install; names=no; wanted=; simulated=no
+verb=install; names=no; wanted=; simulated=no; upgrading=no
 for a in "$@"; do
   if [ "$names" = yes ]; then wanted="$wanted $a"; continue; fi
   case "$a" in
@@ -33,6 +34,7 @@ for a in "$@"; do
     update) verb=update ;;
     --print-uris) verb=uris ;;
     -s) simulated=yes ;;
+    full-upgrade) upgrading=yes ;;
   esac
 done
 if [ "$simulated" = yes ]; then verb=simulate; fi
@@ -43,6 +45,7 @@ case "$verb" in
     fail update; echo "Reading package lists..." ;;
   uris) fail uris; cat "$d/uris" ;;
   simulate) fail simulate
+    if [ "$upgrading" = yes ]; then cat "$d/upgrades" 2>/dev/null; exit 0; fi
     for n in $wanted; do ls "$d/pool/${n}_"* >/dev/null 2>&1 || { echo "E: Unable to locate package $n" >&2; exit 100; }; done
     for n in $wanted; do echo "Inst $n (stand-in)"; done ;;
   install) fail download; mkdir -p "$cache/archives/partial"; cp "$d/pool/"* "$cache/archives/"; echo "Download complete and in download only mode" ;;
