@@ -50,7 +50,7 @@ INSTANCE = re.compile(r"computeinstance-[a-z0-9]+")
 PROJECT = re.compile(r"project-[a-z0-9]+")
 NEBIUS_FORMS = {
     "nebius_instance": (INSTANCE, ("an instance id: it is computeinstance- and lower-case letters and digits, such "
-                                   "as computeinstance-e05vmfpsxjxcphzxbm")),
+                                   "as computeinstance-e00a1b2c3d4e5f")),
     "nebius_project": (PROJECT, ("a project id: it is project- and lower-case letters and digits, such as "
                                  "project-e00a1b2c3d4e5f")),
     "nebius_secret": (aws.SECRET_SET, "a secret set's name: it is letters, digits, '.', '_' and '-'"),
