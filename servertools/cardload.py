@@ -44,9 +44,10 @@ START_LIMIT = 120
 
 
 def _service_env():
-    """The environment for a service command: SHELL=/bin/sh when the current one is a login shell that does not sign in."""
+    """The environment for a service command: SHELL=/bin/sh when the current one is missing, empty, or a login shell that does not sign in."""
     env = dict(os.environ)
-    if env.get("SHELL", "").endswith(("/nologin", "/false")):
+    shell = env.get("SHELL", "")
+    if not shell or shell.endswith(("/nologin", "/false")):
         env["SHELL"] = "/bin/sh"
     return env
 

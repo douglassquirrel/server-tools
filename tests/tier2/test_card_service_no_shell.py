@@ -9,8 +9,6 @@ import pytest
 from conftest import STUBS
 from test_card_service_shell import marks, run_job, words, write_service  # noqa: F401
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture(params=["not set", "empty"])
 def no_shell(request, monkeypatch):
@@ -20,7 +18,6 @@ def no_shell(request, monkeypatch):
         monkeypatch.delenv("SHELL", raising=False)
 
 
-@waiting
 def test_start_health_and_stop_see_a_real_shell_when_card_was_given_none(clock, folder, marks, record, no_shell):  # noqa: F811
     write_service(folder, marks)
     assert run_job(clock, folder, "alpha") == 0
@@ -30,7 +27,6 @@ def test_start_health_and_stop_see_a_real_shell_when_card_was_given_none(clock, 
     assert {shell for _, shell in seen} == {"/bin/sh"}
 
 
-@waiting
 def test_a_one_string_tmux_start_works_when_card_was_given_no_shell(clock, folder, marks, record, no_shell, monkeypatch):  # noqa: F811
     monkeypatch.setenv("PATH", f"{STUBS / 'shell-tmux'}:{os.environ['PATH']}")
     up = shlex.quote(str(marks / "alpha.up"))
