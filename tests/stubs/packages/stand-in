@@ -10,7 +10,7 @@
 #   apt-get ... install -- NAMES: copies every file of pool/ into archives/ of the cache folder it was given, as a download would.
 #   apt-get ... -s install -- NAMES: a simulated install: says `Inst NAME (stand-in)` for each name when every name has a file NAME_* in pool/;
 #       with one that has none, says nothing on stdout and fails as apt does for a package it cannot find (step simulate).
-#   apt-get ... -s full-upgrade: a simulated full upgrade: prints the file upgrades, if it is there (its `Inst` lines), and nothing else.
+#   apt-get ... -s full-upgrade (or dist-upgrade): a simulated full upgrade: prints the file upgrades, if it is there (its `Inst` lines), and nothing else.
 #   dpkg-deb -f FILE: prints control/NAME for the file's name; with none there, fails as dpkg-deb does on a file that is not a package.
 # Run with APT_CONFIG set, any of them adds its name to the file configured, copies the file the variable names to config-seen, and takes its
 # sources file and its cache folder from that file (`Dir::Etc::sourcelist "FILE";`, `Dir::Cache "FOLDER";`) unless its arguments give them.
@@ -52,7 +52,7 @@ for a in "$@"; do
     update) verb=update ;;
     --print-uris) verb=uris ;;
     -s) simulated=yes ;;
-    full-upgrade) upgrading=yes ;;
+    full-upgrade|dist-upgrade) upgrading=yes ;;
   esac
 done
 if [ "$simulated" = yes ]; then verb=simulate; fi
