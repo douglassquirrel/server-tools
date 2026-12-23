@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in for a job's idle check (card run --idle-check). Appends its arguments, each ended by a NUL and the call by a
+# record separator (octal 036), to the file named by CARD_TEST_IDLE_CALLS. Exits with the number in the file named by
+# CARD_TEST_IDLE (1, not idle, when there is none); when that file says hang, it sleeps for 30 seconds instead.
+for a in "$@"; do printf '%s\0' "$a"; done >> "$CARD_TEST_IDLE_CALLS"
+printf '\036' >> "$CARD_TEST_IDLE_CALLS"
+answer=$(cat "$CARD_TEST_IDLE" 2>/dev/null || echo 1)
+if [ "$answer" = hang ]; then exec sleep 30; fi
+exit "$answer"
