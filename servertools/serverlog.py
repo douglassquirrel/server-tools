@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-from servertools import servers
+from servertools import serverplace, servers
 
 TIME_LIMIT = 120
 WRAPPER = "/usr/local/sbin/server-tools-session"
@@ -61,7 +61,7 @@ READ = (
     "grep -E '^ *(max_log_file|num_logs|max_log_file_action) *=' /etc/audit/auditd.conf 2>/dev/null\n"
     "echo @@pam@@\n"
     "grep pam_motd /etc/pam.d/sshd 2>/dev/null\n"
-    "true\n")
+    + serverplace.LAYER_READ + "\ntrue\n")
 
 
 def sshd_text(user):
@@ -93,9 +93,8 @@ def _parse_pam(facts, line):
         facts["pam"]["on"] += 1
 
 
-def _read_marker(facts, line):
-    """Handle a marker line; return (part, path)."""
-    s = line.strip()
+def _read_file_marker(facts, s):
+    """Handle @@file@@ and @@nofile@@ markers; return (part, path)."""
     if s.startswith("@@file@@ "):
         path = s[len("@@file@@ "):].strip()
         if path in facts["files"]:
@@ -106,6 +105,15 @@ def _read_marker(facts, line):
         if path in facts["files"]:
             facts["files"][path] = None
         return (None, None)
+    return (None, None)
+
+
+def _read_marker(facts, line):
+    """Handle a marker line; return (part, path)."""
+    s = line.strip()
+    part, path = _read_file_marker(facts, s)
+    if part is not None or s.startswith("@@nofile@@"):
+        return (part, path)
     for key in ("utmp", "setuid", "loaded"):
         marker = f"@@{key}@@ "
         if s.startswith(marker):
@@ -120,6 +128,10 @@ def _read_marker(facts, line):
         return ("auditconf", None)
     if s.startswith("@@pam@@"):
         return ("pam", None)
+    if s.startswith("@@layer@@ "):
+        if s[len("@@layer@@ "):].strip() == "overlay":
+            facts["layered"] = True
+        return (None, None)
     return (None, None)
 
 

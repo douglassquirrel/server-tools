@@ -10,7 +10,6 @@ from test_server_log_change import Dialog
 
 from servertools import serverlog, serverplace, serversetup
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LAYER = "@@layer@@ overlay\n"
 REFUSED = ("server-setup: gex: log on: the system disk is read-only under a layer in memory: what log on writes now would be gone at the next "
            "start, and the command log with it: at the machine, run server-setup read-only off --here and restart it first; nothing was changed\n")
@@ -39,13 +38,11 @@ def log(site, *args):
 
 # the read
 
-@WAITING
 def test_the_read_asks_what_the_system_disk_is_last_but_for_its_true():
     assert serverlog.READ.endswith(serverplace.LAYER_READ + "\ntrue\n")
     assert serverlog.READ.count("@@layer@@") == 1
 
 
-@WAITING
 def test_the_facts_say_layered_when_the_system_disk_is_under_its_layer():
     assert serverlog.read_log(COMPLETE + LAYER)["layered"] is True
     assert serverlog.read_log(LAYER + FRESH)["layered"] is True
@@ -60,7 +57,6 @@ def test_the_facts_say_nothing_of_a_layer_otherwise(line):
 
 # log on
 
-@WAITING
 @pytest.mark.parametrize("more", [(), ("--dry-run",), ("--packages", FOLDER), ("--packages", FOLDER, "--dry-run")])
 def test_under_the_layer_log_on_is_refused_before_anything_is_looked_at_asked_or_changed(site, answers, dialog, capfd, more):
     answers.call(1, FRESH + LAYER)

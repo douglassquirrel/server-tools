@@ -128,7 +128,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
 | 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked |
 | 189 | `--packages FOLDER`: a package wanted is not in the folder, or something it needs is not |
-| 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install` or `first-boot`: refused while the system disk is read-only |
+| 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot` or `log on`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
 | 247 | `folder-links`: refused: nothing was changed |

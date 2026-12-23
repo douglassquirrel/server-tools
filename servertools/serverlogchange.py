@@ -13,6 +13,10 @@ from servertools import serverdriver, serverfromfolder, serverlog, serverplace, 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 900
 PROVE = "systemctl stop server-tools-log-revert.timer && echo @@kept@@"
+LAYERED_MSG = ("log on: the system disk is read-only under a layer in memory: what log on writes now would be gone at the next start, "
+               "and the command log with it: at the machine, run server-setup read-only off --here and restart it first; "
+               "nothing was changed")
+
 
 def _write_lines(path, text, mode):
     lines = []
@@ -269,6 +273,9 @@ def log_on(settings, server, name, dry_run=False, packages=None):
     if all(ok for ok, _ in ps):
         _print_out(name, "log on: already complete (9 of 9): nothing changed")
         return 0
+    if facts.get("layered"):
+        _print_err(name, LAYERED_MSG)
+        return 244
     missing = [p for p in ("tlog", "auditd") if facts["packages"].get(p) != "ii"]
     folder, looked = (packages if missing else None), None
     if packages and not missing:
