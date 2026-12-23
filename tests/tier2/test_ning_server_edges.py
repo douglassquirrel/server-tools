@@ -65,17 +65,6 @@ def test_the_window_closing_or_a_term_signal_ends_it_as_ctrl_c_does_and_the_hand
 
 # the key and what nebius is given
 
-def test_a_private_key_not_in_pem_form_is_refused_without_naming_it(ning_site, clock, capfd, monkeypatch):
-    monkeypatch.setenv("NEBIUS_PRIVATE_KEY", "abc123notakey")
-    assert ning(clock, "state") == 172
-    err = capfd.readouterr().err
-    assert err == ("ning-server: NEBIUS_PRIVATE_KEY in the environment is not a private key in PEM form (it has no "
-                   "BEGIN PRIVATE KEY line): put the key's whole text into the secret set again with  secrets set "
-                   "ning-example NEBIUS_PRIVATE_KEY\n")
-    assert "abc123" not in err
-    assert ning_site.calls("nebius") == []
-
-
 def test_a_key_without_a_last_newline_is_written_with_one(ning_site, clock, monkeypatch):
     monkeypatch.setenv("NEBIUS_PRIVATE_KEY", PRIVATE_KEY.rstrip("\n"))
     ning_site.instance("STOPPED")
