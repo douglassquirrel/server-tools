@@ -159,3 +159,23 @@ def test_the_dialog_is_aws_servers_with_cancel_the_default():
         '"Cancel" with icon caution giving up after 300'),
         "end run"]
     assert serverdriver.TIME_LIMIT == 120 and serverdriver.INSTALL_TIME_LIMIT == 1800
+
+
+# with --packages FOLDER: the read's own line when apt cannot read the folder's index, and the install's script from the folder
+
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@waiting
+def test_reads_the_line_that_says_apt_could_not_read_the_folders_index():
+    facts = serverdriver.read_drivers("@@index@@ E: Some index files failed to download.\n" + answer())
+    assert facts["index"] == "E: Some index files failed to download." and len(facts["offered"]) == 6
+    assert serverdriver.read_drivers(answer())["index"] is None
+
+
+@waiting
+def test_the_install_script_from_a_folder_quotes_what_it_is_given_and_never_names_the_folder():
+    script = serverdriver.install_script("5 9'5", "$(x)", True)
+    assert script.startswith("packages=$1\n") and 'ln -s "$packages" "$one/from"\n' in script
+    assert script.endswith(f"update >/dev/null && ubuntu-drivers install --gpgpu {shlex.quote('nvidia:5 9' + chr(39) + '5')} && "
+                           f"DEBIAN_FRONTEND=noninteractive apt-get install -y {shlex.quote('$(x)')}\n")

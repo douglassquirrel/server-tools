@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stand-in for apt-get and dpkg-deb in the tests of server-setup packages fetch and of --packages FOLDER (each a link to this file, on PATH only in
+# Stand-in for apt-get, dpkg-deb and ubuntu-drivers in the tests of server-setup packages fetch and of --packages FOLDER (each a link to this file, on PATH only in
 # those tests). It reaches no
 # network and installs nothing. The test's world is the folder $PACKAGES_TEST_DIR. Each call goes to its file calls: the program's name on a line, then
 # each argument on a line of its own after two spaces. With NAME.code there, that step says NAME.err on stderr and exits with that code, having done
@@ -12,10 +12,28 @@
 #       with one that has none, says nothing on stdout and fails as apt does for a package it cannot find (step simulate).
 #   apt-get ... -s full-upgrade: a simulated full upgrade: prints the file upgrades, if it is there (its `Inst` lines), and nothing else.
 #   dpkg-deb -f FILE: prints control/NAME for the file's name; with none there, fails as dpkg-deb does on a file that is not a package.
+# Run with APT_CONFIG set, any of them adds its name to the file configured, copies the file the variable names to config-seen, and takes its
+# sources file and its cache folder from that file (`Dir::Etc::sourcelist "FILE";`, `Dir::Cache "FOLDER";`) unless its arguments give them.
+#   ubuntu-drivers list ...: prints the file drivers, if it is there (the drivers offered, as `ubuntu-drivers list --gpgpu` prints them).
+#   ubuntu-drivers install ...: says what it was asked to install, and installs nothing (step ubuntu-drivers, for both verbs).
 PATH=/usr/bin:/bin
 d=$PACKAGES_TEST_DIR; name=${0##*/}
 { echo "$name"; for a in "$@"; do echo "  $a"; done; } >> "$d/calls"
 fail() { if [ -e "$d/$1.code" ]; then cat "$d/$1.err" >&2 2>/dev/null; exit "$(cat "$d/$1.code")"; fi; }
+if [ -n "${APT_CONFIG:-}" ]; then
+  echo "$name" >> "$d/configured"; cp "$APT_CONFIG" "$d/config-seen"
+  conf() { sed -n "s|^$1 \"\\(.*\\)\";\$|\\1|p" "$APT_CONFIG"; }
+  sources=$(conf Dir::Etc::sourcelist); cache=$(conf Dir::Cache)
+fi
+if [ "$name" = ubuntu-drivers ]; then
+  fail ubuntu-drivers
+  case "${1:-}" in
+    list) cat "$d/drivers" 2>/dev/null ;;
+    install) echo "stand-in ubuntu-drivers: installed for ${3:-}" ;;
+    *) echo "stand-in ubuntu-drivers: no answer for $*" >&2; exit 99 ;;
+  esac
+  exit 0
+fi
 if [ "$name" = dpkg-deb ]; then
   fail dpkg-deb
   if [ "$1" != -f ] || [ $# -ne 2 ]; then echo "stand-in dpkg-deb: no answer for $*" >&2; exit 99; fi
