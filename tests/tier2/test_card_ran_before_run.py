@@ -14,7 +14,6 @@ from conftest import card_main, other_job, read_state, write_state
 from servertools import card, cardjobs
 from servertools.cardstate import ending_line
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 STUBS = Path(__file__).resolve().parent.parent / "stubs"
 
 
@@ -48,7 +47,6 @@ def waiting_job(number, **extra):
 
 # put_back and gave_way: the mark
 
-@WAITING
 def test_a_job_put_back_is_marked_as_having_run(folder, clock):
     write_state(folder, [waiting_job(1)], next_number=2)
     cardjobs.put_back(card.Folder(folder), 1, clock)
@@ -56,7 +54,6 @@ def test_a_job_put_back_is_marked_as_having_run(folder, clock):
     assert (job["state"], job["started"], job["requeued"], job["ran"]) == ("waiting", None, True, True)
 
 
-@WAITING
 def test_a_job_put_back_before_its_command_ran_is_not_marked(folder, clock):
     write_state(folder, [waiting_job(1)], next_number=2)
     cardjobs.put_back(card.Folder(folder), 1, clock, requeued=False, ran=False)
@@ -65,14 +62,12 @@ def test_a_job_put_back_before_its_command_ran_is_not_marked(folder, clock):
     assert not job.get("ran")
 
 
-@WAITING
 def test_the_mark_stays_when_it_is_put_back_again_before_its_command_ran(folder, clock):
     write_state(folder, [waiting_job(1, ran=True)], next_number=2)
     cardjobs.put_back(card.Folder(folder), 1, clock, requeued=False, ran=False)
     assert read_state(folder)["jobs"][0]["ran"] is True
 
 
-@WAITING
 @pytest.mark.parametrize("ran", [True, False])
 def test_giving_way_passes_on_whether_its_command_had_run(folder, clock, capsys, ran):
     write_state(folder, [waiting_job(1)], next_number=3)
@@ -84,7 +79,6 @@ def test_giving_way_passes_on_whether_its_command_had_run(folder, clock, capsys,
 
 # card run's own words
 
-@WAITING
 def test_card_stopped_while_the_job_waits_to_run_again_says_so(clock, folder, mark, capsys):
     clock.at(3, reserve_once_begun(clock, folder, mark))
     clock.at(20, lambda: os.kill(os.getpid(), signal.SIGTERM))
@@ -101,7 +95,6 @@ def test_card_stopped_while_the_job_waits_to_run_again_says_so(clock, folder, ma
     assert "while it waited to run again, as card itself was stopped" in ending_line(state["ended"][0])
 
 
-@WAITING
 def test_card_stop_while_the_job_waits_to_run_again_says_so(clock, folder, mark, capsys):
     clock.at(3, reserve_once_begun(clock, folder, mark))
     clock.at(20, lambda: card_main(clock, "--dir", str(folder), "stop", "1"))

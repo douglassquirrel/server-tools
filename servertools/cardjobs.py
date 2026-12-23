@@ -135,7 +135,11 @@ def wait_turn(folder, number, clock):
         with folder.changing(clock.now()) as state:
             job = next((other for other in state["jobs"] if other["id"] == number), None)
             if job is None:
-                say(f"job {number} was taken off the queue by card stop before it started.")
+                entry = end_of(state, number)
+                if entry and entry.get("ran"):
+                    say(f"job {number} was taken off the queue by card stop while it waited to run again.")
+                else:
+                    say(f"job {number} was taken off the queue by card stop before it started.")
                 raise CardError("", RUN_CODES["stopped by card stop"])
             reason = why_waiting(state, folder.conf, job, clock.now())
             if reason is None:
@@ -144,12 +148,22 @@ def wait_turn(folder, number, clock):
             if stop_signal():
                 record_end(state, job, clock.now(), "card stopped", None)
         if stop_signal():
-            raise CardError(f"card: job {number} was taken off the queue before it started, "
-                            f"as card itself was stopped ({stop_signal()}).", 124)
+            had_run = bool(job.get("ran"))
+            msg = _wait_turn_stop_message(number, had_run, stop_signal())
+            raise CardError(msg, 124)
         if reason != said:
             say(f"job {number} waits: {reason}.")
             said = reason
         clock.sleep(POLL)
+
+
+def _wait_turn_stop_message(number, had_run, signal_name):
+    """The message for a job taken off while waiting."""
+    if had_run:
+        phrase = "while it waited to run again"
+    else:
+        phrase = "before it started"
+    return f"card: job {number} was taken off the queue {phrase}, as card itself was stopped ({signal_name})."
 
 
 def exit_code(code):
@@ -230,9 +244,9 @@ def empty_card(folder, job, clock):
     set_job_start(folder, job, clock)
 
 
-def gave_way(folder, number, to, clock):
+def gave_way(folder, number, to, clock, ran):
     """Put back a job that gave way to short job `to`, by day, and say so."""
-    put_back(folder, number, clock, requeued=False)
+    put_back(folder, number, clock, requeued=False, ran=ran)
     say(f"job {number} is stopped for job {to}, a short job, outside the long-jobs window; it will start again when "
         "no short job waits.")
 
@@ -242,7 +256,7 @@ def card_ready(folder, job, clock):
     try:
         empty_card(folder, job, clock)
     except GaveWay as giving:
-        gave_way(folder, job["id"], giving.to, clock)
+        gave_way(folder, job["id"], giving.to, clock, ran=False)
         return False
     return True
 
@@ -271,7 +285,7 @@ def run_queued(folder, job, clock):
         end_leftovers(child, number, folder.conf["GRACE"], clock)
         finish_copying(child)
         if outcome == "gave way":
-            gave_way(folder, number, job["gave_way_to"], clock)
+            gave_way(folder, number, job["gave_way_to"], clock, ran=True)
             continue
         if outcome != "reserved":
             break
@@ -401,12 +415,14 @@ def watch(folder, job, child, clock):
             return "stopped, idle", stop(child, job["id"], grace, clock)
 
 
-def put_back(folder, number, clock, requeued=True):
+def put_back(folder, number, clock, requeued=True, ran=True):
     """Put a stopped job back in the queue: at its head after a reservation (the reservation is returned), or among
     the long jobs after giving way to a short one by day."""
     with folder.changing(clock.now()) as state:
         job = next(other for other in state["jobs"] if other["id"] == number)
         job["state"], job["started"], job["requeued"] = "waiting", None, requeued
+        if ran:
+            job["ran"] = True
         return active_reservation(state, clock.now())
 
 
