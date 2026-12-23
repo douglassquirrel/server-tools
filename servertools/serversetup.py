@@ -39,7 +39,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   207  hold on or off: the change failed, or left the hold not as asked
   208  hold: nothing to hold, or the kernel booted next cannot be read
   209  driver install: the hold is on (hold off first)
-  210  driver install: no driver to choose, or the one named is not offered or not open
+  210  driver: ubuntu-drivers could not list the drivers; driver install: no driver to choose, or the one named is not offered or not open
   211  driver: ubuntu-drivers is not on the server
   212  driver install or update: the card is in use
   213  driver install or update: not approved in the dialog
