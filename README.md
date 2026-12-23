@@ -1029,6 +1029,17 @@ For a program that runs for hours on the server and holds no card: a controller 
 cannot itself be a card job, since card runs one job at a time. Each run is a systemd transient unit,
 `server-job-WHO-NAME`, made by `systemd-run` (as root, through `sudo -n` for a user who is not):
 
+**A service account's own runs** (23 December 2026): `server-job --here start`, run by an account that is not root and
+has linger on (`loginctl enable-linger NAME`, as the service account `miao` has for card's `SCOPE=user`), makes the run
+a unit in that account's own systemd manager (`systemd-run --user`): no sudo, nothing as root, the run as that account.
+It stops such a run the same way. So a program running as `miao`, such as a page, can start and stop its own runs with
+no sudo rule. The run's folder `/data/work/WHO/jobs` must be the account's own already. A file `NAME.user-unit` marks such
+a run, and every verb finds it. Its owner asks its own manager, and root asks the owner's manager
+(`systemctl --user --machine=NAME@`). Any other account, such as a login over ssh, reads its state from the run's files:
+running until its end is written, or until the machine starts again. A `stop` of it from the Mac goes through root, as
+before. An account without linger, root, and `--run-as` another account go on exactly as before. `--dry-run` says
+"in NAME's own systemd manager".
+
 - **start** runs PROGRAM with its arguments exactly as given (never through a shell, and systemd's own expansion of
   `$VAR` turned off), as the settings file's user, in `/data/work/WHO`, and returns at once. It outlives the ssh
   connection. Its output (stdout and stderr) goes to `/data/work/WHO/jobs/NAME.log`. At `--limit` (needed; at most
@@ -2185,6 +2196,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 23 December 2026: **`server-job --here` run by a service account with linger (such as `miao`) runs in that account's own systemd manager**, with no sudo. A program running as `miao`, such as a page, can now start and stop its own runs. Root, accounts without linger and `--run-as` are as before. Runs started before this are read as before. See "server-job".
 - 23 December 2026: **New command `ning-server`**, which starts, stops and looks at a server on Nebius, as `vmiao-server` does on AWS. It works through Nebius's own `nebius` tool and a service account's key held in a secret set. A stop is always asked of Nebius. See "ning-server". It has not yet been run against Nebius: the service account and the secret set come first.
 - 22 December 2026: **A settings file may name a default server**: `default = NAME` under `[project]`. With several servers in the file, a command given no `--server` uses that one, where it asked which before. It must name a server of the file. See "The settings file". `vmiao-server` also refuses a shortened flag now (exit 2), as every other command does.
 - 22 December 2026: **`server-setup read-only on` now also turns off a start without an initramfs**, and `status` says when one happened

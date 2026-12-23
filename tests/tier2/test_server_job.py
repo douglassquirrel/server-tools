@@ -1,6 +1,7 @@
 """Tier 2: serverjob, server-job's verbs against an invented server (Miao task 77a; Settled 115; PLAN.md "server-job").
 The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent. The five
-scripts below are the server's side, proved on a test machine (13 December 2026) before they were written here; the
+scripts below are the server's side, proved on a test machine (13 December 2026) before they were written here (the run in
+its own user manager, START_USER and unit_state, added 23 December 2026 for open question 131, then tried on Ning); the
 answers are invented in the shape they gave there."""
 import json
 import shlex
@@ -10,12 +11,37 @@ from test_server_log import NOT_ANSWERING, Answers, as_user
 
 from servertools import serverjob, servers
 
+# Where a run's unit is (open question 131, 23 December 2026): a run of an account with linger is in its own user
+# manager, marked by NAME.user-unit; every script that asks systemd asks through unit_state.
+UNIT_STATE = r"""
+unit_state() {
+  if [ -f "$1/$2.user-unit" ]; then
+    u=$(cat "$1/$2.user-unit")
+    if [ "$(id -un)" = "$u" ]; then
+      XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$3" 2>/dev/null
+    elif [ "$(id -u)" = 0 ]; then
+      systemctl --user --machine="$u@" is-active "$3" 2>/dev/null
+    elif [ -f "$1/$2.end" ]; then
+      echo inactive
+    elif [ "$(expr "$(cat "$1/$2.started" 2>/dev/null)" \< \
+        "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; then
+      echo inactive
+    else
+      echo active
+    fi
+  else
+    systemctl is-active "$3" 2>/dev/null
+  fi
+}
+"""
+
 START = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
 dir=/data/work/$who/jobs
 unit=server-job-$who-$name
-if systemctl is-active --quiet "$unit"; then
+""" + UNIT_STATE + r"""
+if [ "$(unit_state "$dir" "$name" "$unit")" = active ]; then
   echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
   exit 0
 fi
@@ -23,7 +49,7 @@ mkdir -p "$dir" || exit 3
 chown "$user" "/data/work/$who" "$dir" || exit 3
 if [ -f "$dir/$name.started" ]; then
   was=$(tr -d ':' < "$dir/$name.started")
-  for part in log end stopped started; do
+  for part in log end stopped started user-unit; do
     [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
   done
 fi
@@ -45,7 +71,8 @@ echo "@@started@@ $now"
 STATUS = r"""set -u
 who=$1 name=$2
 dir=/data/work/$who/jobs
-echo "@@active@@ $(systemctl is-active "server-job-$who-$name" 2>/dev/null)"
+""" + UNIT_STATE + r"""
+echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$who-$name")"
 echo "@@started@@ $(cat "$dir/$name.started" 2>/dev/null)"
 echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
 echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
@@ -57,9 +84,22 @@ STOP = r"""set -u
 who=$1 name=$2
 dir=/data/work/$who/jobs
 unit=server-job-$who-$name
-if ! systemctl is-active --quiet "$unit"; then echo "@@not-running@@"; exit 0; fi
+""" + UNIT_STATE + r"""
+if [ "$(unit_state "$dir" "$name" "$unit")" != active ]; then echo "@@not-running@@"; exit 0; fi
+if [ -f "$dir/$name.user-unit" ]; then
+  u=$(cat "$dir/$name.user-unit")
+  if [ "$(id -un)" = "$u" ]; then
+    set -- env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user
+  elif [ "$(id -u)" = 0 ]; then
+    set -- systemctl --user --machine="$u@"
+  else
+    echo "the run is in $u's own systemd manager: stop it as $u or as root" >&2; exit 5
+  fi
+else
+  set -- systemctl
+fi
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/$name.stopped"
-systemctl stop "$unit" || exit 4
+"$@" stop "$unit" || exit 4
 echo "@@stopped@@"
 """
 
@@ -71,13 +111,14 @@ if [ "$3" = all ]; then cat "$log"; else tail -n "$3" "$log"; fi
 
 LIST = r"""set -u
 dir=/data/work/$1/jobs
+""" + UNIT_STATE + r"""
 echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
 for f in "$dir"/*.started; do
   [ -e "$f" ] || continue
   name=$(basename "$f" .started)
   case $name in *-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) continue ;; esac
   echo "@@run@@ $name"
-  echo "@@active@@ $(systemctl is-active "server-job-$1-$name" 2>/dev/null)"
+  echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$1-$name")"
   echo "@@started@@ $(cat "$f")"
   echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
   [ -f "$dir/$name.end" ] && cat "$dir/$name.end"

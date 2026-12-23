@@ -3,6 +3,7 @@ reading of a run's state, and the verbs start, status, output, stop and list. PL
 """
 
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -10,12 +11,39 @@ from datetime import datetime
 
 from servertools import servers
 
+# Where a run's unit is (open question 131): a run started by an account that is not root and has linger is a unit in
+# that account's own systemd manager, marked by $dir/$name.user-unit (the account's name). unit_state DIR NAME UNIT prints
+# its state as `systemctl is-active` does: from its owner's own manager; as root, from the owner's manager; for anyone
+# else, from its files (ended once its end is written, or once the machine has started again since it began).
+UNIT_STATE = r"""
+unit_state() {
+  if [ -f "$1/$2.user-unit" ]; then
+    u=$(cat "$1/$2.user-unit")
+    if [ "$(id -un)" = "$u" ]; then
+      XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$3" 2>/dev/null
+    elif [ "$(id -u)" = 0 ]; then
+      systemctl --user --machine="$u@" is-active "$3" 2>/dev/null
+    elif [ -f "$1/$2.end" ]; then
+      echo inactive
+    elif [ "$(expr "$(cat "$1/$2.started" 2>/dev/null)" \< \
+        "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; then
+      echo inactive
+    else
+      echo active
+    fi
+  else
+    systemctl is-active "$3" 2>/dev/null
+  fi
+}
+"""
+
 START = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
 dir=/data/work/$who/jobs
 unit=server-job-$who-$name
-if systemctl is-active --quiet "$unit"; then
+""" + UNIT_STATE + r"""
+if [ "$(unit_state "$dir" "$name" "$unit")" = active ]; then
   echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
   exit 0
 fi
@@ -23,7 +51,7 @@ mkdir -p "$dir" || exit 3
 chown "$user" "/data/work/$who" "$dir" || exit 3
 if [ -f "$dir/$name.started" ]; then
   was=$(tr -d ':' < "$dir/$name.started")
-  for part in log end stopped started; do
+  for part in log end stopped started user-unit; do
     [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
   done
 fi
@@ -42,10 +70,47 @@ systemd-run --quiet --unit "$unit" --collect --expand-environment=no --uid "$use
 echo "@@started@@ $now"
 """
 
+# START for an account that is not root and has linger: the run is a unit in the account's own systemd manager, made
+# with no sudo and nothing as root; its folders are the account's own already (open question 131).
+START_USER = r"""set -u
+who=$1 name=$2 limit=$3 grace=$4 user=$5
+shift 5
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+dir=/data/work/$who/jobs
+unit=server-job-$who-$name
+""" + UNIT_STATE + r"""
+if [ "$(unit_state "$dir" "$name" "$unit")" = active ] || systemctl --user is-active --quiet "$unit"; then
+  echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
+  exit 0
+fi
+mkdir -p "$dir" || exit 3
+if [ -f "$dir/$name.started" ]; then
+  was=$(tr -d ':' < "$dir/$name.started")
+  for part in log end stopped started user-unit; do
+    [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
+  done
+fi
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+cat > "$dir/$name.end.sh" <<HOOK
+#!/bin/sh
+printf '@@result@@ %s\n@@code@@ %s\n@@status@@ %s\n@@ended@@ %s\n' "\$SERVICE_RESULT" "\$EXIT_CODE" "\$EXIT_STATUS" "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/$name.end"
+HOOK
+echo "$now" > "$dir/$name.started"
+echo "$user" > "$dir/$name.user-unit"
+systemd-run --user --quiet --unit "$unit" --collect --expand-environment=no \
+  --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
+  --property=WorkingDirectory="/data/work/$who" \
+  --property=StandardOutput="append:$dir/$name.log" --property=StandardError="append:$dir/$name.log" \
+  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" -- "$@" \
+  || { rm -f "$dir/$name.started" "$dir/$name.user-unit"; exit 4; }
+echo "@@started@@ $now"
+"""
+
 STATUS = r"""set -u
 who=$1 name=$2
 dir=/data/work/$who/jobs
-echo "@@active@@ $(systemctl is-active "server-job-$who-$name" 2>/dev/null)"
+""" + UNIT_STATE + r"""
+echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$who-$name")"
 echo "@@started@@ $(cat "$dir/$name.started" 2>/dev/null)"
 echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
 echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
@@ -57,9 +122,22 @@ STOP = r"""set -u
 who=$1 name=$2
 dir=/data/work/$who/jobs
 unit=server-job-$who-$name
-if ! systemctl is-active --quiet "$unit"; then echo "@@not-running@@"; exit 0; fi
+""" + UNIT_STATE + r"""
+if [ "$(unit_state "$dir" "$name" "$unit")" != active ]; then echo "@@not-running@@"; exit 0; fi
+if [ -f "$dir/$name.user-unit" ]; then
+  u=$(cat "$dir/$name.user-unit")
+  if [ "$(id -un)" = "$u" ]; then
+    set -- env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user
+  elif [ "$(id -u)" = 0 ]; then
+    set -- systemctl --user --machine="$u@"
+  else
+    echo "the run is in $u's own systemd manager: stop it as $u or as root" >&2; exit 5
+  fi
+else
+  set -- systemctl
+fi
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/$name.stopped"
-systemctl stop "$unit" || exit 4
+"$@" stop "$unit" || exit 4
 echo "@@stopped@@"
 """
 
@@ -71,13 +149,14 @@ if [ "$3" = all ]; then cat "$log"; else tail -n "$3" "$log"; fi
 
 LIST = r"""set -u
 dir=/data/work/$1/jobs
+""" + UNIT_STATE + r"""
 echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
 for f in "$dir"/*.started; do
   [ -e "$f" ] || continue
   name=$(basename "$f" .started)
   case $name in *-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) continue ;; esac
   echo "@@run@@ $name"
-  echo "@@active@@ $(systemctl is-active "server-job-$1-$name" 2>/dev/null)"
+  echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$1-$name")"
   echo "@@started@@ $(cat "$f")"
   echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
   [ -f "$dir/$name.end" ] && cat "$dir/$name.end"
@@ -87,6 +166,16 @@ echo "@@end@@"
 
 TIME_LIMIT = 60
 STOP_TIME_LIMIT = 900
+LINGER = "/var/lib/systemd/linger"   # an account with a file here keeps its own systemd manager when not signed in
+
+
+def own_manager(server, run_as=None):
+    """Whether a run goes in the account's own systemd manager (open question 131): server-job --here, run by an
+    account that is not root and has linger, for itself (no --run-as of another). Its user manager outlives its sign-ins
+    only with linger, so an account without it keeps the system unit through sudo, as before."""
+    user = server["user"]
+    return (bool(server.get("here")) and user != "root" and run_as in (None, user)
+            and os.path.exists(os.path.join(LINGER, user)))
 
 
 class JobError(Exception):
@@ -252,15 +341,17 @@ def start(settings, server, name, who, job, limit, grace, argv, dry_run=False, r
     """Start the job on the server, optionally as a specific user."""
     program = shlex.join(argv)
     prefix = f"server-job: {name}: {who}/{job}: "
+    mine = own_manager(server, run_as)
     if dry_run:
         extra = f", as {run_as}" if run_as else ""
+        extra += f", in {server['user']}'s own systemd manager" if mine else ""
         msg = f"would start, limit {limit:g}s, grace {grace:g}s{extra}: {program}; nothing was started"
         print(prefix + msg)
         return 0
     user = run_as if run_as else server["user"]
     args = [who, job, str(int(limit)), str(int(grace)), user] + argv
     try:
-        rc, out, last = _ask(settings, server, START, args, as_root=True, name=name)
+        rc, out, last = _ask(settings, server, START_USER if mine else START, args, as_root=not mine, name=name)
     except JobError as e:
         print(e.message, file=sys.stderr)
         return e.code
@@ -336,7 +427,8 @@ def stop(settings, server, name, who, job, dry_run=False):
             print(prefix + "not running: nothing to stop")
         return 0
     try:
-        rc, out, last = _ask(settings, server, STOP, [who, job], as_root=True, limit=STOP_TIME_LIMIT, name=name)
+        rc, out, last = _ask(settings, server, STOP, [who, job], as_root=not own_manager(server),
+                             limit=STOP_TIME_LIMIT, name=name)
     except JobError as e:
         print(e.message, file=sys.stderr)
         return e.code

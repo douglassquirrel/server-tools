@@ -16,7 +16,6 @@ from test_server_log import Answers
 
 from servertools import serverjob, serverjobcli
 
-XFAIL = pytest.mark.xfail(strict=True, reason="waiting for the code")
 HERE_STUBS = STUBS / "here"
 WHO = ("--who", "in-house-tools", "--name", "direct-t")
 ME = pwd.getpwuid(os.geteuid()).pw_name
@@ -70,7 +69,6 @@ def said(line):
     return f"server-job: this server: in-house-tools/direct-t: {line}\n"
 
 
-@XFAIL
 def test_a_start_by_a_lingering_account_is_a_user_unit_with_no_sudo(site, lingering, capfd):
     lingering.answers.call(1, out=f"@@started@@ {T0}\n")
     assert job("--here", "start", *WHO, "--limit", "1m", "--", "sleep", "30") == 0
@@ -81,7 +79,6 @@ def test_a_start_by_a_lingering_account_is_a_user_unit_with_no_sudo(site, linger
     assert capfd.readouterr() == (said(f"started {T0}, limit 60s: sleep 30"), "")
 
 
-@XFAIL
 def test_a_stop_by_a_lingering_account_needs_no_sudo(site, lingering, capfd):
     lingering.answers.call(1, out="@@stopped@@\n")
     assert job("--here", "stop", *WHO) == 0
@@ -124,7 +121,6 @@ def test_root_with_linger_is_still_a_system_unit(site, lingering, monkeypatch):
     assert lingering.answers.sent(1) == serverjob.START
 
 
-@XFAIL
 def test_a_dry_run_by_a_lingering_account_says_where_the_run_would_go(site, lingering, capfd):
     assert job("--here", "start", *WHO, "--limit", "1m", "--dry-run", "--", "sleep", "30") == 0
     assert lingering.sh_calls() == [] and lingering.sudo_calls() == []
@@ -134,7 +130,6 @@ def test_a_dry_run_by_a_lingering_account_says_where_the_run_would_go(site, ling
 
 # The scripts' text
 
-@XFAIL
 def test_the_user_units_start_has_no_root_step():
     script = serverjob.START_USER
     assert "systemd-run --user " in script
@@ -147,7 +142,6 @@ def test_the_user_units_start_has_no_root_step():
         assert f"--property={prop}" in script
 
 
-@XFAIL
 @pytest.mark.parametrize("name", ["STATUS", "LIST", "STOP", "START", "START_USER"])
 def test_every_script_that_asks_systemd_knows_a_user_units_run(name):
     script = getattr(serverjob, name)
@@ -155,13 +149,11 @@ def test_every_script_that_asks_systemd_knows_a_user_units_run(name):
     assert "systemctl --user" in script
 
 
-@XFAIL
 @pytest.mark.parametrize("name", ["STATUS", "LIST", "STOP"])
 def test_a_user_units_run_is_asked_of_its_owners_manager_as_root_too(name):
     assert '--machine="$u@"' in getattr(serverjob, name)
 
 
-@XFAIL
 def test_a_new_start_moves_an_old_runs_user_unit_mark_aside_with_its_other_files():
     for name in ("START", "START_USER"):
         assert "for part in log end stopped started user-unit" in getattr(serverjob, name)
@@ -169,8 +161,6 @@ def test_a_new_start_moves_an_old_runs_user_unit_mark_aside_with_its_other_files
 
 @pytest.mark.parametrize("name", ["START", "START_USER", "STATUS", "STOP", "OUTPUT", "LIST"])
 def test_every_script_parses(name):
-    script = getattr(serverjob, name, None)
-    if script is None:
-        pytest.xfail("waiting for the code")
+    script = getattr(serverjob, name)
     done = subprocess.run(["/bin/sh", "-n"], input=script, capture_output=True, text=True, check=False)
     assert (done.returncode, done.stderr) == (0, "")
