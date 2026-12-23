@@ -1,6 +1,9 @@
 #!/bin/sh
-# Stand-in for tmux, for tests/tier2/test_card_service_shell.py, on PATH only there: `tmux new-session -d -s NAME "COMMAND"` runs the one string COMMAND through $SHELL -c, as tmux does,
-# and ends with 0 whatever came of it, as the real new-session does (the fault of 21 December 2026: with the shell /usr/sbin/nologin the command never ran and tmux still said 0).
+# Stand-in for tmux, for tests/tier2/test_card_service_shell.py and test_card_service_no_shell.py, on PATH only there: `tmux new-session -d -s NAME "COMMAND"` runs the one string COMMAND
+# through $SHELL -c, as tmux does, and ends with 0 whatever came of it, as the real new-session does (the fault of 21 December 2026: with the shell /usr/sbin/nologin the command never ran
+# and tmux still said 0). Where SHELL is not in its environment, or empty, the real one takes the user's login shell: here that is nologin, as the service account's is.
+# (env is asked, not $SHELL: a sh that is bash gives itself a SHELL where it was given none.)
 for last; do :; done
-"$SHELL" -c "$last" >/dev/null 2>&1
+shell=$(env | sed -n 's/^SHELL=//p')
+"${shell:-${0%/*}/../shells/nologin}" -c "$last" >/dev/null 2>&1
 exit 0
