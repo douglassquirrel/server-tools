@@ -6,7 +6,6 @@ import pytest
 
 from servertools.cardstate import ending_line, record_end
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 START = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 
 
@@ -25,7 +24,6 @@ def ended(how, **extra):
             "ended": START - 60, "name": None, "expect": None, **extra}
 
 
-@WAITING
 def test_the_record_of_its_end_keeps_that_it_had_run():
     state = state_with(job(ran=True))
     record_end(state, state["jobs"][0], START, "card stopped", None)
@@ -41,13 +39,11 @@ def test_the_record_of_any_other_end_has_no_such_key(extra):
                                "started": None, "ended": START, "name": None, "expect": None}]
 
 
-@WAITING
 def test_taken_off_as_card_was_stopped_while_it_waited_to_run_again():
     assert ending_line(ended("card stopped", ran=True)) == (
         "job 4 (film) taken off at 07:59Z while it waited to run again, as card itself was stopped: make 'it now'")
 
 
-@WAITING
 def test_taken_off_by_card_stop_while_it_waited_to_run_again():
     assert ending_line(ended("stopped by card stop", ran=True)) == (
         "job 4 (film) taken off at 07:59Z by card stop, while it waited to run again: make 'it now'")

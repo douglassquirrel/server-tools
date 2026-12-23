@@ -259,12 +259,29 @@ def over_expected(entry, took):
     return f", over its expected {format_duration(expect)}"
 
 
+def waiting_middle(when, how, ran):
+    """The middle of the ending line for a job with no start time: taken off before it started, or while it waited to run again."""
+    if how == "card stopped":
+        if ran:
+            return f"taken off at {when} while it waited to run again, as card itself was stopped"
+        return f"taken off at {when} before it started, as card itself was stopped"
+    if how == "stopped by card stop":
+        if ran:
+            return f"taken off at {when} by card stop, while it waited to run again"
+        return f"taken off at {when} by card stop, before it started"
+    how = {"stopped at limit": "stopped at its limit"}.get(how, how)
+    return f"{how} at {when}, with no start time recorded"
+
+
 def record_end(state, job, now, how, code):
     """Take the job off the queue and keep a line about its end."""
     state["jobs"] = [other for other in state["jobs"] if other["id"] != job["id"]]
-    state["ended"].append({"id": job["id"], "who": job["who"], "command": job["command"],
-                           "exit": code, "how": how, "started": job.get("started"), "ended": now,
-                           "name": job.get("name"), "expect": job.get("expect")})
+    entry = {"id": job["id"], "who": job["who"], "command": job["command"],
+             "exit": code, "how": how, "started": job.get("started"), "ended": now,
+             "name": job.get("name"), "expect": job.get("expect")}
+    if job.get("ran") and job.get("started") is None:
+        entry["ran"] = True
+    state["ended"].append(entry)
     if job.get("started") is not None:
         note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"],
                          "to": now})
@@ -382,13 +399,8 @@ def ending_line(entry):
         middle = f"gone at {when}, its card process ended"
     elif entry["how"] == "could not start":
         middle = f"could not start at {when}"
-    elif entry.get("started") is None and entry["how"] == "card stopped":
-        middle = f"taken off at {when} before it started, as card itself was stopped"
-    elif entry.get("started") is None and entry["how"] == "stopped by card stop":
-        middle = f"taken off at {when} by card stop, before it started"
     elif entry.get("started") is None:
-        how = {"stopped at limit": "stopped at its limit"}.get(entry["how"], entry["how"])
-        middle = f"{how} at {when}, with no start time recorded"
+        middle = waiting_middle(when, entry["how"], bool(entry.get("ran")))
     else:
         took_seconds = entry["ended"] - entry["started"]
         took = format_duration(took_seconds)
