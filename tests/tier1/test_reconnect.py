@@ -3,7 +3,6 @@ import pytest
 
 from servertools import reconnect
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 FIREWALL = (" If this Mac has changed networks, the server's firewall may be keeping it out (vmiao-server let-me-in, for a server on AWS; for any other, "
             "a rule for the Mac's new address).")
 

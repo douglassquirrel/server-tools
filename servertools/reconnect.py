@@ -19,10 +19,64 @@ class Link:
         self.tries = 0          # tries since the connection was lost
         self.last = None        # when it was last told of a try
 
+    def _count(self):
+        """Update down_for with the time since last call to lost, capped at GAP_CAP."""
+        now = self.clock.now()
+        if self.down_for is None:
+            self.down_for = 0.0
+        else:
+            delta = min(now - self.last, GAP_CAP)
+            self.down_for += delta
+        self.last = now
+
+    def _words(self, pause):
+        """Return the line to say for this try, or None if nothing should be said."""
+        if self.tries == 1:
+            return (f"{self.prog}: the connection to {self.name} was lost: "
+                    f"trying again in {format_duration(pause)}.")
+        elif self.tries == 2:
+            base = (f"{self.prog}: {self.name} does not answer yet, after "
+                    f"{format_duration(self.down_for)}: trying again in "
+                    f"{format_duration(pause)}.")
+            return base + self.FIREWALL
+        elif self.tries % SAY_EACH == 0:
+            return (f"{self.prog}: {self.name} does not answer yet, after "
+                    f"{format_duration(self.down_for)}: trying again in "
+                    f"{format_duration(pause)}.")
+        return None
+
+    FIREWALL = (" If this Mac has changed networks, the server's firewall may be keeping it out "
+                "(vmiao-server let-me-in, for a server on AWS; for any other, a rule for the Mac's new address).")
+
     def lost(self):
         """The connection was lost, or a try failed: wait and return True to try again, or False to give up."""
-        raise NotImplementedError(format_duration)
+        self._count()
+        self.tries += 1
+
+        if self.down_for >= GIVE_UP:
+            text = (f"{self.prog}: no connection to {self.name} for "
+                    f"{format_duration(self.down_for)}: giving up.")
+            self.say(text)
+            return False
+
+        idx = self.tries - 1
+        pause = PAUSES[idx] if idx < len(PAUSES) else PAUSES[-1]
+
+        text = self._words(pause)
+        if text is not None:
+            self.say(text)
+
+        self.clock.sleep(pause)
+        return True
 
     def back(self):
         """A try was answered: say so if the connection had been lost, and begin afresh."""
-        raise NotImplementedError
+        if self.down_for is None:
+            return
+        now = self.clock.now()
+        total = self.down_for + min(now - self.last, GAP_CAP)
+        text = f"{self.prog}: connected to {self.name} again, after {format_duration(total)}."
+        self.say(text)
+        self.down_for = None
+        self.last = None
+        self.tries = 0
