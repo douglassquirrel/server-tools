@@ -290,6 +290,8 @@ def record_end(state, job, now, how, code):
              "name": job.get("name"), "expect": job.get("expect")}
     if job.get("ran") and job.get("started") is None:
         entry["ran"] = True
+    if "user" in job:
+        entry["user"] = job["user"]
     state["ended"].append(entry)
     if job.get("started") is not None:
         note_use(state, job_use(job, now))

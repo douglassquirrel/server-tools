@@ -262,7 +262,8 @@ When it waits, it says why, once each time the reason changes: `job 1 (voices) i
 Reads only. With `--json`, the same facts as one JSON object for programs: `reservation` (or null),
 `running` (or null), `waiting` (in turn order) and `ended` (the last ten); and `short`, card.conf's SHORT in seconds
 as the file has it now, with a `short` on the running job and each waiting one, true when card counts it as short
-(its size, or its limit if it has none, at most SHORT).
+(its size, or its limit if it has none, at most SHORT). Each job, the ended ones too, has `user`, the login name `card run` ran
+under; `who` stays the project it was run for. A job queued by a card older than this has no `user`.
 
 When card was put on the server by `server-card install`, status starts with the version installed, from the
 INSTALLED file beside its code: `Installed: server-tools 1eb23c3a1b2c (2026-12-10T16:05:00Z).`; `--json` gains
@@ -2331,6 +2332,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **`card status --json` shows the user that ran each job**: `user`, the login name `card run` ran under, on the running job, the waiting ones and the ended ones (and so in `state.json`). The plain `card status` and `usage.log` are as they were. A job queued before the server has this release has no `user`; a program that reads the JSON should pass over keys it does not know.
 - 24 December 2026: **`server-setup block on` lets the server renew its own address** (DHCP, udp from port 68 to port 67). Until now a block stopped the renewal, so a long one could have cost a server its address, and ssh with it. Every other new outgoing connection is blocked and logged as before. A block already on keeps the old rules until it is ended and put on again.
 - 24 December 2026: **`server-copy put`, `get` and `home` go on by themselves after a lost connection** (film-director's Request 17): once the server answers again the copy is made again, at most five copies in all, `home` carrying on from where it was. Exit 153 now comes only after that, or at once when the server never answered. `put --replace` and `home` first ask the server once whether it answers. `ls`, `rm` and dry runs are as they were.
 - 24 December 2026: **`server-card run` and `server-card wait` survive a lost connection** (film-director's Request 17): they connect again and go on waiting for the same job, and end with the job's own exit code. After a cut the job's whole output is printed again from its beginning, so some lines come twice on stdout. Exit 143 now comes after half an hour without a connection, or at once when the server never answered. A dead link is noticed after 1 minute, not 3. Nothing is needed on the server.

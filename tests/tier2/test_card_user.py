@@ -10,8 +10,6 @@ from test_card_usage import usage_lines
 
 from servertools import card, cardjobs, cardstate
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def as_miao(monkeypatch):
@@ -30,7 +28,6 @@ def status(folder, clock, capfd, *flags):
 
 # cardjobs: the job's entry
 
-@WAITS
 def test_a_job_s_entry_names_the_user_card_run_runs_as(folder, clock, as_miao):
     run_a_job(folder, clock, "cp", str(folder / "state.json"), str(folder / "seen.json"))
     seen = json.loads((folder / "seen.json").read_text(encoding="utf-8"))["jobs"][0]
@@ -39,14 +36,12 @@ def test_a_job_s_entry_names_the_user_card_run_runs_as(folder, clock, as_miao):
 
 # cardstate: the line among the ended
 
-@WAITS
 def test_an_ended_job_keeps_its_user():
     state = {"jobs": [waiting_job(4, user="miao")], "ended": [], "reservation": None}
     cardstate.record_end(state, state["jobs"][0], 220.0, "ended", 0)
     assert state["ended"][0]["user"] == "miao"
 
 
-@WAITS
 def test_a_job_taken_off_before_it_started_keeps_its_user():
     state = {"jobs": [waiting_job(4, user="miao", state="waiting", started=None)], "ended": [], "reservation": None}
     cardstate.record_end(state, state["jobs"][0], 220.0, "stopped by card stop", None)
@@ -67,7 +62,6 @@ def test_a_job_put_back_in_the_queue_keeps_its_user(folder, clock):
 
 # the whole way, and where it shows
 
-@WAITS
 def test_a_job_run_to_its_end_shows_its_user_in_the_status_for_programs(folder, clock, capfd, as_miao):
     run_a_job(folder, clock, "true")
     assert [entry["user"] for entry in json.loads(status(folder, clock, capfd, "--json"))["ended"]] == ["miao"]

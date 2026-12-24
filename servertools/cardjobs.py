@@ -21,7 +21,7 @@ from servertools.cardbase import (
 )
 from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
-from servertools.cardload import GaveWay, running_user, start_used, stop_unused  # noqa: F401
+from servertools.cardload import GaveWay, running_user, start_used, stop_unused
 from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
     active_reservation,
@@ -40,7 +40,8 @@ from servertools.cardwindow import gives_way_to, job_size
 
 def new_job(state, args, now):
     """A job for `card run`'s arguments, numbered next."""
-    return {"id": state["next"], "who": args.who, "command": args.command, "limit": args.limit,
+    _, user = running_user()
+    return {"id": state["next"], "who": args.who, "user": user, "command": args.command, "limit": args.limit,
             "expect": getattr(args, "expect", None),
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
             "boot": cardstate.boot_id(),
