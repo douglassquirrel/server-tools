@@ -1,5 +1,6 @@
 """Tier 1: what server-hours reads out of the server's answer (hoursread.py; the invented record is tests/hours_example.py)."""
 import json
+import subprocess
 
 import pytest
 from hours_example import (
@@ -128,3 +129,12 @@ def test_the_question_names_the_folder_quoted_and_nothing_that_writes():
     assert "/data/it's a queue" not in asked
     assert ">" not in asked.replace("2>/dev/null", "")
     assert json.dumps(asked)     # one text, with nothing in it that cannot be sent
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name", ["state.json", "usage.log"])
+def test_the_server_s_own_words_about_a_file_it_cannot_read_are_not_passed_on(tmp_path, name):
+    (tmp_path / name).mkdir()       # `cat` of a folder fails, as it does without the permission
+    done = subprocess.run(["sh", "-c", hoursread.question(str(tmp_path))], capture_output=True, text=True, check=False)
+    assert "@@unreadable@@" in done.stdout.splitlines()
+    assert done.stderr == ""
