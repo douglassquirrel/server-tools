@@ -11,7 +11,6 @@ from servertools import serverreadonly, workbackupdrive, workbackuplists
 from servertools.workbackupdrive import DriveFailed, Entry
 from servertools.workbackuplists import Item
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 T = 1_700_000_000_000_000_000
 
 
@@ -187,6 +186,18 @@ def test_a_last_line_cut_short_is_passed_over_and_its_file_copied_again(root):
     contents = root / "drive/work-backup/CONTENTS"
     contents.write_bytes(contents.read_bytes()[:-20])
     assert list(workbackupdrive.Drive(root / "drive").read_contents()) == ["film/a"]
+
+
+def test_files_copied_after_a_line_cut_short_have_lines_of_their_own(root):
+    put(root, "film/a")
+    put(root, "film/b")
+    copy_all(root, "film")
+    contents = root / "drive/work-backup/CONTENTS"
+    contents.write_bytes(contents.read_bytes()[:-20])
+    drive = drive_of(root)
+    work, found = look("film")
+    assert drive.copy(work, found.items[1]) is None
+    assert list(workbackupdrive.Drive(root / "drive").read_contents()) == ["film/a", "film/b"]
 
 
 @pytest.mark.parametrize("line", ["nonsense", '{"path": "film/a"}', '{"path": "../../etc/x", "size": 1, "time": 1, "mode": 1, "sha256": "0"}', "[]"])
