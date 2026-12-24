@@ -729,3 +729,49 @@ def test_three_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_show
     out, err = said(capfd)
     assert shown == [] and err == ["stopped by hand; nothing was changed"]
     assert box.calls() == OPENED + SHUT and out[-1] == LOCKED
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number", STOPS)
+def test_a_stop_while_the_drive_is_being_mounted_is_heard_after_it_and_the_drive_is_locked(box, capfd, monkeypatch, number):
+    real = cleanroomsteps.mount
+
+    def mounting(*args):
+        stop(number)
+        real(*args)
+    monkeypatch.setattr(cleanroomsteps, "mount", mounting)
+    assert run("--new-drive") == 3
+    out, err = said(capfd)
+    assert box.calls() == OPENED + SHUT and box.locked()
+    assert out[-1] == LOCKED and "b01 is unlocked" not in out and err == ["stopped by hand; nothing was changed"]
+    assert signal.pthread_sigmask(signal.SIG_BLOCK, []) & set(STOPS) == set()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_cryptsetup_that_is_cut_off_is_waited_for_until_it_is_gone(monkeypatch):
+    did = []
+
+    class Cryptsetup:
+        def __init__(self, argv):
+            did.append(argv)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_ended):
+            pass
+
+        def communicate(self, *_args, **_kwargs):
+            self.wait()
+
+        def wait(self):
+            did.append("wait")
+            if did.count("wait") == 1:
+                raise KeyboardInterrupt
+
+        def kill(self):
+            did.append("kill")
+    monkeypatch.setattr(cleanroomsteps.subprocess, "Popen", Cryptsetup)
+    with pytest.raises(KeyboardInterrupt):
+        cleanroomsteps.unlock("/dev/sda1", "b01")
+    assert did == [["cryptsetup", "open", "/dev/sda1", "b01"], "wait", "kill", "wait"]
