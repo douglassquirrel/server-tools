@@ -6,7 +6,6 @@ import pytest
 from servertools import serverreadonly, workbackuplists
 from servertools.serverreadonly import Failed
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 CONF = "# what is never copied\nNEVER=chat/data\nNEVER=cast/likeness\n\nALSO=card-queue/usage.log\n"
 NEVER = ("chat/data", "cast/likeness")
 
