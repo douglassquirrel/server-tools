@@ -33,6 +33,7 @@ table inet server-tools-block {
     type filter hook output priority 0; policy accept;
     oif "lo" accept
     ct state established,related accept
+    udp sport 68 udp dport 67 accept
     limit rate 20/second burst 100 packets log prefix "SERVER-TOOLS-BLOCKED " flags skuid
     drop
   }

@@ -1096,7 +1096,9 @@ where it must be (as `log` is). Nothing here is kept on the server past a reboot
 
 - **`block on [--minutes N]`** asks your OK in a dialog on the Mac (it stops every project's outgoing connections on
   the server, the card's jobs included), then sets an nft table that drops and logs, with the user id behind it, every
-  new outgoing connection (the loopback and answers to connections made to the server, such as our ssh, still pass),
+  new outgoing connection (the loopback and answers to connections made to the server, such as our ssh, still pass,
+  and so does the renewal of the server's own address by DHCP, udp from port 68 to port 67: without it a long block
+  could lose the address, and ssh with it),
   and two audit rules that record the program behind each connect. A timer takes all of it away by itself after N
   minutes (default 90). Then a new ssh call proves we still get in; if it does not, `block on` says so (226) and the
   block still goes at its time. Already on: nothing changes. `--dry-run` says what it would do, with no dialog.

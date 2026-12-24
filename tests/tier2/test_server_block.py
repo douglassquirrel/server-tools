@@ -105,14 +105,12 @@ def commands(site):
 
 # ---- the scripts and the read ----
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_scripts_are_the_ones_proved_on_the_test_machine():
     assert (serverblock.ON, serverblock.OFF, serverblock.KEEP, serverblock.STATUS, serverblock.PROVE) == (
         ON, OFF, KEEP, STATUS, PROVE)
     assert (serverblock.MINUTES, serverblock.TIME_LIMIT) == (90, 120)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_block_lets_the_machine_renew_its_address_and_lets_no_other_new_packet_out():
     """Ning, 24 December 2026: the block stopped the DHCP renewal (udp to port 67); an address lost takes ssh with it."""
     table = serverblock.ON.split("<<'NFT'\n")[1].split("\nNFT\n")[0]
@@ -188,7 +186,6 @@ def test_a_read_past_its_time_limit_is_203(site, answers, capfd, monkeypatch):
 
 # ---- on ----
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_asks_then_blocks_for_90_minutes_and_proves_ssh_still_comes_through(site, answers, dialog, capfd):
     answers.call(1, NEVER)
     answers.call(2, "@@on@@\n")
