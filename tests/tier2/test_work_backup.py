@@ -1,34 +1,42 @@
 """Tier 2: work-backup, part 3 (Settled 240; PLAN.md, "work-backup"): the command: what it refuses before anything is touched, what a run does and says, and how it ends."""
 import collections
 import errno
+import json
 import os
-import subprocess
-import sys
-from pathlib import Path
+import signal
 
 import pytest
+from conftest import STUBS
 
 from servertools import cleanroomchecks, serverreadonly, workbackup, workbackupdrive
 
+pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WORK = "/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n"
 ROOT_DISK = "/dev/mapper/ubuntu--vg-ubuntu--lv / ext4 ro,relatime 0 0\n"
-DRIVE = "/dev/sda1 /mnt/backup exfat rw,relatime 0 0\n"
-USUAL = ROOT_DISK + WORK + DRIVE
+BOOT = "/dev/nvme0n1p2 /boot ext4 rw,relatime 0 0\n"
+USUAL = ROOT_DISK + BOOT + WORK
+DRIVE = {"path": "/dev/sda1", "fstype": "crypto_LUKS", "label": "b01", "model": "PSSD T7", "serial": "S5TX"}
+OPENED = ["cryptsetup open /dev/sda1 b01", "mount -o nosuid,nodev,noexec /dev/mapper/b01 /mnt/work-backup"]
+SHUT = ["umount /mnt/work-backup", "cryptsetup close b01"]
 Room = collections.namedtuple("Room", "total used free")
 GIB = 1024 ** 3
 
 
 class Box:
-    def __init__(self, root, monkeypatch):
+    def __init__(self, folder, monkeypatch):
+        self.folder, root = folder, folder / "root"
         self.root, self.room, self.asked, self.answer = root, Room(1000 * GIB, 0, 1000 * GIB), [], "yes"
         monkeypatch.setattr(serverreadonly, "ROOT", root)
         monkeypatch.setattr(os, "geteuid", lambda: 0)
         monkeypatch.setattr(workbackup, "room", lambda path: self.room, raising=False)
         monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_000, raising=False)
         monkeypatch.setattr(workbackup, "ask", self.ask, raising=False)
+        monkeypatch.setattr(workbackup, "at_a_terminal", lambda: True, raising=False)
+        monkeypatch.setenv("CLEANROOM_TEST_DIR", str(folder))
+        monkeypatch.setenv("PATH", f"{STUBS / 'cleanroom'}:/usr/bin:/bin")
         self.mounts(USUAL)
+        self.drives(DRIVE)
         self.write("etc/work-backup.conf", "NEVER=chat/data\nNEVER=cast/likeness\nALSO=card-queue/usage.log\n")
-        (root / "mnt/backup").mkdir(parents=True)
         self.write("data/work/card-queue/usage.log", "used\n")
         self.write("data/work/chat/data/words.db", "private\n")
         self.write("data/work/cast/likeness/ana.png", "ana\n")
@@ -45,6 +53,19 @@ class Box:
         (self.root / path).parent.mkdir(parents=True, exist_ok=True)
         (self.root / path).write_text(text, encoding="utf-8")
 
+    def drives(self, *found):
+        (self.folder / "lsblk.json").write_text(json.dumps({"blockdevices": list(found)}), encoding="utf-8")
+
+    def calls(self):
+        """What was asked of cryptsetup, mount and umount, and no more since."""
+        path = self.folder / "calls"
+        found = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        path.unlink(missing_ok=True)
+        return found
+
+    def fails(self, call):
+        (self.folder / "fails").write_text(f"{call}\n", encoding="utf-8")
+
     def mounts(self, text):
         self.write("proc/mounts", text)
 
@@ -55,11 +76,15 @@ class Box:
         os.symlink("releases/abc", self.root / f"data/work/{project}/current")
 
     def on_drive(self):
-        files = self.root / "mnt/backup/work-backup/files"
+        files = self.root / "mnt/work-backup/work-backup/files"
         return {str(path.relative_to(files)): path.read_text(encoding="utf-8") for path in sorted(files.rglob("*")) if path.is_file()}
 
     def drive_untouched(self):
-        return list((self.root / "mnt/backup").iterdir()) == []
+        """Nothing of ours is on the drive, and it is locked and not mounted."""
+        return not (self.root / "mnt/work-backup/work-backup").exists() and self.locked()
+
+    def locked(self):
+        return not (self.root / "dev/mapper/b01").exists() and "work-backup" not in (self.root / "proc/mounts").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -67,8 +92,8 @@ def box(tmp_path, monkeypatch):
     return Box(tmp_path, monkeypatch)
 
 
-def run(*flags, to="/mnt/backup"):
-    return workbackup.main(["--to", to, *flags])
+def run(*flags, code="b01"):
+    return workbackup.main(["--drive", code, *flags])
 
 
 def said(capfd):
@@ -81,6 +106,7 @@ def first(box, capfd):
     """A drive with a first backup on it."""
     assert run("--new-drive") == 0
     capfd.readouterr()
+    box.calls()
 
 
 ALL = {"card-queue/usage.log": "used\n", "film/takes/a.mp4": "aaa\n", "film/takes/best/b.mp4": "bb\n"}
@@ -92,10 +118,13 @@ def test_a_first_run_copies_what_is_named_and_nothing_else(box, capfd):
     assert run("--new-drive") == 0
     out, err = said(capfd)
     assert box.on_drive() == ALL and err == []
+    assert box.calls() == OPENED + SHUT and box.locked()
     assert out == [
         "ok: private drives since the start: none (expected none)",
         "ok: /data/work: one plain disk, /dev/nvme1n1p1 (expected one plain disk)",
-        "ok: the backup drive: /dev/sda1, exfat (expected a plain drive of its own, that can be written)",
+        "ok: the backup drive: b01, encrypted, PSSD T7, S5TX (expected one, encrypted, and none of the machine's own disks)",
+        "type the passphrase of b01: nothing is shown as you type",
+        "b01 is unlocked",
         "ok: the list of film: 1 path (expected a list that can be used)",
         "to note: never copied, by /etc/work-backup.conf: cast/likeness, chat/data",
         "to note: not copied, as nothing names them: cast, chat, hf",
@@ -105,12 +134,13 @@ def test_a_first_run_copies_what_is_named_and_nothing_else(box, capfd):
         "ok: the files that were on the drive already: 0 read and compared (expected as they were written)",
         "on the drive now: 3 files, 12 B; 1000.0 GiB free",
         "work-backup passed: 6 ok, 2 to note",
-        "the record of this run is on the drive, in work-backup/runs/2027-01-15T080000Z.txt: you can unmount the drive now"]
+        "the record of this run is on the drive, in work-backup/runs/2027-01-15T080000Z.txt",
+        "b01 is locked: you can unplug it"]
 
 
 def test_the_record_on_the_drive_is_what_was_said(box, capfd):
     first(box, capfd)
-    text = (box.root / "mnt/backup/work-backup/runs/2027-01-15T080000Z.txt").read_text(encoding="utf-8")
+    text = (box.root / "mnt/work-backup/work-backup/runs/2027-01-15T080000Z.txt").read_text(encoding="utf-8")
     assert "to copy: 3 new, 0 changed, 12 B" in text and text.endswith("work-backup passed: 6 ok, 2 to note\n")
     assert "  new: film/takes/a.mp4\n" in text
 
@@ -133,7 +163,8 @@ def test_a_dry_run_says_what_would_be_done_and_writes_nothing(box, capfd):
     assert box.drive_untouched()
     assert "to copy: 3 new, 0 changed, 12 B; 0 as they were; the drive has 1000.0 GiB free" in out
     assert "  new: film/takes/a.mp4" in out
-    assert out[-1] == "--dry-run: nothing was copied"
+    assert out[-2:] == ["--dry-run: nothing was copied", "b01 is locked: you can unplug it"]
+    assert box.calls() == [OPENED[0], "mount -o ro,nosuid,nodev,noexec /dev/mapper/b01 /mnt/work-backup", *SHUT]
 
 
 def test_a_long_list_of_names_is_cut_on_the_screen_and_whole_in_the_record(box, capfd):
@@ -189,12 +220,11 @@ def test_a_never_that_is_not_there_is_said_as_it_may_be_mistyped(box, capfd):
     assert "to note: NEVER names what is not there (mistyped?): chat/dtaa" in said(capfd)[0]
 
 
-def test_a_name_the_drive_cannot_hold_is_not_ok_and_the_rest_is_copied(box, capfd):
-    box.write("data/work/film/takes/10:30.mp4", "x\n")
-    assert run("--new-drive") == 1
-    out, _ = said(capfd)
-    assert "NOT OK: film/takes/10:30.mp4: not copied: ':' in a name (expected a name the drive can hold)" in out
-    assert box.on_drive() == ALL
+def test_an_odd_name_is_copied_and_said_on_one_line(box, capfd):
+    box.write("data/work/film/takes/new\nline", "x\n")
+    assert run("--new-drive") == 0
+    assert "  new: film/takes/new\\nline" in said(capfd)[0]
+    assert box.on_drive() == {**ALL, "film/takes/new\nline": "x\n"}
 
 
 def test_a_file_that_changes_meanwhile_is_not_ok(box, capfd, monkeypatch):
@@ -213,7 +243,7 @@ def test_a_file_that_changes_meanwhile_is_not_ok(box, capfd, monkeypatch):
 
 def test_a_file_damaged_on_the_drive_is_not_ok_and_copied_again_next_time(box, capfd, monkeypatch):
     first(box, capfd)
-    (box.root / "mnt/backup/work-backup/files/film/takes/a.mp4").write_text("AAA\n", encoding="utf-8")
+    (box.root / "mnt/work-backup/work-backup/files/film/takes/a.mp4").write_text("AAA\n", encoding="utf-8")
     monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_001)
     assert run() == 1
     assert "NOT OK: film/takes/a.mp4: on the drive: it is not as it was written: run this again, and it is copied afresh (expected as it was written)" in said(capfd)[0]
@@ -224,7 +254,7 @@ def test_a_file_damaged_on_the_drive_is_not_ok_and_copied_again_next_time(box, c
 
 def test_a_file_damaged_on_the_drive_that_the_machine_has_no_more_is_said_each_time(box, capfd, monkeypatch):
     first(box, capfd)
-    (box.root / "mnt/backup/work-backup/files/film/takes/a.mp4").write_text("AAA\n", encoding="utf-8")
+    (box.root / "mnt/work-backup/work-backup/files/film/takes/a.mp4").write_text("AAA\n", encoding="utf-8")
     (box.root / "data/work/film/takes/a.mp4").unlink()
     for second in (1, 2):
         monkeypatch.setattr(workbackup, "now", lambda second=second: 1_800_000_000 + second)
@@ -297,14 +327,6 @@ def test_what_could_not_be_read_now_does_not_count_as_gone(box, capfd, monkeypat
     assert box.asked == [] and box.on_drive() == ALL
 
 
-def test_a_file_that_a_new_name_now_stands_beside_does_not_count_as_gone(box, capfd, monkeypatch):
-    first(box, capfd)
-    monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_001)
-    monkeypatch.setattr(workbackupdrive, "bad_names", lambda paths: [(path, "it differs from another only in capitals") for path in paths if path.endswith("a.mp4")])
-    assert run("--allow-deletions") == 1
-    assert box.asked == [] and box.on_drive() == ALL
-
-
 def test_a_folder_that_became_a_file_waits_for_the_deletions(box, capfd, monkeypatch):
     first(box, capfd)
     monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_001)
@@ -313,7 +335,7 @@ def test_a_folder_that_became_a_file_waits_for_the_deletions(box, capfd, monkeyp
     box.write("data/work/film/takes/best", "a file now\n")
     assert run() == 1
     assert ("NOT OK: film/takes/best: not copied: film/takes/best/b.mp4 is in its way, on the drive from before: --allow-deletions takes it off "
-            "(expected a name the drive can hold)") in said(capfd)[0]
+            "(expected copied)") in said(capfd)[0]
     monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_002)
     assert run("--allow-deletions") == 0
     assert box.on_drive()["film/takes/best"] == "a file now\n"
@@ -344,10 +366,12 @@ def test_what_is_on_the_drive_and_never_to_be_copied_now_is_not_ok_until_it_is_t
 
 # what is refused, with nothing touched
 
-def refused(box, capfd, line, *flags, to="/mnt/backup"):
-    assert run(*(flags or ("--new-drive",)), to=to) == 3
+def refused(box, capfd, line, *flags, code="b01", asked=()):
+    """Refused for this one line alone, the drive never unlocked (or, with `asked`, locked again)."""
+    box.calls()
+    assert run(*(flags or ("--new-drive",)), code=code) == 3
     out, err = said(capfd)
-    assert box.drive_untouched()
+    assert box.drive_untouched() and box.calls() == list(asked)
     assert [one for one in out if one.startswith("NOT OK")] == [f"NOT OK: {line}"] and err == ["refused: nothing was changed"]
 
 
@@ -368,45 +392,82 @@ def test_a_private_drive_opened_since_the_start_refuses(box, capfd):
     ("/dev/mapper/i01 /data/work ext4 rw 0 0\n", "/dev/mapper/i01 (ext4)"),
 ])
 def test_a_work_folder_that_is_not_one_plain_disk_refuses(box, capfd, mounts, words):
-    box.mounts(ROOT_DISK + mounts + DRIVE)
+    box.mounts(ROOT_DISK + BOOT + mounts)
     assert run("--new-drive") == 3
     assert f"NOT OK: /data/work: {words} (expected one plain disk)" in said(capfd)[0]
     assert box.drive_untouched()
 
 
-EXPECTED = "(expected a plain drive of its own, that can be written)"
+DRIVE_WORDS = "(expected one, encrypted, and none of the machine's own disks)"
 
 
-@pytest.mark.parametrize("mount, words", [
-    ("", "nothing is mounted at /mnt/backup"),
-    ("/dev/sda1 /mnt/backup exfat ro,relatime 0 0\n", "/dev/sda1 can only be read: mount it so that it can be written"),
-    ("/dev/mapper/backup /mnt/backup ext4 rw 0 0\n", "/dev/mapper/backup is no plain drive"),
-    ("tmpfs /mnt/backup tmpfs rw 0 0\n", "tmpfs is no plain drive"),
-    ("/dev/nvme1n1p1 /mnt/backup ext4 rw 0 0\n", "/dev/nvme1n1p1 is one of the machine's own disks"),
-    ("/dev/nvme0n1p2 /boot ext4 rw 0 0\n/dev/nvme0n1p5 /mnt/backup ext4 rw 0 0\n", "/dev/nvme0n1p5 is one of the machine's own disks"),
-    ("/dev/sda1 /mnt/other exfat rw 0 0\n/dev/sda1 /mnt/backup exfat rw 0 0\n/dev/sdb1 /mnt/backup exfat rw 0 0\n", "2 things are mounted there"),
+@pytest.mark.parametrize("drives, words", [
+    ([], "no drive has the label b01: is it plugged in?"),
+    ([dict(DRIVE, fstype="exfat")], "b01 is NOT encrypted (exfat)"),
+    ([dict(DRIVE, fstype=None)], "b01 is NOT encrypted (nothing on it)"),
+    ([DRIVE, dict(DRIVE, path="/dev/sdb1")], "2 drives have the label b01"),
+    ([dict(DRIVE, path="/dev/nvme0n1p5")], "/dev/nvme0n1p5 is on one of the machine's own disks"),
 ])
-def test_a_folder_that_is_no_plain_drive_refuses(box, capfd, mount, words):
-    box.mounts(ROOT_DISK + WORK + mount)
-    refused(box, capfd, f"the backup drive: {words} {EXPECTED}")
+def test_a_drive_that_is_not_the_backup_drive_is_never_unlocked(box, capfd, drives, words):
+    box.drives(*drives)
+    refused(box, capfd, f"the backup drive: {words} {DRIVE_WORDS}")
+
+
+def test_a_drive_left_unlocked_by_a_run_that_was_killed_waits_for_a_restart(box, capfd):
+    box.write("dev/mapper/b01", "")
+    assert run() == 3
+    assert (f"NOT OK: the backup drive: b01 is unlocked already, by a run that was cut off: restart the machine, then run this again {DRIVE_WORDS}") in said(capfd)[0]
+    assert box.calls() == []
+
+
+def test_a_wrong_passphrase_is_refused(box, capfd):
+    box.fails("cryptsetup open")
+    assert run("--new-drive") == 3
+    assert said(capfd)[1][-1] == "b01 was not unlocked; nothing was changed"
+    assert box.calls() == [OPENED[0]]
+
+
+def test_a_drive_that_cannot_be_mounted_is_locked_again(box, capfd):
+    box.fails("mount -o")
+    assert run("--new-drive") == 3
+    assert said(capfd)[1] == ["mount: for the test; nothing was changed"]
+    assert box.calls() == [*OPENED, SHUT[1]] and box.locked()
+
+
+def test_a_drive_with_another_filesystem_inside_is_refused_and_locked(box, capfd):
+    (box.folder / "fstype").write_text("vfat", encoding="utf-8")
+    refused(box, capfd, "what is on b01: vfat (expected ext4)", asked=OPENED + SHUT)
 
 
 def test_a_drive_never_used_for_this_needs_a_word(box, capfd):
-    refused(box, capfd, "the backup drive: /dev/sda1 has no backup of ours on it: is it the right drive? For a new one, give --new-drive " + EXPECTED, "--dry-run")
+    refused(box, capfd, "what is on b01: no backup of ours: is it the right drive? For a new one, give --new-drive (expected a backup of ours)", "--allow-deletions", asked=OPENED + SHUT)
 
 
 def test_new_drive_on_a_drive_that_has_a_backup_is_refused(box, capfd):
     first(box, capfd)
     assert run("--new-drive") == 3
-    assert f"NOT OK: the backup drive: /dev/sda1 has a backup on it already: leave --new-drive out {EXPECTED}" in said(capfd)[0]
-    assert box.on_drive() == ALL
+    assert "NOT OK: what is on b01: a backup of ours already: leave --new-drive out (expected none, for a new drive)" in said(capfd)[0]
+    assert box.on_drive() == ALL and box.locked()
+
+
+def test_a_run_needs_a_terminal_for_the_passphrase(box, capfd, monkeypatch):
+    monkeypatch.setattr(workbackup, "at_a_terminal", lambda: False)
+    assert run("--new-drive") == 3
+    assert said(capfd)[1] == ["the passphrase must be typed at a terminal, with nothing piped into work-backup or out of it, or it could be seen; nothing was changed"]
+    assert box.calls() == []
+
+
+def test_a_drive_that_cannot_be_locked_again_is_said_and_is_4(box, capfd):
+    box.fails("cryptsetup close")
+    assert run("--new-drive") == 4
+    assert said(capfd)[1] == ["b01 is NOT locked (cryptsetup: for the test): restart the machine before anything else, and before you unplug it"]
 
 
 def test_too_little_room_is_refused_before_anything_is_copied(box, capfd):
     box.room = Room(GIB, GIB, 10)
     assert run("--new-drive") == 3
     out, err = said(capfd)
-    assert "NOT OK: room on the drive: 10 B free (expected 64.4 MiB for this run)" in out
+    assert "NOT OK: room on the drive: 10 B free (expected 64.0 MiB for this run)" in out
     assert err == ["refused: nothing was changed"] and box.drive_untouched()
 
 
@@ -414,7 +475,7 @@ def test_wrong_settings_refuse(box, capfd):
     (box.root / "etc/work-backup.conf").unlink()
     assert run("--new-drive") == 3
     out, err = said(capfd)
-    assert out == [] and err[0].startswith("there is no /etc/work-backup.conf: ") and err[0].endswith("; nothing was changed")
+    assert out == [] and box.calls() == [] and err[0].startswith("there is no /etc/work-backup.conf: ") and err[0].endswith("; nothing was changed")
     assert box.drive_untouched()
 
 
@@ -437,6 +498,7 @@ def test_a_drive_that_fills_up_stops_the_run_and_the_next_one_goes_on(box, capfd
     monkeypatch.setattr(workbackupdrive.os, "fsync", full)
     assert run("--new-drive") == 4
     out, err = said(capfd)
+    assert box.locked()
     assert err == ["stopped half way: the drive is full; what is on the drive is whole: put it right, and run this again: it goes on from here"]
     assert not any("passed" in line for line in out)
     monkeypatch.setattr(workbackupdrive.os, "fsync", real)
@@ -453,22 +515,19 @@ def test_ctrl_c_stops_it_in_words(box, capfd, monkeypatch):
     assert said(capfd)[1] == ["stopped half way: stopped by hand; what is on the drive is whole: put it right, and run this again: it goes on from here"]
 
 
-# the command
-
-@pytest.mark.parametrize("args", [[], ["--to"], ["--t", "/mnt/backup"], ["--to", "backup"], ["--to", "/mnt/../mnt/backup"], ["--to", "/mnt/backup", "--dry"], ["--to", "/data/work"], ["--to", "/data/work/x"]])
-def test_wrong_arguments_are_2_and_nothing_is_touched(box, capfd, args):
-    assert workbackup.main(args) == 2
-    assert box.drive_untouched()
-
-
-def test_help_names_every_flag_and_exit_code(capfd):
-    assert workbackup.main(["--help"]) == 0
-    text = capfd.readouterr().out
-    for word in ("--to FOLDER", "--new-drive", "--allow-deletions", "--dry-run", "/etc/work-backup.conf", "backup.list", *(f"\n  {code}  " for code in range(5))):
-        assert word in text
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+def test_a_closed_window_or_a_kill_ends_it_with_the_drive_locked(box, capfd, monkeypatch, number):
+    monkeypatch.setattr(workbackupdrive.Drive, "copy", lambda *_args: os.kill(os.getpid(), number))
+    before = signal.getsignal(number)
+    assert run("--new-drive") == 4
+    assert box.calls() == OPENED + SHUT and box.locked()
+    assert signal.getsignal(number) == before
 
 
-def test_the_work_backup_file_is_the_program():
-    program = Path(workbackup.__file__).parent.parent / "work-backup"
-    done = subprocess.run([sys.executable, str(program), "--help"], capture_output=True, text=True, check=False)
-    assert (done.returncode, done.stderr) == (0, "")
+def test_whatever_goes_wrong_the_drive_is_locked(box, monkeypatch):
+    def broken(*_args):
+        raise RuntimeError("a fault of ours")
+    monkeypatch.setattr(workbackupdrive.Drive, "copy", broken)
+    with pytest.raises(RuntimeError):
+        run("--new-drive")
+    assert box.calls() == OPENED + SHUT and box.locked()

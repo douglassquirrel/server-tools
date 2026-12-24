@@ -12,6 +12,7 @@ from servertools.workbackupdrive import DriveFailed, Entry
 from servertools.workbackuplists import Item
 
 T = 1_700_000_000_000_000_000
+WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -58,31 +59,20 @@ def on_drive(root, path):
 
 # names
 
-@pytest.mark.parametrize("path, why", [
-    ("a/10:30.txt", "':' in a name"),
-    ('a/say "hi"', "'\"' in a name"),
-    ("a/what?/b", "'?' in a name"),
-    ("a/tab\there", "a control character in a name"),
-    ("a/ends.", "a name that ends with a dot or a space"),
-    ("a/ends /b", "a name that ends with a dot or a space"),
-    ("a/" + "é" * 256, "a name of more than 255 characters"),
-    ("a/\udcff", "a name that is not text"),
-])
-def test_a_name_exfat_cannot_hold_is_named_with_why(path, why):
-    assert workbackupdrive.bad_names(["a/good", path]) == [(path, why)]
+@WAITS
+@pytest.mark.parametrize("path, shown", [("a/it's é.txt", "a/it's é.txt"), ("a/new\nline", "a/new\\nline"), ("a/\udcff", "a/\\udcff"), ("a/tab\t\x1b[1m", "a/tab\\t\\x1b[1m")])
+def test_a_name_is_shown_on_one_line_with_odd_characters_written_out(path, shown):
+    assert workbackupdrive.shown(path) == shown
 
 
-def test_ordinary_names_are_all_right():
-    assert workbackupdrive.bad_names(["a/it's é (1) + $x;y&z.txt", "a/.hidden", "b/" + "x" * 255]) == []
-
-
-def test_names_that_differ_only_in_capitals_are_both_named():
-    assert workbackupdrive.bad_names(["a/Take.mp4", "a/take.mp4", "a/other"]) == [
-        ("a/Take.mp4", "it differs from a/take.mp4 only in capitals"), ("a/take.mp4", "it differs from a/Take.mp4 only in capitals")]
-
-
-def test_folders_that_differ_only_in_capitals_are_named_by_their_files():
-    assert [path for path, _ in workbackupdrive.bad_names(["a/Best/1", "a/best/2", "a/c"])] == ["a/Best/1", "a/best/2"]
+@WAITS
+def test_every_name_the_machine_can_hold_goes_onto_the_drive_and_back(root):
+    for name in ("10:30.txt", "Take", "ends.", "what?", "new\nline"):
+        put(root, f"film/{name}", f"{name}\n")
+    copy_all(root, "film")
+    drive = drive_of(root)
+    assert sorted(drive.entries) == sorted(f"film/{name}" for name in ("10:30.txt", "Take", "ends.", "what?", "new\nline"))
+    assert drive.check() == [] and not hasattr(workbackupdrive, "bad_names")
 
 
 # what would change
@@ -105,6 +95,14 @@ def test_a_copy_is_whole_in_its_place_and_in_the_contents(root):
     assert not (root / "drive/work-backup/partial").exists()
     again = workbackupdrive.Drive(root / "drive")
     assert again.read_contents() == {"film/takes/it's é.txt": Entry("film/takes/it's é.txt", 6, file.stat().st_mtime_ns, 0o644, sha("hello\n"))}
+
+
+@WAITS
+def test_a_copy_keeps_its_mode_and_our_folder_is_the_owner_s_alone(root):
+    put(root, "film/a").chmod(0o640)
+    copy_all(root, "film")
+    assert on_drive(root, "film/a").stat().st_mode & 0o7777 == 0o640
+    assert (root / "drive/work-backup").stat().st_mode & 0o7777 == 0o700
 
 
 def test_a_changed_file_takes_the_place_of_the_old_one(root):
