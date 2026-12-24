@@ -470,6 +470,29 @@ def test_too_little_room_is_refused_before_anything_is_copied(box, capfd):
     assert err == ["refused: nothing was changed"] and box.drive_untouched()
 
 
+MIB = 1024 ** 2
+
+
+@pytest.mark.parametrize("free, code", [pytest.param(64 * MIB + 5 * 4096, 0, marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), (64 * MIB + 5 * 4096 - 1, 3)])
+def test_changed_files_need_what_they_grow_by_and_the_biggest_old_copy_once(box, capfd, monkeypatch, free, code):
+    for name in ("a", "b"):
+        box.write(f"data/work/film/takes/{name}", "x" * 4096)
+    first(box, capfd)
+    monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_001)
+    for name in ("a", "b"):                     # 2 pieces of 4096 for the new file, 1 for what each of the two grows by, 1 for an old copy still there
+        box.write(f"data/work/film/takes/{name}", "y" * 8192)
+    box.write("data/work/film/takes/new", "n" * 8192)
+    box.room = Room(GIB, 0, free)
+    assert run() == code
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_disk_s_own_lost_and_found_is_not_named(box, capfd):
+    (box.root / "data/work/lost+found").mkdir()
+    assert run("--new-drive", "--dry-run") == 0
+    assert not any("lost+found" in line for line in said(capfd)[0])
+
+
 def test_wrong_settings_refuse(box, capfd):
     (box.root / "etc/work-backup.conf").unlink()
     assert run("--new-drive") == 3
