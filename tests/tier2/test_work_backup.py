@@ -576,8 +576,7 @@ def test_whatever_goes_wrong_the_drive_is_locked(box, monkeypatch):
 
 LOCKED = "b01 is locked: you can unplug it"
 NOT_LOCKED = "b01 is NOT locked ({}): restart the machine before anything else, and before you unplug it"
-STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
-EVERY_STOP = [*STOPS, pytest.param(signal.SIGQUIT, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))]
+STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
 
 def stop(number=signal.SIGINT):
@@ -618,7 +617,7 @@ def stop_as_the_locking_starts(monkeypatch, number):
     monkeypatch.setattr(signal, "signal", setting)
 
 
-@pytest.mark.parametrize("number", EVERY_STOP)
+@pytest.mark.parametrize("number", STOPS)
 def test_a_stop_as_the_drive_is_said_to_be_unlocked_locks_it(box, capfd, monkeypatch, number):
     before = [signal.getsignal(one) for one in STOPS]
     stop_when_said(monkeypatch, "b01 is unlocked", number)
@@ -660,7 +659,7 @@ def test_an_unlocking_cut_off_that_nobody_can_tell_the_end_of_is_not_locked(box,
     assert LOCKED not in out and err[-1] == NOT_LOCKED.format("cryptsetup: for the test")
 
 
-@pytest.mark.parametrize("number", EVERY_STOP)
+@pytest.mark.parametrize("number", STOPS)
 def test_a_stop_as_the_locking_starts_does_not_leave_the_drive_unlocked(box, capfd, monkeypatch, number):
     stop_as_the_locking_starts(monkeypatch, number)
     assert run("--new-drive") == 4
@@ -704,7 +703,7 @@ def test_a_drive_that_could_not_be_mounted_is_said_to_be_locked(box, capfd):
     assert said(capfd)[0][-1] == LOCKED
 
 
-@pytest.mark.parametrize("number", EVERY_STOP)
+@pytest.mark.parametrize("number", STOPS)
 def test_a_stop_after_the_locking_changes_nothing(box, capfd, monkeypatch, number):
     stop_when_said(monkeypatch, LOCKED, number)
     try:
@@ -722,7 +721,7 @@ def test_what_something_else_mounted_there_is_left_alone(box, capfd, monkeypatch
     assert box.calls() == [OPENED[0], "cryptsetup status b01", SHUT[1]] and said(capfd)[0][-1] == LOCKED
 
 
-def test_three_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_shown(box, capfd, monkeypatch):
+def test_all_the_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_shown(box, capfd, monkeypatch):
     real, shown = workbackup.Report.say, []
 
     def say(self, line):
@@ -740,7 +739,7 @@ def test_three_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_show
     assert box.calls() == OPENED + SHUT and out[-1] == LOCKED
 
 
-@pytest.mark.parametrize("number", EVERY_STOP)
+@pytest.mark.parametrize("number", STOPS)
 def test_a_stop_while_the_drive_is_being_mounted_is_heard_after_it_and_the_drive_is_locked(box, capfd, monkeypatch, number):
     real = cleanroomsteps.mount
 

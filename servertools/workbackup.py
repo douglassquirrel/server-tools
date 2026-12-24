@@ -218,7 +218,7 @@ class TheLock:
             self.left = str(failed)
 
 
-STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
 
 def ignore_stops():
@@ -250,7 +250,7 @@ def holding_stops():
 
 @contextlib.contextmanager
 def stopping_once():
-    """Ctrl-C, a closed window or a kill ends the run, once, so that the drive is locked."""
+    """Ctrl-C, Ctrl-\\, a closed window or a kill ends the run, once, so that the drive is locked."""
     before = {number: signal.signal(number, _stop) for number in STOPS}
     try:
         yield
