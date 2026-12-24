@@ -25,7 +25,6 @@ def film_jobs(folder):
 
 # cardstate: job_use, and record_end's line
 
-@WAITS
 def test_job_use_is_the_line_with_every_fact_the_job_has():
     job = {"id": 4, "who": "film", "command": ["make"], "started": 160.0, "taken": 100.0, "name": "shot 3", "uses": ["alpha", "beta"],
            "keeps": ["gamma"]}
@@ -33,19 +32,16 @@ def test_job_use_is_the_line_with_every_fact_the_job_has():
                                              "uses": ["alpha", "beta"], "taken": 100.0}
 
 
-@WAITS
 def test_job_use_leaves_out_a_fact_the_job_does_not_have():
     assert cardstate.job_use({"id": 4, "who": "film", "started": 160.0}, 220.0) == {
         "kind": "job", "who": "film", "id": 4, "from": 160.0, "to": 220.0}
     assert "taken" not in cardstate.job_use({"id": 4, "who": "film", "started": 160.0, "uses": [], "name": None}, 220.0)
 
 
-@WAITS
 def test_job_use_keeps_an_empty_list_of_services_for_a_job_that_uses_none():
     assert cardstate.job_use({"id": 4, "who": "film", "started": 160.0, "uses": []}, 220.0)["uses"] == []
 
 
-@WAITS
 def test_a_gone_job_is_logged_with_its_facts(clock, folder, stand_in_process):
     write_state(folder, [dict(other_job(1, stand_in_process), name="shot 3", uses=["alpha"], taken=START - 90)])
     end(stand_in_process)
