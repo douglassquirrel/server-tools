@@ -2,7 +2,13 @@
 done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
 import signal
 
-from servertools import cleanroombackup, cleanroomchecks, cleanroomlayer, cleanroomsteps
+from servertools import (
+    cleanroombackup,
+    cleanroomchecks,
+    cleanroomlayer,
+    cleanroomsteps,
+    cleanroomtop,
+)
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.serverreadonly import Failed
 
@@ -18,8 +24,8 @@ class NotOpened(Exception):
 class _Opening:
     """One opening: what was done so far, and how to undo it."""
 
-    def __init__(self, code, settings, say, lost=False):
-        self.code, self.settings, self.say, self.lost = code, settings, say, lost
+    def __init__(self, code, settings, say, lost=False, pages_stopped=False):
+        self.code, self.settings, self.say, self.lost, self.pages_stopped = code, settings, say, lost, pages_stopped
         self.place = cleanroomchecks.place_of(code)
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.units = [], [], []
@@ -153,11 +159,14 @@ class _Opening:
                 at(path).unlink()
 
     def start_again(self):
-        """Start the programs that ran, with what they say on the drive; those that did not start, with why."""
+        """Start the programs that ran, with what they say on the drive, unless they are to stay stopped; those that did not start, with why."""
         wrong = []
         if not self.units:
             return wrong
         cleanroomsteps.output_to(self.units, f"{self.held}/boot")
+        if self.pages_stopped:
+            self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}; to start one: sudo ./server-boot --here start --who WHO --name NAME")
+            return wrong
         for unit in self.units:
             try:
                 cleanroomsteps.run("systemctl", "start", unit)
@@ -183,11 +192,12 @@ def _not_opened(opening, why):
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{but}", 3)
 
 
-def open_drive(code, settings, say, lost=False):
-    """Unlock the drive and take every step; what is wrong though the drive is open, as a list. A NotOpened if it is not. lost: the main drive is lost, so a backup may be opened."""
+def open_drive(code, settings, say, lost=False, pages_stopped=False):
+    """Unlock the drive and take every step; what is wrong though the drive is open, as a list. A NotOpened if it is not. lost: the main drive is lost, so a backup may be opened.
+    pages_stopped: the programs that start with the machine are not started again."""
     say("type the drive's passphrase: nothing is shown as you type")
     device = cleanroomchecks.find_drives(code)[0].device
-    opening = _Opening(code, settings, say, lost)
+    opening = _Opening(code, settings, say, lost, pages_stopped)
     try:
         unlocked = cleanroomsteps.unlock(device, code)
     except KeyboardInterrupt:
@@ -196,7 +206,8 @@ def open_drive(code, settings, say, lost=False):
         raise NotOpened(f"{code} was not unlocked; nothing was changed", 3)
     try:
         opening.open()
-        return opening.start_again()
+        seen = cleanroomtop.look(opening.place)
+        return [*([seen] if seen else []), *opening.start_again()]
     except (Failed, OSError) as failed:
         raise _not_opened(opening, str(failed)) from None
     except KeyboardInterrupt:

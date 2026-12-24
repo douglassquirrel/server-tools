@@ -265,11 +265,9 @@ def test_a_program_that_does_not_start_again_is_said_and_the_drive_stays_open(re
 
 # For a private training: the pages left stopped, and what other accounts can reach at the drive's top (question 165)
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LEFT_STOPPED = "left stopped, as told: in-house-tools/page; to start one: sudo ./server-boot --here start --who WHO --name NAME"
 
 
-@WAITING
 def test_the_pages_can_be_left_stopped(ready, capfd):
     lines, err = opened(capfd, more=("--pages-stopped",))
     assert err == "" and calls(ready) == OPENING[:-1]
@@ -278,13 +276,11 @@ def test_the_pages_can_be_left_stopped(ready, capfd):
     assert not any("started again" in line for line in lines)
 
 
-@WAITING
 def test_a_page_started_by_hand_after_that_still_writes_on_the_drive(ready, capfd):
     opened(capfd, more=("--pages-stopped",))
     assert f"append:{HELD}/boot/in-house-tools.page.log" in ready.read(DROP_IN)
 
 
-@WAITING
 def test_with_no_pages_there_is_nothing_to_leave_stopped(ready, capfd):
     (ready.root / f"etc/systemd/system/{PAGE}").unlink()
     lines, err = opened(capfd, more=("--pages-stopped",))
@@ -300,7 +296,6 @@ def top_of_the_drive(ready, mode):
     top.chmod(mode)
 
 
-@WAITING
 def test_what_other_accounts_can_reach_at_the_top_of_the_drive_is_said_and_the_drive_is_open(ready, capfd):
     top_of_the_drive(ready, 0o711)
     lines, err = opened(capfd, left=1)
@@ -314,7 +309,6 @@ def test_a_drive_whose_top_is_shut_has_nothing_said_of_it(ready, capfd):      # 
     assert opened(capfd)[1] == ""
 
 
-@WAITING
 def test_a_top_folder_that_cannot_be_looked_at_is_said_and_the_drive_is_open(ready, capfd, monkeypatch):
     def look(path):
         raise PermissionError(errno.EACCES, "Permission denied")

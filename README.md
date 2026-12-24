@@ -1277,7 +1277,7 @@ are never arguments. The options, what is looked at and what is not, and the exi
 ## cleanroom
 
 ```
-cleanroom open CODE [--network-open] [--the-main-drive-is-lost] [--dry-run]
+cleanroom open CODE [--pages-stopped] [--network-open] [--the-main-drive-is-lost] [--dry-run]
 cleanroom close [--when-done | --stop-now]
 cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--network-open] [--dry-run]
 cleanroom status
@@ -1322,6 +1322,15 @@ was open. Afterwards **restart the machine** before any other work: until then `
 
 **If it ends badly:** after a power cut, just start the machine: nothing of the session is on it, and the drive opens again as before. If the drive was pulled out, run `cleanroom close`, which lets it go, and
 restart.
+
+**For a private training: `open CODE --pages-stopped`.** The programs that start with the machine (`server-boot`'s, such as the pages) run as the account that trains, so they could read what is trained on. With
+`--pages-stopped` they are stopped as always but not started again: `left stopped, as told: in-house-tools/page; to start one: sudo ./server-boot --here start --who WHO --name NAME`. One started by hand still keeps its output on the
+drive, and a restart of the machine starts them all as usual. `cleanroom` does not keep anybody from starting a film or a page while the drive is open: that is yours to see to.
+
+**What other accounts can reach at the top of the drive.** The top folder of a private drive is usually shut to every other account (mode 700), and then there is nothing to say. For a private training it lets the
+training's account through to one folder, `add-ons/`, of that account's own (the top: `sudo chgrp miao /mnt/client/CODE`, `sudo chmod 710 /mnt/client/CODE`; the folder: `sudo install -d -o miao -g miao -m 700 /mnt/client/CODE/add-ons`). Whatever else
+lies at the top is then kept shut only by its own mode, so `open` looks at it each time and names what another account could reach, and why: `notes.txt (mode 644)`, `papers (another account's)`, a link, or `add-ons` itself if its mode is not 700. The drive is open all
+the same, and the exit code is 1. It looks at the top folder only, and at modes and owners, not at access rules (`setfacl`).
 
 **`open` and a backup drive.** A drive that carries a backup's mark (below) is **not opened**: the drive is mounted read-only first, so a refusal leaves it byte for byte as it was, and it says to open the main drive
 instead. `--the-main-drive-is-lost` opens a backup all the same, when its main drive is lost or broken: the mark is moved into the drive's own folder (`cleanroom/was-a-backup`), and the drive is the main drive from then on
@@ -1416,7 +1425,7 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | Exit code | What |
 |---|---|
 | 0 | all is well |
-| 1 | `open`: the drive is open, but a program did not start again; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
+| 1 | `open`: the drive is open, but a program did not start again, or another account can reach something at its top; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
 | 2 | bad arguments |
 | 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
 | 4 | stopped half way (`backup`: the copy stopped, or something could not be put back or locked; restart). `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
@@ -2268,6 +2277,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **`cleanroom open --pages-stopped`**, for a private training: the programs that start with the machine stay stopped while the drive is open. Without it `open` starts them again, as before.
+- 24 December 2026: **`cleanroom open` says what other accounts can reach at the top of the drive**, if the top folder lets any through: the drive is open, and the exit code is 1. A drive whose top folder is mode 700 has nothing said of it.
 - 24 December 2026: **`cleanroom open` keeps a new drive's name on the drive itself before it goes on.** Until now a drive pulled out within seconds of its very first opening could keep an empty name, and was then refused from that day on ("this drive says that it is , not c07"). Such a drive opens again now: its name is written anew, and `cleanroom` says so and asks you to look whether all the files of that session are there.
 - 24 December 2026: **New command `work-backup`**, for a machine with no network: once a month it copies what each project names in `backup.list`, at the top of its release, onto an encrypted drive, and checks it. See "work-backup".
 - 24 December 2026: **`server-copy put`, `get`, `home` and `rm` keep trying for two minutes when the server does not answer at the start** (film-director's ask), then end with 153 and the same message as before. So a stopped server is said after two minutes, not at once: ask `server-up` first if you only want to know. `--dry-run` and `ls` still ask once.

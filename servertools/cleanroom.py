@@ -15,13 +15,14 @@ from servertools.serverreadonly import Failed, Machine
 NEEDS_ROOT = "it needs root: run it with sudo in front"
 
 DESCRIPTION = """\
-cleanroom open CODE [--network-open] [--the-main-drive-is-lost] [--dry-run]
+cleanroom open CODE [--pages-stopped] [--network-open] [--the-main-drive-is-lost] [--dry-run]
 cleanroom close [--when-done | --stop-now]
 cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--network-open] [--dry-run]
 cleanroom status
 
 open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log goes on it, and an
          overlay on /data/work puts everything that programs write there on it; the machine's own /data/work is read-only until the next start. If a step fails, all is put back and the drive is locked.
+         The programs that start with the machine (server-boot's, such as the pages) are stopped, and started again with the drive open; with --pages-stopped they stay stopped, for a private training.
 close    Closes the drive that is open: nothing runs on it then, and it is locked; it is never unmounted by force. Plain, it is refused while a job of card runs or waits, or a program
          uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
 status   Says which private drive is open.
@@ -30,7 +31,7 @@ At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CAR
 EXIT_CODES = """\
 exit codes:
   0  all is well
-  1  open: the drive is open, but a program did not start again; close: closed, but look at what it says
+  1  open: the drive is open, but look at what it says: a program did not start again, or other accounts can reach something on the drive; close: closed, but look at what it says
   2  bad arguments
   3  refused, not opened, or not closed: all is as it was; status: a drive was opened only half way
   4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again"""
@@ -81,7 +82,7 @@ def do_open(args):
         say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")
         return 0 if well else 3
     try:
-        wrong = cleanroomopen.open_drive(args.code, settings, say, args.the_main_drive_is_lost)
+        wrong = cleanroomopen.open_drive(args.code, settings, say, args.the_main_drive_is_lost, args.pages_stopped)
     except cleanroomopen.NotOpened as not_opened:
         return fail(str(not_opened), not_opened.code)
     for words in wrong:
@@ -146,6 +147,7 @@ def build_parser():
     opening = verbs.add_parser("open", help="open a private drive", allow_abbrev=False)
     opening.add_argument("code", metavar="CODE", type=_code, help="the drive's label, such as c07")
     opening.add_argument("--dry-run", action="store_true", help="look at everything, and change nothing")
+    opening.add_argument("--pages-stopped", action="store_true", help="leave the programs that start with the machine stopped, for a private training")
     opening.add_argument("--network-open", action="store_true", help="go on although the network is open: for a test machine")
     opening.add_argument("--the-main-drive-is-lost", action="store_true", help="open a backup drive because its main drive is lost or broken: it becomes the main drive")
     opening.set_defaults(work=do_open)
