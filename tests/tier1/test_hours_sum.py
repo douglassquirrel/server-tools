@@ -147,3 +147,16 @@ def test_the_answer_given_is_left_as_it_was():
     hourssum.count(answer, at("14 00:00"), at("15 00:00"), 2.0)
     assert answer == example()
     assert (answer["boots"], answer["uses"]) == (BOOTS, USES)
+
+
+def test_a_job_from_before_the_record_is_not_in_a_period_that_ends_before_it():
+    early = job(1, "film", "12 23:00", "13 23:00", name="early", uses=[], taken=at("12 22:00"))
+    report = hourssum.count(dict(example(), uses=[early], running=None), None, at("13 12:00"), 2.0)
+    assert (report["days"], report["projects"], report["services"], report["loading_not_kept"]) == ([], [], [], 0)
+
+
+def test_the_figures_are_in_the_order_they_are_read():
+    report = hourssum.count(example(), None, None, 2.0)
+    assert list(report["days"][0]) == ["day", "up", "busy", "loading", "idle", "cost"]
+    assert list(report["projects"][0]) == ["who", "jobs", "busy", "loading", "cost", "share"]
+    assert list(report["services"][0]) == ["service", "jobs", "busy", "loading", "cost", "share"]
