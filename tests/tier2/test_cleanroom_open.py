@@ -42,6 +42,8 @@ def ready(box, monkeypatch, capfd):  # noqa: F811
     box.write(f"etc/systemd/system/{PAGE}", "[Service]\nStandardOutput=append:/data/work/in-house-tools/boot/page.log\n")
     with open(box.folder / "active", "a", encoding="utf-8") as active:
         active.write(f"{PAGE}\n")
+    for place in (PLACE, "/mnt/identity"):                     # as a private drive is made: its top folder shut to other accounts
+        (box.root / place.lstrip("/")).mkdir(parents=True, mode=0o700)
     capfd.readouterr()
     return box
 
@@ -56,9 +58,9 @@ def active(box):  # noqa: F811
     return sorted((box.folder / "active").read_text(encoding="utf-8").split())
 
 
-def opened(capfd, code="c07", left=0):
+def opened(capfd, code="c07", left=0, more=()):
     """Open it; what was said after the checks."""
-    assert cleanroom("open", code) == left
+    assert cleanroom("open", code, *more) == left
     heard = capfd.readouterr()
     lines = [line[len("cleanroom: "):] for line in heard.out.splitlines()]
     return lines[10:], heard.err
@@ -259,6 +261,71 @@ def test_a_program_that_does_not_start_again_is_said_and_the_drive_stays_open(re
     lines, err = opened(capfd, left=1)
     assert err == "cleanroom: in-house-tools/page did not start again: systemctl: for the test\n"
     assert lines[-1].startswith(f"c07 is open at {PLACE}.") and ready.read("run/miao/client") == "c07\n"
+
+
+# For a private training: the pages left stopped, and what other accounts can reach at the drive's top (question 165)
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+LEFT_STOPPED = "left stopped, as told: in-house-tools/page; to start one: sudo ./server-boot --here start --who WHO --name NAME"
+
+
+@WAITING
+def test_the_pages_can_be_left_stopped(ready, capfd):
+    lines, err = opened(capfd, more=("--pages-stopped",))
+    assert err == "" and calls(ready) == OPENING[:-1]
+    assert PAGE not in active(ready)
+    assert lines[-2:] == [LEFT_STOPPED, f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
+    assert not any("started again" in line for line in lines)
+
+
+@WAITING
+def test_a_page_started_by_hand_after_that_still_writes_on_the_drive(ready, capfd):
+    opened(capfd, more=("--pages-stopped",))
+    assert f"append:{HELD}/boot/in-house-tools.page.log" in ready.read(DROP_IN)
+
+
+@WAITING
+def test_with_no_pages_there_is_nothing_to_leave_stopped(ready, capfd):
+    (ready.root / f"etc/systemd/system/{PAGE}").unlink()
+    lines, err = opened(capfd, more=("--pages-stopped",))
+    assert err == "" and not any("left stopped" in line for line in lines)
+
+
+def top_of_the_drive(ready, mode):
+    top = ready.root / PLACE.lstrip("/")
+    (top / "add-ons").mkdir()
+    (top / "add-ons").chmod(0o700)
+    (top / "notes.txt").write_text("words\n", encoding="utf-8")
+    (top / "notes.txt").chmod(0o644)
+    top.chmod(mode)
+
+
+@WAITING
+def test_what_other_accounts_can_reach_at_the_top_of_the_drive_is_said_and_the_drive_is_open(ready, capfd):
+    top_of_the_drive(ready, 0o711)
+    lines, err = opened(capfd, left=1)
+    assert err == (f"cleanroom: programs of other accounts, such as the pages, can reach this at the top of the drive: notes.txt (mode 644); only add-ons is meant for them. "
+                   f"To shut one: sudo chmod go= {PLACE}/NAME\n")
+    assert lines[-1].startswith(f"c07 is open at {PLACE}.") and ready.read("run/miao/open") == "c07\n"
+
+
+def test_a_drive_whose_top_is_shut_has_nothing_said_of_it(ready, capfd):      # a control: passes before the code, and must keep passing
+    top_of_the_drive(ready, 0o700)
+    assert opened(capfd)[1] == ""
+
+
+@WAITING
+def test_a_top_folder_that_cannot_be_looked_at_is_said_and_the_drive_is_open(ready, capfd, monkeypatch):
+    def look(path):
+        raise PermissionError(errno.EACCES, "Permission denied")
+    monkeypatch.setattr("os.scandir", look)
+    _, err = opened(capfd, left=1)
+    assert err == "cleanroom: what other accounts can reach at the top of the drive could not be looked at: Permission denied\n"
+
+
+def test_a_shortened_flag_is_refused(ready, capfd):
+    assert cleanroom("open", "c07", "--pages") == 2
+    assert calls(ready) == []
 
 
 # Not opened
