@@ -210,6 +210,7 @@ def test_ls_asks_once(site, clock):  # noqa: F811
 
 @pytest.mark.parametrize("words, code", [
     (("put", "/no/such/file", "/data/work/film"), 155),
+    (("--replace", "put", "/no/such/file", "/data/work/film"), 155),
     (("--who", "film", "rm", "/etc/passwd"), 158),
 ])
 def test_what_the_mac_can_refuse_is_refused_before_any_waiting(site, disk, clock, words, code):  # noqa: F811
@@ -230,3 +231,17 @@ def test_a_get_that_removes_waits_before_its_removal_too(site, disk, clock, monk
     assert server_copy("--remove", "--who", "film", "get", jobs / "J1", tmp_path / "home") == 0
     assert len(seen) == 3 and seen[-1] == "remove"
     assert not (jobs / "J1").exists()
+
+
+def test_a_home_cut_part_way_still_waits_far_longer_than_two_minutes(site, clock, monkeypatch, capfd, tmp_path):  # noqa: F811
+    called = []
+
+    def home(*args):
+        called.append(clock.time)
+        if len(called) == 1:
+            raise lost()
+    monkeypatch.setattr(copyhome, "home", home)
+    monkeypatch.setattr(copyagain.servercardlink, "answers", lambda settings, server, quiet=False: not called or clock.time >= 600)
+    assert server_copy("home", site.results, tmp_path / "home") == 0
+    assert len(called) == 2 and called[1] >= 600
+    assert "server-copy: the connection to gex was lost: trying again in 5s.\n" in capfd.readouterr().err
