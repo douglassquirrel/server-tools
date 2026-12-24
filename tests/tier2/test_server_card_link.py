@@ -91,10 +91,12 @@ def test_a_cut_while_the_job_waits_its_turn_is_survived_and_the_job_s_own_code_c
 
 @TO_COME
 def test_several_cuts_and_tries_that_fail(site, calls, clock, capfd):
-    lost = ("", "", 255)
+    lost = ("", "ssh: connect to host 203.0.113.7 port 22: Operation timed out\n", 255)
     calls(("", QUEUED + RESET, 255), lost, lost, ("", "", 0), ("half", RESET, 255), ("", "", 0), ("whole\n", "", 0))
     assert run_job() == 0
-    assert capfd.readouterr().out == "halfwhole\n"
+    said = capfd.readouterr()
+    assert said.out == "halfwhole\n"
+    assert "Operation timed out" not in said.err       # ssh's own line at each try would hide what server-card says
     assert clock.slept == [5, 10, 20, 5]
     assert [text for text in asked(site) if text == "true"] == ["true"] * 4
 
