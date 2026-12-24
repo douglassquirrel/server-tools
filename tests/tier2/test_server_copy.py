@@ -9,7 +9,7 @@ import sys
 import pytest
 from conftest import STUBS
 
-from servertools import servercopy
+from servertools import copyagain, servercopy
 
 SERVER_COPY = str(STUBS.parent.parent / "server-copy")
 
@@ -175,7 +175,8 @@ def test_a_connection_lost_during_a_get_is_153_and_says_the_copy_is_not_complete
     (big / "clip.bin").write_bytes(b"x" * 200000)
     monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", " -cf - ")
     monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "70000")
-    site.ssh_fails.write_text("1\n", encoding="utf-8")
+    site.ssh_fails.write_text("50\n", encoding="utf-8")       # each time it tries again too (test_server_copy_again.py)
+    monkeypatch.setattr(copyagain.Clock, "sleep", staticmethod(lambda seconds: None))
     assert server_copy("get", big, tmp_path / "home") == 153
     err = capfd.readouterr().err
     assert f"server-copy: the connection to gex was lost while copying {big}: the copy is not complete" in err
