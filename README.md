@@ -73,6 +73,8 @@ nothing is left on the machine.
 The sixteenth is **`server-hours`**, run on the Mac: how many hours a rented server was up, what its card did in them (jobs running, their services
 loading, idle), and what each cost, by day, by project and by service. It asks the server one question and reads only.
 
+The seventeenth is **`work-backup`**, run on the machine itself, once a month: it copies the machine's ordinary work onto an encrypted drive, reads back what it wrote, and never copies anything private.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -960,7 +962,7 @@ For the box that has no network (Miao after `network off`): a project's committe
 stick and installed there with `card install-release` (below). It runs on the Mac, uses no ssh and no settings file, and writes
 `FOLDER/PROJECT-ID.release` (ID: the commit's first 12 characters), **never over a file** (144), written whole (a `.partial` renamed) and
 read back through the same checks `install-release` makes before it is kept. The first form is server-tools' own tools
-(`card`, `server-job`, `server-boot`, `server-setup`, `leak-check`, `cleanroom`, `servertools/`, from this checkout; changes not committed there refuse it, as `install` does);
+(`card`, `server-job`, `server-boot`, `server-setup`, `leak-check`, `cleanroom`, `work-backup`, `servertools/`, from this checkout; changes not committed there refuse it, as `install` does);
 the second, another project's whole committed tree, from FOLDER's latest commit or `--commit REF` (a name `server-tools` is refused:
 the own tools are the first form). `--dry-run` says the file's name and writes nothing.
 
@@ -1491,6 +1493,87 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | 2 | bad arguments |
 | 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
 | 4 | stopped half way (`backup`: the copy stopped, or something could not be put back or locked; restart). `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
+
+## work-backup
+
+```
+sudo ./work-backup --drive CODE [--new-drive] [--allow-deletions] [--dry-run]
+```
+
+For a machine with no network whose work is on one disk, `/data/work`. Once a month it copies the work worth keeping onto one encrypted drive: what is new or changed since the last run. It asks for the drive's passphrase, unlocks it, copies, checks,
+and **locks it again however the run ends** (Ctrl-C, a closed window and a kill included). It runs at the machine itself, as root, at a terminal. The machine's own files are only read.
+
+**The drive** is made once by hand: encrypted, with a label of its own kind, `b` and two or three digits, and ext4 inside. **This erases it:**
+
+```
+sudo cryptsetup luksFormat --type luks2 --label b01 /dev/disk/by-id/usb-...
+sudo cryptsetup open /dev/disk/by-id/usb-... b01
+sudo mkfs.ext4 -q -m 0 /dev/mapper/b01
+sudo cryptsetup close b01
+```
+
+The command finds it by that label and wants nothing else on it. The first run needs `--new-drive`; any other run refuses a drive that has no backup of ours on it, so that a wrong drive is not written on.
+
+**What is copied:**
+
+- What each project names in **`backup.list`**, at the top of its current release (`/data/work/NAME/current/backup.list`): a path a line, inside `/data/work/NAME`, `#` for a comment. Refused: a whole path, `..`, and `releases`, `current`, `cache`, `envs` and
+  `models`. A wrong line leaves that project out, NOT OK, and the others are copied.
+- What **`/etc/work-backup.conf`** names besides, `ALSO=PATH`. The file is needed, with at least one `NEVER=PATH`: **what is never copied, whatever a list says.** Paths are from `/data/work`:
+
+  ```
+  NEVER=chat-page/data
+  NEVER=pictures/likenesses
+  ALSO=card-queue/usage.log
+  ```
+
+**Why nothing private gets there.** It refuses (3) while a private drive is open, or when one has been opened since the machine was started: restart first. `/data/work` must be one plain disk, with nothing laid over it. That disk is opened once, and all is
+reached from that opening, never through a link or onto another disk. The drive must be encrypted, with a `b` label, and on none of the machine's own disks. **What this cannot see is something private that a project itself wrote into a folder on its list.**
+
+**How it copies.** Each file is written beside its place, read back from the drive, compared, and only then put in its place, so a drive pulled out half way still holds the last good copy of every file, and the next run goes on. A file that changes while it is
+copied is NOT OK and is not kept. At the end every other file on the drive is read and compared too; one that is damaged is copied afresh at the next run. Links are not followed. Room is looked at before anything is written.
+
+**What is gone from the machine stays on the drive** and is listed. `--allow-deletions` shows it, asks for `yes`, and takes it off.
+
+On a throwaway Ubuntu machine with a pretend USB drive, 24 December 2026 (some lines left out):
+
+```
+$ sudo ./work-backup --drive b01 --new-drive
+work-backup: ok: private drives since the start: none (expected none)
+work-backup: ok: /data/work: one plain disk, /dev/vdb1 (expected one plain disk)
+work-backup: ok: the backup drive: b01, encrypted, PSSD T7, S5TXNS0T22222A (expected one, encrypted, and none of the machine's own disks)
+work-backup: type the passphrase of b01: nothing is shown as you type
+Enter passphrase for /dev/sda:
+work-backup: b01 is unlocked
+work-backup: ok: the list of wb-film: 1 path (expected a list that can be used)
+work-backup: to note: never copied, by /etc/work-backup.conf: wb-chat/data
+work-backup: to copy: 4 new, 0 changed, 20.0 MiB; 0 as they were; the drive has 152.5 MiB free
+work-backup:   new: wb-film/clips/one.mp4
+work-backup: ok: copied and read back: 4 files, 20.0 MiB (expected 4 files)
+work-backup: ok: the files that were on the drive already: 0 read and compared (expected as they were written)
+work-backup: on the drive now: 4 files, 20.0 MiB; 132.4 MiB free
+work-backup: work-backup passed: 6 ok, 4 to note
+work-backup: the record of this run is on the drive, in work-backup/runs/2026-12-24T134229Z.txt
+work-backup: b01 is locked: you can unplug it
+```
+
+**If the machine is dead,** any Linux machine opens the drive, with nothing of ours: one started from an Ubuntu USB stick will do. A Mac cannot. The files are in ordinary folders, by project, readable by root:
+
+```
+sudo cryptsetup open /dev/disk/by-label/b01 b01
+sudo mkdir -p /mnt/b01
+sudo mount -o ro,nosuid,nodev /dev/mapper/b01 /mnt/b01
+sudo ls /mnt/b01/work-backup/files
+```
+
+`work-backup/CONTENTS` beside them has a line for each file, with its SHA-256. **Without the passphrase the drive is lost for good:** keep it on paper, away from the drive and the machine.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | all is well (or `--dry-run`: nothing stands in the way) | unplug the drive |
+| 1 | finished, but something is NOT OK | read its line |
+| 2 | wrong arguments | `--help` |
+| 3 | refused: nothing was changed | the line that is NOT OK says why |
+| 4 | stopped half way: the drive full or gone, or stopped by hand; or the drive could not be locked | put it right and run it again; not locked: restart the machine first |
 
 ## server-boot
 
@@ -2334,6 +2417,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **New command `work-backup`**, for a machine with no network: once a month it copies what each project names in `backup.list`, at the top of its release, onto an encrypted drive, and checks it. See "work-backup".
 - 24 December 2026: **`server-copy put`, `get`, `home` and `rm` keep trying for two minutes when the server does not answer at the start** (film-director's ask), then end with 153 and the same message as before. So a stopped server is said after two minutes, not at once: ask `server-up` first if you only want to know. `--dry-run` and `ls` still ask once.
 - 24 December 2026: **`card status --json` shows the user that ran each job**: `user`, the login name `card run` ran under, on the running job, the waiting ones and the ended ones (and so in `state.json`). The plain `card status` and `usage.log` are as they were. A job queued before the server has this release has no `user`; a program that reads the JSON should pass over keys it does not know.
 - 24 December 2026: **`server-setup block on` lets the server renew its own address** (DHCP, udp from port 68 to port 67). Until now a block stopped the renewal, so a long one could have cost a server its address, and ssh with it. Every other new outgoing connection is blocked and logged as before. A block already on keeps the old rules until it is ended and put on again.
