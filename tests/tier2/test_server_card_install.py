@@ -33,8 +33,8 @@ def test_the_first_install_makes_a_release_and_points_current_at_it(site, instal
     checkout = str(tmp_path / "the checkout")
     assert git_calls(tmp_path) == [
         ["-C", checkout, "rev-parse", "--verify", "HEAD^{commit}"],
-        ["-C", checkout, "status", "--porcelain", "--", "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "servertools"],
-        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "servertools"]]
+        ["-C", checkout, "status", "--porcelain", "--", "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "servertools"],
+        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "servertools"]]
 
 
 def test_a_second_install_keeps_the_first_release_and_switches_to_the_new_one(site, install, capfd, monkeypatch):
@@ -72,7 +72,7 @@ def test_changes_not_committed_refuse_the_install_before_anything_is_sent(site, 
     monkeypatch.setenv("AFTER_TEST_GIT_STATUS", str(status))
     assert server_card("install") == 144
     assert capfd.readouterr().err == (
-        f"server-card: card, server-job, server-boot, server-setup, leak-check, cleanroom or servertools/ has changes not committed in {tmp_path / 'the checkout'}: "
+        f"server-card: card, server-job, server-boot, server-setup, leak-check, cleanroom, work-backup or servertools/ has changes not committed in {tmp_path / 'the checkout'}: "
         "commit them first; nothing was installed\n")
     assert site.ssh_calls() == []
 

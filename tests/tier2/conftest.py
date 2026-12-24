@@ -512,6 +512,7 @@ def install(site, tmp_path, monkeypatch):
     (tree / "server-setup").write_text("#!/bin/sh\necho the setup\n", encoding="utf-8")
     (tree / "leak-check").write_text("#!/bin/sh\necho the check\n", encoding="utf-8")
     (tree / "cleanroom").write_text("#!/bin/sh\necho the room\n", encoding="utf-8")
+    (tree / "work-backup").write_text("#!/bin/sh\necho the copy\n", encoding="utf-8")
     (tree / "servertools" / "__init__.py").write_text("", encoding="utf-8")
     (tree / "servertools" / "card.py").write_text("VERSION = 1\n", encoding="utf-8")
     monkeypatch.setenv("AFTER_TEST_GIT_LOG", str(tmp_path / "git calls"))
