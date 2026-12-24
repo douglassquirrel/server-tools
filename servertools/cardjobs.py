@@ -21,7 +21,7 @@ from servertools.cardbase import (
 )
 from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
-from servertools.cardload import GaveWay, start_used, stop_unused
+from servertools.cardload import GaveWay, running_user, start_used, stop_unused  # noqa: F401
 from servertools.cardservices import check_services, get_services_list, services_part
 from servertools.cardstate import (
     active_reservation,
