@@ -153,9 +153,15 @@ def test_a_dead_link_is_noticed_in_a_minute(site, calls):
     assert "StrictHostKeyChecking=yes" in call and "BatchMode=yes" in call
 
 
+def card_is(monkeypatch, command):
+    """Put this command in the place of card on the server; whatever else is quoted for the server is quoted as it is."""
+    real = servercardlink.servers.remote
+    monkeypatch.setattr(servercardlink.servers, "remote", lambda words: real(words) if words[0] == "echo" else command)
+
+
 @TO_COME
 def test_an_exit_code_255_of_card_s_own_is_marked_by_the_server_for_real(site, capfd, monkeypatch):
-    monkeypatch.setattr(servercardlink.servers, "remote", lambda words: "sh -c 'echo said; exit 255'")
+    card_is(monkeypatch, "sh -c 'echo said; exit 255'")
     assert run_job() == 255
     said = capfd.readouterr()
     assert said.out == "said\n"
@@ -164,7 +170,7 @@ def test_an_exit_code_255_of_card_s_own_is_marked_by_the_server_for_real(site, c
 
 @pytest.mark.parametrize("code", [0, 3, 124])
 def test_any_other_code_comes_back_unmarked_for_real(site, capfd, monkeypatch, code):
-    monkeypatch.setattr(servercardlink.servers, "remote", lambda words: f"sh -c 'exit {code}'")
+    card_is(monkeypatch, f"sh -c 'exit {code}'")
     assert run_job() == code
     assert capfd.readouterr().err == ""
 
