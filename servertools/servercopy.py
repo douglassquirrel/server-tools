@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path, PurePosixPath
 
-from servertools import copyhome, copyremove, servers
+from servertools import copyagain, copyhome, copyremove, servercardlink, servers
 from servertools.copybase import Refused, unreachable
 from servertools.copyprogress import ProgressTracker
 
@@ -24,7 +24,8 @@ EXIT_CODES = """exit codes:
   150  the settings file is missing or wrong, or names several servers and --server names none
   151  the server is refused: not in the settings file, or not in known_hosts
   152  the server's key cannot be read
-  153  the server cannot be reached (it may be stopped), or the connection was lost
+  153  the server cannot be reached (it may be stopped), or the connection was lost and five copies did not get
+       through, or it was not back within half an hour
   154  a name to be copied is already in the folder copied into, and --replace was not given
   155  a path to copy or remove is missing, or is not a file or a folder; the folder to list is not a folder
   156  tar failed, here or on the server
@@ -389,7 +390,7 @@ def get(args, settings, name, server, progress):
     sent = []
     for source in sources:
         command = servers.remote(["tar", "-C", str(source.parent), "-cf", "-", source.name])
-        pipe(servers.ssh_argv(settings, server, command), ["tar", "-C", str(local), "-xf", "-"],
+        pipe(copyagain.sooner(servers.ssh_argv(settings, server, command)), ["tar", "-C", str(local), "-xf", "-"],
              source, name, "first", progress)
         sent += ask_server(settings, server, {"op": "files", "root": str(source.parent),
                                               "names": [source.name]})
@@ -407,7 +408,7 @@ def put(args, settings, name, server, progress):
         command = (servers.remote(["mkdir", "-p", "--", folder]) + " && "
                    + servers.remote(["tar", "--delay-directory-restore", "-C", folder, "-xf", "-"]))
         pipe(["tar", "--no-xattrs", "-C", str(source.parent), "-cf", "-", source.name],
-             servers.ssh_argv(settings, server, command), source, name, "second", progress)
+             copyagain.sooner(servers.ssh_argv(settings, server, command)), source, name, "second", progress)
     sent = [item for source in sources for item in files_under(source.parent, [source.name])]
     arrived = ask_server(settings, server, {"op": "files", "root": folder,
                                             "names": [source.name for source in sources]})
@@ -440,6 +441,36 @@ def report(where, copied):
     print(f"server-copy: copied {count}, {sum(size for _, size in copied)} bytes {where}")
 
 
+def bring_home(args, settings, name, server):
+    """Run copyhome.home with retry logic if connection is lost."""
+    def do_copy():
+        copyhome.home(settings, server, name, args.paths[:-1], args.paths[-1], args.exclude, args.check,
+                      args.dry_run)
+    if args.dry_run:
+        do_copy()
+        return
+    if not servercardlink.answers(settings, server):
+        raise unreachable(name)
+    copyagain.again(do_copy, settings, server)
+
+
+def copy_files(args, settings, name, server, clock):
+    """Check and copy files with retry logic if connection is lost."""
+    check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
+    check(args, settings, name, server)
+    if args.dry_run:
+        dry_run(args, settings, name, server)
+        return
+    if args.direction == "put" and args.replace and not servercardlink.answers(settings, server):
+        raise unreachable(name)
+
+    def do_copy():
+        progress = ProgressTracker(clock)
+        return copy(args, settings, name, server, progress)
+    result = copyagain.again(do_copy, settings, server)
+    report(*result)
+
+
 def main(argv, clock=time.monotonic):
     """Run server-copy with these arguments; returns the exit code."""
     try:
@@ -456,8 +487,7 @@ def main(argv, clock=time.monotonic):
             copyremove.remove(settings, server, args.who, args.paths, args.dry_run)
             return 0
         if args.direction == "home":
-            copyhome.home(settings, server, name, args.paths[:-1], args.paths[-1], args.exclude, args.check,
-                          args.dry_run)
+            bring_home(args, settings, name, server)
             return 0
 
         if args.direction == "get" and args.remove:
@@ -465,13 +495,7 @@ def main(argv, clock=time.monotonic):
             folders = [copyremove.own_folder(server, args.who)]
             copyremove._check_paths(args.who, sources, folders, name)
 
-        check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
-        check(args, settings, name, server)
-        if args.dry_run:
-            dry_run(args, settings, name, server)
-        else:
-            progress = ProgressTracker(clock)
-            report(*copy(args, settings, name, server, progress))
+        copy_files(args, settings, name, server, clock)
 
         if args.direction == "get" and args.remove:
             copyremove.remove(settings, server, args.who, args.paths[:-1], args.dry_run)

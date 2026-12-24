@@ -6,7 +6,6 @@ import pytest
 from servertools import copyagain, copyhome, servercopy
 from servertools.copybase import Refused
 
-TO_COME = pytest.mark.xfail(strict=True, reason="waiting for the code")
 PACKING = " -cf - "        # what the server is asked for in a get
 UNPACKING = " -xf -"       # and in a put
 LOST = "server-copy: the connection to gex was lost: trying again in 5s.\n"
@@ -62,7 +61,6 @@ def files(folder):
 
 # get and put
 
-@TO_COME
 def test_a_get_cut_once_is_made_again_and_is_whole(site, loses, clock, capfd, tmp_path):
     loses(1, PACKING)
     assert server_copy("get", site.results, tmp_path / "home") == 0
@@ -73,7 +71,6 @@ def test_a_get_cut_once_is_made_again_and_is_whole(site, loses, clock, capfd, tm
     assert len(asked(site, PACKING)) == 2 and clock.slept == [5]
 
 
-@TO_COME
 def test_a_put_cut_twice_is_made_again_twice(site, loses, clock, capfd, tmp_path):
     here = tmp_path / "clips it's"
     (here / "sub").mkdir(parents=True)
@@ -86,7 +83,6 @@ def test_a_put_cut_twice_is_made_again_twice(site, loses, clock, capfd, tmp_path
     assert len(asked(site, UNPACKING)) == 3 and clock.slept == [5, 5]
 
 
-@TO_COME
 def test_a_check_after_the_copy_that_loses_the_connection_is_a_cut_too(site, loses, capfd, tmp_path):
     loses(1, '"files"')
     assert server_copy("get", site.results, tmp_path / "home") == 0
@@ -101,14 +97,12 @@ def test_five_copies_cut_off_are_enough(site, loses, capfd, tmp_path):
         "be reached.")
 
 
-@TO_COME
 def test_five_copies_are_begun_and_no_more(site, loses, tmp_path):
     loses(50, PACKING)
     server_copy("get", site.results, tmp_path / "home")
     assert len(asked(site, PACKING)) == 5
 
 
-@TO_COME
 def test_a_server_gone_for_half_an_hour_ends_as_before(site, clock, monkeypatch, capfd, tmp_path):
     monkeypatch.setattr(copyagain.servercardlink, "answers", lambda settings, server, quiet=False: False)
     monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", PACKING)
@@ -127,7 +121,6 @@ def test_a_server_that_never_answered_is_said_at_once(site, clock, capfd, tmp_pa
     assert len(site.ssh_calls()) == 1 and clock.slept == []
 
 
-@TO_COME
 def test_a_put_with_replace_asks_first_whether_the_server_answers(site, clock, capfd, tmp_path):
     (tmp_path / "a.txt").write_text("a\n", encoding="utf-8")
     site.ssh_fails.write_text("50\n", encoding="utf-8")
@@ -136,7 +129,6 @@ def test_a_put_with_replace_asks_first_whether_the_server_answers(site, clock, c
     assert [call[-1] for call in site.ssh_calls()] == ["true"] and clock.slept == []
 
 
-@TO_COME
 def test_a_put_with_replace_cut_once_is_made_again(site, loses, tmp_path):
     (tmp_path / "a.txt").write_text("new\n", encoding="utf-8")
     (site.server / "there").mkdir()
@@ -155,7 +147,6 @@ def test_any_other_failure_is_not_tried_again(site, clock, tmp_path):
     assert len(asked(site, PACKING)) == 1 and clock.slept == []
 
 
-@TO_COME
 def test_files_removed_after_a_get_are_removed_once_and_only_when_it_is_whole(site, loses, monkeypatch, tmp_path):
     removed = []
     monkeypatch.setattr(servercopy.copyremove, "own_folder", lambda server, who: str(site.server))
@@ -166,7 +157,6 @@ def test_files_removed_after_a_get_are_removed_once_and_only_when_it_is_whole(si
     assert removed == [files(site.results)]
 
 
-@TO_COME
 def test_a_dead_link_is_noticed_in_a_minute_while_copying(site, tmp_path):
     assert server_copy("get", site.results, tmp_path / "home") == 0
     [call] = asked(site, PACKING)
@@ -192,7 +182,6 @@ def homes(monkeypatch):
     return write
 
 
-@TO_COME
 def test_a_home_cut_twice_carries_on(site, homes, clock, capfd, tmp_path):
     called = homes(153, 153, None)
     assert server_copy("home", site.results, tmp_path / "home") == 0
@@ -201,7 +190,6 @@ def test_a_home_cut_twice_carries_on(site, homes, clock, capfd, tmp_path):
     assert "rsync said" not in capfd.readouterr().err
 
 
-@TO_COME
 def test_a_home_from_a_server_that_does_not_answer_is_said_at_once(site, homes, clock, capfd, tmp_path):
     called = homes(None)
     site.ssh_fails.write_text("50\n", encoding="utf-8")

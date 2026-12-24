@@ -43,7 +43,7 @@ def test_home_hands_every_server_path_and_the_local_folder_to_copyhome(site, cal
     assert (call["server"]["address"], call["server"]["user"], call["server"]["port"]) == ("203.0.113.7", "root", 22)
     assert str(call["settings"]["known_hosts"]).endswith("known_hosts")
     assert capfd.readouterr() == ("", "")
-    assert site.ssh_calls() == []
+    assert [ssh[-1] for ssh in site.ssh_calls()] == ["true"]      # whether the server answers, asked once (Request 17)
 
 
 def test_exclude_again_for_more_and_check_come_after_the_verb(site, calls, tmp_path):

@@ -25,14 +25,37 @@ def say(text):
 
 def sooner(argv):
     """ssh's arguments with a dead link noticed after a minute in place of three."""
-    raise NotImplementedError
+    out = []
+    for word in argv:
+        if word == "ServerAliveInterval=30":
+            out.append("ServerAliveInterval=15")
+        elif word == "ServerAliveCountMax=6":
+            out.append("ServerAliveCountMax=4")
+        else:
+            out.append(word)
+    return out
 
 
 def answering(settings, server, link):
     """Wait until the server answers again, as link says when to try; False when link gives up."""
-    raise NotImplementedError(servercardlink)
+    while link.lost():
+        if servercardlink.answers(settings, server, quiet=True):
+            link.back()
+            return True
+    return False
 
 
 def again(copy, settings, server):
     """Call copy() until it is done, at most TRIES times, each after a lost connection (Refused, code LOST) is back; its answer, or the last Refused."""
-    raise NotImplementedError(reconnect, Refused)
+    name = server["name"]
+    clock = Clock
+    link = reconnect.Link(PROG, name, clock, say)
+    for i in range(1, TRIES + 1):
+        try:
+            return copy()
+        except Refused as e:
+            if e.code != LOST or i == TRIES:
+                raise
+            if not answering(settings, server, link):
+                raise
+            say(f"{PROG}: copying again (copy {i + 1} of {TRIES}).")

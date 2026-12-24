@@ -1874,7 +1874,10 @@ server-copy --json ls /data/clips
   out short (153, 154, 156, 157) removes nothing. The server's own check (a link leading outside the
   project's folder) comes at the removal: then the copy home stays and nothing is removed (158). With
   `--dry-run` it says what it would copy and then what it would remove.
-- It never starts or stops a server, and does not retry. A lost connection leaves the copy
+- It never starts or stops a server. **When the connection is lost part-way** (24 December 2026), `put`, `get` and `home` wait until the server answers again (tries after 5, 10, 20 and then
+  every 30 seconds, for 30 minutes at most) and copy again, at most five times in all: `put` and `get` from the beginning, over what had arrived, `home` from where it was. Each is said on stderr
+  (`server-copy: the connection to gex was lost: trying again in 5s.`, `... connected to gex again, after 5s.`, `... copying again (copy 2 of 5).`). With `put` and `get` a dead link is noticed after a minute.
+  A server that did not answer at the start is said at once (153), and so is any other failure. When all five were cut, or the server stayed away, the exit is 153 and the copy
   incomplete: run it again with `--replace`.
 
 ### home: results copied home again and again
@@ -1926,7 +1929,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 150 | the settings file is missing or wrong, or names several servers and `--server` names none |
 | 151 | the server is refused: not in the settings file, or not in known_hosts |
 | 152 | the server's key cannot be read |
-| 153 | the server cannot be reached (it may be stopped), or the connection was lost part-way |
+| 153 | the server cannot be reached (it may be stopped), or the connection was lost and five copies did not get through, or it was not back within half an hour |
 | 154 | a name to be copied is already in the folder copied into, and `--replace` was not given |
 | 155 | a path to copy or remove is missing, or is not a file or a folder |
 | 156 | tar failed, here or on the server (the message says which), or the check on the server failed |
@@ -2328,6 +2331,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **`server-copy put`, `get` and `home` go on by themselves after a lost connection** (film-director's Request 17): once the server answers again the copy is made again, at most five copies in all, `home` carrying on from where it was. Exit 153 now comes only after that, or at once when the server never answered. `put --replace` and `home` first ask the server once whether it answers. `ls`, `rm` and dry runs are as they were.
 - 24 December 2026: **`server-card run` and `server-card wait` survive a lost connection** (film-director's Request 17): they connect again and go on waiting for the same job, and end with the job's own exit code. After a cut the job's whole output is printed again from its beginning, so some lines come twice on stdout. Exit 143 now comes after half an hour without a connection, or at once when the server never answered. A dead link is noticed after 1 minute, not 3. Nothing is needed on the server.
 - 24 December 2026: **New command `server-hours`**: how many hours a server was up, what its card did in them (busy, loading, idle) and what each cost, by day, by project and by service; it reads only. See "server-hours".
 - 24 December 2026: **a job's line in card's `usage.log` has three more facts**: `name`, `uses` (its services) and `taken` (when card took it off the queue, before its services loaded). `from`, `to` and `card usage` are as they were; lines written before the server has this release stay without them, so `server-hours` can say the loading and the services only from then on. A program that reads the log should pass over keys it does not know.
