@@ -85,6 +85,11 @@ def size_words(size):
     return f"{size} B"
 
 
+def pieces(size):
+    """The room that a file of this size takes on the drive."""
+    return (size + PIECE - 1) // PIECE * PIECE
+
+
 def files_words(number):
     return "1 file" if number == 1 else f"{number} files"
 
@@ -278,7 +283,7 @@ def _read_lists(report, work, settings):
     absent = work.absent(settings.never)
     if absent:
         report.note("NEVER names what is not there (mistyped?)", ", ".join(absent))
-    others = [name for name in work.others() if name not in tops]
+    others = [name for name in work.others() if name not in tops and name != "lost+found"]
     if others:
         report.note("not copied, as nothing names them", ", ".join(others))
     return Wanted([*paths, *settings.also], looked)
@@ -339,7 +344,8 @@ class Run:
         kept = [entry for entry in plan.kept if entry not in self.barred()]
         if kept:
             self.report.note("on the drive from before, of projects not looked at now, and kept", many(kept))
-        need = sum((item.size + PIECE - 1) // PIECE * PIECE for item in [*plan.new, *plan.changed])
+        old = {item.path: pieces(self.drive.entries[item.path].size) for item in plan.changed}
+        need = sum(pieces(item.size) for item in plan.new) + sum(max(0, pieces(item.size) - old[item.path]) for item in plan.changed) + max(old.values(), default=0)
         if need and need + SPARE > free:
             self.report.check("room on the drive", f"{size_words(need + SPARE)} for this run", f"{size_words(free)} free", False)
             raise Refused

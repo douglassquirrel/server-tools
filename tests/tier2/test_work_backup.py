@@ -473,7 +473,7 @@ def test_too_little_room_is_refused_before_anything_is_copied(box, capfd):
 MIB = 1024 ** 2
 
 
-@pytest.mark.parametrize("free, code", [pytest.param(64 * MIB + 5 * 4096, 0, marks=pytest.mark.xfail(strict=True, reason="waiting for the code")), (64 * MIB + 5 * 4096 - 1, 3)])
+@pytest.mark.parametrize("free, code", [(64 * MIB + 5 * 4096, 0), (64 * MIB + 5 * 4096 - 1, 3)])
 def test_changed_files_need_what_they_grow_by_and_the_biggest_old_copy_once(box, capfd, monkeypatch, free, code):
     for name in ("a", "b"):
         box.write(f"data/work/film/takes/{name}", "x" * 4096)
@@ -486,7 +486,6 @@ def test_changed_files_need_what_they_grow_by_and_the_biggest_old_copy_once(box,
     assert run() == code
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_disk_s_own_lost_and_found_is_not_named(box, capfd):
     (box.root / "data/work/lost+found").mkdir()
     assert run("--new-drive", "--dry-run") == 0
