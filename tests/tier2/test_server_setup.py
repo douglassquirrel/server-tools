@@ -253,8 +253,7 @@ def test_inspect_ends_well_on_a_server_with_no_data_folder():
 
 
 def test_help_says_what_215_216_and_220_mean_now(capfd):
-    with pytest.raises(SystemExit):
-        setup("--help")
+    assert setup("--help") == 0
     out = capfd.readouterr().out
     assert "\n  215  update: the upgrade failed (the message says whether the hold was put back)\n" in out
     assert "\n  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted; the message says whether the hold was put back)\n" in out
