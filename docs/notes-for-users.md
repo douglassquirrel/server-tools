@@ -1,0 +1,347 @@
+# Notes for users: 6 to 16 December 2026
+
+What changed for those who use the commands, moved here from the README word for word. The newer notes are in the [README](../README.md#notes-for-users).
+
+- 6 December 2026: `card` is new; `card status --json` added the same day.
+- 6 December 2026: `after-job` is new.
+- 7 December 2026: `after-job` holds up across a lost connection and a sleeping Mac: time asleep no
+  longer counts towards `--give-up`; it says when the connection is back and each hour that it is
+  still waiting; giving up says the server may still be running; it keeps the Mac from idle sleep
+  itself; a server's `card` too old for `status --json` is named as such. Its output has new lines,
+  and the first "waiting" line now comes once the server has answered.
+- 7 December 2026: `server-card` is new. `card` gains `reserve --wait` (queued reservations), `release --who`
+  and `--free`, `usage`, and FREE and MEMORY in `card.conf`; a reservation by another name is now refused
+  with a pointer to `--wait`, and `status` shows reservations waiting and the card's memory. The server's
+  `card` must be brought up to date for `server-card`. `after-job` and `server-card` read
+  `SERVER_TOOLS_SETTINGS` when `--settings` is not given.
+- 8 December 2026: `server-run` is new. It reads `SERVER_TOOLS_SETTINGS` as the others do. It does
+  not yet copy files or list a server's folder, pass its own standard input on, or take a time limit.
+- 8 December 2026: `server-run` gains `--args PROGRAM [ARG...]`, each word sent to the server as given,
+  and `--stdin`, which passes its own standard input on to the command.
+- 8 December 2026: `card status` and `card wait` no longer crash on a job taken off the queue before it
+  started (when card itself was stopped while it waited): it is listed as "taken off ... before it started".
+- 8 December 2026: `server-copy` is new, and temporary: `put` and `get` by tar over ssh, with no
+  progress; a fuller one is to replace it.
+- 8 December 2026: `server-copy put` no longer sends macOS's extended attributes or its hidden `._`
+  files, so the server's tar no longer warns about them.
+- 8 December 2026: every `card` job outlives the connection that started it: a hang-up, or output
+  that can no longer be written, no longer stops `card run` (a hang-up used to be exit 124). Each
+  job's output is kept in `output/N.log` in card's folder. `card wait N` now exits with the code
+  `card run` gave the job (it used to exit 0 for any ended job), 127 for a job whose `card run` had
+  gone; `--output` prints the kept output. `card stop N [--who NAME]` is new (exit 128 for the job).
+  `server-card` passes `stop` on. The server's `card` must be brought up to date for these.
+- 8 December 2026: `server-run` takes `--server NAME` in place of the NAME argument, as `server-copy`
+  and `server-card` do; with `--args`, the name may be left out when the settings file has only one
+  server. NAME as the first argument works as before.
+- 8 December 2026: `card-view` is new. A server in the settings file may have a `processes` line,
+  which `card-view` uses and the other tools leave alone.
+- 9 December 2026: `card-view` reads the settings file at every look, so it follows the server to a new
+  address after a stop and start, and explains on the page when the server cannot be reached.
+- 9 December 2026: `card run --name TEXT` gives a job a short name, shown with its number wherever card
+  speaks of it (`job 1 "edit-video test" (film)`), in `status --json` as `name`, and in `card-view`.
+  Optional for now, to become required: give your jobs names. The server's `card` must be brought up to
+  date for it.
+- 9 December 2026: `card run` refuses a job without `--name` (exit 2). The server's `card` must be
+  brought up to date for it; jobs sent without a name are then refused there.
+- 9 December 2026: `server-run --timeout DURATION` stops a run still going at that limit, exit 126. Written by
+  Miao through local-model-tools' `lmt-code` (write, then two mending rounds), checked on the server, read here.
+- 9 December 2026: when ssh cannot connect, `server-run` says why in a line of its own after ssh's: the host key
+  does not match known_hosts, or the server cannot be reached. The exit code is still 255; the log entry ends
+  `unfinished: host key does not match` or `unfinished: cannot reach the server`. Written by Miao through
+  `lmt-code` (write, one mending round), read and tightened here.
+- 9 December 2026: the test suite no longer reads the settings file named by a `SERVER_TOOLS_SETTINGS` set in
+  your shell.
+- 9 December 2026: `server-copy` says how far a copy has got on stderr, at most once a second (`N files, B bytes so
+  far`); stdout is unchanged. Written by Miao through `lmt-code` (write, two mending rounds), finished here.
+- 9 December 2026: `server-copy ls SERVER_FOLDER` lists the files in a server folder (size, UTC time, name; `--json`
+  for a list of objects). An unknown verb now says `is not put, get or ls`. Written by Miao through `lmt-code` (write,
+  one mending round).
+- 9 December 2026: `server-run`'s message when the log stops taking lines once a run has started now says that the run
+  went on and its exit code is the command's own (it used to read like the exit-124 refusal); the message for a
+  server missing a key names every key a server may have. Written by Miao through `lmt-code` (one mending round).
+- 9 December 2026: `server-card`, `server-copy`, `after-job` and `card-view` refuse an empty path in the settings file
+  (`log =`, `key =`): it used to be taken as the settings file's own folder.
+- 9 December 2026: `server-run` reads its settings with the same reader as `server-card`, `server-copy` and `after-job`.
+  Its exit codes are unchanged (121 settings, 122 server refused, 123 key), but the words of those refusals are now
+  the shared ones, naming the settings file (`there is no server 'nope' in the settings file: it has gex`); ssh also gets
+  `-o ConnectTimeout=30`, so a server that does not answer is given up after 30 seconds; keys are read in any case
+  (`Address` is `address`); and a `card`, `stop` or `state` command that cannot be split into words is refused, as
+  the other tools refuse it. Written by Miao through `lmt-code` (one mending round).
+- 9 December 2026: `card` ends what a job leaves running in its process group when the job ends, and says so (see
+  "A job leaves nothing behind"). The server's `card` must be brought up to date for it. Written by Miao through
+  `lmt-code` (two mending rounds).
+- 9 December 2026: `vmiao-server` is new. Every tool's settings reader now takes a server's `aws_instance`,
+  `aws_region`, `aws_secret` and `hourly_cost` lines, and names them among the keys a server may have.
+- 9 December 2026: `vmiao-server` adds `allow-stop` and `stop --unattended` (an OK given ahead for one stop),
+  `stop-after JOB` (the server stops itself after a job on its card, with the OK) and `firewall` (reads only). `card`
+  adds `stop-after` and `cancel-stop`, and two optional settings, `SHUTDOWN` and `SHUTDOWN_CANCEL`; `card status
+  --json` gains `stop_after`, and an unknown setting's message names the two new ones. Nothing changes for a
+  `card.conf` without them. Not yet tried against the real server or AWS.
+- 10 December 2026: `card` takes an optional setting `SERVICES` (a folder of service files) and a new verb,
+  `services` (and `services --check NAME`), which lists and checks them and starts nothing; exit code 129 is new. An
+  unknown setting's message names SERVICES too. Nothing changes for a `card.conf` without it. Written by Miao through
+  `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
+- 10 December 2026: `vmiao-server` keeps its last known state in `aws-server-state-NAME.json` beside the settings file,
+  for anyone to read with no AWS key (see "The last known state"). Nothing else changes; a file that cannot be
+  written is said and passed over.
+- 10 December 2026: `server-card` passes on two more of card's verbs, `services` (and `services --check NAME`) and
+  `cancel-stop`, which the server's card has had since db5eb2d. Written by Miao through `lmt-code` (one mending round).
+- 10 December 2026: `card run` takes `--uses NAME` and `--keeps NAME` (services; checked, kept on the job and shown,
+  nothing started yet); `status` shows them on a job's line. Nothing changes for a job naming neither. Written by
+  Miao through `lmt-code` (two mending rounds); the server's `card` must be brought up to date for it.
+- 10 December 2026: `card reserve` takes `--after-current`: a reservation that waits for the job running to end,
+  stopping nobody, and begins then (see "card reserve and card release"). Plain `reserve` is unchanged. Written by
+  Miao through `lmt-code` (one mending round); the server's `card` must be brought up to date for it.
+- 10 December 2026: `server-up` is new: it says whether a server answers over ssh, with no AWS key (see
+  "server-up"). Written by Miao through `lmt-code` (two mending rounds), the first in local-model-tools' blocks format.
+- 10 December 2026: before a job starts, `card run` stops the loaded services it neither uses nor keeps (with a
+  SERVICES folder in card.conf); a STOP that fails refuses the job with exit 130. Written by Miao through `lmt-code`.
+  The server's `card` must be brought up to date for it.
+- 10 December 2026: with a SERVICES folder in card.conf, `card status` gains a line saying what is loaded on the card
+  (`Loaded: alpha since 07:52Z (job 5).`, or `Loaded: nothing.`), and `--json` gains `loaded`. Nothing changes
+  without SERVICES. Written by Miao through `lmt-code` (first round, as written).
+- 10 December 2026: `vmiao-server let-me-in` is new: with an OK, it lets the Mac in on the server's ssh port from the
+  network it is on, and takes off the rules it added before (see "let-me-in"); exit code 183 is new. `firewall`'s
+  line for a Mac kept out now names it. The AWS key needs leave to change security groups for it. Not yet run
+  against AWS.
+- 10 December 2026: a service file may say `WAIT=` (how long card waits for it to answer once started; 10m if not
+  given); `services --json` gains `wait`, and an unknown key's message names WAIT. Nothing is started yet. Written
+  by Miao through `lmt-code` (one mending round). The server's `card` must be brought up to date for it.
+- 10 December 2026: `card run` now starts the services a job names with `--uses` (each one not already answering) and
+  waits for its HEALTH, before the job's command; one that will not start or answer refuses the job with exit 130. A
+  job's `--limit` now counts from its own command, not from when its turn came. Nothing changes for a job naming no
+  service. Written by Miao through `lmt-code` (two tasks, one mending round). The server's `card` must be brought up
+  to date for it.
+- 10 December 2026: `card-pause` is new: the server's owner takes the card without stopping anyone, makes the time
+  longer (`--more`) or ends it (`--end`), and sees the picture in plain words (see "card-pause"). It needs the
+  server's card to have `reserve --after-current` (since 49ea924). Written by Miao through `lmt-code` (one mending
+  round). Not yet run against the real server.
+- 10 December 2026: a server's section in the settings file may have `install = FOLDER`, an absolute folder on the
+  server that is server-tools' own, for `server-card install` (being built); the messages that list a server's keys
+  now end `hourly_cost and install`. Nothing changes for a settings file without it. Written by Miao through
+  `lmt-code` (first round, as written).
+- 10 December 2026: `server-card install` is new: it puts this checkout's card onto the server, into a new folder
+  under the server's `install` folder, and switches `current` to it (see "server-card install"); exit code 144 is
+  new, and the list of verbs in a refusal now ends `and install`. Written by Miao through `lmt-code` (two mending
+  rounds). Not yet run against the real server.
+- 10 December 2026: `card status` starts with `Installed: server-tools ID (WHEN).` when card was put on the server by
+  `server-card install` (it reads the INSTALLED file beside its code), and `--json` gains `installed`. Nothing changes
+  for a card without that file. Written by Miao through `lmt-code` (one mending round).
+- 10 December 2026: `server-card install --commit REF` installs an older (or any) commit of the checkout, the way
+  back when a new card misbehaves. install's other refusal now reads `install takes only --dry-run and --commit REF`.
+  Written by Miao through `lmt-code` (one mending round). Not yet run against the real server.
+- 10 December 2026: `vmiao-server let-me-in`'s dialog says "Remove" and names each old rule by its address and when it
+  was added ("... that lets in 203.0.113.5, added yesterday at 19:30 UTC?"); its lines say "to remove" and "removed"
+  where they said "to take off" and "took off".
+- 10 December 2026: the settings file may have `[owners SERVER]` sections, naming each project's own folders on that
+  server (for removing files, being built); a section of another name is refused with words that now end `[project],
+  [server NAME] and [owners NAME]`. Nothing changes for a settings file without one. A card-view or other command
+  started before this change refuses such a section until it is started again. Written by Miao through `lmt-code`
+  (one mending round).
+- 10 December 2026: `server-copy --who PROJECT rm SERVER_PATH...` is new: it removes a project's own files and
+  folders on the server, only inside the folders `[owners SERVER]` names as its own (see "server-copy"); exit codes
+  158 and 159 are new, and 155 covers a path to remove. The refusal of an unknown verb now ends `put, get, ls or rm`;
+  `ls` with `--replace` or `--dry-run` is refused with words of its own for each. Written by Miao through `lmt-code`
+  (copyremove.py: two mending rounds; the verb: first round, form tidied here).
+- 10 December 2026: `server-copy --remove --who PROJECT get ...` is new: it removes what it copied on the server once
+  the copy is checked at both ends. `--who` with `put`, `ls`, or `get` without `--remove` is now refused with the words
+  `--who is for rm and get --remove`. Written by Miao through `lmt-code` (first round, as written).
+- 10 December 2026: `server-copy ls` lists folders too, their names ending `/`, with the bytes below each and the
+  latest change below each; `--json` entries gain `kind` (and a folder `files`). A reader of `ls`'s lines that took
+  every line for a file must now pass over lines ending `/`. Written by Miao through `lmt-code` (one mending round).
+- 10 December 2026: a project's own folder on a server is now `PROJECTS/PROJECT`, by convention, PROJECTS being the
+  server's new `projects` setting (`projects = /data/work`); `rm` and `get --remove` act only inside it. The
+  `[owners SERVER]` section of earlier this evening is gone: a settings file with one is refused again, and the words
+  for an unknown section end `[project] and [server NAME]` once more. Messages listing a server's keys now end
+  `hourly_cost, install and projects`. A card-view started before this change refuses a `projects` line until it is
+  started again. Written by Miao through `lmt-code` (four tasks, first round each).
+- 11 December 2026: `server-card install --who PROJECT --checkout FOLDER` is new: it installs another project's
+  committed checkout into its own folder on the server, `PROJECTS/PROJECT/current` (see "Another project's
+  checkout"). install's other refusal now reads `install takes only --dry-run, --commit REF and --who PROJECT
+  --checkout FOLDER`, and `--help` lists both forms. Nothing else changes for `server-card install` alone. Written by
+  Miao through `lmt-code` (two mending rounds). Not yet run against the real server.
+- 11 December 2026: card's service files may have `ENDPOINT=`, `MODEL=` and `CONTEXT=` (see "card services");
+  `card services --json` gives `endpoint`, `model` and `context` for every service, null where not given, and the
+  words for an unknown setting now end `NEEDS, WAIT, ENDPOINT, MODEL and CONTEXT`. Nothing changes for a file without
+  them. Written by Miao through `lmt-code` (two mending rounds). On the server since 11 December 2026, 10:59Z.
+- 11 December 2026: `server-card install` alone takes server-tools' own folder on the server from the `projects`
+  setting, `PROJECTS/server-tools`, as for any project; the `install` line is no longer read (a server without one is
+  no longer refused; one without `projects` is, 140). On aws the folder is the same, `/data/work/server-tools`, so
+  nothing moves. Written by Miao through `lmt-code` (first round, as written).
+- 11 December 2026: the `install` key is gone from the settings file: a server's section with an `install` line is
+  refused as an unknown key, and the words listing a server's keys end `hourly_cost and projects`. Take the line out
+  of your settings (the shared settings' was taken out the same moment). A card-view started before this change must
+  be started again. Written by Miao through `lmt-code` (first round, as written).
+- 11 December 2026: `server-card install` (both forms) leaves nothing in a new release that its group or others can
+  write: before, files came out 664 and folders 775, and card refused service files installed that way. A release
+  installed before this change keeps its modes: install a new commit to get one without. Written by Miao through
+  `lmt-code` (one mending round, for length).
+- 11 December 2026: a service's START, STOP or HEALTH that outruns its limit is now killed with everything it started
+  (its whole process group), not only its own process; each runs in a session of its own. A command that ends in time
+  leaves what it started running, as before: a START that starts a server and returns is unchanged. Written by Miao
+  through `lmt-code` (first round, as written).
+- 11 December 2026: while card waits for a service it started to answer, `card stop` on the job, or SIGTERM or SIGINT
+  to its `card run`, now ends the wait within 2 seconds: card runs the service's STOP and refuses the job (130),
+  `stopped by card stop while waiting for NAME to answer` (or `by SIGTERM`). Before, nothing could end it until the
+  service's WAIT ran out. Written by Miao through `lmt-code` (first round; a blank line's spaces tidied here).
+- 11 December 2026: card has a long-jobs window (bernstein's Request 61): `LONG_WINDOW=HH:MM-HH:MM` in card.conf
+  (UTC), `card window open|close` (the owner only), a job's size (its limit plus the WAIT of services it uses that are
+  not loaded), and `card status` showing the window and why a job is held. Jobs are now ranked short or long by their
+  size, not their limit alone: a short job that uses a service that is not loaded may now count as long. Without
+  LONG_WINDOW nothing else changes. See "card window and the long-jobs window". Written here, not by Miao (PLAN.md,
+  Settled 82). Not built yet: `card run --detach`, and `card run --dry-run` saying whether a job would be held.
+- 11 December 2026: before card starts a service a job uses, it checks the service's NEEDS (`86G`, `512M`) against
+  the card's free memory, read from card.conf's MEMORY (`USED MiB, TOTAL MiB`). Too little free: card waits up to 30
+  seconds for memory to be given back, then refuses the job (130, `NAME needs 86G and the card has 12.3G free`) and
+  starts nothing; a NEEDS over the whole card is refused at once. A NEEDS that is not a size, or a MEMORY that cannot
+  be read, is not checked, and card says so. Without NEEDS or MEMORY nothing changes. Written by Miao through
+  `lmt-code` (two mending rounds; imports and indentation tidied here).
+- 11 December 2026: while card waits for a service it started to answer, a HEALTH that exits 3 means the service is
+  down: card stops waiting at once, runs its STOP and refuses the job (130, `NAME's HEALTH says it is down`). Any other
+  exit but 0 is still "not yet"; elsewhere (before starting, and to see what is loaded) 3 is only "not answering".
+  A HEALTH that never exits 3 works as before. Written by Miao through `lmt-code` (first round, as written).
+- 12 December 2026: `card run --expect DURATION`, the time a job is expected to take, at most its `--limit` (which
+  stays its ceiling). card counts a job short or long, ranks it and holds it for the long-jobs window by its expected
+  time, not its limit: a clip with `--limit 10m --expect 2m` is short. `card status` and `--dry-run` show it; a job that
+  runs past it goes on to its limit and its ending line says `over its expected 3m`. Without `--expect`, nothing
+  changes. Written by Miao through `lmt-code` (four tasks; one docstring shortened here).
+- 12 December 2026: every command but server-run checks, before it contacts the server, that the server in the
+  settings file has a `card` line, a `projects` line, and the four AWS lines all or none, and refuses with one line
+  naming the file, the server and the line to add (each command's own exit code for wrong settings: server-copy 150,
+  server-card and card-pause 140, card-view 160, vmiao-server 170, after-job 120). So a line missing for a task's last
+  step stops it at its first. server-run checks only its own lines, as before. Written by Miao through `lmt-code`
+  (one mending round). (film-director-tools' Request 08; a check-only command, `server-settings check`, is to come.)
+- 12 December 2026: `vmiao-server stop` takes a server with no `card` or `projects` line: it says each such line on
+  stderr (`... has no projects line (not needed to stop the server): add one`) and stops the server as usual, so a
+  server can always be stopped. Every other verb still refuses it.
+- 12 December 2026: card reads card.conf each time it looks at the queue, so a change to SHORT or LONG_WINDOW counts
+  at once for every `card run`; before, each kept the settings it started with, and after a change the older and newer
+  ones could each wait for the other. And a long job that can be stopped gives way to a short one while its service is
+  still starting, not only once its command runs. Both count only for `card run`s started after the install. Written
+  here, not by Miao, at Squirrel's word (PLAN.md, Settled 98).
+- 12 December 2026: a new command, `server-settings check`, checks the settings file as every tool does, contacting
+  nothing: one line per server when all are right, else the first refusal (exit 190, 191 or 192). Call it at the start
+  of a long task. See "server-settings". Written by Miao through `lmt-code` (no mending round).
+- 12 December 2026: a plain `server-copy get` takes a server with lines missing that only other steps need (`card`,
+  `projects`, the AWS lines): it says each on stderr (`... (not needed to copy files home): add one`) and copies as
+  usual, so results can always be copied home. `get --remove`, `put`, `ls` and `rm` still refuse. Written by Miao
+  through `lmt-code` (one long line wrapped here).
+- 12 December 2026: card-view gives the running job's expected end (`expected to end at 08:02Z`) and, past it, how far
+  over it is (`2m over its expected 3m`); each job's line already gave its expected time beside its limit. Restart a
+  card-view started before 06:14Z on 12 December to see either. bernstein's Request 65; written by Miao through
+  `lmt-code` (one long line wrapped here).
+- 12 December 2026: `card status --json` gives `short`, card.conf's SHORT in seconds, and a `short` (true or false) on
+  the running job and each waiting one, as card itself counts it; a program watching the card need not keep its own
+  copy of SHORT. The text form is unchanged. bernstein's Request 68; written by Miao through `lmt-code` (one mending
+  round). On aws from its install (see the diary).
+- 12 December 2026: a new command, `server-setup`, phase 1 of the machine set-up: `inspect`, `check [--card TEXT]` and
+  `baseline --out FOLDER`, each reading only (see "server-setup"). Written by Miao through `lmt-code` (two mending
+  rounds; one long line wrapped here).
+- 12 December 2026: `server-setup check` says whether the kernel the server boots next has the NVIDIA module of the
+  running driver's version (FAIL if not: a reboot would leave the card without its driver). Written by Miao through
+  `lmt-code` (no mending round; long lines wrapped here). local-llm-trial's suggestion.
+- 12 December 2026: a job's size counts how long each service it uses took to answer at its last start, in place of
+  the service's WAIT (the longest card waits), so a short job from a cold service that answers in seconds (ComfyUI)
+  is no longer counted long and held for the long-jobs window. A service card has never seen start still counts its
+  WAIT. film-director-tools' Request 13; written by Miao through `lmt-code` (two tasks, no mending round).
+- 12 December 2026: `server-setup hold status|on|off [--dry-run]`: holds the NVIDIA driver and the packages that pull in
+  the kernel the server boots next, and writes its own apt file so that unattended-upgrades leaves them alone; `hold
+  off` undoes exactly that. New codes 206, 207, 208 (see "server-setup"). Written by Miao through `lmt-code` (two
+  tasks: three rounds, two of them mending, then one round; lint tidies here). Tried on a throwaway Ubuntu machine;
+  on vmiao, held since 19:16Z (14 packages and our file).
+- 12 December 2026: `server-setup driver list` and `driver install [--driver NAME] [--dry-run]`: the NVIDIA drivers
+  Ubuntu offers the server, and one installed Ubuntu's own way, only with the hold off, the card idle and an OK in a
+  dialog on the Mac. New codes 209 to 214. `--help` now says what server-setup does (no longer "Read a server").
+  Written by Miao through `lmt-code` (two tasks: three rounds, two of them mending, then one round; one long line
+  wrapped here). Tried on aws reading only, and on a throwaway Ubuntu machine; no real install yet.
+- 13 December 2026: `server-setup update [--dry-run]`: the deliberate update. With the card idle and an OK in a
+  dialog, it lets the hold go, makes the full upgrade, checks the next kernel has the driver's NVIDIA module, puts the
+  hold back, reboots and waits for the server to come back, then reads it again. New codes 215 to 218; 212 and 213 now
+  cover `update` too. Written by Miao through `lmt-code` (two tasks: three rounds, two of them mending, then two rounds,
+  one of them mending; one long line wrapped here). Tried for real on a throwaway Ubuntu machine, and on aws (13
+  December, 02:02Z: 12 packages, back on 7.0.0-1021-aws with driver 595.112.07, `check passed (5 of 5)`).
+- 13 December 2026: **server-setup no longer takes a flag from its first letters**: `--dry` for `--dry-run`, `--sett`
+  for `--settings` and the like are refused (exit 2). Write each flag in full.
+- 13 December 2026: `server-setup log status|on|off [--dry-run]`: a command log kept on the server itself, tlog for
+  people at a terminal and auditd for every program started, with an OK in a dialog for `log on`; every tool here
+  runs through it unchanged, and Ubuntu's message of the day is turned off for ssh sessions while it is on. New codes
+  219 to 223. Written by Miao through `lmt-code` (three tasks: three rounds, two of them mending, then three rounds, the
+  second tidied here, then one round). Tried for real on a test machine (on, a recorded session, the logs read, off),
+  and turned on for aws on 13 December 2026, 09:54Z.
+- 13 December 2026: **`server-copy home`** is new: copies results home with rsync, bringing only what changed and
+  finishing a cut file, with `--exclude` and `--check`; new codes 160 to 162. `get` is unchanged. **server-copy no
+  longer takes a flag from its first letters** (`--dry` for `--dry-run` is refused, exit 2), and its flags may now come
+  after the verb. Written by Miao through `lmt-code` (two tasks: two rounds, one of them mending, then one round).
+- 13 December 2026: **after-job copies by rsync** (`--copy`), as `server-copy home` does: a copy run again brings only
+  what changed, and one cut by a lost connection carries on; the server needs rsync (Ubuntu has it). Its line is now
+  `copied PATH to LOCAL: 3 files came, 20 bytes.` (what came, not all that is there), and a failed copy gives rsync's
+  words, still exit 125. `--exclude` takes rsync's patterns (`*.safetensors` as before). A `--copy` server path not
+  given from `/`, or a LOCAL_FOLDER that is a file, is refused at the start (exit 2); **no flag is taken from its first
+  letters** (`--card` for `--card-job` is refused). Written by Miao through `lmt-code` (two tasks, one round each).
+- 13 December 2026: **server-setup's offline kit** is new: `block on|keep|off|status|report`, `names
+  start|stop|report` and `freeze`, for offline tests (see "The offline kit"); new codes 224 to 230. The other verbs are
+  unchanged. Written by Miao through `lmt-code` (six tasks, two or three rounds each).
+- 13 December 2026: `server-copy home` and after-job's `--copy` read **GNU rsync's** count of what came (`bytes`, and
+  numbers with commas) as well as the Mac's own rsync's, so the count stays right if GNU rsync (Homebrew's) is ever the
+  one on PATH. Nothing else changes. server-setup's code is split in two (`serverfacts.py` holds its read-only phase's
+  commands and judging); what it does and says is unchanged. Written by Miao through `lmt-code`.
+- 13 December 2026: **`server-job`** is new: a long run on a server that holds no card, started as a systemd unit
+  of its own, watched, waited for and stopped from the Mac (see "server-job"). Written by Miao through `lmt-code` (three
+  tasks, two or three rounds each).
+- 13 December 2026: **card refuses a START whose NEEDS, with the loaded services', pass the card's whole memory**
+  (130, each service named with its NEEDS), besides its check of the memory free; `card services` ends with the
+  loaded services' NEEDS and their sum, and `--json` has `loaded`. Installed on aws at 23:10Z. Two of its three
+  parts were written here, not by Miao, while the card was in use.
+- 14 December 2026: **`server-job --here`** runs server-job on the server itself, with no ssh and no settings file,
+  for a program there that starts and watches runs with no Mac (see "server-job --here"). The same units and files as
+  from the Mac. Without `--here` nothing changes. `server-card install` now sends `server-job` too; installed on vmiao
+  at 02:27Z (9f191ab581f5). Written by Miao through `lmt-code` (three tasks, one round each).
+- 14 December 2026: **card says so when its user may not read or write the queue folder** (131: `cannot write the
+  queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner`), in place of a Python
+  traceback; a `state.json` it may not read is no longer met with the advice to move it aside. Not yet installed on
+  aws. Written by Miao through `lmt-code` (two tasks).
+- 14 December 2026: **`SCOPE=yes` in card.conf** runs each service's START in a systemd scope of its own
+  (`systemd-run --scope --unit=card-service-NAME`), so a service is ended only by its STOP, never by the end of the
+  unit or ssh session of the card run that started it (two shared services died so on aws that morning). Without the
+  line, nothing changes. And the check of the loaded services' NEEDS counts only services whose HEALTH answers, so one
+  that died unseen no longer refuses a START. Service files need no change. Written by Miao through `lmt-code` (two
+  tasks, one round each).
+- 14 December 2026: `card run` starts a job's services in the order the job names them (`--uses A --uses B` starts A, then
+  B), not in name order as before, so one job can name a service that must be up before another starts. A job naming one
+  service, or services already answering, sees no change. Written by Miao through `lmt-code` (task 86, one round).
+- 15 December 2026: **card's record of loaded services no longer outlives the machine.** A service whose `since` is before
+  the machine's last boot (now minus `/proc/uptime`) cannot be running, so `card status` (also `--json`) leaves it out, and
+  the next command that changes card's state takes it off the record. After a stop and a start, `Loaded:` says `nothing`
+  until a job loads something again. A service that began at the boot itself or later stays; a machine whose uptime cannot
+  be read changes nothing; no HEALTH is asked. A service that dies while the machine stays up is not caught by this.
+  Written by Miao through `lmt-code` (task 87, one mending round).
+- 15 December 2026: **`server-card install` sends only the files that changed** since the release now live (Request 23 from
+  film-director-tools: a 23 MB release took three minutes over a slow link, whatever the change). The server hard-links the unchanged
+  files from the live release, so each release is still a whole folder and nothing old is deleted; a one-line change now sends one
+  small file. The usual `installed` line is the same, with one line before it saying how many files were sent. No new flag; the
+  full send happens when nothing usable is live (none, no `INSTALLED`, another project's) or the answer cannot be read. Written by
+  Miao through `lmt-code` (tasks 88a and 88b, two mending rounds and one).
+- 16 December 2026: **`aws-server` is now `vmiao-server`** (the factory's word for the rented server is "virtual Miao"). The
+  verbs, flags, exit codes and settings are unchanged; the command's messages begin `vmiao-server:`, and its dialogs say
+  "virtual Miao" where they said "the AWS server". The files it writes keep their names (`aws-server-state-NAME.json`,
+  `aws-server-DATE.log`, `aws-server-stop-allowed.json`, `aws-server-last-code`) so that what reads them keeps working, and a
+  firewall rule whose description starts `aws-server let-me-in` is still taken as the command's own (new rules start
+  `vmiao-server let-me-in`). The server is now named `vmiao` in the shared settings file (it was `aws`): `--server aws` becomes `--server vmiao`, and the state file is `aws-server-state-vmiao.json`. Words written by Miao through `lmt-code`
+  (tasks 90a, 90b, 90c, 91 and 92).
+- 16 December 2026: **`server-setup memlog start|stop|report`** (new): records main memory, swap and the card's memory every
+  5 seconds through a test window, with the peaks and what the kernel killed for lack of memory (see "The offline kit").
+  The refusals of `--minutes` and `--out` now name memlog as well (`--minutes is for block on, names start and memlog
+  start`; `--out is for block report, names report and memlog report`). Exit 228 now also covers `memlog`. Its first real run
+  was through a 2 h 50 min window on virtual Miao (16 December 2026): 2019 samples, main memory in use peaked at 80,237 MiB
+  (of 124 GiB), no swap, the card's memory at 96,972 MiB, nothing killed.
+- 16 December 2026: **`server-setup hold` also holds snapd's automatic refreshes** (Squirrel: "yes it should"), on a server that has
+  `snap`: `hold on` runs `snap refresh --hold=forever`, `hold off` runs `snap refresh --unhold`, and "hold complete" now needs the
+  refreshes held: its words become `hold complete (7 of 7 held, our file, and the snap refresh hold)`. A server with no snapd is as
+  before. Exit codes unchanged. Run `server-setup hold on` again on a server you set up earlier to add it.
+- 16 December 2026: **card turns linger on before it starts a service in a scope** (`SCOPE=yes`): a service started by tmux ended
+  about ten seconds after the last ssh session of its user unless that user lingers (`loginctl enable-linger`; it was how ComfyUI died).
+  Before a service's START card asks `loginctl show-user UID --property=Linger --value`; if it is not `yes`, card turns it on and says so
+  (`loginctl disable-linger UID` undoes it); if it cannot, it says so and starts the service all the same. No loginctl: nothing is done
+  or said. Tried on virtual Miao on 16 December 2026 with linger switched off for root: card said `linger was off for 0: turned it on,
+  so a service's tmux panes outlive the ssh sessions`, started a test service, and its tmux session was still there 20 seconds after the
+  last ssh session ended. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
