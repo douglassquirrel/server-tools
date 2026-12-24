@@ -66,7 +66,8 @@ def test_a_card_that_has_never_run_a_job_has_no_state_and_no_log():
 
 
 @pytest.mark.parametrize("bad", ['{"kind": "job", "who": "fi', "[]", "7", '{"kind": "job", "who": "film", "id": 9}',
-                                 '{"kind": "job", "who": "film", "id": 9, "from": "noon", "to": 5}'])
+                                 '{"kind": "job", "who": "film", "id": 9, "from": "noon", "to": 5}',
+                                 '{"kind": "job", "who": "film", "from": 3, "to": 5}'])
 def test_a_line_that_cannot_be_read_is_left_out_and_counted(bad):
     answer = hoursread.read_answer(answer_text(usage=usage_text(USES[0]) + bad + "\n" + usage_text(USES[1])), FOLDER)
     assert (answer["uses"], answer["unread"]) == ([USES[0], USES[1]], 1)
@@ -90,7 +91,7 @@ def test_a_card_folder_or_log_that_cannot_be_read_is_refused():
     assert refusal(answer_text(state="@@unreadable@@")) == said
 
 
-@pytest.mark.parametrize("boots", ["", "[]", "No journal files were found.", '[{"index": 0}]'])
+@pytest.mark.parametrize("boots", ["", "[]", "No journal files were found.", '[{"index": 0}]', '[{"first_entry": "x", "last_entry": 5}]'])
 def test_a_journal_that_lists_no_start_is_refused(boots):
     assert refusal(answer_text(boots=boots)) == "its journal lists no start of the machine: may this user read the journal there?"
 
