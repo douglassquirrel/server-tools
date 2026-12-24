@@ -1272,7 +1272,7 @@ and from the Mac, `server-job status --who server-tools --name here-b` said `ser
 ## leak-check
 
 `sudo ./leak-check search < FILE` looks for words anywhere on this machine (its disks, what is kept in memory, swap, the journal); `sudo ./leak-check written` says what was written since the start to the disks that are kept. At the machine itself; the words
-are never arguments. The options, what is looked at and what is not, and the exit codes: [docs/leak-check.md](docs/leak-check.md).
+are never arguments. `sudo ./leak-check watch --only-in FOLDER -- COMMAND` runs a command and names every path that it wrote elsewhere, also what it deleted again. The options, what is looked at and what is not, and the exit codes: [docs/leak-check.md](docs/leak-check.md).
 
 ## cleanroom
 
@@ -2279,6 +2279,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 24 December 2026: **`leak-check watch --only-in FOLDER -- COMMAND` is new**: it runs a command and names every path that it wrote outside the folders given, also what it deleted again, which `search` cannot see. See [docs/leak-check.md](docs/leak-check.md).
 - 24 December 2026: **Ctrl-Z does nothing to `work-backup` while it runs**, so the drive is never left open by a paused run. **With an older release:** "Stopped" or "suspended" after Ctrl-Z means paused, and the drive is still open: type `fg` and let it end.
 - 24 December 2026: **`work-backup --allow-deletions` can make room on a full drive**: it lists the files and asks first, and looks at the room after. If there is still too little, it ends with 4, as files were taken off. With `--dry-run` it counts the room that the deletions would make.
 - 24 December 2026: **`work-backup` says "gone from the machine" and "this file is lost" only after a look at the machine.** A file that is no longer in a list, whose list has a wrong line, or that `NEVER=` bars now is "not among what is copied now". The question before a deletion says how many of the files are gone from the machine; it no longer says "They are nowhere else".

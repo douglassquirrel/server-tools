@@ -17,7 +17,7 @@ import zipfile
 from collections import namedtuple
 from getpass import getpass
 
-from servertools import leaksearch
+from servertools import leaksearch, leakwatch
 
 ROOT = ""                    # before every path that is read: "" but in tests
 WORD = re.compile(r"[A-Za-z0-9_-]{8,64}")
@@ -32,19 +32,22 @@ NOTED = 5                    # how many files that could not be unpacked are nam
 DESCRIPTION = """\
 leak-check search [--not-in FOLDER]... [--raw DEVICE]...
 leak-check written [--not-in FOLDER]...
+leak-check watch --only-in FOLDER [--only-in FOLDER]... -- COMMAND [ARGUMENT]...
 
 search   Is a word anywhere on this machine? Looks in every disk of it, in memory kept as files (/tmp, /run, the layer over a read-only disk), in swap and in the journal, at the
          names and in the files, packed ones too. The words are never arguments: the command log and sudo would write them down, and they would then be found. Type one when asked,
          or give a file of them, one a line: sudo leak-check search < FILE
 written  What was written since the machine started to the disks that are kept.
+watch    Runs a command, and names every path that it, or a program it started, wrote outside the folders given, also what it deleted again, which search cannot see. What a service does
+         for the command (card, a page, the journal) is not seen: look with search as well.
 
 At the machine itself, as root."""
 EXIT_CODES = """\
 exit codes:
-  0  search: the word is nowhere; written: nothing was written
-  1  search: a word was found; written: something was written
+  0  search: the word is nowhere; written: nothing was written; watch: the command wrote only in the folders given
+  1  search: a word was found; written: something was written; watch: the command wrote elsewhere
   2  bad arguments
-  3  search: not complete: something could not be looked at, or the check did not find its own word
+  3  search: not complete: something could not be looked at, or the check did not find its own word; watch: not complete: the command failed, or wrote in a sandbox, or left no record
   4  refused: nothing was looked at"""
 
 Mount = namedtuple("Mount", "place device kind number root")
@@ -384,8 +387,75 @@ def do_written(left_out):
     return 1 if found or unread else 0
 
 
+def _where(path, mounts):
+    """Where a path lies, in words; None for what the kernel shows as files and keeps nowhere."""
+    kind = mounts[max((place for place in mounts if is_in(path, [place])), key=len)].kind
+    if kind == "overlay":
+        return "on a disk or in the layer over it"
+    if kind in NO_FILES:
+        return None
+    return "in memory" if kind in IN_MEMORY else "on a disk"
+
+
+def _really(path):
+    """A path with the links on the way to it followed."""
+    above, name = os.path.split(path)
+    real = os.path.realpath(ROOT + above)
+    top = os.path.realpath(ROOT) if ROOT else ""
+    return os.path.join(real[len(top):] if real.startswith(top + "/") else above, name)
+
+
+def _report_watch(written, code, only):
+    """Say what a command wrote outside the folders given; the exit code."""
+    mounts, folders = read_mounts(), " or ".join(only)
+    real = [(_really(path), often) for path, own, often in written if not own]
+    placed = [(path, _where(path, mounts), often) for path, often in real]
+    kept = [one for one in placed if one[1]]
+    elsewhere = [one for one in kept if not is_in(one[0], only)]
+    unknown = [path for path, own, _ in written if own and not is_in(path, only) and _where(path, mounts)]
+    for path, where, often in elsewhere:
+        say(f"NOT OK: {shown(path, [])}: {where}" + (f", {often} times" if often > 1 else ""))
+    for path in unknown:
+        say(f"NOT KNOWN: {shown(path, [])}: written in a sandbox, whose folders are its own")
+    if elsewhere:
+        if code:
+            say(f"to note: the command ended with {code}")
+        say(f"watch NOT passed: the command wrote {counted(len(elsewhere), 'path')} that {'is' if len(elsewhere) == 1 else 'are'} not in {folders}")
+        return 1
+    if code:
+        say(f"watch NOT complete: the command ended with {code}, so it may not have done all its work; it wrote no file elsewhere")
+        return 3
+    if unknown:
+        say(f"watch NOT complete: {counted(len(unknown), 'path')} of a sandbox may lie anywhere on this machine; the others are in {folders}")
+        return 3
+    say(f"watch passed: all {len(kept)} paths that the command wrote are in {folders}" if kept else "watch passed: the command wrote no file")
+    return 0
+
+
+def do_watch(command, only):
+    """Run a command and say what it wrote outside the folders given; the exit code."""
+    try:
+        record, code = leakwatch.follow(command, ROOT + "/run")
+    except FileNotFoundError:
+        raise Refused("strace is not on this machine: it is in Ubuntu's package strace") from None
+    if not record.count:
+        say("watch NOT complete: strace gave no record, so nothing is known of what the command wrote")
+        return 3
+    return _report_watch(record.written(), code, only)
+
+
+def _check_only(only):
+    for folder in only:
+        if not folder.startswith("/") or os.path.normpath(folder) != folder:
+            raise Refused(f"--only-in: {folder!r} is not a whole path")
+        if folder == "/":
+            raise Refused("--only-in: / is the whole machine")
+        if not os.path.isdir(ROOT + folder):
+            raise Refused(f"--only-in: {folder} is not there")
+
+
 def build_parser():
-    parser = argparse.ArgumentParser(prog="leak-check", usage="leak-check search|written [--not-in FOLDER]... [--raw DEVICE]...", description=DESCRIPTION, epilog=EXIT_CODES,
+    parser = argparse.ArgumentParser(prog="leak-check", usage="leak-check search|written [--not-in FOLDER]... [--raw DEVICE]... | watch --only-in FOLDER... -- COMMAND", description=DESCRIPTION, epilog=EXIT_CODES,
                                      formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     verbs = parser.add_subparsers(dest="verb", required=True)
     for verb, words in (("search", "whether a word is anywhere on this machine"), ("written", "what was written since the start to the disks that are kept")):
@@ -393,7 +463,15 @@ def build_parser():
         one.add_argument("--not-in", metavar="FOLDER", action="append", default=[], help="a folder, or a whole disk by its place, to leave out, such as the private drive's")
         if verb == "search":
             one.add_argument("--raw", metavar="DEVICE", action="append", default=[], help="read a whole disk too, such as /dev/nvme1n1, for what deleted files left; it takes long")
+    one = verbs.add_parser("watch", help="whether a command writes only in the folders given", allow_abbrev=False)
+    one.add_argument("--only-in", metavar="FOLDER", action="append", required=True, help="a folder that the command may write in, such as the private drive's")
     return parser
+
+
+def _split_command(argv):
+    """The arguments before --, and the command after it."""
+    at = argv.index("--") if "--" in argv else len(argv)
+    return argv[:at], argv[at + 1:]
 
 
 def _check_places(left_out, raw):
@@ -409,13 +487,19 @@ def _check_places(left_out, raw):
 
 def main(argv):
     """Run leak-check with these arguments; returns the exit code."""
+    own, command = _split_command(argv)
     try:
-        args = build_parser().parse_args(argv)
+        args = build_parser().parse_args(own)
+        if (args.verb == "watch") != bool(command):
+            build_parser().error("watch needs a command after --, and the other verbs take none")
     except SystemExit as stop:
         return 0 if stop.code == 0 else 2
     try:
         if os.geteuid() != 0:
             raise Refused("it needs root: run it with sudo in front")
+        if args.verb == "watch":
+            _check_only(args.only_in)
+            return do_watch(command, args.only_in)
         _check_places(args.not_in, getattr(args, "raw", []))
         return do_search(args.not_in, args.raw) if args.verb == "search" else do_written(args.not_in)
     except Refused as refused:

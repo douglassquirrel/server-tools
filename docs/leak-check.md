@@ -3,6 +3,7 @@
 ```
 leak-check search [--not-in FOLDER]... [--raw DEVICE]...
 leak-check written [--not-in FOLDER]...
+leak-check watch --only-in FOLDER [--only-in FOLDER]... -- COMMAND [ARGUMENT]...
 ```
 
 Run at a machine itself, as root, after a private session. Nothing is installed, and only Python and the machine's own `logger` and `journalctl` are used.
@@ -65,13 +66,29 @@ leak-check: 2026-12-20T11:07:25Z /boot/grub/grubenv
 That took 26 seconds for 5.4 GiB. After the files were deleted on a plain disk, `search` passed, and `search --raw /dev/vdb1` still found the word twice: **a deleted file is not gone from an
 unencrypted disk.** Under `read-only on` nothing but `/data/work` can hold such remains.
 
-**What it cannot see:** a word split in two (a terminal recording may break a line anywhere), packed inside a packed file, or written in another way (a picture, base64); files under a folder
+**`watch`: does a command write only where it may?** `search` cannot see what a command wrote and deleted again; `watch` can. It runs the command under Ubuntu's own `strace`, and names every path that the command, or a program it started, wrote, made or renamed to outside the folders given, whether or not it is still there. The command keeps its own input and output. Watch each command once, with made-up material, before it meets private material.
+
+On a throwaway Ubuntu 26.04 machine, 24 December 2026:
+
+```
+$ sudo ./leak-check watch --only-in /mnt/client/c07 -- sh -c 'echo a > /tmp/words; rm /tmp/words'
+leak-check: NOT OK: /tmp/words: in memory
+leak-check: watch NOT passed: the command wrote 1 path that is not in /mnt/client/c07
+```
+
+- **While `cleanroom` has a drive open,** what is written under `/data/work` lands on the drive: give `--only-in /data/work` too.
+- **Not every path named is a leak:** a program's own lock or mark may be harmless. Read the list, and look at what is in the file.
+- **What it cannot see:** what a service does for the command (`card`, a page, the journal), and what is written through a file that was open before. Look with `search` as well.
+- **A sandbox** (bubblewrap) has folders of its own under any name. What is written in one outside the folders given is `NOT KNOWN`, exit 3; a path inside them is taken at its word.
+- `strace`'s record goes through a pipe in memory and is kept nowhere.
+
+**What `search` cannot see:** a word split in two (a terminal recording may break a line anywhere), packed inside a packed file, or written in another way (a picture, base64); files under a folder
 that something else is mounted over; other machines' disks (said as `not looked at`).
 
 | Code | Meaning |
 |---|---|
-| 0 | `search`: the word is nowhere; `written`: nothing was written |
-| 1 | `search`: a word was found; `written`: something was written |
+| 0 | `search`: the word is nowhere; `written`: nothing was written; `watch`: the command wrote only in the folders given |
+| 1 | `search`: a word was found; `written`: something was written; `watch`: the command wrote elsewhere |
 | 2 | bad arguments |
-| 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand |
+| 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand; `watch`: the command failed, wrote in a sandbox, or left no record |
 | 4 | refused: nothing was looked at |

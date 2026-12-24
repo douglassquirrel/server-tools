@@ -12,7 +12,6 @@ def written(*lines):
     return record.written()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("line, path", [
     ('45489 openat(AT_FDCWD</>, "/tmp/one", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3</tmp/one>', "/tmp/one"),
     ('45489 openat(AT_FDCWD</tmp/d>, "rel", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3</tmp/d/rel>', "/tmp/d/rel"),
@@ -38,7 +37,6 @@ def test_every_way_to_write_a_path(line, path):
     assert written(line) == [(path, False, 1)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("line", [
     '45490 openat(AT_FDCWD</>, "/usr/share/x", O_RDONLY|O_CLOEXEC) = 3</usr/share/x>',
     '45490 openat(AT_FDCWD</>, "/tmp", O_RDONLY|O_DIRECTORY) = 3</tmp>',
@@ -50,12 +48,10 @@ def test_what_wrote_nothing_is_passed_over(line):
     assert written(line) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_file_that_was_opened_counts_not_the_link_that_led_to_it():
     assert written('9 openat(AT_FDCWD</>, "/drive/link/x", O_WRONLY|O_CREAT, 0666) = 3</tmp/x>') == [("/tmp/x", False, 1)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_call_that_was_cut_in_two_is_put_together_by_its_process():
     lines = ['19 openat(AT_FDCWD</>, "/tmp/par-1-1", O_WRONLY|O_CREAT|O_TRUNC, 0666 <unfinished ...>', '20 openat(AT_FDCWD</>, "/dev/null", O_RDONLY <unfinished ...>',
              "20 <... openat resumed>)             = 0</dev/null>", "19 <... openat resumed>)             = 3</tmp/par-1-1>",
@@ -63,12 +59,10 @@ def test_a_call_that_was_cut_in_two_is_put_together_by_its_process():
     assert written(*lines) == [("/tmp/par-1-1", False, 1)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_call_whose_end_never_came_is_taken_as_done():
     assert written('19 openat(AT_FDCWD</>, "/tmp/last", O_WRONLY|O_CREAT, 0666 <unfinished ...>', "19 +++ killed by SIGKILL +++") == [("/tmp/last", False, 1)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_path_is_said_once_with_how_often_and_in_order():
     line = '{} openat(AT_FDCWD</>, "{}", O_WRONLY|O_CREAT, 0666) = 3<{}>'
     assert written(*(line.format(pid, path, path) for pid, path in ((1, "/tmp/b"), (2, "/tmp/a"), (3, "/tmp/b")))) == [("/tmp/a", False, 1), ("/tmp/b", False, 2)]
@@ -77,7 +71,6 @@ def test_a_path_is_said_once_with_how_often_and_in_order():
 INSIDE = '{} openat(AT_FDCWD</>, "/tmp/inside", O_WRONLY|O_CREAT, 0666) = 3</tmp/inside>'
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("lines, own", [
     (["30216 clone(child_stack=NULL, flags=CLONE_NEWNS|SIGCHLD) = 30217", INSIDE.format(30217)], True),
     (["30216 clone(child_stack=NULL, flags=CLONE_NEWNS|SIGCHLD) = 30217", INSIDE.format(30216)], False),
