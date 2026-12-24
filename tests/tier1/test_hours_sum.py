@@ -4,7 +4,6 @@ from hours_example import BOOTS, NOW, USES, at, example, job
 
 from servertools import hourssum
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 HOUR = 3600
 
 
