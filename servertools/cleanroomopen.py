@@ -59,15 +59,18 @@ class _Opening:
         self._not_a_backup()
         cleanroomsteps.check_filesystem(self.code, self.place)
         cleanroomsteps.remount(self.place, "rw")
-        first = cleanroomsteps.own_folder(self.code, self.place)
+        named = cleanroomsteps.own_folder(self.code, self.place)
         self.say(f"unlocked, and mounted at {self.place}")
         try:
             free, total = cleanroomsteps.free_space(self.place)
             self.say(f"{self.code} has {free / 2**30:.1f} GiB free of {total / 2**30:.1f} GiB")
         except OSError as error:
             self.say(f"the free space of {self.code} could not be read: {error.strerror}")
-        if first:
+        if named == "first":
             self.say("the first time that this drive is opened here: its folder cleanroom was made")
+        elif named:
+            self.say(f"this drive's name was never kept on it (it was pulled out, or the machine lost its power, soon after it was first opened): {self.code} is written on it again; "
+                     "look whether all the files of that session are there")
 
     def _not_a_backup(self):
         """A drive that carries a backup's mark is not opened, before anything is written on it or started: the main drive is the one to use."""

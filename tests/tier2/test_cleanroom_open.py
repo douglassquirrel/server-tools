@@ -310,12 +310,10 @@ def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
     assert calls(ready) == [*OPENING[:3], f"umount {PLACE}", "cryptsetup close c07"]
 
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NEVER_KEPT = ("this drive's name was never kept on it (it was pulled out, or the machine lost its power, soon after it was first opened): c07 is written on it again; "
               "look whether all the files of that session are there")
 
 
-@WAITING
 def test_the_drives_name_is_on_the_drive_itself_before_anything_else_is_done(ready, capfd, monkeypatch):
     """A drive pulled out 16 seconds after its first opening kept an empty name, and was refused from then on (a throwaway machine, 24 December 2026)."""
     held, done = ready.root / HELD.lstrip("/"), []
@@ -334,7 +332,6 @@ def test_the_drives_name_is_on_the_drive_itself_before_anything_else_is_done(rea
     assert not (held / "code.new").exists()
 
 
-@WAITING
 @pytest.mark.parametrize("kept", ["", "\n"])
 def test_a_drive_whose_name_was_never_kept_is_named_again_and_opened(ready, capfd, kept):
     ready.write(f"{HELD.lstrip('/')}/code", kept)
@@ -346,7 +343,6 @@ def test_a_drive_whose_name_was_never_kept_is_named_again_and_opened(ready, capf
     assert (ready.root / HELD.lstrip("/") / "work-upper/film.txt").read_text(encoding="utf-8") == "words\n"
 
 
-@WAITING
 def test_a_drive_that_cannot_keep_its_name_is_locked_again(ready, capfd, monkeypatch):
     def fsync(fd):
         raise OSError(errno.EIO, "Input/output error")

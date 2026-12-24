@@ -72,19 +72,44 @@ def make_work(how):
     run("mount", "-o", f"remount,{how}", str(at(WORK)))
 
 
+def flush(path):
+    """Wait until what is written of a file or a folder is on the drive itself."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def keep_name(code, folder):
+    """Write the drive's name in cleanroom's folder, whole or not at all, and on the drive itself before we go on: a drive pulled out soon after was refused from then on."""
+    new = folder / "code.new"
+    try:
+        new.write_text(f"{code}\n", encoding="utf-8")
+        flush(new)
+        os.replace(new, folder / "code")
+        flush(folder)
+        flush(folder.parent)
+    except OSError as error:
+        raise Failed(f"the drive's name cannot be written on it: {error.strerror}") from None
+
+
 def own_folder(code, place):
-    """Make cleanroom's own folder on the drive, if this is its first time; whether it is. A Failed if the drive says that it is another."""
+    """Make cleanroom's own folder on the drive, if this is its first time, and see to its name there. What to say of it: "first", "named again" (its name was never kept: the file is empty),
+    or None. A Failed if the drive says that it is another."""
     folder = at(place) / "cleanroom"
     try:
         said = (folder / "code").read_text(encoding="utf-8").strip()
     except FileNotFoundError:
+        said = None
         folder.mkdir(exist_ok=True)
         folder.chmod(0o700)
-        (folder / "code").write_text(f"{code}\n", encoding="utf-8")
-        return True
-    if said != code:
+    if said and said != code:
         raise Failed(f"this drive says that it is {said}, not {code}")
-    return False
+    if not said:
+        keep_name(code, folder)
+        return "first" if said is None else "named again"
+    return None
 
 
 # The programs of server-boot, and card's services
