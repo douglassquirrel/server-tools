@@ -244,7 +244,6 @@ def test_a_read_that_fails_on_the_server_is_220_and_not_used(site, tmp_path, mon
     assert not list(out.glob("*"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_inspect_ends_well_on_a_server_with_no_data_folder():
     command = serverfacts.COMMANDS["inspect"]
     assert command.endswith("df -h / /data 2>/dev/null; true")
@@ -253,7 +252,6 @@ def test_inspect_ends_well_on_a_server_with_no_data_folder():
     assert (done.returncode, done.stdout.splitlines()[0]) == (0, "== space")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_says_what_215_216_and_220_mean_now(capfd):
     with pytest.raises(SystemExit):
         setup("--help")

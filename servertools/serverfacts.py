@@ -13,7 +13,7 @@ COMMANDS = {
                 "echo '== memory'; free -g; echo '== processor'; lscpu | grep -E 'Model name|^CPU\\(s\\)'; "
                 "echo '== held'; apt-mark showhold; "
                 "echo '== reboot'; cat /var/run/reboot-required.pkgs 2>/dev/null || echo none; "
-                "echo '== space'; df -h / /data 2>/dev/null"),
+                "echo '== space'; df -h / /data 2>/dev/null; true"),
     "check": ("echo \"@@smi@@ $(nvidia-smi --query-gpu=name,memory.total,driver_version,power.limit "
               "--format=csv,noheader >/dev/null 2>&1; echo $?)\"; "
               "nvidia-smi --query-gpu=name,memory.total,driver_version,power.limit --format=csv,noheader 2>&1; "

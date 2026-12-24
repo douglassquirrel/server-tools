@@ -13,7 +13,7 @@ echo "@@lookfull@@ $(df -P /data/work 2>/dev/null | awk 'NR==2{print $5}')"
 echo "@@lookroot@@ $(findmnt -n -o FSTYPE / 2>/dev/null)"
 echo @@lookcard@@
 nvidia-smi --query-gpu=temperature.gpu,ecc.errors.uncorrected.aggregate.total,ecc.errors.corrected.aggregate.total,retired_pages.pending --format=csv,noheader,nounits 2>/dev/null
-echo "@@lookxid@@ $(journalctl -k -b --no-pager 2>/dev/null | grep -c 'NVRM: Xid')"
+echo "@@lookxid@@ $(journalctl -k -b --no-pager 2>/dev/null | awk '/ kernel: /{n++} /NVRM: Xid/{x++} END{if (n) print x + 0}')"
 for n in $(lsblk -dn -o NAME,TYPE 2>/dev/null | awk '$2 == "disk" {print $1}'); do echo "@@lookdisk@@ $n"; smartctl -j -A "/dev/$n" 2>/dev/null || true; done
 echo @@look_end@@
 """.lstrip("\n")

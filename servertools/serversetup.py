@@ -44,14 +44,14 @@ EXIT_CODES = """exit codes: server-setup's own:
   212  driver install or update: the card is in use
   213  driver install or update: not approved in the dialog
   214  driver install: the install failed, or did not take
-  215  update: the upgrade failed (the hold put back)
-  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted, the hold put back)
+  215  update: the upgrade failed (the message says whether the hold was put back)
+  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted; the message says whether the hold was put back)
   217  update: the server did not come back within 10 minutes of the reboot
   218  update: back, but not as expected
   184  update --here: refused before anything was changed: the upgrade would leave the kernel booted next without the driver's NVIDIA module
   185  update --here: refused before anything was changed (it needs root, or the read failed)
   219  log status: the command log is not complete
-  220  log: the read failed on the server (sudo refused, say)
+  220  inspect, check, baseline or log: the read failed on the server (sudo refused, say)
   221  log on or off: the change failed, or left the log not as asked
   222  log on: a new ssh call did not come through our wrapper (our ssh setting goes again by itself)
   223  log on: not approved in the dialog
