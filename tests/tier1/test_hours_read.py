@@ -18,8 +18,6 @@ from hours_example import (
 
 from servertools import hoursread
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def refusal(text):
     with pytest.raises(hoursread.Unreadable) as raised:
