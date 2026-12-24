@@ -70,6 +70,9 @@ written to the disks that are kept since it started.
 The fifteenth is **`cleanroom`**, run on the machine itself: it opens and closes every encrypted private drive, so that a session's files, its command log and what programs write land on the drive, and
 nothing is left on the machine.
 
+The sixteenth is **`server-hours`**, run on the Mac: how many hours a rented server was up, what its card did in them (jobs running, their services
+loading, idle), and what each cost, by day, by project and by service. It asks the server one question and reads only.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -104,7 +107,7 @@ export CARD_DIR=~/card-queue
 Every user of the card must use the same folder (give it with `--dir DIR` or `CARD_DIR`).
 
 On the Mac, the tools that reach a server (`server-card`, `card-pause`, `after-job`, `server-run`, `server-copy`,
-`server-up`, `card-view`, `vmiao-server`, `ning-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
+`server-up`, `server-hours`, `card-view`, `vmiao-server`, `ning-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
 it in `--settings FILE`, then in `SERVER_TOOLS_SETTINGS`, then as `servers.conf` in the folder you run them from. To
 run them from any folder, name it once in your shell's startup file (`~/.zshrc` for Terminal's zsh), then open a new
 Terminal window:
@@ -352,7 +355,7 @@ card: the reservation for ana is ended.
 ### card usage
 
 Each job that ran, and each reservation when it ends, adds a line to `usage.log` in the folder:
-who, from, to. A job that is stopped and put back in the queue (for a reservation, or for a short job by day) adds a
+who, from, to, and for a job its name, the services it uses and when card took it off the queue. A job that is stopped and put back in the queue (for a reservation, or for a short job by day) adds a
 line for each time it ran; its times are added, and it is counted once. `usage [--since YYYY-MM-DD] [--json]` sums the finished use by name, to share the
 server's cost; a job run during its own project's reservation counts under both. Reads only.
 
@@ -1025,6 +1028,67 @@ stdout as well).
 | 141 | the server is not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
 | 143 | not answering: stopped, starting, or unreachable from here |
+
+## server-hours
+
+```
+server-hours [--settings FILE] [--server NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
+```
+
+Says what a rented server's hours went on: how long it was up, and in that time how long its card ran jobs, how long it loaded the services those jobs
+use, and how long it did neither; each with its cost, by day, then by project and by service. It asks the server one question over the checked ssh, so
+the server must be up; it starts and stops nothing, takes no turn on the card, and writes nothing, there or here.
+
+```
+$ server-hours
+server-hours: gex, 2027-01-13 22:00Z to 2027-01-15 08:00Z, at 2.00 USD for each hour up (days are UTC)
+
+day             up    USD   busy   USD  loading   USD    idle    USD
+2027-01-13   2h00m   4.00  0h30m  1.00    0h00m  0.00   1h30m   3.00
+2027-01-14  23h00m  46.00  3h00m  6.00    0h45m  1.50  19h15m  38.50
+2027-01-15   8h00m  16.00  1h00m  2.00    0h00m  0.00   7h00m  14.00
+total       33h00m  66.00  4h30m  9.00    0h45m  1.50  27h45m  55.50
+
+project  jobs   busy  loading   USD  of the hours up
+voices      2  2h30m    0h30m  6.00               9%
+film        2  2h00m    0h15m  4.50               7%
+
+services     jobs   busy  loading   USD  of the hours up
+alpha, beta     1  1h30m    0h30m  4.00               6%
+alpha           1  1h00m    0h15m  2.50               4%
+no service      1  1h00m    0h00m  2.00               3%
+not kept        1  1h00m    0h00m  2.00               3%
+
+Stopped, not counted: 2027-01-14 03:00Z to 2027-01-14 04:00Z (1h00m).
+Job 5 (voices) is running: counted to now.
+1 job has no loading time on record, from before card kept it: its loading counts as idle.
+"not kept" is the jobs from before card kept a job's services.
+The card was reserved for 0h30m: while no job ran, that counts as idle.
+Not counted: disks, and whatever else the provider bills for. Only its bill says.
+```
+
+(From the test suite's invented server.)
+
+- **`--since` and `--until`** are whole days, UTC: from the start of the first to the end of the last. Without them: from the server's first start on record to now.
+- **Up** is from the server's own journal (`journalctl --list-boots`), so it does not matter who started the server or how. A gap of up to 5 minutes between
+  two starts is a restart and counts as up; a longer one is a stop, and is listed. Hours before the journal begins are not known, and are said so.
+- **Busy** is the time of the jobs' own commands, and **loading** the time from when card took a job off the queue to when its command started, both from
+  `usage.log` in card's folder, which the settings file's `card` line names with `--dir`. The job running now is counted to now. A job stopped and put back
+  counts once, with all its times; one stopped while its services were still loading has that time as busy.
+- **Idle** is the rest of the hours up. A reservation during which no job ran is idle too; its length is said.
+- **The cost** is `hourly_cost` in the settings file for every hour up, so it is reckoned, not read from a bill. With no `hourly_cost` there are hours only.
+- **By service:** a job that uses two services is under both names together, so that nothing is counted twice; `no service` is a job that uses none.
+- **`--json`** gives the same figures, in seconds, with `cost` (null with no `hourly_cost`), `share` (of the hours up, 0 to 1), and times as `2027-01-13T22:00:00Z`.
+
+| Code | Meaning |
+|---|---|
+| 0 | the report was given, or nothing is on record in that time |
+| 2 | bad arguments |
+| 145 | the settings file is missing or wrong, names several servers and `--server` names none, has no card folder, or a wrong `hourly_cost` |
+| 146 | the server is not in the settings file, or not in known_hosts |
+| 147 | the server's key cannot be read |
+| 148 | not answering: its record is on it, so it must be up |
+| 149 | it answered, but its record cannot be read: nothing was counted |
 
 ## server-settings
 
@@ -2248,6 +2312,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **New command `server-hours`**: how many hours a server was up, what its card did in them (busy, loading, idle) and what each cost, by day, by project and by service; it reads only. See "server-hours".
+- 24 December 2026: **a job's line in card's `usage.log` has three more facts**: `name`, `uses` (its services) and `taken` (when card took it off the queue, before its services loaded). `from`, `to` and `card usage` are as they were; lines written before the server has this release stay without them, so `server-hours` can say the loading and the services only from then on. A program that reads the log should pass over keys it does not know.
 - 23 December 2026: **`card usage` counts the time a job ran before it was stopped and put back in the queue** (for a reservation, or for a short job by day); that time was left out before. `usage.log` has a line for each time such a job ran, with the same `id`, and `card usage` counts the job once. Time lost before the server has this release stays lost.
 - 23 December 2026: **`server-card log JOB` is new**: card's own `log` on the server, so a job's kept output is read from the Mac at once, whether the job waits, runs or has ended.
 - 23 December 2026: **`server-copy put` of a folder that holds a read-only folder (mode 555, say) now works for a user on the server who is not root** (`--run-as miao`): it ended in exit 156 before, part of the files copied, because the Mac's `tar` packs a folder's files some way after the folder and the server's had by then set its mode. The server's `tar` is now told to set folders' modes last (`--delay-directory-restore`, GNU tar's own option).
