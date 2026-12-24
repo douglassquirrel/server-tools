@@ -254,6 +254,12 @@ def format_time(seconds):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", t)
 
 
+def reach(settings, name, server):
+    """Raise unreachable if the server does not answer."""
+    if not servercardlink.answers(settings, server):
+        raise unreachable(name)
+
+
 def do_ls(args, settings, name, server):
     """List files and folders directly in the server folder."""
     folder = args.paths[0]
@@ -449,26 +455,50 @@ def bring_home(args, settings, name, server):
     if args.dry_run:
         do_copy()
         return
-    if not servercardlink.answers(settings, server):
-        raise unreachable(name)
+
+    def ask():
+        reach(settings, name, server)
+
+    copyagain.at_start(ask, settings, server)
     copyagain.again(do_copy, settings, server)
 
 
 def copy_files(args, settings, name, server, clock):
     """Check and copy files with retry logic if connection is lost."""
     check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
-    check(args, settings, name, server)
     if args.dry_run:
+        check(args, settings, name, server)
         dry_run(args, settings, name, server)
         return
-    if args.direction == "put" and args.replace and not servercardlink.answers(settings, server):
-        raise unreachable(name)
+
+    def ask_check():
+        check(args, settings, name, server)
+
+    copyagain.at_start(ask_check, settings, server)
+
+    if args.direction == "put" and args.replace:
+        def ask_reach():
+            reach(settings, name, server)
+
+        copyagain.at_start(ask_reach, settings, server)
 
     def do_copy():
         progress = ProgressTracker(clock)
         return copy(args, settings, name, server, progress)
+
     result = copyagain.again(do_copy, settings, server)
     report(*result)
+
+
+def remove_there(args, settings, name, server, paths):
+    """Remove paths on the server, waiting for it to be reachable first."""
+    folders = [copyremove.own_folder(server, args.who)]
+    copyremove._check_paths(args.who, paths, folders, name)
+    if not args.dry_run:
+        def ask_reach():
+            reach(settings, name, server)
+        copyagain.at_start(ask_reach, settings, server)
+    copyremove.remove(settings, server, args.who, paths, args.dry_run)
 
 
 def main(argv, clock=time.monotonic):
@@ -484,7 +514,7 @@ def main(argv, clock=time.monotonic):
             do_ls(args, settings, name, server)
             return 0
         if args.direction == "rm":
-            copyremove.remove(settings, server, args.who, args.paths, args.dry_run)
+            remove_there(args, settings, name, server, args.paths)
             return 0
         if args.direction == "home":
             bring_home(args, settings, name, server)
@@ -498,7 +528,7 @@ def main(argv, clock=time.monotonic):
         copy_files(args, settings, name, server, clock)
 
         if args.direction == "get" and args.remove:
-            copyremove.remove(settings, server, args.who, args.paths[:-1], args.dry_run)
+            remove_there(args, settings, name, server, args.paths[:-1])
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

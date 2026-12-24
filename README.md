@@ -1878,7 +1878,9 @@ server-copy --json ls /data/clips
 - It never starts or stops a server. **When the connection is lost part-way** (24 December 2026), `put`, `get` and `home` wait until the server answers again (tries after 5, 10, 20 and then
   every 30 seconds, for 30 minutes at most) and copy again, at most five times in all: `put` and `get` from the beginning, over what had arrived, `home` from where it was. Each is said on stderr
   (`server-copy: the connection to gex was lost: trying again in 5s.`, `... connected to gex again, after 5s.`, `... copying again (copy 2 of 5).`). With `put` and `get` a dead link is noticed after a minute.
-  A server that did not answer at the start is said at once (153), and so is any other failure. When all five were cut, or the server stayed away, the exit is 153 and the copy
+  **When the server does not answer at the start**, `put`, `get`, `home` and `rm` try again after 5, 10, 20 and then every 30 seconds, for two minutes (`server-copy: gex does not
+  answer: trying again for up to 2m.`, `... gex answers, after 35s.`), and then end with 153; the last try may itself take up to half a minute more. What can be refused on the Mac is refused before any
+  waiting; `--dry-run` and `ls` ask once. A removal cut part-way is never made again (153): look with `ls`. Any other failure is said at once. When all five were cut, or the server stayed away, the exit is 153 and the copy
   incomplete: run it again with `--replace`.
 
 ### home: results copied home again and again
@@ -1930,7 +1932,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 150 | the settings file is missing or wrong, or names several servers and `--server` names none |
 | 151 | the server is refused: not in the settings file, or not in known_hosts |
 | 152 | the server's key cannot be read |
-| 153 | the server cannot be reached (it may be stopped), or the connection was lost and five copies did not get through, or it was not back within half an hour |
+| 153 | the server cannot be reached (it may be stopped; `put`, `get`, `home` and `rm` try for two minutes first), or the connection was lost and five copies did not get through, or it was not back within half an hour |
 | 154 | a name to be copied is already in the folder copied into, and `--replace` was not given |
 | 155 | a path to copy or remove is missing, or is not a file or a folder |
 | 156 | tar failed, here or on the server (the message says which), or the check on the server failed |
@@ -2332,6 +2334,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **`server-copy put`, `get`, `home` and `rm` keep trying for two minutes when the server does not answer at the start** (film-director's ask), then end with 153 and the same message as before. So a stopped server is said after two minutes, not at once: ask `server-up` first if you only want to know. `--dry-run` and `ls` still ask once.
 - 24 December 2026: **`card status --json` shows the user that ran each job**: `user`, the login name `card run` ran under, on the running job, the waiting ones and the ended ones (and so in `state.json`). The plain `card status` and `usage.log` are as they were. A job queued before the server has this release has no `user`; a program that reads the JSON should pass over keys it does not know.
 - 24 December 2026: **`server-setup block on` lets the server renew its own address** (DHCP, udp from port 68 to port 67). Until now a block stopped the renewal, so a long one could have cost a server its address, and ssh with it. Every other new outgoing connection is blocked and logged as before. A block already on keeps the old rules until it is ended and put on again.
 - 24 December 2026: **`server-copy put`, `get` and `home` go on by themselves after a lost connection** (film-director's Request 17): once the server answers again the copy is made again, at most five copies in all, `home` carrying on from where it was. Exit 153 now comes only after that, or at once when the server never answered. `put --replace` and `home` first ask the server once whether it answers. `ls`, `rm` and dry runs are as they were.

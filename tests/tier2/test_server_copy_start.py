@@ -7,7 +7,6 @@ from test_server_copy_again import Clock, clock, files, server_copy  # noqa: F40
 from servertools import copyagain, copyhome, copyremove
 from servertools.copybase import Refused
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOT_REACHED = ("server-copy: cannot reach server gex (ssh exit 255): it may be stopped, or this network not let in. server-copy never starts a "
                "server.\n")
 TRYING = "server-copy: gex does not answer: trying again for up to 2m.\n"
@@ -130,7 +129,6 @@ def homes(monkeypatch):
     return called
 
 
-@WAITS
 def test_a_get_begun_while_the_link_is_down_waits_and_is_whole(site, clock, capfd, tmp_path):  # noqa: F811
     fails(site, 3)
     assert server_copy("get", site.results, tmp_path / "home") == 0
@@ -139,7 +137,6 @@ def test_a_get_begun_while_the_link_is_down_waits_and_is_whole(site, clock, capf
     assert ours(capfd.readouterr().err).startswith(TRYING + "server-copy: gex answers, after 35s.\n")
 
 
-@WAITS
 @pytest.mark.parametrize("flags", [(), ("--replace",)])
 def test_a_put_begun_while_the_link_is_down_waits_and_is_whole(site, clock, note, flags):  # noqa: F811
     fails(site, 2)
@@ -148,14 +145,12 @@ def test_a_put_begun_while_the_link_is_down_waits_and_is_whole(site, clock, note
     assert clock.slept == [5, 10]
 
 
-@WAITS
 def test_a_home_begun_while_the_link_is_down_waits(site, clock, homes, tmp_path):  # noqa: F811
     fails(site, 2)
     assert server_copy("home", site.results, tmp_path / "home") == 0
     assert len(homes) == 1 and clock.slept == [5, 10]
 
 
-@WAITS
 def test_a_removal_asked_for_while_the_link_is_down_waits_and_is_made_once(site, disk, clock, capfd):  # noqa: F811
     jobs, _clips, _other = disk
     fails(site, 2)
@@ -173,7 +168,6 @@ def test_a_removal_cut_part_way_is_never_made_again(site, disk, clock, capfd, mo
     assert len([call for call in site.ssh_calls() if "rmtree" in call[-1]]) == 1 and clock.slept == []
 
 
-@WAITS
 @pytest.mark.parametrize("verb", ["get", "put", "put --replace", "home", "rm"])
 def test_each_fails_as_before_when_two_minutes_have_passed(site, disk, clock, homes, note, capfd, tmp_path, verb):  # noqa: F811
     jobs, _clips, _other = disk
@@ -219,7 +213,6 @@ def test_what_the_mac_can_refuse_is_refused_before_any_waiting(site, disk, clock
     assert site.ssh_calls() == [] and clock.slept == []
 
 
-@WAITS
 def test_a_get_that_removes_waits_before_its_removal_too(site, disk, clock, monkeypatch, tmp_path):  # noqa: F811
     jobs, _clips, _other = disk
     real, seen = copyremove.remove, []
