@@ -4,7 +4,6 @@ from hours_example import NOW, at
 
 from servertools import hourswords
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 HOUR = 3600
 
 
