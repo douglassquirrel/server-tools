@@ -4,6 +4,7 @@ import errno
 import json
 import os
 import signal
+import sys
 
 import pytest
 from conftest import STUBS
@@ -710,3 +711,22 @@ def test_what_something_else_mounted_there_is_left_alone(box, capfd, monkeypatch
     stop_after(monkeypatch, "unlock")
     assert run("--new-drive") == 3
     assert box.calls() == [OPENED[0], "cryptsetup status b01", SHUT[1]] and said(capfd)[0][-1] == LOCKED
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_three_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_shown(box, capfd, monkeypatch):
+    real, shown = workbackup.Report.say, []
+
+    def say(self, line):
+        real(self, line)
+        if line == "b01 is unlocked":
+            signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+            for number in STOPS:
+                stop(number)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
+    monkeypatch.setattr(workbackup.Report, "say", say)
+    monkeypatch.setattr(sys, "unraisablehook", lambda fault: shown.append(str(fault.exc_value)))
+    assert run("--new-drive") == 3
+    out, err = said(capfd)
+    assert shown == [] and err == ["stopped by hand; nothing was changed"]
+    assert box.calls() == OPENED + SHUT and out[-1] == LOCKED
