@@ -5,6 +5,7 @@ import subprocess
 import pytest
 from hours_example import (
     BOOTS,
+    EARLIER,
     FOLDER,
     NOW,
     RUNNING,
@@ -26,6 +27,7 @@ def refusal(text):
     return str(raised.value)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_answer():
     assert hoursread.read_answer(answer_text(), FOLDER) == example()
 
@@ -137,3 +139,41 @@ def test_the_server_s_own_words_about_a_file_it_cannot_read_are_not_passed_on(tm
     done = subprocess.run(["sh", "-c", hoursread.question(str(tmp_path))], capture_output=True, text=True, check=False)
     assert "@@unreadable@@" in done.stdout.splitlines()
     assert done.stderr == ""
+
+
+# a job left "running" by a crash
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_of_an_earlier_start_is_not_running_and_its_end_is_not_known():
+    answer = hoursread.read_answer(answer_text(state=state_json(dict(RUNNING, boot=EARLIER))), FOLDER)
+    assert answer["running"] is None
+    assert answer["unended"] == {"id": 5, "who": "voices", "from": at("15 07:00")}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_job_running_now_is_found_behind_one_of_an_earlier_start():
+    left = dict(RUNNING, id=4, who="film", boot=EARLIER, started=at("14 05:00"))
+    answer = hoursread.read_answer(answer_text(state=state_json(left, RUNNING)), FOLDER)
+    assert answer["running"]["id"] == 5
+    assert answer["unended"] == {"id": 4, "who": "film", "from": at("14 05:00")}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("job, start", [({key: value for key, value in RUNNING.items() if key != "boot"}, None), (dict(RUNNING, boot=None), None), (RUNNING, "")])
+def test_with_no_start_to_compare_the_job_is_running_as_card_itself_takes_it(job, start):
+    text = answer_text(state=state_json(job)) if start is None else answer_text(state=state_json(job), start=start)
+    answer = hoursread.read_answer(text, FOLDER)
+    assert (answer["running"]["id"], answer["unended"]) == (5, None)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_of_an_earlier_start_whose_end_is_in_the_log_is_not_named():
+    ended = dict(USES[0], id=5, who="voices", **{"from": RUNNING["started"], "to": NOW - 60})
+    answer = hoursread.read_answer(answer_text(state=state_json(dict(RUNNING, boot=EARLIER)), usage=usage_text(ended)), FOLDER)
+    assert (answer["running"], answer["unended"]) == (None, None)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_question_asks_which_start_this_is():
+    asked = hoursread.question(FOLDER).splitlines()
+    assert asked[asked.index("echo @@start@@") + 1] == "cat /proc/sys/kernel/random/boot_id 2>/dev/null"

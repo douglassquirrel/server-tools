@@ -25,7 +25,7 @@ def report(**changes):
         "services": [{"service": "alpha, beta", "jobs": 1, "busy": 5400, "loading": 1800, "cost": 4.0, "share": 0.0606},
                      {"service": "not kept", "jobs": 1, "busy": 3600, "loading": 0, "cost": 2.0, "share": 0.0303}],
         "stopped": [[at("14 03:00"), at("14 04:00")]],
-        "running": {"id": 5, "who": "voices"}, "loading_not_kept": 1, "reserved": 1800, "unread": 0, **changes}
+        "running": {"id": 5, "who": "voices"}, "unended": None, "loading_not_kept": 1, "reserved": 1800, "unread": 0, **changes}
 
 
 WHOLE = """\
@@ -121,3 +121,10 @@ def test_a_period_with_nothing_on_record():
     empty = report(days=[], projects=[], services=[], stopped=[], running=None, loading_not_kept=0, reserved=0)
     assert hourswords.words("gex", empty, "USD") == (
         "server-hours: gex has nothing on record in that time: the record of its starts begins at 2027-01-13 22:00Z.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_whose_end_is_not_known_is_said_and_not_counted():
+    said = hourswords.words("gex", report(running=None, unended={"id": 5, "who": "voices"}), "USD")
+    assert "Job 5 (voices) was running when the server went down: its end is not known, and none of its time is counted.\n" in said
+    assert "is running: counted to now" not in said

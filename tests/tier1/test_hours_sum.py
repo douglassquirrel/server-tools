@@ -44,6 +44,7 @@ def test_the_seconds_inside_the_spans():
 
 # the whole report
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_record():
     assert hourssum.count(example(), None, None, 2.0) == {
         "from": at("13 22:00"), "to": NOW, "record_begins": at("13 22:00"), "rate": 2.0,
@@ -54,7 +55,7 @@ def test_the_whole_record():
         "services": [{"service": "alpha, beta", **kind(1, 1.5, 0.5, 33)}, {"service": "alpha", **kind(1, 1, 0.25, 33)},
                      {"service": "no service", **kind(1, 1, 0, 33)}, {"service": "not kept", **kind(1, 1, 0, 33)}],
         "stopped": [[at("14 03:00"), at("14 04:00")]],
-        "running": {"id": 5, "who": "voices"}, "loading_not_kept": 1, "reserved": 1800, "unread": 0}
+        "running": {"id": 5, "who": "voices"}, "unended": None, "loading_not_kept": 1, "reserved": 1800, "unread": 0}
 
 
 def test_a_job_put_back_is_one_job():
@@ -159,3 +160,17 @@ def test_the_figures_are_in_the_order_they_are_read():
     assert list(report["days"][0]) == ["day", "up", "busy", "loading", "idle", "cost"]
     assert list(report["projects"][0]) == ["who", "jobs", "busy", "loading", "cost", "share"]
     assert list(report["services"][0]) == ["service", "jobs", "busy", "loading", "cost", "share"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_whose_end_is_not_known_is_named_and_none_of_its_time_is_counted():
+    left = {"id": 5, "who": "voices", "from": at("15 07:00")}
+    report = hourssum.count(dict(example(), running=None, unended=left), None, None, 2.0)
+    assert (report["running"], report["unended"]) == (None, {"id": 5, "who": "voices"})
+    assert report["days"][-1] == {"day": "2027-01-15", **figures(8, 0, 0)}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_whose_end_is_not_known_is_named_only_if_it_began_before_the_period_s_end():
+    left = {"id": 5, "who": "voices", "from": at("15 07:00")}
+    assert hourssum.count(dict(example(), running=None, unended=left), None, at("15 00:00"), 2.0)["unended"] is None

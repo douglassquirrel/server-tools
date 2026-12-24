@@ -10,6 +10,10 @@ import time
 FOLDER = "/data/card-queue"
 
 
+START = "5d1c0b52-0000-4000-8000-000000000002"         # the id of the server's start that lasts until now, as the kernel gives it
+EARLIER = "5d1c0b52-0000-4000-8000-000000000001"
+
+
 def at(text):
     """The seconds of a time in January 2027, UTC, given as "14 05:10"."""
     return calendar.timegm(time.strptime(f"2027-01-{text}", "%Y-%m-%d %H:%M"))
@@ -31,7 +35,7 @@ USES = [
     {"kind": "reservation", "who": "film", "from": at("15 05:00"), "to": at("15 05:30")},
 ]
 RUNNING = {"id": 5, "who": "voices", "command": ["make", "voices"], "state": "running", "started": at("15 07:00"), "taken": at("15 07:00"),
-           "name": "try it", "uses": [], "keeps": []}
+           "name": "try it", "uses": [], "keeps": [], "boot": START}
 RUNNING_USE = job(5, "voices", "15 07:00", "15 08:00", name="try it", uses=[], taken=at("15 07:00"))
 
 
@@ -50,14 +54,14 @@ def usage_text(*uses):
     return "".join(json.dumps(use) + "\n" for use in uses)
 
 
-def answer_text(boots=None, state=None, usage=None, folder="open", now=NOW, end="@@end@@\n"):
+def answer_text(boots=None, state=None, usage=None, folder="open", now=NOW, end="@@end@@\n", start=START):
     """The server's whole answer, in the form `hoursread.question` makes it."""
     state = state_json(RUNNING) if state is None else state
     usage = usage_text(*USES) if usage is None else usage
-    return (f"@@now@@\n{now}\n@@boots@@\n{boots_json() if boots is None else boots}\n@@folder@@\n{folder}\n@@state@@\n{state}\n"
+    return (f"@@now@@\n{now}\n@@start@@\n{start}\n@@boots@@\n{boots_json() if boots is None else boots}\n@@folder@@\n{folder}\n@@state@@\n{state}\n"
             f"@@usage@@\n{usage}{end}")
 
 
 def example():
     """What `hoursread.read_answer` gives for that answer."""
-    return {"now": NOW, "boots": list(BOOTS), "uses": list(USES), "unread": 0, "running": dict(RUNNING_USE)}
+    return {"now": NOW, "boots": list(BOOTS), "uses": list(USES), "unread": 0, "running": dict(RUNNING_USE), "unended": None}
