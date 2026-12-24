@@ -1,0 +1,77 @@
+# leak-check
+
+```
+leak-check search [--not-in FOLDER]... [--raw DEVICE]...
+leak-check written [--not-in FOLDER]...
+```
+
+Run at a machine itself, as root, after a private session. Nothing is installed, and only Python and the machine's own `logger` and `journalctl` are used.
+
+**`search`: is a word anywhere on this machine?** For tests: a made-up marker word is put in a session's documents, and afterwards it must be nowhere.
+
+- **The words are never arguments.** `sudo` and the command log write every command down, and the search would then find its own command. Type one at the prompt, which shows nothing, or give
+  a file of them, one a line: `sudo ./leak-check search < FILE` (that file itself is not counted). A word is 8 to 64 letters, digits, `-` and `_`: take one that occurs nowhere else.
+- **It looks in** every disk that is mounted, the real disk and the layer in memory under `read-only on`, every folder in memory (`/tmp`, `/run`, `/dev/shm`), swap on a partition, and the
+  journal as `journalctl` reads it. At names, at where links lead, and in files: as it is, as UTF-16, as hex (so the command log writes an argument with a space in it), and unpacked from gz, xz,
+  bz2, zst and zip (a Word document is a zip).
+- **It proves itself each time.** It puts a random word of its own in each of those places and forms, and takes it away again. If it does not find them all, the search is *not complete* (3).
+  One line with that random word stays in the journal.
+- **The word is never printed**: a path that has it in its name says `[word 1]`, since a recording of the terminal would keep it.
+- **`--raw DEVICE`** also reads a whole disk from end to end, for what deleted files left. It cannot unpack what it reads that
+  way, and on an encrypted drive it finds nothing, rightly. It takes as long as the disk takes to read.
+- **`--not-in FOLDER`** leaves a folder out, and says so: the open private drive, where the word belongs, or the models, which are large and never change.
+
+**`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`; a disk that is read-only by now is looked at too, for what was written there before;
+each file is listed with its time. `/boot/grub/grubenv` is there after every start: GRUB writes it.
+
+On a throwaway Ubuntu 26.04 machine with the command log on, 20 December 2026, the word left by real programs in every way we could think of:
+
+```
+$ sudo ./leak-check search
+The word to look for (nothing is shown as you type):
+leak-check: looking in /, /boot, /boot/efi, /data/work, /dev/shm, /mnt/lima-cidata, /run, /run/user/501, /tmp, and 6 places under /run/credentials
+leak-check: NOT OK: word 1: /var/log/old.gzip, unpacked
+leak-check: NOT OK: word 1: /var/log/old.xz, unpacked
+leak-check: NOT OK: word 1: /var/log/old.zstd, unpacked
+leak-check: NOT OK: word 1: /var/log/syslog
+leak-check: NOT OK: word 1: /var/log/audit/audit.log, as it is and as hex
+leak-check: NOT OK: word 1: /var/log/journal/2a0fc5a6ab9c49efbedbec6cbc15217f/system.journal
+leak-check: NOT OK: word 1: /var/tmp/last, in its name
+leak-check: NOT OK: word 1: /data/work/chats.db
+leak-check: NOT OK: word 1: /data/work/for [word 1], in its name
+leak-check: NOT OK: word 1: /data/work/plain.txt
+leak-check: NOT OK: word 1: /data/work/report.docx, unpacked
+leak-check: NOT OK: word 1: /data/work/wide.txt, as UTF-16
+leak-check: NOT OK: word 1: /dev/shm/cache
+leak-check: NOT OK: word 1: /tmp/[word 1].txt, in its name
+leak-check: to note: 1 packed file could not be unpacked, and was looked at as it is: /var/lib/fwupd/metadata/lvfs/firmware.xml.zst.jcat
+leak-check: ok: the check itself: it found its own word in all 12 places and forms it had put it in
+leak-check: search NOT passed: 14 places hold a word
+```
+
+Then `no-traces on`, `read-only on`, a restart, and a session that wrote the word to `/etc`, `/home`, `/var/tmp` and the journal (found in all of them); and after one more restart:
+
+```
+$ sudo ./leak-check search
+leak-check: looking in /boot, /boot/efi, /data/work, /dev/shm, /mnt/lima-cidata, /run, /run/rootfsbase, /run/user/501, /tmp, /var/tmp, and 4 places under /run/credentials
+leak-check: to note: 1 packed file could not be unpacked, and was looked at as it is: /run/rootfsbase/var/lib/fwupd/metadata/lvfs/firmware.xml.zst.jcat
+leak-check: ok: the check itself: it found its own word in all 12 places and forms it had put it in
+leak-check: search passed: the word is nowhere in the 133711 files and 5.4 GiB looked at
+$ sudo ./leak-check written
+leak-check: written since the start, 2026-12-20T11:07:22Z, and kept: 1 file on /boot, /boot/efi, /data/work
+leak-check: 2026-12-20T11:07:25Z /boot/grub/grubenv
+```
+
+That took 26 seconds for 5.4 GiB. After the files were deleted on a plain disk, `search` passed, and `search --raw /dev/vdb1` still found the word twice: **a deleted file is not gone from an
+unencrypted disk.** Under `read-only on` nothing but `/data/work` can hold such remains.
+
+**What it cannot see:** a word split in two (a terminal recording may break a line anywhere), packed inside a packed file, or written in another way (a picture, base64); files under a folder
+that something else is mounted over; other machines' disks (said as `not looked at`).
+
+| Code | Meaning |
+|---|---|
+| 0 | `search`: the word is nowhere; `written`: nothing was written |
+| 1 | `search`: a word was found; `written`: something was written |
+| 2 | bad arguments |
+| 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand |
+| 4 | refused: nothing was looked at |
