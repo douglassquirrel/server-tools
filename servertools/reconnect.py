@@ -1,6 +1,8 @@
 """Trying again after a lost connection to a server: when, for how long, and what is said. Its clock is given; it opens no connection itself.
 PLAN.md, "Request 17: surviving a dropped connection"."""
 
+from servertools.cardbase import format_duration
+
 PAUSES = (5, 10, 20, 30)    # seconds before each new try; the last goes on
 GIVE_UP = 1800              # seconds without a connection before giving up
 GAP_CAP = 120               # a longer time between two tries is a Mac that slept: it counts as this much
@@ -19,7 +21,7 @@ class Link:
 
     def lost(self):
         """The connection was lost, or a try failed: wait and return True to try again, or False to give up."""
-        raise NotImplementedError
+        raise NotImplementedError(format_duration)
 
     def back(self):
         """A try was answered: say so if the connection had been lost, and begin afresh."""
