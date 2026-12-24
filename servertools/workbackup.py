@@ -219,13 +219,19 @@ STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def ignore_stops():
+    """No signal does anything from here on, not even to the programs that lock the drive."""
     for number in STOPS:
         signal.signal(number, signal.SIG_IGN)
 
 
+def _pass_over(_number, _frame):
+    """A signal after the first one."""
+
+
 def _stop(_number, _frame):
     """The first signal ends the run, and is the last one heard: so the locking that follows it is never cut off."""
-    ignore_stops()
+    for number in STOPS:
+        signal.signal(number, _pass_over)            # not SIG_IGN: of one that came at the same instant Python would show a traceback
     raise KeyboardInterrupt
 
 

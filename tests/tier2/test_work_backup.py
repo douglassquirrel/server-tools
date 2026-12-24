@@ -713,7 +713,6 @@ def test_what_something_else_mounted_there_is_left_alone(box, capfd, monkeypatch
     assert box.calls() == [OPENED[0], "cryptsetup status b01", SHUT[1]] and said(capfd)[0][-1] == LOCKED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_three_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_shown(box, capfd, monkeypatch):
     real, shown = workbackup.Report.say, []
 
