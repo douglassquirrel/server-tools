@@ -4,7 +4,7 @@ import sys
 import time
 
 from servertools import reconnect, servercardlink
-from servertools.cardbase import format_duration  # noqa: F401
+from servertools.cardbase import format_duration
 from servertools.copybase import Refused
 
 PROG = "server-copy"
@@ -65,9 +65,36 @@ def again(copy, settings, server):
 
 def answers_by(end, settings, server):
     """Try quietly whether the server answers, after 5, 10, 20 and then every 30 seconds, until the clock says end; whether it did."""
-    raise NotImplementedError
+    clock = Clock
+    pauses = reconnect.PAUSES
+    i = 0
+    while True:
+        pause = pauses[i] if i < len(pauses) else pauses[-1]
+        now = clock.now()
+        if now >= end:
+            return False
+        wait = min(pause, end - now)
+        clock.sleep(wait)
+        if servercardlink.answers(settings, server, quiet=True):
+            return True
+        if i < len(pauses):
+            i += 1
 
 
 def at_start(ask, settings, server):
     """Call ask(); while it is Refused with code LOST, try again for START_LIMIT seconds in all; its answer, or the last Refused."""
-    raise NotImplementedError
+    clock = Clock
+    begun = clock.now()
+    while True:
+        try:
+            return ask()
+        except Refused as e:
+            if e.code != LOST:
+                raise
+            name = server["name"]
+            say(f"{PROG}: {name} does not answer: trying again for up to {format_duration(START_LIMIT)}.")
+            end = begun + START_LIMIT
+            if not answers_by(end, settings, server):
+                raise
+            elapsed = clock.now() - begun
+            say(f"{PROG}: {name} answers, after {format_duration(elapsed)}.")

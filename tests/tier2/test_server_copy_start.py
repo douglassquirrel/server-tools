@@ -63,14 +63,12 @@ def test_the_limit_is_two_minutes():
     assert copyagain.START_LIMIT == 120
 
 
-@WAITS
 def test_a_server_that_answers_is_asked_once_and_nothing_is_said(clock, capfd):  # noqa: F811
     ask = Asked("there")
     assert copyagain.at_start(ask, {}, GEX) == "there"
     assert (ask.times, clock.slept, capfd.readouterr()) == (1, [], ("", ""))
 
 
-@WAITS
 def test_a_server_back_at_the_third_try_is_asked_again(clock, link, capfd):  # noqa: F811
     link(False, False, True)
     ask = Asked(lost(), "there")
@@ -79,7 +77,6 @@ def test_a_server_back_at_the_third_try_is_asked_again(clock, link, capfd):  # n
     assert capfd.readouterr() == ("", TRYING + "server-copy: gex answers, after 35s.\n")
 
 
-@WAITS
 def test_a_server_that_stays_away_is_given_up_after_two_minutes_with_the_failure_as_it_was(clock, link, capfd):  # noqa: F811
     link(False)
     failure = lost()
@@ -91,7 +88,6 @@ def test_a_server_that_stays_away_is_given_up_after_two_minutes_with_the_failure
     assert capfd.readouterr() == ("", TRYING)
 
 
-@WAITS
 def test_another_failure_is_not_tried_again(clock, capfd):  # noqa: F811
     ask = Asked(lost(155))
     with pytest.raises(Refused) as raised:
@@ -99,7 +95,6 @@ def test_another_failure_is_not_tried_again(clock, capfd):  # noqa: F811
     assert (raised.value.code, ask.times, clock.slept, capfd.readouterr().err) == (155, 1, [], "")
 
 
-@WAITS
 def test_a_server_lost_again_has_only_what_is_left_of_the_two_minutes(clock, link):  # noqa: F811
     link(True)
     ask = Asked(*[lost() for _ in range(100)])
@@ -108,7 +103,6 @@ def test_a_server_lost_again_has_only_what_is_left_of_the_two_minutes(clock, lin
     assert sum(clock.slept) == 120 and set(clock.slept) == {5}
 
 
-@WAITS
 def test_the_time_a_try_itself_takes_counts(clock, link):  # noqa: F811
     link(False)
 
