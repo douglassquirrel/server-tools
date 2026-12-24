@@ -9,7 +9,14 @@ import sys
 import pytest
 from conftest import STUBS
 
-from servertools import cleanroomchecks, cleanroomsteps, serverreadonly, workbackup, workbackupdrive
+from servertools import (
+    cleanroomchecks,
+    cleanroomsteps,
+    serverreadonly,
+    workbackup,
+    workbackupdrive,
+    workbackuplists,
+)
 
 WORK = "/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n"
 ROOT_DISK = "/dev/mapper/ubuntu--vg-ubuntu--lv / ext4 ro,relatime 0 0\n"
@@ -290,11 +297,12 @@ def test_a_file_gone_from_the_machine_stays_and_is_listed(box, capfd, monkeypatc
     assert box.on_drive() == ALL and box.asked == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_gone_is_taken_off_with_the_flag_and_a_yes(box, capfd, monkeypatch):
     gone(box, capfd, monkeypatch)
     assert run("--allow-deletions") == 0
     out, _ = said(capfd)
-    assert box.asked == ["work-backup: take these 1 file, 4 B off the drive? They are nowhere else. Type yes: "]
+    assert box.asked == ["work-backup: take these 1 file, 4 B off the drive? 1 file of them is gone from the machine, so this may be the last copy. Type yes: "]
     assert "ok: taken off the drive: 1 file (expected 1 file)" in out
     assert "film/takes/a.mp4" not in box.on_drive()
 
@@ -773,3 +781,148 @@ def test_a_cryptsetup_that_is_cut_off_is_waited_for_until_it_is_gone(monkeypatch
     with pytest.raises(KeyboardInterrupt):
         cleanroomsteps.unlock("/dev/sda1", "b01")
     assert did == [["cryptsetup", "open", "/dev/sda1", "b01"], "wait", "kill", "wait"]
+
+
+# only what is known is said, and the deletions can make room (gardener's Request 14)
+
+def later(monkeypatch, second=1):
+    monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_000 + second)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_damaged_file_whose_project_was_not_looked_at_is_not_called_lost(box, capfd, monkeypatch):
+    first(box, capfd)
+    later(monkeypatch)
+    (box.root / "mnt/work-backup/work-backup/files/film/takes/a.mp4").write_text("AAA\n", encoding="utf-8")
+    box.write("data/work/film/releases/abc/backup.list", "/takes\n")
+    assert run() == 1
+    out, _ = said(capfd)
+    assert ("NOT OK: film/takes/a.mp4: on the drive: it is not as it was written, and it is not among what is copied now: the machine may still have it "
+            "(expected as it was written)") in out
+    assert not any("lost" in line for line in out)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_taken_out_of_its_list_is_not_said_to_be_gone(box, capfd, monkeypatch):
+    first(box, capfd)
+    later(monkeypatch)
+    box.write("data/work/film/releases/abc/backup.list", "takes/best\n")
+    assert run() == 0
+    out, _ = said(capfd)
+    assert "to note: not among what is copied now, and kept on the drive: 1 file, 4 B (--allow-deletions takes them off)" in out
+    assert "  not copied now: film/takes/a.mp4" in out and not any("gone" in line for line in out)
+    assert box.on_drive() == ALL
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_is_gone_and_what_is_only_not_copied_now_are_told_apart(box, capfd, monkeypatch):
+    first(box, capfd)
+    later(monkeypatch)
+    box.write("data/work/film/releases/abc/backup.list", "takes/none\n")
+    (box.root / "data/work/film/takes/a.mp4").unlink()
+    box.answer = "no"
+    assert run("--allow-deletions") == 0
+    out, _ = said(capfd)
+    assert box.asked == ["work-backup: take these 2 files, 7 B off the drive? 1 file of them is gone from the machine, so this may be the last copy. Type yes: "]
+    assert "  gone: film/takes/a.mp4" in out and "  not copied now: film/takes/best/b.mp4" in out
+    assert "to note: gone from the machine, and kept on the drive, as yes was not typed: 1 file, 4 B" in out
+    assert "to note: not among what is copied now, and kept on the drive, as yes was not typed: 1 file, 3 B" in out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_question_does_not_say_that_a_barred_file_is_gone(box, capfd, monkeypatch):
+    first(box, capfd)
+    later(monkeypatch)
+    box.write("etc/work-backup.conf", "NEVER=film/takes/best\nALSO=card-queue/usage.log\n")
+    assert run("--allow-deletions") == 0
+    assert box.asked == ["work-backup: take these 1 file, 3 B off the drive? Type yes: "]
+    assert "film/takes/best/b.mp4" not in box.on_drive()
+
+
+def little_room(box, monkeypatch, after=1000 * GIB):
+    """A drive with no room, until a.mp4 is off it; and a new file to copy."""
+    monkeypatch.setattr(workbackup, "room", lambda _path: Room(1000 * GIB, 0, 10 if "film/takes/a.mp4" in box.on_drive() else after))
+    box.write("data/work/film/takes/new.mp4", "new\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_deletions_make_room_and_the_run_goes_on(box, capfd, monkeypatch):
+    gone(box, capfd, monkeypatch)
+    little_room(box, monkeypatch)
+    assert run("--allow-deletions") == 0
+    assert box.on_drive() == {"card-queue/usage.log": "used\n", "film/takes/best/b.mp4": "bb\n", "film/takes/new.mp4": "new\n"}
+    assert "ok: taken off the drive: 1 file (expected 1 file)" in said(capfd)[0]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_too_little_room_after_a_deletion_is_not_said_to_have_changed_nothing(box, capfd, monkeypatch):
+    gone(box, capfd, monkeypatch)
+    little_room(box, monkeypatch, after=20)
+    assert run("--allow-deletions") == 4
+    out, err = said(capfd)
+    assert "NOT OK: room on the drive: 20 B free (expected 64.0 MiB for this run)" in out
+    assert err == ["stopped half way: there is too little room on the drive; what is on the drive is whole: put it right, and run this again: it goes on from here"]
+    assert "film/takes/a.mp4" not in box.on_drive() and "film/takes/new.mp4" not in box.on_drive() and box.locked()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_too_little_room_and_no_yes_is_refused_with_nothing_changed(box, capfd, monkeypatch):
+    gone(box, capfd, monkeypatch)
+    little_room(box, monkeypatch)
+    box.answer = "no"
+    assert run("--allow-deletions") == 3
+    out, err = said(capfd)
+    assert len(box.asked) == 1 and box.on_drive() == ALL
+    assert "NOT OK: room on the drive: 10 B free (expected 64.0 MiB for this run)" in out and err == ["refused: nothing was changed"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_with_the_flag_counts_the_room_that_the_deletions_would_make(box, capfd, monkeypatch):
+    gone(box, capfd, monkeypatch)
+    little_room(box, monkeypatch)
+    monkeypatch.setattr(workbackup, "SPARE", 0)
+    assert run("--dry-run") == 3
+    assert run("--dry-run", "--allow-deletions") == 0
+    assert box.asked == [] and box.on_drive() == ALL
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_that_goes_during_the_comparing_stops_the_run_in_words(box, capfd, monkeypatch):
+    first(box, capfd)
+    later(monkeypatch)
+    (box.root / "mnt/work-backup/work-backup/files/film/takes/a.mp4").write_text("AAA\n", encoding="utf-8")
+
+    def broken(*_args):
+        raise OSError(errno.EIO, "Input/output error")
+    monkeypatch.setattr(workbackupdrive.Drive, "_write_line", broken)
+    assert run() == 4
+    assert said(capfd)[1] == ["stopped half way: the drive cannot be written: Input/output error; what is on the drive is whole: put it right, and run this again: it goes on from here"]
+    assert box.locked()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_whose_name_is_no_text_is_written_out_and_the_run_ends_well(box, capfd, monkeypatch):
+    real = workbackuplists.Work.look
+
+    def look(self, *args):                       # a Mac's disk refuses such a name, so it is put in here
+        found = real(self, *args)
+        found.links.append("film/takes/caf\udce9")
+        return found
+    monkeypatch.setattr(workbackuplists.Work, "look", look)
+    assert run("--new-drive") == 0
+    line = "links, not followed and not copied: film/takes/caf\\udce9"
+    assert f"to note: {line}" in said(capfd)[0]
+    assert line in (box.root / "mnt/work-backup/work-backup/runs/2027-01-15T080000Z.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_with_a_newline_and_an_escape_code_in_its_name_is_on_one_line(box, capfd):
+    os.symlink("a.mp4", box.root / "data/work/film/takes/two\nlines\x1b[31m")
+    assert run("--new-drive") == 0
+    assert "to note: links, not followed and not copied: film/takes/two\\nlines\\x1b[31m" in said(capfd)[0]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_failure_that_names_an_odd_file_is_written_out(capfd):
+    assert workbackup.fail("film/caf\udce9: broken", 4) == 4
+    assert said(capfd)[1] == ["film/caf\\udce9: broken"]
