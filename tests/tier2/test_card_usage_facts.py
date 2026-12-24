@@ -1,7 +1,6 @@
 """Tier 2: card's log of use keeps three more facts of each job: its name, the services it uses, and `taken`, when card took it off the queue,
 before its services loaded (`from` stays the start of its command, so `from` less `taken` is the loading). server-hours reads them. A job that
 lacks a fact, queued by an older card, has its line without it. PLAN.md, "server-hours", part 1."""
-import pytest
 from conftest import START, card_main, end, other_job, write_state
 from test_card_ran_before_run import mark, reserve_once_begun, run_stoppable, waiting_job  # noqa: F401
 from test_card_service_wait_gives_way import (  # noqa: F401
@@ -15,8 +14,6 @@ from test_card_start_used import up_at
 from test_card_usage import usage_lines, write_usage
 
 from servertools import card, cardjobs, cardstate
-
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def film_jobs(folder):
@@ -52,7 +49,6 @@ def test_a_gone_job_is_logged_with_its_facts(clock, folder, stand_in_process):
 
 # cardjobs: taken is set when the job's turn comes, and put_back's line has the facts too
 
-@WAITS
 def test_a_job_put_back_is_logged_with_its_facts(folder, clock):
     write_state(folder, [waiting_job(1, started=START - 600, taken=START - 700, name="shot 3", uses=["alpha"])], next_number=2)
     cardjobs.put_back(card.Folder(folder), 1, clock)
@@ -60,7 +56,6 @@ def test_a_job_put_back_is_logged_with_its_facts(folder, clock):
                                     "uses": ["alpha"], "taken": START - 700}]
 
 
-@WAITS
 def test_the_loading_of_a_job_s_service_is_the_time_between_taken_and_from(clock, slow, marks):  # noqa: F811
     up_at(clock, marks, 60, "alpha")
     assert read_job(clock, slow, "bob", "--stoppable") == 0     # a long job that cannot be stopped would wait for the night
@@ -70,14 +65,12 @@ def test_the_loading_of_a_job_s_service_is_the_time_between_taken_and_from(clock
     assert line["from"] <= line["to"]
 
 
-@WAITS
 def test_a_job_that_uses_no_service_is_taken_when_it_starts(clock, folder):
     assert card_main(clock, "--dir", str(folder), "run", "--name", "test job", "--who", "film", "--limit", "10s", "--", "true") == 0
     [line] = film_jobs(folder)
     assert (line["name"], line["uses"], line["taken"], line["from"]) == ("test job", [], START, START)
 
 
-@WAITS
 def test_a_job_that_ran_twice_has_a_taken_of_its_own_each_time(clock, folder, mark):  # noqa: F811
     clock.at(3, reserve_once_begun(clock, folder, mark))
     assert run_stoppable(clock, folder) == 0
@@ -86,7 +79,6 @@ def test_a_job_that_ran_twice_has_a_taken_of_its_own_each_time(clock, folder, ma
     assert first["to"] <= second["taken"] <= second["from"]
 
 
-@WAITS
 def test_a_job_that_gave_way_while_its_service_loaded_has_that_time_and_then_its_own(clock, slow, marks, stand_in_process):  # noqa: F811
     short_job_at(clock, slow, 5, stand_in_process)
     picture_done_and_alpha_up_at(clock, marks, 60, stand_in_process)

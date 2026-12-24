@@ -144,7 +144,8 @@ def wait_turn(folder, number, clock):
                 raise CardError("", RUN_CODES["stopped by card stop"])
             reason = why_waiting(state, folder.conf, job, clock.now())
             if reason is None:
-                job["state"], job["started"] = "running", clock.now()
+                now = clock.now()
+                job["state"], job["started"], job["taken"] = "running", now, now
                 return job
             if stop_signal():
                 record_end(state, job, clock.now(), "card stopped", None)
@@ -423,7 +424,7 @@ def put_back(folder, number, clock, requeued=True, ran=True):
     with folder.changing(now) as state:
         job = next(other for other in state["jobs"] if other["id"] == number)
         if job["started"] is not None:
-            note_use(state, {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"], "to": now})
+            note_use(state, cardstate.job_use(job, now))
         job["state"], job["started"], job["requeued"] = "waiting", None, requeued
         if ran:
             job["ran"] = True
