@@ -39,6 +39,14 @@ COMMANDS = {
 }
 
 
+END = "@@end@@"                          # the last line of a whole answer
+NEEDED = {                               # the parts of each answer that are never empty on a server that could be read, in the answer's order
+    "inspect": ("system", "drives", "memory", "processor"),
+    "check": ("kernel",),
+    "baseline": ("system", "kernel", "processor", "memory", "drives"),
+}
+
+
 def split_answer_parts(text):
     """Split the answer into its parts by the marks."""
     parts = {"smi_code": "", "smi": [], "licence": [], "packages": [], "kernel": [], "reboot": [], "window": []}

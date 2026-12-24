@@ -225,15 +225,19 @@ def test_runs_as_a_program_and_stops_on_ctrl_c(site):
     program = subprocess.Popen([sys.executable, CARD_VIEW, "--settings", str(site.settings), "--port", "0",
                                 "--no-open"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                env={**os.environ, "PYTHONUNBUFFERED": "1"})
-    first = program.stdout.readline()
-    link = first.split(" at ", 1)[1].strip()
-    port, query = link.split("127.0.0.1:", 1)[1].split("/", 1)
-    connection = http.client.HTTPConnection("127.0.0.1", int(port), timeout=30)
-    connection.request("GET", "/" + query)
-    status = connection.getresponse().status
-    connection.close()
-    program.send_signal(signal.SIGINT)
-    out, err = program.communicate(timeout=30)
+    try:
+        first = program.stdout.readline()
+        link = first.split(" at ", 1)[1].strip()
+        port, query = link.split("127.0.0.1:", 1)[1].split("/", 1)
+        connection = http.client.HTTPConnection("127.0.0.1", int(port), timeout=30)
+        connection.request("GET", "/" + query)
+        status = connection.getresponse().status
+        connection.close()
+        program.send_signal(signal.SIGINT)
+        out, err = program.communicate(timeout=30)
+    finally:
+        program.kill()              # if Ctrl-C was not heard, it would run on for good
+        program.wait()
     assert status == 200
     assert program.returncode == 0 and err == ""
     assert out.endswith("card-view stopped.\n")

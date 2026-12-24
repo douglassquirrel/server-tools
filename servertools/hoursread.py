@@ -8,7 +8,7 @@ JOINED = 300    # a gap of up to this many seconds between two starts is a resta
 JOURNAL_ERROR = "its journal lists no start of the machine: may this user read the journal there?"
 
 
-SECTION_MARKERS = ("@@now@@", "@@boots@@", "@@folder@@", "@@state@@", "@@usage@@", "@@end@@")
+SECTION_MARKERS = ("@@now@@", "@@start@@", "@@boots@@", "@@folder@@", "@@state@@", "@@usage@@", "@@end@@")
 
 
 class Unreadable(Exception):
