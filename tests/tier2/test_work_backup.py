@@ -731,7 +731,6 @@ def test_three_stops_at_the_same_instant_are_one_and_nothing_of_python_s_is_show
     assert box.calls() == OPENED + SHUT and out[-1] == LOCKED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number", STOPS)
 def test_a_stop_while_the_drive_is_being_mounted_is_heard_after_it_and_the_drive_is_locked(box, capfd, monkeypatch, number):
     real = cleanroomsteps.mount
@@ -747,7 +746,6 @@ def test_a_stop_while_the_drive_is_being_mounted_is_heard_after_it_and_the_drive
     assert signal.pthread_sigmask(signal.SIG_BLOCK, []) & set(STOPS) == set()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_cryptsetup_that_is_cut_off_is_waited_for_until_it_is_gone(monkeypatch):
     did = []
 

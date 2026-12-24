@@ -199,7 +199,8 @@ class TheLock:
         self.asked = False
         if not self.unlocked:
             raise Failed(f"{self.code} was not unlocked")
-        cleanroomsteps.mount(self.code, PLACE, self.how)
+        with holding_stops():
+            cleanroomsteps.mount(self.code, PLACE, self.how)
         self.report.say(f"{self.code} is unlocked")
 
     def let_go(self):
@@ -233,6 +234,16 @@ def _stop(_number, _frame):
     for number in STOPS:
         signal.signal(number, _pass_over)            # not SIG_IGN: of one that came at the same instant Python would show a traceback
     raise KeyboardInterrupt
+
+
+@contextlib.contextmanager
+def holding_stops():
+    """A signal that comes while the block runs is heard after it, and not at all by the programs that it starts: a mount cut off half way could still be made after we looked for it."""
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
 @contextlib.contextmanager

@@ -43,9 +43,15 @@ def write(path, text):
 def unlock(device, code):
     """Have cryptsetup ask for the passphrase at the terminal and unlock the drive: whether it did. The passphrase is never ours."""
     try:
-        return subprocess.run(["cryptsetup", "open", device, code], check=False).returncode == 0
+        asking = subprocess.Popen(["cryptsetup", "open", device, code])
     except OSError as error:
         raise Failed(f"cryptsetup: {error.strerror}") from None
+    try:
+        return asking.wait() == 0
+    except BaseException:
+        asking.kill()
+        asking.wait()            # until it is gone it may still be unlocking the drive
+        raise
 
 
 def is_unlocked(code):
