@@ -76,8 +76,8 @@ def test_help_gives_the_update_form_and_its_codes(capfd):
     assert "server-setup [--settings FILE] [--server NAME] update [--dry-run]" in out
     for line in ("  212  driver install or update: the card is in use\n",
                  "  213  driver install or update: not approved in the dialog\n",
-                 "  215  update: the upgrade failed (the hold put back)\n",
-                 "  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted, the hold put back)\n",
+                 "  215  update: the upgrade failed (the message says whether the hold was put back)\n",
+                 "  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted; the message says whether the hold was put back)\n",
                  "  217  update: the server did not come back within 10 minutes of the reboot\n",
                  "  218  update: back, but not as expected\n"):
         assert line in out

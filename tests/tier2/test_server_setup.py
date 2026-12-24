@@ -228,7 +228,6 @@ def test_with_several_servers_the_default_is_used(site, answer, capfd):
 
 # a read that failed on the server is refused (gardener's Request 04)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("err, words", [("sh: 1: cannot fork\nsh: lscpu: Killed\n\n", "sh: lscpu: Killed"), ("", "it said nothing")])
 @pytest.mark.parametrize("verb, more", [("inspect", ()), ("check", ()), ("baseline", ("--out",))])
 def test_a_read_that_fails_on_the_server_is_220_and_not_used(site, tmp_path, monkeypatch, capfd, verb, more, err, words):

@@ -144,6 +144,12 @@ def get_server(args):
     return settings, name, server
 
 
+def _last_line(text):
+    """The last non-blank line of text, stripped; 'it said nothing' when there is none."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else "it said nothing"
+
+
 def run_ssh(settings, server, verb, name):
     """Ask the server over ssh. Returns stdout text, or raises Refused."""
     argv = servers.ssh_argv(settings, server, serverfacts.COMMANDS[verb])
@@ -155,6 +161,10 @@ def run_ssh(settings, server, verb, name):
     if done.returncode == 255:
         raise Refused(f"server-setup: {name} is not answering over ssh: it may be stopped, starting, or unreachable "
                       "from here; nothing was read.", 203)
+    if done.returncode != 0:
+        last = _last_line(done.stderr)
+        raise Refused(f"server-setup: {name}: {verb}: the read failed on the server (exit {done.returncode}): "
+                      f"{last}; what it had read is not used.", 220)
     return done.stdout
 
 

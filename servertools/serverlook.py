@@ -53,7 +53,7 @@ def read_look(text):
     card_uncorr = None
     card_corr = None
     card_pending = None
-    card_xid = 0
+    card_xid = None
     disks = []
 
     i = 0
@@ -74,18 +74,18 @@ def read_look(text):
         elif line == "@@lookcard@@":
             if i + 1 < len(section_lines):
                 card_line = section_lines[i + 1]
-                vals = [v.strip() for v in card_line.split(",")]
-                if len(vals) >= 4:
-                    card_temp = _parse_int(vals[0])
-                    card_uncorr = _parse_int(vals[1])
-                    card_corr = _parse_int(vals[2])
-                    card_pending = _parse_int(vals[3])
-                i += 1
+                if not card_line.startswith("@@"):
+                    vals = [v.strip() for v in card_line.split(",")]
+                    if len(vals) >= 4:
+                        card_temp = _parse_int(vals[0])
+                        card_uncorr = _parse_int(vals[1])
+                        card_corr = _parse_int(vals[2])
+                        card_pending = _parse_int(vals[3])
+                    i += 1
         elif line.startswith("@@lookxid@@"):
             parts = line.split(" ", 1)
             val_str = parts[1].strip() if len(parts) > 1 else ""
-            xid_val = _parse_int(val_str)
-            card_xid = xid_val if xid_val is not None else 0
+            card_xid = _parse_int(val_str)
         elif line.startswith("@@lookdisk@@"):
             parts = line.split(" ", 1)
             name = parts[1].strip() if len(parts) > 1 else ""
@@ -153,6 +153,17 @@ def _check_root(root):
     return Check("the system disk", "read-only", f"can be written ({root})", "to note")
 
 
+def _log_not_read(uncorr, corr, pending):
+    """Return the check for the card's errors when the kernel's log could not be read."""
+    if uncorr is None and corr is None and pending is None:
+        found = "not known: the kernel's log could not be read; the card does not report memory errors"
+    elif corr is not None and corr > 0:
+        found = f"not known: the kernel's log could not be read; {corr} corrected memory errors"
+    else:
+        found = "not known: the kernel's log could not be read; no memory errors"
+    return Check("the card's errors", "none", found, "to note")
+
+
 def _check_card_errors(card):
     """Return the check for the card's errors."""
     xid = card["xid"]
@@ -160,14 +171,18 @@ def _check_card_errors(card):
     corr = card["corrected"]
     pending = card["pending"]
     issues = []
-    if xid > 0:
+    if xid is not None and xid > 0:
         issues.append(f"{xid} Xid in the kernel's log")
     if uncorr is not None and uncorr > 0:
         issues.append(f"{uncorr} uncorrected memory errors")
     if pending is not None and pending > 0:
         issues.append(f"{pending} page waiting to be retired")
     if issues:
+        if xid is None:
+            issues.append("the kernel's log could not be read")
         return Check("the card's errors", "none", "; ".join(issues), "not ok")
+    if xid is None:
+        return _log_not_read(uncorr, corr, pending)
     if uncorr is None and corr is None and pending is None:
         return Check("the card's errors", "none", "none in the kernel's log; the card does not report memory errors", "to note")
     if corr is not None and corr > 0:

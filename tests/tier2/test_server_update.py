@@ -344,7 +344,6 @@ def test_the_first_read_not_answering_is_203(site, answers, dialog, holds, capfd
 MAY_BE_OFF = "the hold may be off: look with server-setup hold status, and put it back with server-setup hold on\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_upgrade_that_fails_and_a_hold_that_cannot_be_put_back_says_it_may_be_off(site, answers, dialog, holds, capfd):
     answers.call(1, BEFORE)
     answers.call(2, err="E: Sub-process /usr/bin/dpkg returned an error code (1)\n", code=100)
@@ -355,7 +354,6 @@ def test_an_upgrade_that_fails_and_a_hold_that_cannot_be_put_back_says_it_may_be
     assert holds.asked == ["on"] and len(site.ssh_calls()) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_next_kernel_without_the_module_and_a_hold_that_cannot_be_put_back_says_it_may_be_off(site, answers, dialog, holds, capfd):
     answers.call(1, BEFORE)
     answers.call(3, read_answer(sim=(), next_kernel="7.0.0-1024-aws", next_module="580.95.05", held=(), file=None))
@@ -366,7 +364,6 @@ def test_a_next_kernel_without_the_module_and_a_hold_that_cannot_be_put_back_say
     assert holds.asked == ["on"] and len(site.ssh_calls()) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_a_failed_upgrade_nothing_is_said_of_the_hold_before_it_was_put_back(site, answers, dialog, monkeypatch, capfd):
     said_before = []
 

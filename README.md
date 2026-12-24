@@ -2277,6 +2277,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **`server-setup update` says that the hold was put back only when it was.** If putting it back fails, it now says that the hold may be off, and how to look and mend it. The exit codes are as before.
+- 24 December 2026: **`server-setup accept` no longer says 0 errors for a card that did not answer.** The count of the card's errors is "not known", to note, when the kernel's log cannot be read.
+- 24 December 2026: **`server-setup inspect`, `check` and `baseline` refuse a read that failed on the server** (exit 220, with its last error line); `baseline` then writes no file.
 - 24 December 2026: **`cleanroom open --pages-stopped`**, for a private training: the programs that start with the machine stay stopped while the drive is open. Without it `open` starts them again, as before.
 - 24 December 2026: **`cleanroom open` says what other accounts can reach at the top of the drive**, if the top folder lets any through: the drive is open, and the exit code is 1. A drive whose top folder is mode 700 has nothing said of it.
 - 24 December 2026: **`cleanroom open` keeps a new drive's name on the drive itself before it goes on.** Until now a drive pulled out within seconds of its very first opening could keep an empty name, and was then refused from that day on ("this drive says that it is , not c07"). Such a drive opens again now: its name is written anew, and `cleanroom` says so and asks you to look whether all the files of that session are there.

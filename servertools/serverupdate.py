@@ -217,6 +217,14 @@ def _build_upgrade_script(h_facts):
     return f"{UPGRADE}\n"
 
 
+def _put_back(settings, server, name):
+    """Put the hold back and say whether it worked."""
+    code = serverhold.hold(settings, server, name, "on")
+    if code == 0:
+        return "the hold was put back"
+    return "the hold may be off: look with server-setup hold status, and put it back with server-setup hold on"
+
+
 def _run_upgrade(settings, server, name, script):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
@@ -232,14 +240,16 @@ def _run_upgrade(settings, server, name, script):
               "see server-setup hold status", file=sys.stderr)
         return None, 203
     if done.returncode != 0:
+        words = _put_back(settings, server, name)
         last_line = ""
         for line in done.stderr.splitlines():
             if line.strip():
                 last_line = line.strip()
         if not last_line:
             last_line = "it said nothing"
+        tail = "the hold was put back as said above" if words == "the hold was put back" else words
         print(f"server-setup: {name}: update: the upgrade failed on the server (exit {done.returncode}): {last_line}; "
-              "the hold was put back as said above", file=sys.stderr)
+              f"{tail}", file=sys.stderr)
         return None, 215
     return done, 0
 
@@ -248,20 +258,20 @@ def _check_next_kernel(name, u_facts, h_facts, settings, server):
     next_k = h_facts["next"]
     ver = u_facts["driver_version"]
     mod = u_facts["next_module"]
-    
+
     if not ver:
         print(f"server-setup: {name}: update: no NVIDIA driver installed: no module to match")
         return True
-    
+
     if mod == ver:
         print(f"server-setup: {name}: update: the kernel booted next, {next_k}, has the NVIDIA module {ver}, as the "
               "driver")
         return True
-    
-    serverhold.hold(settings, server, name, "on")
+
+    words = _put_back(settings, server, name)
     m_str = mod if mod else "none"
     print(f"server-setup: {name}: update: the kernel booted next, {next_k}, has the NVIDIA module {m_str}, not {ver} "
-          "as the driver: not rebooted; the hold was put back", file=sys.stderr)
+          f"as the driver: not rebooted; {words}", file=sys.stderr)
     return False
 
 
@@ -339,8 +349,6 @@ def _step_upgrade(settings, server, name, h_facts):
     script = _build_upgrade_script(h_facts)
     _, code = _run_upgrade(settings, server, name, script)
     if code != 0:
-        if code == 215:
-            serverhold.hold(settings, server, name, "on")
         return None, None, code
     print(f"server-setup: {name}: update: upgraded")
     u_facts2, _d_facts2, h_facts2, code2 = _get_facts(settings, server, name, quiet=True)
