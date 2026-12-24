@@ -131,7 +131,6 @@ def test_the_question_names_the_folder_quoted_and_nothing_that_writes():
     assert json.dumps(asked)     # one text, with nothing in it that cannot be sent
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name", ["state.json", "usage.log"])
 def test_the_server_s_own_words_about_a_file_it_cannot_read_are_not_passed_on(tmp_path, name):
     (tmp_path / name).mkdir()       # `cat` of a folder fails, as it does without the permission
