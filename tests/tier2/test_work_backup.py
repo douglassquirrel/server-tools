@@ -297,7 +297,6 @@ def test_a_file_gone_from_the_machine_stays_and_is_listed(box, capfd, monkeypatc
     assert box.on_drive() == ALL and box.asked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_gone_is_taken_off_with_the_flag_and_a_yes(box, capfd, monkeypatch):
     gone(box, capfd, monkeypatch)
     assert run("--allow-deletions") == 0
@@ -789,7 +788,6 @@ def later(monkeypatch, second=1):
     monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_000 + second)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_damaged_file_whose_project_was_not_looked_at_is_not_called_lost(box, capfd, monkeypatch):
     first(box, capfd)
     later(monkeypatch)
@@ -802,7 +800,6 @@ def test_a_damaged_file_whose_project_was_not_looked_at_is_not_called_lost(box, 
     assert not any("lost" in line for line in out)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_taken_out_of_its_list_is_not_said_to_be_gone(box, capfd, monkeypatch):
     first(box, capfd)
     later(monkeypatch)
@@ -814,7 +811,6 @@ def test_a_file_taken_out_of_its_list_is_not_said_to_be_gone(box, capfd, monkeyp
     assert box.on_drive() == ALL
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_gone_and_what_is_only_not_copied_now_are_told_apart(box, capfd, monkeypatch):
     first(box, capfd)
     later(monkeypatch)
@@ -829,7 +825,6 @@ def test_what_is_gone_and_what_is_only_not_copied_now_are_told_apart(box, capfd,
     assert "to note: not among what is copied now, and kept on the drive, as yes was not typed: 1 file, 3 B" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_question_does_not_say_that_a_barred_file_is_gone(box, capfd, monkeypatch):
     first(box, capfd)
     later(monkeypatch)
@@ -845,7 +840,6 @@ def little_room(box, monkeypatch, after=1000 * GIB):
     box.write("data/work/film/takes/new.mp4", "new\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_deletions_make_room_and_the_run_goes_on(box, capfd, monkeypatch):
     gone(box, capfd, monkeypatch)
     little_room(box, monkeypatch)
@@ -854,7 +848,6 @@ def test_the_deletions_make_room_and_the_run_goes_on(box, capfd, monkeypatch):
     assert "ok: taken off the drive: 1 file (expected 1 file)" in said(capfd)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_too_little_room_after_a_deletion_is_not_said_to_have_changed_nothing(box, capfd, monkeypatch):
     gone(box, capfd, monkeypatch)
     little_room(box, monkeypatch, after=20)
@@ -865,7 +858,6 @@ def test_too_little_room_after_a_deletion_is_not_said_to_have_changed_nothing(bo
     assert "film/takes/a.mp4" not in box.on_drive() and "film/takes/new.mp4" not in box.on_drive() and box.locked()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_too_little_room_and_no_yes_is_refused_with_nothing_changed(box, capfd, monkeypatch):
     gone(box, capfd, monkeypatch)
     little_room(box, monkeypatch)
@@ -876,7 +868,6 @@ def test_too_little_room_and_no_yes_is_refused_with_nothing_changed(box, capfd, 
     assert "NOT OK: room on the drive: 10 B free (expected 64.0 MiB for this run)" in out and err == ["refused: nothing was changed"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_with_the_flag_counts_the_room_that_the_deletions_would_make(box, capfd, monkeypatch):
     gone(box, capfd, monkeypatch)
     little_room(box, monkeypatch)
@@ -886,7 +877,6 @@ def test_a_dry_run_with_the_flag_counts_the_room_that_the_deletions_would_make(b
     assert box.asked == [] and box.on_drive() == ALL
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_goes_during_the_comparing_stops_the_run_in_words(box, capfd, monkeypatch):
     first(box, capfd)
     later(monkeypatch)
@@ -900,7 +890,6 @@ def test_a_drive_that_goes_during_the_comparing_stops_the_run_in_words(box, capf
     assert box.locked()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_whose_name_is_no_text_is_written_out_and_the_run_ends_well(box, capfd, monkeypatch):
     real = workbackuplists.Work.look
 
@@ -915,14 +904,12 @@ def test_a_link_whose_name_is_no_text_is_written_out_and_the_run_ends_well(box, 
     assert line in (box.root / "mnt/work-backup/work-backup/runs/2027-01-15T080000Z.txt").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_with_a_newline_and_an_escape_code_in_its_name_is_on_one_line(box, capfd):
     os.symlink("a.mp4", box.root / "data/work/film/takes/two\nlines\x1b[31m")
     assert run("--new-drive") == 0
     assert "to note: links, not followed and not copied: film/takes/two\\nlines\\x1b[31m" in said(capfd)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_failure_that_names_an_odd_file_is_written_out(capfd):
     assert workbackup.fail("film/caf\udce9: broken", 4) == 4
     assert said(capfd)[1] == ["film/caf\\udce9: broken"]

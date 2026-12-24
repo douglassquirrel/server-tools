@@ -195,6 +195,16 @@ class Work:
                 gone.append(path)
         return gone
 
+    def is_gone(self, path):
+        """Whether nothing is at this path any more, by a look there; False too when that cannot be told."""
+        try:
+            self._facts(path)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return False
+
     def look(self, paths, never):
         """Look at everything these paths hold; a Found."""
         found, seen = Found(), {}

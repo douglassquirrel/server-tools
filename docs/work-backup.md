@@ -36,7 +36,7 @@ reached from that opening, never through a link or onto another disk. The drive 
 **How it copies.** Each file is written beside its place, read back from the drive, compared, and only then put in its place, so a drive pulled out half way still holds the last good copy of every file, and the next run goes on. A file that changes while it is
 copied is NOT OK and is not kept. At the end every other file on the drive is read and compared too; one that is damaged is copied afresh at the next run. Links are not followed. Room is looked at before anything is written.
 
-**What is gone from the machine stays on the drive** and is listed. `--allow-deletions` shows it, asks for `yes`, and takes it off.
+**What is no longer copied stays on the drive** and is listed: as gone from the machine, or only as not among what is copied now (taken out of a list, say). `--allow-deletions` shows it, says how much of it is gone from the machine, asks for `yes`, and takes it off. That comes before the look at the room, so it can clear a full drive.
 
 On a throwaway Ubuntu machine with a pretend USB drive, 24 December 2026 (some lines left out):
 

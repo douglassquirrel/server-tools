@@ -106,8 +106,9 @@ class Report:
         self.lines, self.checks = [], []
 
     def say(self, line):
-        self.lines.append(line)
-        print(f"work-backup: {line}", flush=True)
+        """Say a line, any odd name in it written out."""
+        self.lines.append(shown(line))
+        print(f"work-backup: {shown(line)}", flush=True)
 
     def check(self, looked, expected, found, well):
         """A check that can fail; whether it is well."""
@@ -117,6 +118,7 @@ class Report:
         self._add(Check(looked, "", found, "to note"))
 
     def _add(self, check):
+        check = check._replace(looked=shown(check.looked), found=shown(check.found))         # here, as serverreport.line would make a newline a space
         self.checks.append(check)
         self.say(serverreport.line(check))
         return check.verdict == "ok"
@@ -324,6 +326,7 @@ class Run:
     def __init__(self, report, work, drive, settings):
         self.report, self.work, self.drive, self.settings = report, work, drive, settings
         self.found, self.looked, self.plan, self.bad = None, None, None, []
+        self.to_take_off = []                    # the files on the drive that yes was typed for
 
     def look(self):
         """Look at all that is to be copied, and at what the drive has."""
@@ -360,42 +363,70 @@ class Run:
         kept = [entry for entry in plan.kept if entry not in self.barred()]
         if kept:
             self.report.note("on the drive from before, of projects not looked at now, and kept", many(kept))
+
+    def not_copied_now(self):
+        """What is on the drive and would be taken off with the flag: gone from the machine, or no more in a list, or never to be there."""
+        return sorted({*self.plan.gone, *self.barred()})
+
+    def has_room(self, made=0):
+        """Whether the drive has room for this run, with `made` more than it has now; said if not."""
+        plan, free = self.plan, room(self.drive.top).free
         old = {item.path: pieces(self.drive.entries[item.path].size) for item in plan.changed}
         need = sum(pieces(item.size) for item in plan.new) + sum(max(0, pieces(item.size) - old[item.path]) for item in plan.changed) + max(old.values(), default=0)
-        if need and need + SPARE > free:
-            self.report.check("room on the drive", f"{size_words(need + SPARE)} for this run", f"{size_words(free)} free", False)
-            raise Refused
+        if not need or need + SPARE <= free + made:
+            return True
+        return self.report.check("room on the drive", f"{size_words(need + SPARE)} for this run", f"{size_words(free)} free", False)
 
     def say_bad(self):
         for path, why in self.bad:
             self.report.check(f"{path}: not copied", "copied", why, False)
 
-    def deletions(self, allow, dry_run):
-        """What is gone from the machine, or never to be on the drive: listed, and with the flag and a yes taken off."""
-        gone = sorted({*self.plan.gone, *self.barred()})
-        if not gone:
-            return
-        if allow and not dry_run:
-            self.report.names("gone", [entry.path for entry in gone])
-            if ask(f"work-backup: take these {many(gone)} off the drive? They are nowhere else. Type yes: ").strip() == "yes":
-                for entry in gone:
-                    self.drive.remove(entry.path)
-                self.report.check("taken off the drive", files_words(len(gone)), files_words(len(gone)), True)
-                self.replan()
-                return
-        self._say_kept(allow and not dry_run)
+    def _apart(self, entries):
+        """Those that are gone from the machine, by a look there, and the others."""
+        gone = {entry.path for entry in entries if self.work.is_gone(entry.path)}
+        return [entry for entry in entries if entry.path in gone], [entry for entry in entries if entry.path not in gone]
 
-    def _say_kept(self, asked):
+    def _names_apart(self, entries):
+        """Name them by kind; those that are gone from the machine."""
+        gone, others = self._apart(entries)
+        self.report.names("gone", [entry.path for entry in gone])
+        self.report.names("not copied now", [entry.path for entry in others])
+        return gone
+
+    def ask_deletions(self):
+        """List what is on the drive and not copied now, and ask whether to take it off. Nothing is changed yet."""
+        entries = self.not_copied_now()
+        if not entries:
+            return
+        gone = self._names_apart(entries)
+        last = f"{files_words(len(gone))} of them {'is' if len(gone) == 1 else 'are'} gone from the machine, so this may be the last copy. " if gone else ""
+        if ask(f"work-backup: take these {many(entries)} off the drive? {last}Type yes: ").strip() == "yes":
+            self.to_take_off = entries
+        else:
+            self.say_kept(asked=True)
+
+    def take_off(self):
+        """Take off what yes was typed for."""
+        for entry in self.to_take_off:
+            self.drive.remove(entry.path)
+        number = files_words(len(self.to_take_off))
+        self.report.check("taken off the drive", number, number, True)
+        self.replan()
+
+    def say_kept(self, asked=False):
+        """Say what is on the drive, not copied now, and kept."""
         barred = self.barred()
-        gone = [entry for entry in self.plan.gone if entry not in barred]
         if barred:
             names = ", ".join(entry.path for entry in barred[:LISTED])
             self.report.check(f"on the drive, though {SETTINGS} says never", "none", f"{many(barred)}: {names}: --allow-deletions takes {'it' if len(barred) == 1 else 'them'} off", False)
-        if gone and asked:
-            self.report.note("gone from the machine, and kept on the drive, as yes was not typed", many(gone))
-        elif gone:
-            self.report.note("gone from the machine, and kept on the drive", f"{many(gone)} (--allow-deletions takes them off)")
-            self.report.names("gone", [entry.path for entry in gone])
+        never = set(barred)
+        gone, others = self._apart([entry for entry in self.plan.gone if entry not in never])
+        for looked, kind, entries in (("gone from the machine", "gone", gone), ("not among what is copied now", "not copied now", others)):
+            if entries and asked:
+                self.report.note(f"{looked}, and kept on the drive, as yes was not typed", many(entries))
+            elif entries:
+                self.report.note(f"{looked}, and kept on the drive", f"{many(entries)} (--allow-deletions takes them off)")
+                self.report.names(kind, [entry.path for entry in entries])
 
     def copy(self):
         """Copy what is new or changed."""
@@ -419,8 +450,10 @@ class Run:
             if path in here:
                 self.drive.forget(path)
                 why = f"{why}: run this again, and it is copied afresh"
-            else:
+            elif self.work.is_gone(path):
                 why = f"{why}, and the machine has it no more: this file is lost"
+            else:
+                why = f"{why}, and it is not among what is copied now: the machine may still have it"
             self.report.check(f"{path}: on the drive", "as it was written", why, False)
         words = f"{len(others)} read and compared" + (f", {len(wrong)} not as written" if wrong else "")
         self.report.check("the files that were on the drive already", "as they were written", words, not wrong)
@@ -451,7 +484,7 @@ class Run:
 
 def fail(words, code):
     """Say a failure; gives its exit code back."""
-    print(f"work-backup: {words}", file=sys.stderr, flush=True)
+    print(f"work-backup: {shown(words)}", file=sys.stderr, flush=True)
     return code
 
 
@@ -471,14 +504,25 @@ def _prepare(args, report, settings):
     run = Run(report, workbackuplists.Work(), drive, settings)
     run.look()
     run.say_plan()
+    asking = args.allow_deletions and not args.dry_run
+    if asking:
+        run.ask_deletions()
+    made = sum(pieces(entry.size) for entry in run.not_copied_now()) if args.allow_deletions and args.dry_run else 0
+    if not run.to_take_off and not run.has_room(made):
+        raise Refused
+    if not asking:
+        run.say_kept()
     return run
 
 
-def _do(run, args):
+def _do(run):
     """The run itself; the exit code."""
     try:
         run.drive.begin()
-        run.deletions(args.allow_deletions, dry_run=False)
+        if run.to_take_off:
+            run.take_off()
+            if not run.has_room():
+                raise DriveFailed("there is too little room on the drive")
         run.say_bad()
         run.copy()
         run.compare()
@@ -488,9 +532,8 @@ def _do(run, args):
         return fail(f"stopped half way: {why}; what is on the drive is whole: put it right, and run this again: it goes on from here", 4)
 
 
-def _dry_run(run, args, report):
+def _dry_run(run, report):
     """The rest of a look; the exit code."""
-    run.deletions(args.allow_deletions, dry_run=True)
     run.say_bad()
     words, well = serverreport.total("what was looked at", report.checks)
     report.say(words)
@@ -504,7 +547,7 @@ def _refused_or_done(args, report, lock):
         settings = _look_first(args, report)
         lock.open()
         run = _prepare(args, report, settings)
-        return _dry_run(run, args, report) if args.dry_run else _do(run, args)
+        return _dry_run(run, report) if args.dry_run else _do(run)
     except Refused:
         return fail("refused: nothing was changed", 3)
     except (Failed, DriveFailed) as failed:

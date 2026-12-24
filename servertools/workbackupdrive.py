@@ -235,7 +235,10 @@ class Drive:
 
     def forget(self, path):
         """Take only a file's line off, so that the next run copies it again."""
-        self._write_line({"path": path, "gone": True})
+        try:
+            self._write_line({"path": path, "gone": True})
+        except OSError as error:
+            raise _failed(error) from None
         self.entries.pop(path, None)
         self.fresh.discard(path)
 
