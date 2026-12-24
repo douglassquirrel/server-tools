@@ -10,7 +10,6 @@ import pytest
 
 from servertools import cleanroomchecks, serverreadonly, workbackup, workbackupdrive
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WORK = "/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n"
 ROOT_DISK = "/dev/mapper/ubuntu--vg-ubuntu--lv / ext4 ro,relatime 0 0\n"
 DRIVE = "/dev/sda1 /mnt/backup exfat rw,relatime 0 0\n"
@@ -101,6 +100,7 @@ def test_a_first_run_copies_what_is_named_and_nothing_else(box, capfd):
         "to note: never copied, by /etc/work-backup.conf: cast/likeness, chat/data",
         "to note: not copied, as nothing names them: cast, chat, hf",
         "to copy: 3 new, 0 changed, 12 B; 0 as they were; the drive has 1000.0 GiB free",
+        "  new: card-queue/usage.log", "  new: film/takes/a.mp4", "  new: film/takes/best/b.mp4",
         "ok: copied and read back: 3 files, 12 B (expected 3 files)",
         "ok: the files that were on the drive already: 0 read and compared (expected as they were written)",
         "on the drive now: 3 files, 12 B; 1000.0 GiB free",
@@ -280,6 +280,7 @@ def test_a_project_whose_list_is_wrong_now_loses_nothing_on_the_drive(box, capfd
     assert run("--allow-deletions") == 1
     out, _ = said(capfd)
     assert box.asked == [] and box.on_drive() == ALL
+    assert not any("0 files" in line and "kept" in line for line in out)
     assert "to note: on the drive from before, of projects not looked at now, and kept: 2 files, 7 B" in out
 
 
@@ -299,9 +300,8 @@ def test_what_could_not_be_read_now_does_not_count_as_gone(box, capfd, monkeypat
 def test_a_file_that_a_new_name_now_stands_beside_does_not_count_as_gone(box, capfd, monkeypatch):
     first(box, capfd)
     monkeypatch.setattr(workbackup, "now", lambda: 1_800_000_001)
-    real = os.listdir
     monkeypatch.setattr(workbackupdrive, "bad_names", lambda paths: [(path, "it differs from another only in capitals") for path in paths if path.endswith("a.mp4")])
-    assert real(box.root) and run("--allow-deletions") == 1
+    assert run("--allow-deletions") == 1
     assert box.asked == [] and box.on_drive() == ALL
 
 
@@ -383,6 +383,7 @@ EXPECTED = "(expected a plain drive of its own, that can be written)"
     ("/dev/mapper/backup /mnt/backup ext4 rw 0 0\n", "/dev/mapper/backup is no plain drive"),
     ("tmpfs /mnt/backup tmpfs rw 0 0\n", "tmpfs is no plain drive"),
     ("/dev/nvme1n1p1 /mnt/backup ext4 rw 0 0\n", "/dev/nvme1n1p1 is one of the machine's own disks"),
+    ("/dev/nvme0n1p2 /boot ext4 rw 0 0\n/dev/nvme0n1p5 /mnt/backup ext4 rw 0 0\n", "/dev/nvme0n1p5 is one of the machine's own disks"),
     ("/dev/sda1 /mnt/other exfat rw 0 0\n/dev/sda1 /mnt/backup exfat rw 0 0\n/dev/sdb1 /mnt/backup exfat rw 0 0\n", "2 things are mounted there"),
 ])
 def test_a_folder_that_is_no_plain_drive_refuses(box, capfd, mount, words):

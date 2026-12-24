@@ -71,6 +71,21 @@ def bad_names(paths):
     return bad
 
 
+def in_the_way(paths, contents):
+    """The paths that cannot be put on the drive as something from before is in their way, a file where a folder must be or the other way round; as (path, why)."""
+    here, folders = set(paths), {}
+    for old in contents:
+        if old not in here:
+            for beginning in _beginnings(old)[:-1]:
+                folders.setdefault(beginning, old)
+    bad = []
+    for path in paths:
+        old = folders.get(path) or next((beginning for beginning in _beginnings(path)[:-1] if beginning in contents and beginning not in here), None)
+        if old:
+            bad.append((path, f"{old} is in its way, on the drive from before: --allow-deletions takes it off"))
+    return bad
+
+
 # What would change
 
 def compare(items, contents, looked):
@@ -167,7 +182,7 @@ class Drive:
             try:
                 path, entry = _entry(line.decode("utf-8"))
             except ValueError:
-                raise DriveFailed(f"{CONTENTS} on the drive is damaged at line {number}: show it to whoever looks after this; nothing on the drive was changed") from None
+                raise DriveFailed(f"{CONTENTS} on the drive is damaged at line {number}: show it to whoever looks after this") from None
             if entry is None:
                 self.entries.pop(path, None)
             else:

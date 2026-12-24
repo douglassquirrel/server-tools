@@ -35,9 +35,9 @@ def _plain(path):
     return bool(path) and not path.startswith("/") and "\0" not in path and posixpath.normpath(path) == path and path != "." and path.split("/")[0] != ".."
 
 
-def _bar(path, never):
-    """The NEVER that this path is, or is in; None if none."""
-    return next((bar for bar in never if f"{path}/".startswith(f"{bar}/")), None)
+def under(path, folders):
+    """The one of these folders that this path is, or is in; None if none."""
+    return next((folder for folder in folders if f"{path}/".startswith(f"{folder}/")), None)
 
 
 def _settings_lines(text):
@@ -70,7 +70,7 @@ def read_settings():
     if not never:
         raise Failed(f"{SETTINGS} has no NEVER line: name at least one thing that is never copied")
     for number, key, path in lines:
-        bar = _bar(path, never)
+        bar = under(path, never)
         if key == "ALSO" and bar:
             raise Failed(f"{SETTINGS}: line {number}: ALSO: {path} is never copied: NEVER={bar}")
     return Settings(never, tuple(path for _, key, path in lines if key == "ALSO"))
@@ -89,7 +89,7 @@ def read_list(text, project, never):
         if first in NOT_WORK:
             others = [name for name in NOT_WORK if name != first]
             raise Failed(f"line {number}: {path}: {first} is never copied (nor are {', '.join(others[:-1])} and {others[-1]})")
-        bar = _bar(f"{project}/{path}", never)
+        bar = under(f"{project}/{path}", never)
         if bar:
             raise Failed(f"line {number}: {path}: never copied, by {SETTINGS} (NEVER={bar})")
         paths.append(f"{project}/{path}")
@@ -207,7 +207,7 @@ class Work:
 
     def _look_at(self, path, never, found, seen):
         """Look at one path, and at what is in it if it is a folder."""
-        if _bar(path, never):
+        if under(path, never):
             found.barred.append(path)
             return
         try:
@@ -219,9 +219,10 @@ class Work:
             found.missing.append(path)
             return
         except OSError as error:
-            # A part of the way is a link: Linux says ENOTDIR, the Mac ELOOP or ENOTDIR.
-            (found.links if error.errno in (errno.ELOOP, errno.ENOTDIR) else found.unread).append(
-                path if error.errno in (errno.ELOOP, errno.ENOTDIR) else f"{path} ({error.strerror})")
+            if error.errno in (errno.ELOOP, errno.ENOTDIR):         # a part of the way is a link
+                found.links.append(path)
+            else:
+                found.unread.append((path, error.strerror))
             return
         if stat.S_ISLNK(facts.st_mode):
             found.links.append(path)
@@ -234,7 +235,7 @@ class Work:
                 with self._folder(path) as folder:
                     names = os.listdir(folder)
             except OSError as error:
-                found.unread.append(f"{path} ({error.strerror})")
+                found.unread.append((path, error.strerror))
                 return
             for name in sorted(names):
                 self._look_at(f"{path}/{name}", never, found, seen)

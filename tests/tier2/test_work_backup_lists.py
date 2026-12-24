@@ -194,7 +194,7 @@ def test_a_folder_that_cannot_be_read_is_said_and_the_rest_is_looked_at(root):
         found = look(["film/takes"])
     finally:
         shut.chmod(0o755)
-    assert ([item.path for item in found.items], found.unread) == (["film/takes/a"], ["film/takes/shut (Permission denied)"])
+    assert ([item.path for item in found.items], found.unread) == (["film/takes/a"], [("film/takes/shut", "Permission denied")])
 
 
 def test_a_file_is_opened_from_the_first_opening_even_if_another_disk_is_mounted_over_it_later(root):
