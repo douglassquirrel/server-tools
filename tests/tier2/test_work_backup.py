@@ -10,7 +10,6 @@ from conftest import STUBS
 
 from servertools import cleanroomchecks, serverreadonly, workbackup, workbackupdrive
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WORK = "/dev/nvme1n1p1 /data/work ext4 rw,relatime 0 0\n"
 ROOT_DISK = "/dev/mapper/ubuntu--vg-ubuntu--lv / ext4 ro,relatime 0 0\n"
 BOOT = "/dev/nvme0n1p2 /boot ext4 rw,relatime 0 0\n"
@@ -423,7 +422,7 @@ def test_a_drive_left_unlocked_by_a_run_that_was_killed_waits_for_a_restart(box,
 def test_a_wrong_passphrase_is_refused(box, capfd):
     box.fails("cryptsetup open")
     assert run("--new-drive") == 3
-    assert said(capfd)[1][-1] == "b01 was not unlocked; nothing was changed"
+    assert capfd.readouterr().err == "cryptsetup: for the test\nwork-backup: b01 was not unlocked; nothing was changed\n"     # the first line is cryptsetup's own
     assert box.calls() == [OPENED[0]]
 
 

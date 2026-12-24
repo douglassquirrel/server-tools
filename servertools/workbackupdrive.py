@@ -4,13 +4,11 @@ import errno
 import hashlib
 import json
 import os
-from collections import defaultdict, namedtuple
+from collections import namedtuple
 from pathlib import Path
 
 OURS = "work-backup"                 # all we write on a drive is in this folder
 FILES, CONTENTS, PARTIAL, RUNS = f"{OURS}/files", f"{OURS}/CONTENTS", f"{OURS}/partial", f"{OURS}/runs"
-FORBIDDEN = '"*:<>?\\|'               # what exFAT cannot have in a name, besides / and the control characters
-LONGEST = 255                        # characters of a name, as exFAT counts them (UTF-16)
 CHUNK = 1024 * 1024
 
 Entry = namedtuple("Entry", "path size time mode sha256")
@@ -24,51 +22,16 @@ class DriveFailed(Exception):
 
 # Names
 
-def _why_bad(path):
-    """Why an exFAT drive cannot hold this path; None if it can."""
-    try:
-        path.encode("utf-8")
-    except UnicodeEncodeError:
-        return "a name that is not text"
-    for name in path.split("/"):
-        wrong = next((char for char in name if char in FORBIDDEN), None)
-        if wrong:
-            return f"{wrong!r} in a name"
-        if any(ord(char) < 32 or ord(char) == 127 for char in name):
-            return "a control character in a name"
-        if name.endswith((".", " ")):
-            return "a name that ends with a dot or a space"
-        if len(name.encode("utf-16-le")) // 2 > LONGEST:
-            return f"a name of more than {LONGEST} characters"
-    return None
+def shown(path):
+    """A path on one line, for people and for the record: what is no text, and control characters, written out."""
+    text = path.encode("utf-8", "backslashreplace").decode("utf-8")
+    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode("ascii") for char in text)
 
 
 def _beginnings(path):
     """The path, and every folder it is in, the outermost first."""
     parts = path.split("/")
     return ["/".join(parts[:number]) for number in range(1, len(parts) + 1)]
-
-
-def bad_names(paths):
-    """The paths that an exFAT drive cannot hold, or not beside another, each with why; as (path, why)."""
-    paths = list(paths)
-    spelt = defaultdict(set)
-    for path in paths:
-        for beginning in _beginnings(path):
-            spelt[beginning.casefold()].add(beginning)
-    bad = []
-    for path in paths:
-        why = _why_bad(path)
-        if why is None:
-            for beginning in _beginnings(path):
-                others = sorted(spelt[beginning.casefold()] - {beginning})
-                if others:
-                    subject = "it" if beginning == path else beginning
-                    why = f"{subject} differs from {others[0]} only in capitals"
-                    break
-        if why:
-            bad.append((path, why))
-    return bad
 
 
 def in_the_way(paths, contents):
@@ -155,7 +118,8 @@ class Drive:
     def begin(self):
         """Make our folder ready, and clear a partial copy that a run cut off has left."""
         try:
-            (self.top / FILES).mkdir(parents=True, exist_ok=True)
+            (self.top / OURS).mkdir(mode=0o700, exist_ok=True)
+            (self.top / FILES).mkdir(exist_ok=True)
             (self.top / RUNS).mkdir(exist_ok=True)
             self._no_partial()
         except OSError as error:
@@ -212,6 +176,7 @@ class Drive:
             if read_back(self.top / PARTIAL) != digest:
                 raise DriveFailed(f"{item.path}: what was read back from the drive is not what was written: do not trust this drive")
             target.parent.mkdir(parents=True, exist_ok=True)
+            os.chmod(self.top / PARTIAL, item.mode)
             os.utime(self.top / PARTIAL, ns=(item.time, item.time))
             os.replace(self.top / PARTIAL, target)
             entry = Entry(item.path, item.size, item.time, item.mode, digest)

@@ -13,13 +13,11 @@ def test_wrong_arguments_are_2(capfd, args):
     assert workbackup.main(args) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_private_drive_s_code_is_refused_in_words(capfd):
     assert workbackup.main(["--drive", "c07"]) == 2
     assert "'c07': a backup drive's label is b and two or three digits, such as b01: a private drive is never the target" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_names_every_flag_and_exit_code(capfd):
     assert workbackup.main(["--help"]) == 0
     text = capfd.readouterr().out

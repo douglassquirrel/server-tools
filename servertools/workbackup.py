@@ -1,14 +1,16 @@
 """work-backup: copies a machine's ordinary work onto a plain drive, once a month, and never anything private. PLAN.md, "work-backup"; Settled 240."""
 import argparse
+import contextlib
 import os
-import posixpath
 import re
+import signal
 import sys
 import time
 from collections import namedtuple
 
 from servertools import (
     cleanroomchecks,
+    cleanroomsteps,
     serverreadonly,
     serverreport,
     workbackupdrive,
@@ -16,20 +18,24 @@ from servertools import (
 )
 from servertools.serverreadonly import Failed, Machine
 from servertools.serverreport import Check
-from servertools.workbackupdrive import Drive, DriveFailed
+from servertools.workbackupdrive import Drive, DriveFailed, shown
 from servertools.workbackuplists import SETTINGS, WORK, under
 
 LISTED = 20                      # names of each kind that are said; the record on the drive has all of them
-CLUSTER = 128 * 1024             # a file takes whole pieces of this size on an exFAT drive
+PIECE = 4096                     # a file takes whole pieces of this size on the drive
 SPARE = 64 * 1024 * 1024
 EACH = 30                        # seconds between two lines of how far it is
-PLAIN = "a plain drive of its own, that can be written"
+PLACE = "/mnt/work-backup"
+CODE = re.compile(r"b[0-9]{2,3}")
+OPTIONS = "nosuid,nodev,noexec"
+THE_DRIVE = "one, encrypted, and none of the machine's own disks"
 A_LIST = "a list that can be used"
 DESCRIPTION = f"""\
-work-backup --to FOLDER [--new-drive] [--allow-deletions] [--dry-run]
+work-backup --drive CODE [--new-drive] [--allow-deletions] [--dry-run]
 
-Copies the machine's ordinary work, from {WORK}, onto the plain drive mounted at FOLDER: what is new or changed since the last run. Each file is read back from the drive
-before it takes its place, and at the end all the others on the drive are read and compared too. The machine's own files are only read.
+Copies the machine's ordinary work, from {WORK}, onto the encrypted backup drive with the label CODE, such as b01: what is new or changed since the last run. The drive's passphrase
+is asked for, and the drive is locked again however the run ends. Each file is read back from the drive before it takes its place, and at the end all the others on the drive are
+read and compared too. The machine's own files are only read.
 
 What is copied: the paths that each project names in backup.list, at the top of its current release (a path a line, inside the project's own folder), and the ALSO= paths of
 {SETTINGS}. What NEVER= names there is never copied, whatever a list says. Links are not followed, and nothing on another disk is read.
@@ -41,7 +47,7 @@ exit codes:
   1  finished, but something is NOT OK: read its line
   2  bad arguments
   3  refused: nothing was changed
-  4  stopped half way: the drive is full or gone, or it was stopped by hand; what is on the drive is whole: run it again"""
+  4  stopped half way: the drive is full or gone, or it was stopped by hand; what is on the drive is whole: run it again. Or: the drive could not be locked: restart the machine"""
 
 
 class Refused(Exception):
@@ -64,6 +70,11 @@ def ask(question):
         return input(question)
     except EOFError:
         return ""
+
+
+def at_a_terminal():
+    """Whether all that is typed and said goes through a terminal: else what is typed at cryptsetup's prompt could be seen."""
+    return all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
 
 
 def size_words(size):
@@ -107,7 +118,7 @@ class Report:
 
     def names(self, kind, paths):
         """The names of one kind: the first of them on the screen, all of them in the record."""
-        lines = [f"  {kind}: {path}" for path in paths]
+        lines = [f"  {kind}: {shown(path)}" for path in paths]
         self.lines += lines
         more = [f"  {kind}: and {len(lines) - LISTED} more"] if len(lines) > LISTED else []
         for line in lines[:LISTED] + more:
@@ -141,33 +152,101 @@ def _one_plain_work_disk(report, machine):
     return report.check(WORK, "one plain disk", found, False)
 
 
-def _why_no_drive(machine, folder, new, has_ours):
-    """Why what is at this folder cannot be the backup drive; None if it can."""
-    there = [(device, options) for device, place, _, options in machine.mounts if place == folder]
-    if not there:
-        return f"nothing is mounted at {folder}"
-    if len(there) > 1:
-        return f"{len(there)} things are mounted there"
-    device, options = there[0]
-    if not _plain_device(device):
-        return f"{device} is no plain drive"
-    if _whole(device) in {_whole(other) for other, place, _, _ in machine.mounts if place != folder}:
-        return f"{device} is one of the machine's own disks"
-    if "rw" not in options:
-        return f"{device} can only be read: mount it so that it can be written"
-    if has_ours and new:
-        return f"{device} has a backup on it already: leave --new-drive out"
-    if not has_ours and not new:
-        return f"{device} has no backup of ours on it: is it the right drive? For a new one, give --new-drive"
+def _why_not_this_drive(machine, code, drives):
+    """Why there is no backup drive that can be unlocked; None if there is one."""
+    if cleanroomchecks.at(f"/dev/mapper/{code}").exists():
+        return f"{code} is unlocked already, by a run that was cut off: restart the machine, then run this again"
+    if len(drives) != 1:
+        return f"{len(drives)} drives have the label {code}" if drives else f"no drive has the label {code}: is it plugged in?"
+    if drives[0].kind != "crypto_LUKS":
+        return f"{code} is NOT encrypted ({drives[0].kind or 'nothing on it'})"
+    if _whole(drives[0].device) in {_whole(device) for device, _, _, _ in machine.mounts}:
+        return f"{drives[0].device} is on one of the machine's own disks"
     return None
 
 
-def _the_drive(report, machine, folder, new, drive):
-    why = _why_no_drive(machine, folder, new, drive.is_ours())
-    if why:
-        return report.check("the backup drive", PLAIN, why, False)
-    device, kind = next((device, kind) for device, place, kind, _ in machine.mounts if place == folder)
-    return report.check("the backup drive", PLAIN, f"{device}, {kind}", True)
+def _the_drive(report, machine, code):
+    drives = cleanroomchecks.find_drives(code)
+    why = _why_not_this_drive(machine, code, drives)
+    return report.check("the backup drive", THE_DRIVE, why or ", ".join([code, "encrypted", *drives[0].words]), not why)
+
+
+# The drive, unlocked and locked
+
+class Unlocked:
+    """The backup drive, unlocked and mounted for as long as the block runs, and locked again however it ends. `left`: why it could not be locked; None if it was."""
+
+    def __init__(self, report, code, dry_run):
+        self.report, self.code, self.how = report, code, f"ro,{OPTIONS}" if dry_run else OPTIONS
+        self.mounted, self.left = False, None
+
+    def __enter__(self):
+        device = cleanroomchecks.find_drives(self.code)[0].device
+        self.report.say(f"type the passphrase of {self.code}: nothing is shown as you type")
+        try:
+            if not cleanroomsteps.unlock(device, self.code):
+                raise Failed(f"{self.code} was not unlocked")
+            cleanroomsteps.mount(self.code, PLACE, self.how)
+            self.mounted = True
+        except BaseException:
+            self._let_go()
+            raise
+        self.report.say(f"{self.code} is unlocked")
+        return self
+
+    def __exit__(self, *_ended):
+        self._let_go()
+
+    def _let_go(self):
+        """Unmount and lock; a second Ctrl-C does not stop this."""
+        with ignoring_signals():
+            try:
+                if self.mounted:
+                    cleanroomsteps.umount(PLACE)
+                if cleanroomchecks.at(f"/dev/mapper/{self.code}").exists():
+                    cleanroomsteps.lock(self.code)
+            except Failed as failed:
+                self.left = str(failed)
+
+
+STOPS = (signal.SIGTERM, signal.SIGHUP)
+
+
+@contextlib.contextmanager
+def _signals(numbers, handler):
+    """These signals handled so for as long as the block runs."""
+    before = {number: signal.signal(number, handler) for number in numbers}
+    try:
+        yield
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
+
+
+def _stop(_number, _frame):
+    raise KeyboardInterrupt
+
+
+def stopping_like_ctrl_c():
+    """A closed window or a kill ends the run as Ctrl-C does, so that the drive is locked."""
+    return _signals(STOPS, _stop)
+
+
+def ignoring_signals():
+    return _signals((signal.SIGINT, *STOPS), signal.SIG_IGN)
+
+
+def _what_is_on_it(report, code, new, drive):
+    """Whether what is on the unlocked drive is what was said: a backup of ours, or none for a new drive."""
+    kind = next((kind for _, place, kind, _ in Machine().mounts if place == PLACE), "nothing mounted")
+    looked = f"what is on {code}"
+    if kind != "ext4":
+        return report.check(looked, "ext4", kind, False)
+    if drive.is_ours() and new:
+        return report.check(looked, "none, for a new drive", "a backup of ours already: leave --new-drive out", False)
+    if not drive.is_ours() and not new:
+        return report.check(looked, "a backup of ours", "no backup of ours: is it the right drive? For a new one, give --new-drive", False)
+    return True
 
 
 # What is to be copied
@@ -221,8 +300,8 @@ def _say_left_out(report, found):
 class Run:
     """One run: the work disk, the drive, and what is to be done."""
 
-    def __init__(self, report, work, drive, settings, folder):
-        self.report, self.work, self.drive, self.settings, self.folder = report, work, drive, settings, folder
+    def __init__(self, report, work, drive, settings):
+        self.report, self.work, self.drive, self.settings = report, work, drive, settings
         self.found, self.looked, self.plan, self.bad = None, None, None, []
 
     def look(self):
@@ -238,15 +317,13 @@ class Run:
         """What would change, from the drive as it is now."""
         paths = [item.path for item in self.found.items]
         there = self.drive.entries
-        bad = dict(workbackupdrive.bad_names(sorted({*paths, *there})))
-        bad.update(workbackupdrive.in_the_way(paths, there))
+        bad = dict(workbackupdrive.in_the_way(paths, there))
         self.bad = [(path, bad[path]) for path in paths if path in bad]
         plan = workbackupdrive.compare([item for item in self.found.items if item.path not in bad], there, self.looked)
-        # Not gone: what the machine still has under a name that is no good now, or in a folder that could not be read this time.
-        unsure = {path for path, _ in self.bad}
+        # Not gone, for all we know: what is in a folder that could not be read this time.
         shut = [*self.found.elsewhere, *(path for path, _ in self.found.unread)]
-        gone = [entry for entry in plan.gone if entry.path not in unsure and not under(entry.path, shut)]
-        kept = [*plan.kept, *(entry for entry in plan.gone if entry not in gone and entry.path not in unsure)]
+        gone = [entry for entry in plan.gone if not under(entry.path, shut)]
+        kept = [*plan.kept, *(entry for entry in plan.gone if entry not in gone)]
         self.plan = plan._replace(gone=gone, kept=kept)
 
     def barred(self):
@@ -254,7 +331,7 @@ class Run:
         return [entry for path, entry in sorted(self.drive.entries.items()) if under(path, self.settings.never)]
 
     def say_plan(self):
-        plan, free = self.plan, room(cleanroomchecks.at(self.folder)).free
+        plan, free = self.plan, room(self.drive.top).free
         size = size_words(sum(item.size for item in [*plan.new, *plan.changed]))
         self.report.say(f"to copy: {len(plan.new)} new, {len(plan.changed)} changed, {size}; {len(plan.same)} as they were; the drive has {size_words(free)} free")
         for kind in ("new", "changed"):
@@ -262,14 +339,14 @@ class Run:
         kept = [entry for entry in plan.kept if entry not in self.barred()]
         if kept:
             self.report.note("on the drive from before, of projects not looked at now, and kept", many(kept))
-        need = sum((item.size + CLUSTER - 1) // CLUSTER * CLUSTER for item in [*plan.new, *plan.changed])
+        need = sum((item.size + PIECE - 1) // PIECE * PIECE for item in [*plan.new, *plan.changed])
         if need and need + SPARE > free:
             self.report.check("room on the drive", f"{size_words(need + SPARE)} for this run", f"{size_words(free)} free", False)
             raise Refused
 
     def say_bad(self):
         for path, why in self.bad:
-            self.report.check(f"{path}: not copied", "a name the drive can hold", why, False)
+            self.report.check(f"{path}: not copied", "copied", why, False)
 
     def deletions(self, allow, dry_run):
         """What is gone from the machine, or never to be on the drive: listed, and with the flag and a yes taken off."""
@@ -342,11 +419,11 @@ class Run:
     def finish(self):
         """The last lines, and the record on the drive; whether all is well."""
         self.drive.finish()
-        self.report.say(f"on the drive now: {many(list(self.drive.entries.values()))}; {size_words(room(cleanroomchecks.at(self.folder)).free)} free")
+        self.report.say(f"on the drive now: {many(list(self.drive.entries.values()))}; {size_words(room(self.drive.top).free)} free")
         words, well = serverreport.total("work-backup", self.report.checks)
         self.report.say(words)
         name = self.drive.record(time.strftime("%Y-%m-%dT%H%M%SZ", time.gmtime(now())), self.report.lines)
-        self.report.say(f"the record of this run is on the drive, in {name}: you can unmount the drive now")
+        self.report.say(f"the record of this run is on the drive, in {name}")
         return well
 
 
@@ -356,13 +433,20 @@ def fail(words, code):
     return code
 
 
-def _prepare(args, report):
-    """All that is looked at before anything is touched; the Run. A Refused if it is not well."""
-    settings = workbackuplists.read_settings()
-    machine, drive = Machine(), Drive(cleanroomchecks.at(args.to))
-    if not all([_no_private_drive(report, machine), _one_plain_work_disk(report, machine), _the_drive(report, machine, args.to, args.new_drive, drive)]):
+def _look_first(args, report):
+    """All that is looked at before the drive is unlocked; the settings. A Refused if it is not well."""
+    settings, machine = workbackuplists.read_settings(), Machine()
+    if not all([_no_private_drive(report, machine), _one_plain_work_disk(report, machine), _the_drive(report, machine, args.drive)]):
         raise Refused
-    run = Run(report, workbackuplists.Work(), drive, settings, args.to)
+    return settings
+
+
+def _prepare(args, report, settings):
+    """With the drive unlocked, all that is looked at before anything is written; the Run. A Refused if it is not well."""
+    drive = Drive(cleanroomchecks.at(PLACE))
+    if not _what_is_on_it(report, args.drive, args.new_drive, drive):
+        raise Refused
+    run = Run(report, workbackuplists.Work(), drive, settings)
     run.look()
     run.say_plan()
     return run
@@ -382,19 +466,8 @@ def _do(run, args):
         return fail(f"stopped half way: {why}; what is on the drive is whole: put it right, and run this again: it goes on from here", 4)
 
 
-def work_backup(args):
-    """Look, and then copy, or with --dry-run only look; the exit code."""
-    report = Report()
-    try:
-        run = _prepare(args, report)
-    except Refused:
-        return fail("refused: nothing was changed", 3)
-    except (Failed, DriveFailed) as failed:
-        return fail(f"{str(failed).partition('; nothing was changed')[0]}; nothing was changed", 3)
-    except KeyboardInterrupt:
-        return fail("stopped by hand; nothing was changed", 3)
-    if not args.dry_run:
-        return _do(run, args)
+def _dry_run(run, args, report):
+    """The rest of a look; the exit code."""
     run.deletions(args.allow_deletions, dry_run=True)
     run.say_bad()
     words, well = serverreport.total("what was looked at", report.checks)
@@ -403,18 +476,42 @@ def work_backup(args):
     return 0 if well else 1
 
 
-def _folder(text):
-    """A whole path of a folder outside the work disk."""
-    if not text.startswith("/") or posixpath.normpath(text) != text or text == "/":
-        raise argparse.ArgumentTypeError(f"{text!r}: give the whole path of the folder the drive is mounted on, such as /mnt/backup")
-    if f"{text}/".startswith(f"{WORK}/"):
-        raise argparse.ArgumentTypeError(f"{text!r} is in {WORK}, which is what is copied")
+def _refused_or_done(args, report, unlocked):
+    """The whole run, but for the last word on the drive's lock; the exit code."""
+    try:
+        settings = _look_first(args, report)
+        with unlocked:
+            run = _prepare(args, report, settings)
+            return _dry_run(run, args, report) if args.dry_run else _do(run, args)
+    except Refused:
+        return fail("refused: nothing was changed", 3)
+    except (Failed, DriveFailed) as failed:
+        return fail(f"{str(failed).partition('; nothing was changed')[0]}; nothing was changed", 3)
+    except KeyboardInterrupt:
+        return fail("stopped by hand; nothing was changed", 3)
+
+
+def work_backup(args):
+    """Look, unlock, and copy, or with --dry-run only look; the exit code."""
+    report = Report()
+    unlocked = Unlocked(report, args.drive, args.dry_run)
+    code = _refused_or_done(args, report, unlocked)
+    if unlocked.left:
+        return fail(f"{args.drive} is NOT locked ({unlocked.left}): restart the machine before anything else, and before you unplug it", 4)
+    if unlocked.mounted:
+        report.say(f"{args.drive} is locked: you can unplug it")
+    return code
+
+
+def _code(text):
+    if not CODE.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"{text!r}: a backup drive's label is b and two or three digits, such as b01: a private drive is never the target")
     return text
 
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="work-backup", description=DESCRIPTION, epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
-    parser.add_argument("--to", metavar="FOLDER", required=True, type=_folder, help="the folder the backup drive is mounted on, such as /mnt/backup")
+    parser.add_argument("--drive", metavar="CODE", required=True, type=_code, help="the backup drive's label: b and two or three digits, such as b01")
     parser.add_argument("--new-drive", action="store_true", help="the drive has no backup on it yet: begin one")
     parser.add_argument("--allow-deletions", action="store_true", help="show what is on the drive and gone from the machine, and take it off once yes is typed")
     parser.add_argument("--dry-run", action="store_true", help="look at everything and say what would be done; write nothing")
@@ -429,4 +526,7 @@ def main(argv):
         return 0 if stop.code == 0 else 2
     if os.geteuid() != 0:
         return fail("it needs root: run it with sudo in front; nothing was changed", 3)
-    return work_backup(args)
+    if not at_a_terminal():
+        return fail("the passphrase must be typed at a terminal, with nothing piped into work-backup or out of it, or it could be seen; nothing was changed", 3)
+    with stopping_like_ctrl_c():
+        return work_backup(args)

@@ -12,7 +12,6 @@ from servertools.workbackupdrive import DriveFailed, Entry
 from servertools.workbackuplists import Item
 
 T = 1_700_000_000_000_000_000
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -59,13 +58,11 @@ def on_drive(root, path):
 
 # names
 
-@WAITS
 @pytest.mark.parametrize("path, shown", [("a/it's é.txt", "a/it's é.txt"), ("a/new\nline", "a/new\\nline"), ("a/\udcff", "a/\\udcff"), ("a/tab\t\x1b[1m", "a/tab\\t\\x1b[1m")])
 def test_a_name_is_shown_on_one_line_with_odd_characters_written_out(path, shown):
     assert workbackupdrive.shown(path) == shown
 
 
-@WAITS
 def test_every_name_the_machine_can_hold_goes_onto_the_drive_and_back(root):
     for name in ("10:30.txt", "Take", "ends.", "what?", "new\nline"):
         put(root, f"film/{name}", f"{name}\n")
@@ -97,7 +94,6 @@ def test_a_copy_is_whole_in_its_place_and_in_the_contents(root):
     assert again.read_contents() == {"film/takes/it's é.txt": Entry("film/takes/it's é.txt", 6, file.stat().st_mtime_ns, 0o644, sha("hello\n"))}
 
 
-@WAITS
 def test_a_copy_keeps_its_mode_and_our_folder_is_the_owner_s_alone(root):
     put(root, "film/a").chmod(0o640)
     copy_all(root, "film")
