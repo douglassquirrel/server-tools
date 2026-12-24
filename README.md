@@ -2279,6 +2279,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 24 December 2026: **`server-hours` no longer counts a job that a crash of the server left "running"**: it says that the job's end is not known, and counts none of its time. `--json` has it as `unended`.
 - 24 December 2026: **`leak-check watch --only-in FOLDER -- COMMAND` is new**: it runs a command and names every path that it wrote outside the folders given, also what it deleted again, which `search` cannot see. See [docs/leak-check.md](docs/leak-check.md).
 - 24 December 2026: **Ctrl-Z does nothing to `work-backup` while it runs**, so the drive is never left open by a paused run. **With an older release:** "Stopped" or "suspended" after Ctrl-Z means paused, and the drive is still open: type `fg` and let it end.
 - 24 December 2026: **`work-backup --allow-deletions` can make room on a full drive**: it lists the files and asks first, and looks at the room after. If there is still too little, it ends with 4, as files were taken off. With `--dry-run` it counts the room that the deletions would make.

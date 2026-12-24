@@ -154,6 +154,19 @@ def _reserved(uses, begin, end, ups):
             reserved_sec += seconds_in(max(u["from"], begin), min(u["to"], end), ups)
     return round(reserved_sec)
 
+
+def _run_info(running, begin, end):
+    if running is not None and _in_period(running, begin, end):
+        return {"id": running["id"], "who": running["who"]}
+    return None
+
+
+def _unended_info(unended, begin, end):
+    if unended is not None and unended["from"] < end:
+        return {"id": unended["id"], "who": unended["who"]}
+    return None
+
+
 def count(answer, since, until, rate):
     """The report of what `read_answer` gave, for the time from since to until (each None or seconds), at rate an hour
     (or None)."""
@@ -164,9 +177,8 @@ def count(answer, since, until, rate):
     if running is not None:
         jobs.append(running)
     jobs = [use for use in jobs if _in_period(use, begin, end)]
-    run_info = None
-    if running is not None and _in_period(running, begin, end):
-        run_info = {"id": running["id"], "who": running["who"]}
+    run_info = _run_info(running, begin, end)
+    unended = _unended_info(answer["unended"], begin, end)
     return {
         "from": begin, "to": end, "record_begins": ups[0][0] if ups else answer["now"], "rate": rate,
         "days": _days(begin, end, jobs, ups, rate),
@@ -175,6 +187,7 @@ def count(answer, since, until, rate):
         "services": _kinds("service", _service_key, jobs, (begin, end), ups, rate),
         "stopped": _stopped(gaps, begin, end),
         "running": run_info,
+        "unended": unended,
         "loading_not_kept": len({use["id"] for use in jobs if "taken" not in use}),
         "reserved": _reserved(answer["uses"], begin, end, ups),
         "unread": answer["unread"],

@@ -123,7 +123,6 @@ def test_a_period_with_nothing_on_record():
         "server-hours: gex has nothing on record in that time: the record of its starts begins at 2027-01-13 22:00Z.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_end_is_not_known_is_said_and_not_counted():
     said = hourswords.words("gex", report(running=None, unended={"id": 5, "who": "voices"}), "USD")
     assert "Job 5 (voices) was running when the server went down: its end is not known, and none of its time is counted.\n" in said

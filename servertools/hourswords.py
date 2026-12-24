@@ -95,6 +95,13 @@ def _job_notes(report):
     if running:
         notes.append(f"Job {running['id']} ({running['who']}) is running: counted to now.")
 
+    unended = report["unended"]
+    if unended is not None:
+        notes.append(
+            f"Job {unended['id']} ({unended['who']}) was running when the server went down: "
+            "its end is not known, and none of its time is counted."
+        )
+
     l_n_k = report["loading_not_kept"]
     if l_n_k > 0:
         one = "1 job has no loading time on record, from before card kept it: its loading counts as idle."

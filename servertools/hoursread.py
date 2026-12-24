@@ -23,6 +23,8 @@ def question(folder):
     lines = [
         "echo @@now@@",
         "date -u +%s",
+        "echo @@start@@",
+        "cat /proc/sys/kernel/random/boot_id 2>/dev/null",
         "echo @@boots@@",
         "journalctl --list-boots --no-pager -o json 2>/dev/null",
         "echo",
@@ -108,13 +110,29 @@ def _parse_state(state_text, folder):
     return obj["jobs"]
 
 
-def _find_running_job(jobs, now):
-    """Find the running job from jobs list, return use dict or None."""
+def _find_running_job(jobs, now, start):
+    """Find running job and unended earlier job. Returns (running_use, unended_info)."""
+    running = None
+    unended = None
     for job in jobs:
-        if isinstance(job, dict) and job.get("state") == "running":
-            return {"kind": "job", "who": job.get("who"), "id": job.get("id"), "from": job.get("started"), "to": now,
-                    **{k: v for k, v in job.items() if k in ("name", "uses", "taken")}}
-    return None
+        if not isinstance(job, dict) or job.get("state") != "running":
+            continue
+
+        boot = job.get("boot")
+        if boot and start and boot != start:
+            if unended is None:
+                unended = {"id": job.get("id"), "who": job.get("who"), "from": job.get("started")}
+        else:
+            if running is None:
+                running = {
+                    "kind": "job",
+                    "who": job.get("who"),
+                    "id": job.get("id"),
+                    "from": job.get("started"),
+                    "to": now,
+                    **{k: v for k, v in job.items() if k in ("name", "uses", "taken")}
+                }
+    return running, unended
 
 
 def _is_job_covered(uses, running_use):
@@ -162,28 +180,46 @@ def _parse_use_line(line):
 
 
 def read_answer(text, folder):
-    """What the answer says: {"now", "boots", "uses", "unread", "running"}; Unreadable when it cannot be counted from."""
+    """What the answer says: {"now", "boots", "uses", "unread", "running", "unended"}; Unreadable when it cannot be counted from."""
     sections = _split_sections(text)
     if "end" not in sections or "now" not in sections:
         raise Unreadable("its answer is cut short")
+
     now_lines = sections["now"]
     if not now_lines or not now_lines[0].strip().isdigit():
         raise Unreadable("its answer is cut short")
     now = int(now_lines[0])
+
+    start_lines = sections.get("start", [])
+    start = start_lines[0].strip() if start_lines else ""
+
     boots = _parse_boots(sections.get("boots", []))
+
     folder_word = sections.get("folder", [""])[0] if sections.get("folder") else ""
     _check_folder(folder_word, folder)
+
     state_lines = sections.get("state", [])
     _check_unreadable_in_section(state_lines, folder)
+
     usage_lines = sections.get("usage", [])
     _check_unreadable_in_section(usage_lines, folder)
+
     state_text = "\n".join(state_lines)
     jobs = _parse_state(state_text, folder)
+
     uses, unread = _parse_uses(usage_lines)
-    running = _find_running_job(jobs, now)
+
+    running, unended = _find_running_job(jobs, now, start)
+
     if running is not None and _is_job_covered(uses, running):
         running = None
-    return {"now": now, "boots": boots, "uses": uses, "unread": unread, "running": running}
+
+    if unended is not None:
+        check_use = {"kind": "job", "id": unended["id"], "from": unended["from"]}
+        if _is_job_covered(uses, check_use):
+            unended = None
+
+    return {"now": now, "boots": boots, "uses": uses, "unread": unread, "running": running, "unended": unended}
 
 
 def up_spans(boots, now):
