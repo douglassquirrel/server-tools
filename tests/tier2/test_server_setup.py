@@ -224,3 +224,40 @@ def test_with_several_servers_the_default_is_used(site, answer, capfd):
     site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1), encoding="utf-8")
     assert setup("check") == named
     assert capfd.readouterr().out == named_out
+
+
+# a read that failed on the server is refused (gardener's Request 04)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("err, words", [("sh: 1: cannot fork\nsh: lscpu: Killed\n\n", "sh: lscpu: Killed"), ("", "it said nothing")])
+@pytest.mark.parametrize("verb, more", [("inspect", ()), ("check", ()), ("baseline", ("--out",))])
+def test_a_read_that_fails_on_the_server_is_220_and_not_used(site, tmp_path, monkeypatch, capfd, verb, more, err, words):
+    folder = tmp_path / "answers"
+    folder.mkdir()
+    (folder / "1").write_text(WHOLE, encoding="utf-8")
+    (folder / "1.err").write_text(err, encoding="utf-8")
+    (folder / "1.code").write_text("1", encoding="utf-8")
+    monkeypatch.setenv("AFTER_TEST_SSH_ANSWERS", str(folder))
+    out = tmp_path / "out"
+    assert setup(verb, *more, *([out] if more else [])) == 220
+    assert capfd.readouterr() == ("", f"server-setup: gex: {verb}: the read failed on the server (exit 1): {words}; what it had read is not used.\n")
+    assert not list(out.glob("*"))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_inspect_ends_well_on_a_server_with_no_data_folder():
+    command = serverfacts.COMMANDS["inspect"]
+    assert command.endswith("df -h / /data 2>/dev/null; true")
+    done = subprocess.run(["sh", "-c", command[command.index("echo '== space'"):].replace("/data", "/no-such-folder")],
+                          capture_output=True, text=True, check=False)
+    assert (done.returncode, done.stdout.splitlines()[0]) == (0, "== space")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_help_says_what_215_216_and_220_mean_now(capfd):
+    with pytest.raises(SystemExit):
+        setup("--help")
+    out = capfd.readouterr().out
+    assert "\n  215  update: the upgrade failed (the message says whether the hold was put back)\n" in out
+    assert "\n  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted; the message says whether the hold was put back)\n" in out
+    assert "\n  220  inspect, check, baseline or log: the read failed on the server (sudo refused, say)\n" in out

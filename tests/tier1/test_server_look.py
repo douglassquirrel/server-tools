@@ -1,6 +1,9 @@
 """Tier 1: the box's monthly look (qiang's Request 19, part 2; PLAN.md open question 114): what is read, the facts it gives and the check lines they
 make, ok, not ok or to note. Facts from `smartctl -j` and `nvidia-smi` are invented here."""
 import json
+import os
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -17,7 +20,7 @@ def smart(wear=12, temperature=38, name="nvme0n1"):
 def answer(source="/dev/nvme1n1p1", used="41%", fstype="overlay", card="43, 0, 0, 0", xid=0, disks=None, end=True):
     """An answer to serverlook.READ inside the longer text of another command's."""
     lines = ["@@cpu@@ some cpu", "@@look@@", f"@@lookwork@@ {source}", f"@@lookfull@@ {used}", f"@@lookroot@@ {fstype}",
-             "@@lookcard@@", card, f"@@lookxid@@ {xid}"]
+             "@@lookcard@@", *([card] if card else []), f"@@lookxid@@ {xid}"]   # a card that does not answer prints no line at all
     text = "\n".join(lines) + "\n" + (smart() if disks is None else "".join(disks))
     return text + ("@@look_end@@\n" if end else "") + "@@other@@\nsomething else\n"
 
@@ -137,3 +140,59 @@ def test_each_disk_has_its_own_two_lines_in_the_order_read():
 
 def test_a_box_with_no_disk_answered_has_only_the_first_five_lines():
     assert len(checks(disks=[])) == 5
+
+
+# a card that does not answer, and a count that could not be read (gardener's Request 03)
+
+LOOK_STUBS = str(Path(__file__).resolve().parent.parent / "stubs" / "look")
+NOT_READ = "not known: the kernel's log could not be read"
+
+
+def looked(monkeypatch, log="", card=""):
+    """The facts of the real script, run here with a stand-in journalctl and nvidia-smi that print LOG and CARD."""
+    env = {**os.environ, "PATH": LOOK_STUBS + os.pathsep + os.environ["PATH"], "LOOK_TEST_LOG": log, "LOOK_TEST_CARD": card}
+    done = subprocess.run(["sh", "-c", serverlook.READ], env=env, capture_output=True, text=True, check=False)
+    return serverlook.read_look(done.stdout)["card"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_error_count_is_not_taken_for_the_answer_of_a_card_that_gives_none():
+    card = serverlook.read_look(answer(card="", xid=7))["card"]
+    assert card == {"temperature": None, "uncorrected": None, "corrected": None, "pending": None, "xid": 7}
+    assert checks(card="", xid=7)[3] == Check("the card's errors", "none", "7 Xid in the kernel's log", "not ok")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_real_script_with_a_card_that_does_not_answer_gives_its_error_count(monkeypatch):
+    log = "Dec 24 21:00:00 box kernel: Linux version 7\nDec 24 21:00:01 box kernel: NVRM: Xid (PCI:0000:01:00): 79, GPU has fallen off the bus.\n"
+    assert looked(monkeypatch, log=log) == {"temperature": None, "uncorrected": None, "corrected": None, "pending": None, "xid": 1}
+
+
+def test_the_real_script_with_a_healthy_card_and_log(monkeypatch):
+    log = "Dec 24 21:00:00 box kernel: Linux version 7\n"
+    assert looked(monkeypatch, log=log, card="43, 0, 0, 0\n") == {"temperature": 43, "uncorrected": 0, "corrected": 0, "pending": 0, "xid": 0}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("log", ["", "-- No entries --\n"])
+def test_the_real_script_where_the_kernels_log_may_not_be_read_gives_no_count(monkeypatch, log):
+    assert looked(monkeypatch, log=log, card="43, 0, 0, 0\n")["xid"] is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("xid", ["", "many"])
+def test_a_count_that_is_missing_or_unreadable_is_not_known(xid):
+    assert serverlook.read_look(answer(xid=xid))["card"]["xid"] is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("card, more", [("43, 0, 0, 0", "; no memory errors"), ("43, 0, 4, 0", "; 4 corrected memory errors"),
+                                        ("43, [N/A], [N/A], [N/A]", "; the card does not report memory errors")])
+def test_a_count_not_known_is_to_note_with_what_the_card_says(card, more):
+    assert checks(card=card, xid="")[3] == Check("the card's errors", "none", NOT_READ + more, "to note")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_count_not_known_does_not_hide_other_errors():
+    assert checks(card="43, 2, 0, 0", xid="")[3] == Check(
+        "the card's errors", "none", "2 uncorrected memory errors; the kernel's log could not be read", "not ok")
