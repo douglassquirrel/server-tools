@@ -2279,6 +2279,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 24 December 2026: **`work-backup` says "is locked: you can unplug it" only when it has locked the drive itself.** Until now, a run stopped (Ctrl-C, a closed window, a kill) just after the passphrase was typed could leave the drive unlocked and still say that it was locked; so could one stopped as the locking began. Now the drive is locked however the run is stopped, and if that fails, or cannot be known, it says "NOT locked" and ends with 4. The first stop is the only one heard: another Ctrl-C does not cut the locking off. No real case is known. **With an older release:** do not stop work-backup just after typing the passphrase; if it is stopped there, do not believe "is locked", restart the machine before unplugging the drive.
 - 24 December 2026: **`server-setup update` says that the hold was put back only when it was.** If putting it back fails, it now says that the hold may be off, and how to look and mend it. The exit codes are as before.
 - 24 December 2026: **`server-setup accept` no longer says 0 errors for a card that did not answer.** The count of the card's errors is "not known", to note, when the kernel's log cannot be read.
 - 24 December 2026: **`server-setup inspect`, `check` and `baseline` refuse a read that failed on the server** (exit 220, with its last error line); `baseline` then writes no file.

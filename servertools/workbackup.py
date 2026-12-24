@@ -178,67 +178,66 @@ def _the_drive(report, machine, code):
 
 # The drive, unlocked and locked
 
-class Unlocked:
-    """The backup drive, unlocked and mounted for as long as the block runs, and locked again however it ends. `left`: why it could not be locked; None if it was."""
+class TheLock:
+    """The backup drive's lock. `locked`: this run locked the drive, and nothing else makes it so. `left`: why it could not; None if it could, or if there was nothing to lock."""
 
     def __init__(self, report, code, dry_run):
         self.report, self.code, self.how = report, code, f"ro,{OPTIONS}" if dry_run else OPTIONS
-        self.mounted, self.left = False, None
+        self.asked = self.unlocked = self.locked = False         # asked: cryptsetup was started, and how it ended is not known
+        self.left = None
 
-    def __enter__(self):
+    def open(self):
+        """Unlock and mount. Whoever calls this calls let_go, however it ends."""
         device = cleanroomchecks.find_drives(self.code)[0].device
         self.report.say(f"type the passphrase of {self.code}: nothing is shown as you type")
+        self.asked = True
         try:
-            if not cleanroomsteps.unlock(device, self.code):
-                raise Failed(f"{self.code} was not unlocked")
-            cleanroomsteps.mount(self.code, PLACE, self.how)
-            self.mounted = True
-        except BaseException:
-            self._let_go()
+            self.unlocked = cleanroomsteps.unlock(device, self.code)
+        except Failed:
+            self.asked = False
             raise
+        self.asked = False
+        if not self.unlocked:
+            raise Failed(f"{self.code} was not unlocked")
+        cleanroomsteps.mount(self.code, PLACE, self.how)
         self.report.say(f"{self.code} is unlocked")
-        return self
 
-    def __exit__(self, *_ended):
-        self._let_go()
-
-    def _let_go(self):
-        """Unmount and lock; a second Ctrl-C does not stop this."""
-        with ignoring_signals():
-            try:
-                if self.mounted:
+    def let_go(self):
+        """Unmount and lock, if there is anything to lock. From here on no signal stops the run."""
+        ignore_stops()
+        try:
+            if self.unlocked or (self.asked and cleanroomsteps.is_unlocked(self.code)):
+                if any((device, place) == (f"/dev/mapper/{self.code}", PLACE) for device, place, _, _ in Machine().mounts):
                     cleanroomsteps.umount(PLACE)
-                if cleanroomchecks.at(f"/dev/mapper/{self.code}").exists():
-                    cleanroomsteps.lock(self.code)
-            except Failed as failed:
-                self.left = str(failed)
+                cleanroomsteps.lock(self.code)
+                self.locked, self.unlocked, self.asked = True, False, False
+        except Failed as failed:
+            self.left = str(failed)
 
 
-STOPS = (signal.SIGTERM, signal.SIGHUP)
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def ignore_stops():
+    for number in STOPS:
+        signal.signal(number, signal.SIG_IGN)
+
+
+def _stop(_number, _frame):
+    """The first signal ends the run, and is the last one heard: so the locking that follows it is never cut off."""
+    ignore_stops()
+    raise KeyboardInterrupt
 
 
 @contextlib.contextmanager
-def _signals(numbers, handler):
-    """These signals handled so for as long as the block runs."""
-    before = {number: signal.signal(number, handler) for number in numbers}
+def stopping_once():
+    """Ctrl-C, a closed window or a kill ends the run, once, so that the drive is locked."""
+    before = {number: signal.signal(number, _stop) for number in STOPS}
     try:
         yield
     finally:
         for number, old in before.items():
             signal.signal(number, old)
-
-
-def _stop(_number, _frame):
-    raise KeyboardInterrupt
-
-
-def stopping_like_ctrl_c():
-    """A closed window or a kill ends the run as Ctrl-C does, so that the drive is locked."""
-    return _signals(STOPS, _stop)
-
-
-def ignoring_signals():
-    return _signals((signal.SIGINT, *STOPS), signal.SIG_IGN)
 
 
 def _what_is_on_it(report, code, new, drive):
@@ -482,13 +481,13 @@ def _dry_run(run, args, report):
     return 0 if well else 1
 
 
-def _refused_or_done(args, report, unlocked):
+def _refused_or_done(args, report, lock):
     """The whole run, but for the last word on the drive's lock; the exit code."""
     try:
         settings = _look_first(args, report)
-        with unlocked:
-            run = _prepare(args, report, settings)
-            return _dry_run(run, args, report) if args.dry_run else _do(run, args)
+        lock.open()
+        run = _prepare(args, report, settings)
+        return _dry_run(run, args, report) if args.dry_run else _do(run, args)
     except Refused:
         return fail("refused: nothing was changed", 3)
     except (Failed, DriveFailed) as failed:
@@ -497,14 +496,26 @@ def _refused_or_done(args, report, unlocked):
         return fail("stopped by hand; nothing was changed", 3)
 
 
+def _run_and_lock(args, report, lock):
+    """The whole run, and the drive locked after it; the exit code."""
+    try:
+        return _refused_or_done(args, report, lock)
+    finally:
+        lock.let_go()
+
+
 def work_backup(args):
     """Look, unlock, and copy, or with --dry-run only look; the exit code."""
     report = Report()
-    unlocked = Unlocked(report, args.drive, args.dry_run)
-    code = _refused_or_done(args, report, unlocked)
-    if unlocked.left:
-        return fail(f"{args.drive} is NOT locked ({unlocked.left}): restart the machine before anything else, and before you unplug it", 4)
-    if unlocked.mounted:
+    lock = TheLock(report, args.drive, args.dry_run)
+    try:
+        code = _run_and_lock(args, report, lock)
+    except KeyboardInterrupt:            # it came as the locking began; no second one is heard
+        lock.let_go()
+        code = fail("stopped by hand at the end; what is on the drive is whole: run this again", 4)
+    if lock.left:
+        return fail(f"{args.drive} is NOT locked ({lock.left}): restart the machine before anything else, and before you unplug it", 4)
+    if lock.locked:
         report.say(f"{args.drive} is locked: you can unplug it")
     return code
 
@@ -534,5 +545,5 @@ def main(argv):
         return fail("it needs root: run it with sudo in front; nothing was changed", 3)
     if not at_a_terminal():
         return fail("the passphrase must be typed at a terminal, with nothing piped into work-backup or out of it, or it could be seen; nothing was changed", 3)
-    with stopping_like_ctrl_c():
+    with stopping_once():
         return work_backup(args)

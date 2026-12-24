@@ -5,7 +5,7 @@ sudo ./work-backup --drive CODE [--new-drive] [--allow-deletions] [--dry-run]
 ```
 
 For a machine with no network whose work is on one disk, `/data/work`. Once a month it copies the work worth keeping onto one encrypted drive: what is new or changed since the last run. It asks for the drive's passphrase, unlocks it, copies, checks,
-and **locks it again however the run ends** (Ctrl-C, a closed window and a kill included). It runs at the machine itself, as root, at a terminal. The machine's own files are only read.
+and **locks it again however the run ends** (Ctrl-C, a closed window and a kill included; a second Ctrl-C does not cut the locking off). **Unplug the drive only after "is locked: you can unplug it"**, which is said only when this run has locked it; "NOT locked" means restart the machine first. It runs at the machine itself, as root, at a terminal. The machine's own files are only read.
 
 **The drive** is made once by hand: encrypted, with a label of its own kind, `b` and two or three digits, and ext4 inside. **This erases it:**
 

@@ -569,7 +569,6 @@ def test_whatever_goes_wrong_the_drive_is_locked(box, monkeypatch):
 LOCKED = "b01 is locked: you can unplug it"
 NOT_LOCKED = "b01 is NOT locked ({}): restart the machine before anything else, and before you unplug it"
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def stop(number=signal.SIGINT):
@@ -609,7 +608,6 @@ def stop_as_the_locking_starts(monkeypatch, number):
     monkeypatch.setattr(signal, "signal", setting)
 
 
-@waiting
 @pytest.mark.parametrize("number", STOPS)
 def test_a_stop_as_the_drive_is_said_to_be_unlocked_locks_it(box, capfd, monkeypatch, number):
     before = [signal.getsignal(one) for one in STOPS]
@@ -621,7 +619,6 @@ def test_a_stop_as_the_drive_is_said_to_be_unlocked_locks_it(box, capfd, monkeyp
     assert [signal.getsignal(one) for one in STOPS] == before
 
 
-@waiting
 def test_a_stop_just_after_the_mount_unmounts_and_locks(box, capfd, monkeypatch):
     stop_after(monkeypatch, "mount")
     assert run("--new-drive") == 3
@@ -630,7 +627,6 @@ def test_a_stop_just_after_the_mount_unmounts_and_locks(box, capfd, monkeypatch)
     assert out[-1] == LOCKED and err == ["stopped by hand; nothing was changed"]
 
 
-@waiting
 def test_a_stop_just_after_the_unlocking_asks_cryptsetup_and_locks(box, capfd, monkeypatch):
     stop_after(monkeypatch, "unlock")
     assert run("--new-drive") == 3
@@ -638,7 +634,6 @@ def test_a_stop_just_after_the_unlocking_asks_cryptsetup_and_locks(box, capfd, m
     assert said(capfd)[0][-1] == LOCKED
 
 
-@waiting
 def test_a_stop_at_the_passphrase_has_nothing_to_lock_and_says_nothing_of_a_lock(box, capfd, monkeypatch):
     monkeypatch.setattr(cleanroomsteps, "unlock", lambda *_args: stop())
     assert run("--new-drive") == 3
@@ -647,7 +642,6 @@ def test_a_stop_at_the_passphrase_has_nothing_to_lock_and_says_nothing_of_a_lock
     assert out[-1] == "type the passphrase of b01: nothing is shown as you type" and err == ["stopped by hand; nothing was changed"]
 
 
-@waiting
 def test_an_unlocking_cut_off_that_nobody_can_tell_the_end_of_is_not_locked(box, capfd, monkeypatch):
     monkeypatch.setattr(cleanroomsteps, "unlock", lambda *_args: stop())
     box.fails("cryptsetup status")
@@ -656,7 +650,6 @@ def test_an_unlocking_cut_off_that_nobody_can_tell_the_end_of_is_not_locked(box,
     assert LOCKED not in out and err[-1] == NOT_LOCKED.format("cryptsetup: for the test")
 
 
-@waiting
 @pytest.mark.parametrize("number", STOPS)
 def test_a_stop_as_the_locking_starts_does_not_leave_the_drive_unlocked(box, capfd, monkeypatch, number):
     stop_as_the_locking_starts(monkeypatch, number)
@@ -666,7 +659,6 @@ def test_a_stop_as_the_locking_starts_does_not_leave_the_drive_unlocked(box, cap
     assert out[-1] == LOCKED and err == ["stopped by hand at the end; what is on the drive is whole: run this again"]
 
 
-@waiting
 def test_a_second_stop_as_the_locking_starts_does_not_leave_the_drive_unlocked(box, capfd, monkeypatch):
     monkeypatch.setattr(workbackupdrive.Drive, "copy", lambda *_args: stop())
     stop_as_the_locking_starts(monkeypatch, signal.SIGTERM)
@@ -675,7 +667,6 @@ def test_a_second_stop_as_the_locking_starts_does_not_leave_the_drive_unlocked(b
     assert said(capfd)[0][-1] == LOCKED
 
 
-@waiting
 @pytest.mark.parametrize("call, words", [("umount", "umount: for the test"), ("cryptsetup close", "cryptsetup: for the test")])
 def test_a_drive_that_cannot_be_locked_after_a_stop_is_never_said_to_be(box, capfd, monkeypatch, call, words):
     stop_when_said(monkeypatch, "b01 is unlocked")
@@ -685,7 +676,6 @@ def test_a_drive_that_cannot_be_locked_after_a_stop_is_never_said_to_be(box, cap
     assert LOCKED not in out and err[-1] == NOT_LOCKED.format(words)
 
 
-@waiting
 def test_a_drive_whose_mapping_went_away_by_itself_is_not_said_to_be_locked(box, capfd, monkeypatch):
     real = workbackup.Run.finish
 
@@ -698,14 +688,12 @@ def test_a_drive_whose_mapping_went_away_by_itself_is_not_said_to_be_locked(box,
     assert LOCKED not in out and err[-1].startswith("b01 is NOT locked (")
 
 
-@waiting
 def test_a_drive_that_could_not_be_mounted_is_said_to_be_locked(box, capfd):
     box.fails("mount -o")
     assert run("--new-drive") == 3
     assert said(capfd)[0][-1] == LOCKED
 
 
-@waiting
 @pytest.mark.parametrize("number", STOPS)
 def test_a_stop_after_the_locking_changes_nothing(box, capfd, monkeypatch, number):
     stop_when_said(monkeypatch, LOCKED, number)
@@ -715,3 +703,10 @@ def test_a_stop_after_the_locking_changes_nothing(box, capfd, monkeypatch, numbe
         code = "a KeyboardInterrupt, which would end pytest too"
     assert code == 0
     assert box.locked() and said(capfd)[1] == []
+
+
+def test_what_something_else_mounted_there_is_left_alone(box, capfd, monkeypatch):
+    box.mounts(USUAL + "/dev/sdz1 /mnt/work-backup ext4 rw 0 0\n")
+    stop_after(monkeypatch, "unlock")
+    assert run("--new-drive") == 3
+    assert box.calls() == [OPENED[0], "cryptsetup status b01", SHUT[1]] and said(capfd)[0][-1] == LOCKED

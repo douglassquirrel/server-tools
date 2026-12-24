@@ -48,6 +48,17 @@ def unlock(device, code):
         raise Failed(f"cryptsetup: {error.strerror}") from None
 
 
+def is_unlocked(code):
+    """Whether a drive is unlocked, by cryptsetup's own word (it ends with 4 when it is not); a Failed if it cannot tell."""
+    try:
+        done = subprocess.run(["cryptsetup", "status", code], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    except OSError as error:
+        raise Failed(f"cryptsetup: {error.strerror}") from None
+    if done.returncode not in (0, 4):
+        raise Failed(serverreadonly.last_line(done.stderr) or f"cryptsetup status ended with {done.returncode}")
+    return done.returncode == 0
+
+
 def lock(code):
     run("cryptsetup", "close", code)
 
