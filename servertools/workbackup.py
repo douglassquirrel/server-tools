@@ -250,8 +250,9 @@ def holding_stops():
 
 @contextlib.contextmanager
 def stopping_once():
-    """Ctrl-C, Ctrl-\\, a closed window or a kill ends the run, once, so that the drive is locked."""
-    before = {number: signal.signal(number, _stop) for number in STOPS}
+    """Ctrl-C, Ctrl-\\, a closed window or a kill ends the run, once, so that the drive is locked. Ctrl-Z does nothing: a paused run would leave the drive open."""
+    before = {signal.SIGTSTP: signal.signal(signal.SIGTSTP, signal.SIG_IGN)}
+    before.update((number, signal.signal(number, _stop)) for number in STOPS)
     try:
         yield
     finally:

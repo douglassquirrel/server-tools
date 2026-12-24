@@ -2279,6 +2279,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 24 December 2026: **Ctrl-Z does nothing to `work-backup` while it runs**, so the drive is never left open by a paused run. **With an older release:** "Stopped" or "suspended" after Ctrl-Z means paused, and the drive is still open: type `fg` and let it end.
 - 24 December 2026: **`work-backup --allow-deletions` can make room on a full drive**: it lists the files and asks first, and looks at the room after. If there is still too little, it ends with 4, as files were taken off. With `--dry-run` it counts the room that the deletions would make.
 - 24 December 2026: **`work-backup` says "gone from the machine" and "this file is lost" only after a look at the machine.** A file that is no longer in a list, whose list has a wrong line, or that `NEVER=` bars now is "not among what is copied now". The question before a deletion says how many of the files are gone from the machine; it no longer says "They are nowhere else".
 - 24 December 2026: **`work-backup` ends in words, and with 4, when the drive goes while the files are compared**, and writes out odd characters in every name it says; both could end in a traceback.

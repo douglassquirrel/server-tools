@@ -610,7 +610,7 @@ def stop_as_the_locking_starts(monkeypatch, number):
     real, sent = signal.signal, []
 
     def setting(which, handler):
-        if handler == signal.SIG_IGN and not sent:
+        if handler == signal.SIG_IGN and which in STOPS and not sent:
             sent.append(which)
             stop(number)
         return real(which, handler)
@@ -918,7 +918,6 @@ def test_a_failure_that_names_an_odd_file_is_written_out(capfd):
 
 # Ctrl-Z does not pause it with the drive open
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("words", ["type the passphrase of b01: nothing is shown as you type", "b01 is unlocked", LOCKED])
 def test_ctrl_z_does_nothing_from_the_passphrase_to_the_lock(box, capfd, monkeypatch, words):
     before = signal.getsignal(signal.SIGTSTP)
@@ -929,7 +928,6 @@ def test_ctrl_z_does_nothing_from_the_passphrase_to_the_lock(box, capfd, monkeyp
     assert signal.getsignal(signal.SIGTSTP) == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_z_while_it_copies_does_nothing(box, capfd, monkeypatch):
     real = workbackupdrive.Drive.copy
 
@@ -941,7 +939,6 @@ def test_ctrl_z_while_it_copies_does_nothing(box, capfd, monkeypatch):
     assert box.on_drive() == ALL and box.locked()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_programs_it_starts_pass_over_ctrl_z_too(box, monkeypatch):
     real, seen = cleanroomsteps.unlock, []
 
