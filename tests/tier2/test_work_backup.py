@@ -196,6 +196,16 @@ def test_a_list_that_names_a_likeness_is_refused(box, capfd):
     assert box.on_drive() == ALL
 
 
+def test_the_settings_may_name_one_file_that_no_list_may(box, capfd):
+    box.release("music", "# nothing\n")
+    box.write("data/work/music/models/RECORD.jsonl", "loads\n")
+    box.write("data/work/music/models/big.bin", "big\n")
+    box.write("etc/work-backup.conf", "NEVER=chat/data\nALSO=card-queue/usage.log\nALSO=music/models/RECORD.jsonl\n")
+    assert run("--new-drive") == 0
+    assert box.on_drive() == {**ALL, "music/models/RECORD.jsonl": "loads\n"}
+    assert "ok: the list of music: 0 paths (expected a list that can be used)" in said(capfd)[0]
+
+
 def test_a_project_with_no_list_is_named(box, capfd):
     box.release("bench")
     assert run("--new-drive") == 0
