@@ -1,9 +1,11 @@
 """Tier 2: cleanroom open, part 2 (question 88; PLAN.md, Settled 183): a private drive opened, with the logs and the folders that programs write in on it, and /data/work read-only; and, when a
 step fails, all put back and the drive locked. Stand-ins for cryptsetup, mount, umount and systemctl (tests/stubs/cleanroom); nothing is mounted, so what is on the drive lies at its place."""
+import errno
 import io
 import json
 import os
 import sys
+from pathlib import Path
 
 import pytest
 from test_cleanroom_checks import AUDIT, box, cleanroom, everything  # noqa: F401
@@ -306,6 +308,52 @@ def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
     ready.write(f"{HELD.lstrip('/')}/code", "c08\n")
     not_opened(ready, capfd, "this drive says that it is c08, not c07")
     assert calls(ready) == [*OPENING[:3], f"umount {PLACE}", "cryptsetup close c07"]
+
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+NEVER_KEPT = ("this drive's name was never kept on it (it was pulled out, or the machine lost its power, soon after it was first opened): c07 is written on it again; "
+              "look whether all the files of that session are there")
+
+
+@WAITING
+def test_the_drives_name_is_on_the_drive_itself_before_anything_else_is_done(ready, capfd, monkeypatch):
+    """A drive pulled out 16 seconds after its first opening kept an empty name, and was refused from then on (a throwaway machine, 24 December 2026)."""
+    held, done = ready.root / HELD.lstrip("/"), []
+    names = {"code.new": lambda: held / "code.new", "cleanroom": lambda: held, "the drive": lambda: held.parent}
+
+    def fsync(fd):
+        for name, path in names.items():
+            if path().exists() and os.path.samestat(os.fstat(fd), path().stat()):
+                done.append((name, path().read_text(encoding="utf-8")) if name == "code.new" else name)
+    replace = os.replace
+    monkeypatch.setattr("os.fsync", fsync)
+    monkeypatch.setattr("os.replace", lambda a, b: (done.append(f"{Path(a).name} to {Path(b).name}"), replace(a, b)))
+    opened(capfd)
+    assert done[:4] == [("code.new", "c07\n"), "code.new to code", "cleanroom", "the drive"]
+    assert (held / "code").read_text(encoding="utf-8") == "c07\n"
+    assert not (held / "code.new").exists()
+
+
+@WAITING
+@pytest.mark.parametrize("kept", ["", "\n"])
+def test_a_drive_whose_name_was_never_kept_is_named_again_and_opened(ready, capfd, kept):
+    ready.write(f"{HELD.lstrip('/')}/code", kept)
+    ready.write(f"{HELD.lstrip('/')}/work-upper/film.txt", "words\n")
+    said, _ = opened(capfd)
+    assert NEVER_KEPT in said
+    assert "the first time that this drive is opened here" not in said
+    assert (ready.root / HELD.lstrip("/") / "code").read_text(encoding="utf-8") == "c07\n"
+    assert (ready.root / HELD.lstrip("/") / "work-upper/film.txt").read_text(encoding="utf-8") == "words\n"
+
+
+@WAITING
+def test_a_drive_that_cannot_keep_its_name_is_locked_again(ready, capfd, monkeypatch):
+    def fsync(fd):
+        raise OSError(errno.EIO, "Input/output error")
+    monkeypatch.setattr("os.fsync", fsync)
+    not_opened(ready, capfd, "the drive's name cannot be written on it: Input/output error")
+    assert calls(ready)[-2:] == [f"umount {PLACE}", "cryptsetup close c07"]
+    assert not (ready.root / HELD.lstrip("/") / "code").exists()
 
 
 @pytest.mark.parametrize("call", [c for c in OPENING[1:11]])
