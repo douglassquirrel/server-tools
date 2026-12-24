@@ -4,9 +4,11 @@ import sys
 import time
 
 from servertools import reconnect, servercardlink
+from servertools.cardbase import format_duration  # noqa: F401
 from servertools.copybase import Refused
 
 PROG = "server-copy"
+START_LIMIT = 120       # seconds of trying when the server does not answer at the start
 TRIES = 5       # copies begun in all
 LOST = 153      # server-copy's exit code for a server that cannot be reached, or a connection lost
 
@@ -59,3 +61,13 @@ def again(copy, settings, server):
             if not answering(settings, server, link):
                 raise
             say(f"{PROG}: copying again (copy {i + 1} of {TRIES}).")
+
+
+def answers_by(end, settings, server):
+    """Try quietly whether the server answers, after 5, 10, 20 and then every 30 seconds, until the clock says end; whether it did."""
+    raise NotImplementedError
+
+
+def at_start(ask, settings, server):
+    """Call ask(); while it is Refused with code LOST, try again for START_LIMIT seconds in all; its answer, or the last Refused."""
+    raise NotImplementedError

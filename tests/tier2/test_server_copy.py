@@ -160,8 +160,9 @@ def test_the_settings_and_the_server_are_checked_as_server_card_checks_them(site
 
 # ---- failures while copying ----
 
-def test_a_server_that_cannot_be_reached_is_its_own_error_and_nothing_is_copied(site, capfd, tmp_path):
-    site.ssh_fails.write_text("1\n", encoding="utf-8")
+def test_a_server_that_cannot_be_reached_is_its_own_error_and_nothing_is_copied(site, capfd, tmp_path, monkeypatch):
+    site.ssh_fails.write_text("50\n", encoding="utf-8")       # it tries for two minutes (test_server_copy_start.py)
+    monkeypatch.setattr(copyagain, "START_LIMIT", 0)
     home = tmp_path / "home"
     assert server_copy("get", site.results, home) == 153
     err = capfd.readouterr().err

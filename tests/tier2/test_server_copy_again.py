@@ -114,21 +114,6 @@ def test_a_server_gone_for_half_an_hour_ends_as_before(site, clock, monkeypatch,
     assert 1800 <= clock.time < 1830 and len(asked(site, PACKING)) == 1
 
 
-def test_a_server_that_never_answered_is_said_at_once(site, clock, capfd, tmp_path):
-    site.ssh_fails.write_text("50\n", encoding="utf-8")
-    assert server_copy("get", site.results, tmp_path / "home") == 153
-    assert "server-copy: cannot reach server gex (ssh exit 255)" in capfd.readouterr().err
-    assert len(site.ssh_calls()) == 1 and clock.slept == []
-
-
-def test_a_put_with_replace_asks_first_whether_the_server_answers(site, clock, capfd, tmp_path):
-    (tmp_path / "a.txt").write_text("a\n", encoding="utf-8")
-    site.ssh_fails.write_text("50\n", encoding="utf-8")
-    assert server_copy("--replace", "put", tmp_path / "a.txt", site.server / "there") == 153
-    assert "server-copy: cannot reach server gex (ssh exit 255)" in capfd.readouterr().err
-    assert [call[-1] for call in site.ssh_calls()] == ["true"] and clock.slept == []
-
-
 def test_a_put_with_replace_cut_once_is_made_again(site, loses, tmp_path):
     (tmp_path / "a.txt").write_text("new\n", encoding="utf-8")
     (site.server / "there").mkdir()
@@ -188,14 +173,6 @@ def test_a_home_cut_twice_carries_on(site, homes, clock, capfd, tmp_path):
     assert len(called) == 3 and called[0] == called[1] == called[2]
     assert clock.slept == [5, 5]
     assert "rsync said" not in capfd.readouterr().err
-
-
-def test_a_home_from_a_server_that_does_not_answer_is_said_at_once(site, homes, clock, capfd, tmp_path):
-    called = homes(None)
-    site.ssh_fails.write_text("50\n", encoding="utf-8")
-    assert server_copy("home", site.results, tmp_path / "home") == 153
-    assert "server-copy: cannot reach server gex (ssh exit 255)" in capfd.readouterr().err
-    assert called == [] and clock.slept == []
 
 
 def test_a_home_that_fails_in_another_way_is_not_tried_again(site, homes, clock, capfd, tmp_path):
