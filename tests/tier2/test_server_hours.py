@@ -12,7 +12,6 @@ from hours_example import NOW, RUNNING, USES, answer_text, at, boots_json, state
 
 from servertools import serverhours
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 PROGRAM = str(STUBS.parent.parent / "server-hours")
 
 
