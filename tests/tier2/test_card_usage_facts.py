@@ -67,7 +67,7 @@ def test_a_job_put_back_is_logged_with_its_facts(folder, clock):
 @WAITS
 def test_the_loading_of_a_job_s_service_is_the_time_between_taken_and_from(clock, slow, marks):  # noqa: F811
     up_at(clock, marks, 60, "alpha")
-    assert read_job(clock, slow, "bob") == 0
+    assert read_job(clock, slow, "bob", "--stoppable") == 0     # a long job that cannot be stopped would wait for the night
     [line] = film_jobs(slow)
     assert (line["who"], line["name"], line["uses"], line["taken"]) == ("bob", "read", ["alpha"], START)
     assert START + 60 <= line["from"] <= START + 64
