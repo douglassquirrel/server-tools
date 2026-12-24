@@ -914,3 +914,40 @@ def test_a_link_with_a_newline_and_an_escape_code_in_its_name_is_on_one_line(box
 def test_a_failure_that_names_an_odd_file_is_written_out(capfd):
     assert workbackup.fail("film/caf\udce9: broken", 4) == 4
     assert said(capfd)[1] == ["film/caf\\udce9: broken"]
+
+
+# Ctrl-Z does not pause it with the drive open
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("words", ["type the passphrase of b01: nothing is shown as you type", "b01 is unlocked", LOCKED])
+def test_ctrl_z_does_nothing_from_the_passphrase_to_the_lock(box, capfd, monkeypatch, words):
+    before = signal.getsignal(signal.SIGTSTP)
+    stop_when_said(monkeypatch, words, signal.SIGTSTP)
+    assert run("--new-drive") == 0
+    out, err = said(capfd)
+    assert box.on_drive() == ALL and box.locked() and out[-1] == LOCKED and err == []
+    assert signal.getsignal(signal.SIGTSTP) == before
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_ctrl_z_while_it_copies_does_nothing(box, capfd, monkeypatch):
+    real = workbackupdrive.Drive.copy
+
+    def copy(self, *args):
+        stop(signal.SIGTSTP)
+        return real(self, *args)
+    monkeypatch.setattr(workbackupdrive.Drive, "copy", copy)
+    assert run("--new-drive") == 0
+    assert box.on_drive() == ALL and box.locked()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_programs_it_starts_pass_over_ctrl_z_too(box, monkeypatch):
+    real, seen = cleanroomsteps.unlock, []
+
+    def unlock(*args):
+        seen.append(signal.getsignal(signal.SIGTSTP))        # only what is ignored outright is ignored by a program started from here
+        return real(*args)
+    monkeypatch.setattr(cleanroomsteps, "unlock", unlock)
+    assert run("--new-drive") == 0
+    assert seen == [signal.SIG_IGN]
