@@ -844,9 +844,25 @@ that share a server set `SERVER_TOOLS_SETTINGS` to one file (here, `~/projects/s
 with its known_hosts beside it); when the server's address changes at a start, whoever starts it
 writes the new address there once.
 
-It never starts or stops a server. Connections are not retried: a server it cannot reach is exit
-143, and ssh's own line says why. A `run` ended on the Mac (Ctrl-C, a lost connection) is not
-stopped on the server: the job goes on to its end there. `server-card wait N --output` gives its
+It never starts or stops a server. A server it cannot reach is exit 143, and ssh's own line says why.
+
+**When the connection is lost** (24 December 2026; film-director's Request 17): a job goes on at the server whatever becomes of the connection, and `run` and `wait` go on waiting for it. A dead
+link is noticed after a minute; then `server-card` tries again after 5, 10, 20 and then every 30 seconds, says so, and once the server answers waits for the same job over the new connection. Its
+exit code is the job's own, as if nothing had happened:
+
+```
+card: job 417 (film) is queued.
+Read from remote host 203.0.113.7: Connection reset by peer
+server-card: job 417 goes on at gex: when it has ended, its whole output follows, from its beginning.
+server-card: the connection to gex was lost: trying again in 5s.
+server-card: connected to gex again, after 5s.
+```
+
+(From the test suite's invented server.) What the job printed before the cut is then seen twice, and nothing is lost. After 30 minutes without a connection it gives up with exit 143 and says how to collect the job; time the
+Mac slept is not counted as more than 2 minutes. From the second try on it says that a Mac on a new network may be kept out by the server's firewall: once that is mended it goes on by itself. If the connection was lost before card had said the job's
+number, `run` ends at once with 143, for the job may or may not be queued: look at `server-card status` before you run it again. The other verbs are asked once.
+
+A `run` ended on the Mac with Ctrl-C is not stopped on the server: the job goes on to its end there. `server-card wait N --output` gives its
 code and output when it has ended, and `server-card stop N` stops it on purpose. The job's number is
 in `card`'s first line, `card: job N (NAME) is queued.`
 
@@ -857,7 +873,7 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 140 | the settings file is missing or wrong, names no `card` for the server (or, for `install`, no `projects` folder), or names several servers and `--server` names none |
 | 141 | the server is refused: not in the settings file, or not in known_hosts |
 | 142 | the server's key cannot be read |
-| 143 | the server cannot be reached (it may be stopped) |
+| 143 | the server cannot be reached (it may be stopped), or not for half an hour after `run` or `wait` lost it |
 | 144 | `install`, `bundle`: it could not be done (no commit, changes not committed, git failing, or the copy failing on the server: the message says which) |
 
 ### server-card install
@@ -2312,6 +2328,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 24 December 2026: **`server-card run` and `server-card wait` survive a lost connection** (film-director's Request 17): they connect again and go on waiting for the same job, and end with the job's own exit code. After a cut the job's whole output is printed again from its beginning, so some lines come twice on stdout. Exit 143 now comes after half an hour without a connection, or at once when the server never answered. A dead link is noticed after 1 minute, not 3. Nothing is needed on the server.
 - 24 December 2026: **New command `server-hours`**: how many hours a server was up, what its card did in them (busy, loading, idle) and what each cost, by day, by project and by service; it reads only. See "server-hours".
 - 24 December 2026: **a job's line in card's `usage.log` has three more facts**: `name`, `uses` (its services) and `taken` (when card took it off the queue, before its services loaded). `from`, `to` and `card usage` are as they were; lines written before the server has this release stay without them, so `server-hours` can say the loading and the services only from then on. A program that reads the log should pass over keys it does not know.
 - 23 December 2026: **`card usage` counts the time a job ran before it was stopped and put back in the queue** (for a reservation, or for a short job by day); that time was left out before. `usage.log` has a line for each time such a job ran, with the same `id`, and `card usage` counts the job once. Time lost before the server has this release stays lost.

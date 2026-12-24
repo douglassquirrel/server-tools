@@ -23,40 +23,117 @@ class Clock:
 
 def say(text):
     """One line on standard error, at once."""
-    raise NotImplementedError(sys)
+    print(text, file=sys.stderr, flush=True)
 
 
 def ssh_line(settings, server, words):
     """ssh's arguments for card's `words` on the server: a dead link is noticed in a minute, and an exit code 255 of card's own is told
     apart from ssh's by the line OWN_255 on standard error."""
-    raise NotImplementedError(servers)
+    text = (servers.remote(words) + '; c=$?; if [ "$c" = 255 ]; then '
+            + servers.remote(["echo", OWN_255]) + ' >&2; fi; exit "$c"')
+    argv = servers.ssh_argv(settings, server, text)
+    sooner = {"ServerAliveInterval=30": "ServerAliveInterval=15", "ServerAliveCountMax=6": "ServerAliveCountMax=4"}
+    return [sooner.get(word, word) for word in argv]
 
 
 def pass_on(stream, out):
     """Copy the bytes of stream to out as they come; (the number of the job card said it queued, or None; whether OWN_255 was there)."""
-    raise NotImplementedError
+    number = None
+    marked = False
+    buffer = b""
+    while True:
+        piece = stream.read1(65536)
+        if not piece:
+            break
+        out.write(piece)
+        out.flush()
+        buffer += piece
+        while b"\n" in buffer:
+            line, buffer = buffer.split(b"\n", 1)
+            if number is None:
+                m = QUEUED.match(line)
+                if m:
+                    number = int(m.group(1))
+            if line == OWN_255.encode():
+                marked = True
+    return (number, marked)
 
 
 def ask(argv):
     """Run ssh once, its standard output passed through: (its exit code, or None when the connection was lost; the job's number, or None)."""
-    raise NotImplementedError(subprocess)
+    sys.stderr.flush()
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    number, marked = pass_on(proc.stderr, sys.stderr.buffer)
+    code = proc.wait()
+    if code == 255 and not marked:
+        return (None, number)
+    return (code, number)
 
 
-def answers(settings, server):
+def answers(settings, server, quiet=False):
     """Whether the server answers over ssh now; it is asked to do nothing."""
-    raise NotImplementedError
+    argv = servers.ssh_argv(settings, server, "true")
+    stderr = subprocess.DEVNULL if quiet else None
+    res = subprocess.run(argv, stdin=subprocess.DEVNULL, check=False, stderr=stderr)
+    return res.returncode != 255
 
 
 def collect(settings, server, words, link):
     """After a lost connection: run card's `words` (a `wait`) over new ones until it has an answer; its exit code, or None on giving up."""
-    raise NotImplementedError(reconnect)
+    while link.lost():
+        if not answers(settings, server, quiet=True):
+            continue
+        link.back()
+        code, _ = ask(ssh_line(settings, server, words))
+        if code is not None:
+            return code
+    return None
 
 
-def run(settings, name, server, words, unreachable, clock=Clock):
+def _go_on(settings, name, server, words, number, clock):
+    """Wait for the job that goes on at the server."""
+    say(f"{PROG}: job {number} goes on at {name}: when it has ended, its whole output follows, from its beginning.")
+    try:
+        idx = words.index("run")
+        wait_words = words[:idx] + ["wait", str(number), "--output"]
+        code = collect(settings, server, wait_words, reconnect.Link(PROG, name, clock, say))
+        if code is not None:
+            return code
+        msg = (f"{PROG}: job {number} goes on at {name} all the same: "
+               f"server-card wait {number} --output gives its exit code and output.")
+        say(msg)
+        return 143
+    except KeyboardInterrupt:
+        msg = (f"{PROG}: stopped waiting. Job {number} goes on at {name}: "
+               f"server-card wait {number} --output gives its exit code and output, "
+               f"server-card stop {number} stops it.")
+        say(msg)
+        return 130
+
+
+def run(settings, name, server, words, unreachable, clock=None):
     """`card run`, given whole in `words`; the job's exit code, whatever became of the connection meanwhile, or 143."""
-    raise NotImplementedError
+    clock = clock or Clock
+    code, number = ask(ssh_line(settings, server, words))
+    if code is not None:
+        return code
+    if number is None:
+        say(unreachable + MAYBE_QUEUED)
+        return 143
+    return _go_on(settings, name, server, words, number, clock)
 
 
-def wait(settings, name, server, words, unreachable, clock=Clock):
+def wait(settings, name, server, words, unreachable, clock=None):
     """`card wait`, given whole in `words`; its exit code, or 143."""
-    raise NotImplementedError
+    clock = clock or Clock
+    if not answers(settings, server):
+        say(unreachable)
+        return 143
+    code, _ = ask(ssh_line(settings, server, words))
+    if code is not None:
+        return code
+    link = reconnect.Link(PROG, name, clock, say)
+    code = collect(settings, server, words, link)
+    if code is None:
+        return 143
+    return code

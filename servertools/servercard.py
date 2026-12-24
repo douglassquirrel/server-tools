@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servercardbundle, servercarddelta, servers
+from servertools import servercardbundle, servercarddelta, servercardlink, servers
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
@@ -23,7 +23,8 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
        servers and --server names none
   141  the server is refused: not in the settings file, or not in known_hosts
   142  the server's key cannot be read
-  143  the server cannot be reached (it may be stopped); server-card never starts a server
+  143  the server cannot be reached (it may be stopped), or not for half an hour after run or wait lost it; server-card
+       never starts a server
   144  install, bundle: it could not be done (the message says why)"""
 
 INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT "
@@ -169,6 +170,24 @@ def cannot_reach(name):
     """The Refused for an ssh exit 255."""
     return Refused(f"server-card: cannot reach server {name} (ssh exit 255): it may be stopped, or "
                    "this network not let in. server-card never starts a server.", 143)
+
+
+def card_verb(settings, name, server, args):
+    """Run the verb on the server and return the exit code."""
+    words = server["card"] + [args.verb] + args.arguments
+    if args.run_as is not None:
+        words = ["sudo", "-n", "-u", args.run_as, "--"] + words
+    if args.verb == "run":
+        return servercardlink.run(settings, name, server, words, cannot_reach(name).message)
+    if args.verb == "wait":
+        return servercardlink.wait(settings, name, server, words, cannot_reach(name).message)
+    command = servers.remote(words)
+    done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL, check=False)
+    if done.returncode == 255:
+        refused = cannot_reach(name)
+        print(refused.message, file=sys.stderr)
+        return refused.code
+    return done.returncode
 
 
 def remote_command(script, sudo):
@@ -376,14 +395,4 @@ def main(argv):
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
-    if args.run_as is not None:
-        command = servers.remote(["sudo", "-n", "-u", args.run_as, "--"] + server["card"] + [args.verb] + args.arguments)
-    else:
-        command = servers.remote(server["card"] + [args.verb] + args.arguments)
-    done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
-                          check=False)
-    if done.returncode == 255:
-        refused = cannot_reach(name)
-        print(refused.message, file=sys.stderr)
-        return refused.code
-    return done.returncode
+    return card_verb(settings, name, server, args)

@@ -7,7 +7,6 @@ import pytest
 
 from servertools import servercard, servercardlink
 
-TO_COME = pytest.mark.xfail(strict=True, reason="waiting for the code")
 QUEUED = 'card: job 417 "scene 3: is queued. yes" (film) is queued.\n'
 WAITS = "card: job 417 waits: 1 job goes first.\n"
 GOES_ON = "server-card: job 417 goes on at gex: when it has ended, its whole output follows, from its beginning.\n"
@@ -75,7 +74,6 @@ def test_a_run_whose_connection_holds_is_as_it_was(site, calls, capfd):
     assert len(site.ssh_calls()) == 1
 
 
-@TO_COME
 def test_a_cut_while_the_job_waits_its_turn_is_survived_and_the_job_s_own_code_comes_back(site, calls, clock, capfd):
     calls(("", QUEUED + WAITS + RESET, 255), ("", "", 0), ("made\n", "job 417 (film) ended at 09:14Z with exit 3 after 2m: make\n", 3))
     assert run_job() == 3
@@ -89,7 +87,6 @@ def test_a_cut_while_the_job_waits_its_turn_is_survived_and_the_job_s_own_code_c
     assert clock.slept == [5]
 
 
-@TO_COME
 def test_several_cuts_and_tries_that_fail(site, calls, clock, capfd):
     lost = ("", "ssh: connect to host 203.0.113.7 port 22: Operation timed out\n", 255)
     calls(("", QUEUED + RESET, 255), lost, lost, ("", "", 0), ("half", RESET, 255), ("", "", 0), ("whole\n", "", 0))
@@ -101,7 +98,6 @@ def test_several_cuts_and_tries_that_fail(site, calls, clock, capfd):
     assert [text for text in asked(site) if text == "true"] == ["true"] * 4
 
 
-@TO_COME
 def test_a_cut_longer_than_half_an_hour_ends_as_before_and_names_the_job(site, calls, clock, capfd):
     calls(("", QUEUED + RESET, 255))
     assert run_job() == 143
@@ -111,7 +107,6 @@ def test_a_cut_longer_than_half_an_hour_ends_as_before_and_names_the_job(site, c
     assert 1800 <= clock.time < 1830
 
 
-@TO_COME
 def test_a_server_that_was_never_reached_is_said_at_once_with_a_word_about_the_queue(site, calls, clock, capfd):
     calls(("", "ssh: connect to host 203.0.113.7 port 22: Connection timed out\n", 255))
     assert run_job() == 143
@@ -119,34 +114,29 @@ def test_a_server_that_was_never_reached_is_said_at_once_with_a_word_about_the_q
     assert len(site.ssh_calls()) == 1 and clock.slept == []
 
 
-@TO_COME
 def test_a_job_whose_own_exit_code_is_255_is_no_lost_connection(site, calls, capfd):
     calls(("", QUEUED + servercardlink.OWN_255 + "\n", 255))
     assert run_job() == 255
     assert len(site.ssh_calls()) == 1
 
 
-@TO_COME
 def test_255_from_the_wait_after_a_cut_is_the_job_s_too(site, calls, capfd):
     calls(("", QUEUED + RESET, 255), ("", "", 0), ("", servercardlink.OWN_255 + "\n", 255))
     assert run_job() == 255
     assert len(site.ssh_calls()) == 3
 
 
-@TO_COME
 def test_the_job_is_gone_when_the_server_answers_again(site, calls, capfd):
     calls(("", QUEUED + RESET, 255), ("", "", 0), ("", "card: there is no job 417\n", 125))
     assert run_job() == 125
 
 
-@TO_COME
 def test_run_as_is_kept_for_the_wait(site, calls):
     calls(("", QUEUED + RESET, 255), ("", "", 0), ("", "", 0))
     assert run_job("--run-as", "miao") == 0
     assert asked(site)[2].startswith("sudo -n -u miao -- ")
 
 
-@TO_COME
 def test_a_dead_link_is_noticed_in_a_minute(site, calls):
     calls(("", QUEUED, 0))
     run_job()
@@ -161,7 +151,6 @@ def card_is(monkeypatch, command):
     monkeypatch.setattr(servercardlink.servers, "remote", lambda words: real(words) if words[0] == "echo" else command)
 
 
-@TO_COME
 def test_an_exit_code_255_of_card_s_own_is_marked_by_the_server_for_real(site, capfd, monkeypatch):
     card_is(monkeypatch, "sh -c 'echo said; exit 255'")
     assert run_job() == 255
@@ -179,7 +168,6 @@ def test_any_other_code_comes_back_unmarked_for_real(site, capfd, monkeypatch, c
 
 # wait
 
-@TO_COME
 def test_a_wait_survives_a_cut_too(site, calls, capfd):
     calls(("", "", 0), ("", RESET, 255), ("", "", 0), ("job 9 (film) ended\n", "", 4))
     assert servercard.main(["wait", "9"]) == 4
@@ -189,7 +177,6 @@ def test_a_wait_survives_a_cut_too(site, calls, capfd):
     assert all(" wait 9" in text for text in asked(site)[1::2])
 
 
-@TO_COME
 def test_a_wait_on_a_server_that_does_not_answer_is_said_at_once(site, calls, clock, capfd):
     calls()
     assert servercard.main(["wait", "9"]) == 143
@@ -197,7 +184,6 @@ def test_a_wait_on_a_server_that_does_not_answer_is_said_at_once(site, calls, cl
     assert asked(site) == ["true"] and clock.slept == []
 
 
-@TO_COME
 def test_a_wait_gives_up_after_half_an_hour(site, calls, capfd):
     calls(("", "", 0), ("", RESET, 255))
     assert servercard.main(["wait", "9"]) == 143
@@ -210,7 +196,6 @@ def test_the_other_verbs_are_asked_once_as_before(site, calls, capfd):
     assert asked(site) and len(asked(site)) == 1
 
 
-@TO_COME
 def test_ctrl_c_says_that_the_job_goes_on(site, calls, monkeypatch, capfd):
     calls(("", QUEUED + RESET, 255))
 
@@ -237,7 +222,6 @@ class Trickle(io.RawIOBase):
     read = read1
 
 
-@TO_COME
 def test_what_card_says_is_passed_on_byte_for_byte_as_it_comes():
     pieces = [b"card: job 4", b"17 (film) is que", b"ued.\nprogress 10%\r", b"progress 20%\r\xff\xfe", b"\ncard: job 5 (x) is queued.\n"]
     out = io.BytesIO()
@@ -245,7 +229,6 @@ def test_what_card_says_is_passed_on_byte_for_byte_as_it_comes():
     assert out.getvalue() == b"".join(pieces)
 
 
-@TO_COME
 def test_a_piece_is_passed_on_before_the_next_is_asked_for():
     out = io.BytesIO()
     seen = []
@@ -259,7 +242,6 @@ def test_a_piece_is_passed_on_before_the_next_is_asked_for():
     assert seen == [b"", b"half a li", b"half a line\n"]
 
 
-@TO_COME
 def test_the_mark_of_card_s_own_255_is_seen_when_cut_in_two():
     mark = servercardlink.OWN_255.encode()
     assert servercardlink.pass_on(Trickle(b"x\n" + mark[:9], mark[9:] + b"\n"), io.BytesIO()) == (None, True)
