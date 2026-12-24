@@ -1,0 +1,131 @@
+"""Tier 1: what server-hours reads out of the server's answer (hoursread.py; the invented record is tests/hours_example.py)."""
+import json
+
+import pytest
+from hours_example import (
+    BOOTS,
+    FOLDER,
+    NOW,
+    RUNNING,
+    USES,
+    answer_text,
+    at,
+    boots_json,
+    example,
+    state_json,
+    usage_text,
+)
+
+from servertools import hoursread
+
+pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def refusal(text):
+    with pytest.raises(hoursread.Unreadable) as raised:
+        hoursread.read_answer(text, FOLDER)
+    return str(raised.value)
+
+
+def test_the_whole_answer():
+    assert hoursread.read_answer(answer_text(), FOLDER) == example()
+
+
+def test_the_starts_are_put_in_order():
+    assert hoursread.read_answer(answer_text(boots=boots_json(list(reversed(BOOTS)))), FOLDER)["boots"] == BOOTS
+
+
+def test_no_job_running():
+    waiting = dict(RUNNING, state="waiting", started=None)
+    assert hoursread.read_answer(answer_text(state=state_json(waiting)), FOLDER)["running"] is None
+    assert hoursread.read_answer(answer_text(state=state_json()), FOLDER)["running"] is None
+
+
+def test_a_running_job_queued_by_an_older_card_has_no_taken():
+    old = {key: value for key, value in RUNNING.items() if key != "taken"}
+    running = hoursread.read_answer(answer_text(state=state_json(old)), FOLDER)["running"]
+    assert "taken" not in running
+    assert (running["id"], running["from"], running["to"], running["uses"]) == (5, at("15 07:00"), NOW, [])
+
+
+def test_a_job_that_ended_between_the_two_reads_is_counted_once():
+    ended = dict(USES[0], id=5, who="voices", **{"from": RUNNING["started"], "to": NOW})
+    answer = hoursread.read_answer(answer_text(usage=usage_text(*USES, ended)), FOLDER)
+    assert answer["running"] is None
+    assert answer["uses"][-1] == ended
+
+
+def test_an_earlier_run_of_the_job_running_now_does_not_hide_it():
+    earlier = dict(USES[0], id=5, who="voices")
+    assert hoursread.read_answer(answer_text(usage=usage_text(earlier)), FOLDER)["running"] is not None
+
+
+def test_a_card_that_has_never_run_a_job_has_no_state_and_no_log():
+    answer = hoursread.read_answer(answer_text(state="", usage=""), FOLDER)
+    assert (answer["uses"], answer["running"], answer["unread"]) == ([], None, 0)
+
+
+@pytest.mark.parametrize("bad", ['{"kind": "job", "who": "fi', "[]", "7", '{"kind": "job", "who": "film", "id": 9}',
+                                 '{"kind": "job", "who": "film", "id": 9, "from": "noon", "to": 5}'])
+def test_a_line_that_cannot_be_read_is_left_out_and_counted(bad):
+    answer = hoursread.read_answer(answer_text(usage=usage_text(USES[0]) + bad + "\n" + usage_text(USES[1])), FOLDER)
+    assert (answer["uses"], answer["unread"]) == ([USES[0], USES[1]], 1)
+
+
+def test_an_answer_cut_short_is_refused():
+    whole = answer_text()
+    assert refusal(answer_text(end="")) == "its answer is cut short"
+    assert refusal(whole[:len(whole) // 2]) == "its answer is cut short"
+    assert refusal("") == "its answer is cut short"
+
+
+def test_no_card_folder_is_refused():
+    assert refusal(answer_text(folder="missing", state="", usage="")) == f"it has no folder {FOLDER}, where card's record should be"
+
+
+def test_a_card_folder_or_log_that_cannot_be_read_is_refused():
+    said = f"this user may not read card's record in {FOLDER} there"
+    assert refusal(answer_text(folder="closed", state="", usage="")) == said
+    assert refusal(answer_text(usage="@@unreadable@@\n")) == said
+    assert refusal(answer_text(state="@@unreadable@@")) == said
+
+
+@pytest.mark.parametrize("boots", ["", "[]", "No journal files were found.", '[{"index": 0}]'])
+def test_a_journal_that_lists_no_start_is_refused(boots):
+    assert refusal(answer_text(boots=boots)) == "its journal lists no start of the machine: may this user read the journal there?"
+
+
+@pytest.mark.parametrize("state", ["{", "[]", '{"next": 4}'])
+def test_a_state_that_cannot_be_read_is_refused(state):
+    assert refusal(answer_text(state=state)) == f"card's state in {FOLDER} there cannot be read"
+
+
+# the spans up
+
+def test_a_short_gap_is_a_restart_and_a_longer_one_a_stop():
+    assert hoursread.up_spans(BOOTS, NOW) == ([(at("13 22:00"), at("14 03:00")), (at("14 04:00"), NOW)], [(at("14 03:00"), at("14 04:00"))])
+
+
+def test_a_gap_of_just_five_minutes_is_a_restart():
+    boots = [(0, 1000), (1300, 2000), (2301, 2500)]
+    assert hoursread.up_spans(boots, 3000) == ([(0, 2000), (2301, 3000)], [(2000, 2301)])
+
+
+def test_one_start_lasts_until_now():
+    assert hoursread.up_spans([(100, 150)], 900) == ([(100, 900)], [])
+
+
+def test_the_list_given_is_left_as_it_was():
+    boots = list(BOOTS)
+    hoursread.up_spans(boots, NOW)
+    assert boots == BOOTS
+
+
+# the question
+
+def test_the_question_names_the_folder_quoted_and_nothing_that_writes():
+    asked = hoursread.question("/data/it's a queue")
+    assert "'/data/it'\"'\"'s a queue'" in asked
+    assert "/data/it's a queue" not in asked
+    assert ">" not in asked.replace("2>/dev/null", "")
+    assert json.dumps(asked)     # one text, with nothing in it that cannot be sent

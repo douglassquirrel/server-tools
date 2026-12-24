@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for journalctl, for server-hours: prints the file $HOURS_TEST_BOOTS to the one question it asks, and fails at any other.
+if [ "$*" != "--list-boots --no-pager -o json" ]; then
+  echo "journalctl: the stand-in does not know: $*" >&2
+  exit 1
+fi
+cat "$HOURS_TEST_BOOTS"
