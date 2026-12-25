@@ -316,3 +316,11 @@ def test_a_process_that_cannot_be_started_is_told(started, apart, monkeypatch):
 def test_cleanroom_has_no_way_left_to_take_an_accounts_place():
     from servertools import cleanroomsteps
     assert not hasattr(cleanroomsteps, "as_owner")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_release_that_the_account_may_not_read_is_named(started, apart, monkeypatch, tmp_path):
+    """cleanroom typed from a stick, or from a folder of root's alone: the account's process cannot begin."""
+    monkeypatch.setattr(apart, "RELEASE", tmp_path / "nothing-here")
+    with pytest.raises(apart.CardUnusable, match=f"^card cannot be asked: its process ended with 1 before it said anything: may miao read {tmp_path}/nothing-here\\?$"):
+        apart.jobs_of(QUEUE)
