@@ -2488,7 +2488,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
-The notes of 6 to 21 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
+The notes of 6 to 22 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
 - 25 December 2026: **a planned server stop that fails, lapses or meets a restart is told, and not forgotten.** Before, a `SHUTDOWN` that failed once ended the plan with nobody told, and the rented server ran on; a full disk ended the helper for good; and a plan from before a restart could stop the server under whoever used it next. Now it is tried again until the plan's time, and `card status` says what became of it (`stop_over` in `--json` is new; `stop_after` may have `failed`). **Once the stop is asked for, `card run` refuses (121).** `cancel-stop` keeps the plan if `SHUTDOWN_CANCEL` fails. `vmiao-server stop-after` no longer says "nothing is planned" when the answer was lost.
 - 25 December 2026: **`server-boot --here status` says what else a program was added with** (`--env`, `--stop-wait`, `--log-group` and the conditions), as it is typed: whoever took a program away and added it again lost those without a word. Until this release is on a machine, look with `systemctl cat server-boot-WHO.NAME` before a `remove`.
@@ -2590,26 +2590,6 @@ The notes of 6 to 21 December 2026 are in [docs/notes-for-users.md](docs/notes-f
 - 23 December 2026: **card no longer takes a service off its record while another job is still starting it.** A job queued while a running job's service was starting (a big model takes minutes) got no answer from that service's HEALTH and said "is gone (HEALTH says nothing answers): taken off the loaded record"; `card status` then showed the service as "not started by card", without the job that started it or since when. Now card marks the running job while it starts a service (`starting` in the job's entry of `state.json`, there only during the start), and the check made when a job is queued passes over that service. Nothing to change in how card is called; a program that reads `state.json` may see the new key.
 - 23 December 2026: **`server-job --here` run by a service account with linger (such as `miao`) runs in that account's own systemd manager**, with no sudo. A program running as `miao`, such as a page, can now start and stop its own runs. Root, accounts without linger and `--run-as` are as before. Runs started before this are read as before. See "server-job".
 - 23 December 2026: **New command `ning-server`**, which starts, stops and looks at a server on Nebius, as `vmiao-server` does on AWS. It works through Nebius's own `nebius` tool and a service account's key held in a secret set. A stop is always asked of Nebius. See "ning-server". It has not yet been run against Nebius: the service account and the secret set come first.
-- 22 December 2026: **A settings file may name a default server**: `default = NAME` under `[project]`. With several servers in the file, a command given no `--server` uses that one, where it asked which before. It must name a server of the file. See "The settings file". `vmiao-server` also refuses a shortened flag now (exit 2), as every other command does.
-- 22 December 2026: **`server-setup read-only on` now also turns off a start without an initramfs**, and `status` says when one happened
-  (found on virtual Miao: AWS's Ubuntu cloud image sets `GRUB_FORCE_PARTUUID` in `/etc/default/grub.d/40-force-partuuid.cfg`, so GRUB's first entry
-  loads no initramfs, and dracut never reads `rd.overlay`: the disk stayed writable after the restart). Our file now also holds `GRUB_FORCE_PARTUUID=`
-  (the image's file is not touched). If GRUB's settings still start without an initramfs after `update-grub`, `on` refuses (245) and puts back what was
-  there. An earlier setting of ours is written anew rather than "nothing to do". `status`: "the next start: read-only, but GRUB starts the machine
-  without an initramfs first ..." (not ok). A new check, "the last start", appears when `rd.overlay` was on the running kernel's line but no layer
-  was made: "without an initramfs, so rd.overlay was not read" (from systemd's `InitRDTimestampMonotonic`). Written by Miao (task 193), with one
-  fix here. An ordinary Ubuntu install has no such file: `ls /etc/default/grub.d/` shows it.
-- 22 December 2026: **`card free`** (film-director-tools' Request 29; written by Miao, tasks 190 to 192, with two one-line fixes here):
-  stops every loaded service so that the card is empty. It refuses while a job runs or waits or the card is reserved (121), and takes
-  `--dry-run` and `--reserve DURATION --who NAME`. A new optional card.conf line, `HOLDERS=`, names what still holds the card's memory.
-  From the Mac it is `server-card SERVER free`. See "card free".
-- 22 December 2026: **`SCOPE=user` in card.conf** (qiang's ask, Squirrel: "Do both"; written by Miao, tasks 188 and 189): when card runs as
-  an ordinary user (the account `miao`), each service's START runs in a scope of that user's own user manager. A service then outlives the
-  `server-job` or ssh session whose card job started it, and only its STOP ends it. This mends the shared model that died with the film's
-  `server-job` on virtual Miao. It needs linger on for the user (`loginctl enable-linger miao`, as root). Without linger card refuses the
-  job plainly (130). Tried on a Lima machine (all of qiang's checks passed), then on virtual Miao with a real shared model (in use there since 14:16Z). **And card takes a silent service
-  off its record when a job is queued** (tasks 186 and 187, with its import added here), not only at a job's end, so `card status` stops listing a service killed from
-  outside. Nothing changes for a card.conf without `SCOPE=user`, but for that record.
 
 ## Contributing
 

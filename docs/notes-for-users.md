@@ -1,4 +1,4 @@
-# Notes for users: 6 to 21 December 2026
+# Notes for users: 6 to 22 December 2026
 
 What changed for those who use the commands, moved here from the README word for word. The newer notes are in the [README](../README.md#notes-for-users).
 
@@ -422,3 +422,23 @@ Those of 19 December 2026, the newest first:
 - 21 December 2026: **`server-setup service-account` is new** (qiang's Request 22; Squirrel: the service account is `miao`, his login `squirrel`, the group `miao-logs`): it makes the account, the group and the sudoers rule that lets the login run card as the account, at the machine itself, before `read-only on`. See "service-account". Nothing of it is on the T7 yet.
 - 21 December 2026: **card, run by a user who is not root, says why it cannot start a service with a `SANDBOX=` line** (written by Miao, task 161): "card runs as miao, not root: systemd lets only root start such a unit. Start the service with server-boot (server-boot --here add --sandbox casual --user miao), not with card: the job is not run." (exit 130). It used to say only "START failed (exit 1)". A service with no `SANDBOX=` line is not changed.
 - 21 December 2026: **a casual sandbox (model-manager's Request 49), written by Miao and tested here, tried on a Lima machine on 21 December 2026 (not yet on virtual Miao):** `server-boot --here mount add|remove|list|status` (a memory disk), `server-boot --here add --sandbox SET` (the program's unit sandboxed, its output in the memory disk), a service file's `SANDBOX=SET` line in card (START in a transient unit, STOP of the unit first), and `card run --no-output`. The set is `/etc/card-sandbox/SET.conf` (`MEMORY=` and `ALLOW=` lines only). Nothing changes for a program or a service without them.
+- 22 December 2026: **A settings file may name a default server**: `default = NAME` under `[project]`. With several servers in the file, a command given no `--server` uses that one, where it asked which before. It must name a server of the file. See "The settings file". `vmiao-server` also refuses a shortened flag now (exit 2), as every other command does.
+- 22 December 2026: **`server-setup read-only on` now also turns off a start without an initramfs**, and `status` says when one happened
+  (found on virtual Miao: AWS's Ubuntu cloud image sets `GRUB_FORCE_PARTUUID` in `/etc/default/grub.d/40-force-partuuid.cfg`, so GRUB's first entry
+  loads no initramfs, and dracut never reads `rd.overlay`: the disk stayed writable after the restart). Our file now also holds `GRUB_FORCE_PARTUUID=`
+  (the image's file is not touched). If GRUB's settings still start without an initramfs after `update-grub`, `on` refuses (245) and puts back what was
+  there. An earlier setting of ours is written anew rather than "nothing to do". `status`: "the next start: read-only, but GRUB starts the machine
+  without an initramfs first ..." (not ok). A new check, "the last start", appears when `rd.overlay` was on the running kernel's line but no layer
+  was made: "without an initramfs, so rd.overlay was not read" (from systemd's `InitRDTimestampMonotonic`). Written by Miao (task 193), with one
+  fix here. An ordinary Ubuntu install has no such file: `ls /etc/default/grub.d/` shows it.
+- 22 December 2026: **`card free`** (film-director-tools' Request 29; written by Miao, tasks 190 to 192, with two one-line fixes here):
+  stops every loaded service so that the card is empty. It refuses while a job runs or waits or the card is reserved (121), and takes
+  `--dry-run` and `--reserve DURATION --who NAME`. A new optional card.conf line, `HOLDERS=`, names what still holds the card's memory.
+  From the Mac it is `server-card SERVER free`. See "card free".
+- 22 December 2026: **`SCOPE=user` in card.conf** (qiang's ask, Squirrel: "Do both"; written by Miao, tasks 188 and 189): when card runs as
+  an ordinary user (the account `miao`), each service's START runs in a scope of that user's own user manager. A service then outlives the
+  `server-job` or ssh session whose card job started it, and only its STOP ends it. This mends the shared model that died with the film's
+  `server-job` on virtual Miao. It needs linger on for the user (`loginctl enable-linger miao`, as root). Without linger card refuses the
+  job plainly (130). Tried on a Lima machine (all of qiang's checks passed), then on virtual Miao with a real shared model (in use there since 14:16Z). **And card takes a silent service
+  off its record when a job is queued** (tasks 186 and 187, with its import added here), not only at a job's end, so `card status` stops listing a service killed from
+  outside. Nothing changes for a card.conf without `SCOPE=user`, but for that record.
