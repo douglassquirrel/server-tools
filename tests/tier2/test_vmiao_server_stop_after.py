@@ -228,3 +228,12 @@ def test_a_dry_run_asks_no_ok_and_has_card_say_what_it_would_do(aws_site, clock,
                                   ["stop-after", "257", "--unattended"]])
 def test_refuses_bad_arguments(aws_site, clock, args):
     assert aws_server(clock, *args) == 2
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_such_job_is_one_of_cards_refusals(aws_site, clock, capfd, monkeypatch):
+    """125: nothing is planned, and that is known."""
+    ready(aws_site, monkeypatch, out="", exit=125)
+    aws_site.dialog(out="button returned:Allow, gave up:false\n")
+    assert aws_server(clock, "stop-after", "999") == 180
+    assert "refused the stop-after (exit 125): nothing is planned" in capfd.readouterr().err
