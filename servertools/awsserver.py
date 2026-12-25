@@ -23,6 +23,7 @@ from pathlib import Path
 from servertools import servers
 from servertools.cardhold import going_on
 from servertools.cardstate import after_jobs, held_words
+from servertools.cardstopwaits import waits_for
 
 QUERY = ("Reservations[0].Instances[0].{State:State.Name,PublicIpAddress:PublicIpAddress,"
          "LaunchTime:LaunchTime}")
@@ -435,6 +436,8 @@ def state(run):
     print(state_line(run.name, info, now, run.aws["rate"], run.aws["currency"]))
     if card is not None:
         print(card_line(card, now))
+        if card.get("stop_line"):
+            print(card["stop_line"])
     return 0
 
 
@@ -771,6 +774,8 @@ def stop(run):
         card = run.ask_card(info)
         if card is not None:
             say(record, card_line(card, now))
+            if card.get("stop_line"):
+                say(record, card["stop_line"])
         approve(run, record, f"Stop virtual Miao {run.name}? It has been running {span(minutes)}, about {cost} "
                              f"{run.aws['currency']} so far." + ("" if card is None else " " + card_sentence(card, now)))
         if run.args.dry_run:
@@ -791,6 +796,18 @@ def stop(run):
     return 0
 
 
+CARD_REFUSES = (2, 121, 126, 131, 134)          # the exits by which card stop-after says that it planned nothing
+
+
+def _before_the_plan(card, until):
+    """What is known of the plan before its OK is asked, with a space before it: what the stop will have to wait for, and whether the card there would tell of a stop that fails."""
+    if "problem" in card:
+        return f" What it may have to wait for is not known: {card['problem']}."
+    older = "" if card.get("tells_of_stops") else (
+        " The card there is of an older release: it does not try a stop again that fails, nor tell of it: look afterwards that the server has stopped.")
+    return waits_for(until, card.get("holds", []), card["reserved"]) + older
+
+
 def stop_after(run):
     """Squirrel's OK, now, for the server to stop itself after a job on its card; then card on the server plans it."""
     record = Record(run)
@@ -807,8 +824,11 @@ def stop_after(run):
         raise Refused("vmiao-server: the settings do not have the server's address yet: vmiao-server start brings them "
                       "up to it", 176)
     until = run.clock.now() + run.args.within
+    known = "" if run.args.dry_run else _before_the_plan(run.ask_card(info), until)          # a dry run has card itself say it
+    if known:
+        record.line(f"said with the question:{known}")
     approve(run, record, f"Let virtual Miao {run.name} stop itself after job {run.args.job} ends and the card is "
-                         f"empty, until {utc(until, '%H:%MZ')}?")
+                         f"empty, until {utc(until, '%H:%MZ')}?{known}")
     words = ["stop-after", str(run.args.job), "--within", f"{run.args.within // 60}m", "--who",
              os.path.basename(os.getcwd())] + (["--dry-run"] if run.args.dry_run else [])
     command = servers.remote(run.server["card"] + words)
@@ -820,15 +840,20 @@ def stop_after(run):
         lost = "cannot reach the server: ssh exit 255" if done.returncode == 255 else f"ssh was ended by signal {-done.returncode}" if done.returncode < 0 else None
     except subprocess.TimeoutExpired:
         lost = "no answer in 2 minutes"
+    except KeyboardInterrupt:
+        lost = "ended by Ctrl-C here"
     except OSError as error:
         problem = f"ssh could not be started: {error.strerror or error}"
         record.line(f"card could not be asked: {problem}")
         raise Refused(f"vmiao-server: card on the server could not be asked ({problem}): nothing is planned", 180) from None
+    not_known = ("nothing is planned" if run.args.dry_run else
+                 "it is not known whether the stop is planned: look with server-card status; server-card cancel-stop calls it off")
     if lost:                             # card may have written the plan before its answer was lost
         record.line(f"card did not answer: {lost}")
-        raise Refused(f"vmiao-server: card on the server did not answer ({lost}): " + (
-            "nothing is planned" if run.args.dry_run else
-            "it is not known whether the stop is planned: look with server-card status; server-card cancel-stop calls it off"), 180)
+        raise Refused(f"vmiao-server: card on the server did not answer ({lost}): {not_known}", 180)
+    if done.returncode not in (0, *CARD_REFUSES):          # a fault after the plan was written, a full disk say
+        record.line(f"card ended with exit {done.returncode}: not known whether the stop is planned")
+        raise Refused(f"vmiao-server: card on the server ended with exit {done.returncode}, which is no refusal of the plan: {not_known}", 180)
     if done.returncode != 0:
         record.line(f"card refused the stop-after (exit {done.returncode})")
         raise Refused(f"vmiao-server: card on the server refused the stop-after (exit {done.returncode}): nothing is "
@@ -1111,6 +1136,10 @@ def read_card(text, started, prog="vmiao-server"):
     card["idle_since"] = max(known) if idle and known else None
     if holds:
         card["holds"] = holds
+    if "stop_over" in answer:             # a card that keeps a stop that failed, and tells of it
+        card["tells_of_stops"] = True
+    if answer.get("stop_line"):           # card's own words: only on the server can it be told whether the plan's helper lives
+        card["stop_line"] = str(answer["stop_line"])
     return card
 
 
@@ -1152,11 +1181,11 @@ def card_line(card, now):
 
 
 def card_sentence(card, now):
-    """The stop dialog's words about the card, and the work that goes on (`card hold`)."""
+    """The stop dialog's words about the card, the work that goes on (`card hold`) and a planned stop."""
     words = _on_the_card(card, now)
-    if not card.get("holds"):
-        return words
-    return f"{words} {'But work is going on' if card_is_idle(card) else 'Work is going on too'}: {going_on(card['holds'])}."
+    if card.get("holds"):
+        words += f" {'But work is going on' if card_is_idle(card) else 'Work is going on too'}: {going_on(card['holds'])}."
+    return f"{words} {card['stop_line']}" if card.get("stop_line") else words
 
 
 def _on_the_card(card, now):
@@ -1182,7 +1211,8 @@ def card_json(card, now):
             "idle_since": None if idle is None else utc(idle, "%Y-%m-%dT%H:%M:%SZ"),
             "idle_minutes": None if idle is None else max(0, int(now - idle) // 60),
             **({"holds": [{**hold, "since": utc(hold["since"], "%Y-%m-%dT%H:%M:%SZ"), "until": utc(hold["until"], "%Y-%m-%dT%H:%M:%SZ")}
-                          for hold in card["holds"]]} if card.get("holds") else {})}
+                          for hold in card["holds"]]} if card.get("holds") else {}),
+            **({"stop_line": card["stop_line"]} if card.get("stop_line") else {})}
 
 
 WITHIN = re.compile(r"([1-9][0-9]*)([mh])")

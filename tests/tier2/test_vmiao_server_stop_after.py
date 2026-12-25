@@ -41,7 +41,6 @@ HOLD = {"id": 1, "who": "film", "what": "the third film", "since": START, "until
 ASKED = "Let virtual Miao aws stop itself after job 257 ends and the card is empty, until 20:00Z?"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_names_a_hold_that_outlasts_the_plan_before_the_ok(aws_site, clock, monkeypatch):
     ready(aws_site, monkeypatch)
     with_status(aws_site, holds=[HOLD])
@@ -52,7 +51,6 @@ def test_the_dialog_names_a_hold_that_outlasts_the_plan_before_the_ok(aws_site, 
     assert "aws stop-after: said with the question: It waits for the end of hold 1 (film" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_names_a_reservation(aws_site, clock, monkeypatch):
     ready(aws_site, monkeypatch)
     with_status(aws_site, reservation={"who": "ana", "until": START + 3600})
@@ -61,7 +59,6 @@ def test_the_dialog_names_a_reservation(aws_site, clock, monkeypatch):
     assert question(aws_site) == f"{ASKED} It waits for the end of ana's reservation (until 09:00Z) too."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_says_that_an_older_card_forgets_a_stop_that_fails(aws_site, clock, monkeypatch):
     ready(aws_site, monkeypatch)
     with_status(aws_site, stop_over="gone", stop_line="gone")
@@ -70,7 +67,6 @@ def test_the_dialog_says_that_an_older_card_forgets_a_stop_that_fails(aws_site, 
     assert question(aws_site) == f"{ASKED} The card there is of an older release: it does not try a stop again that fails, nor tell of it: look afterwards that the server has stopped."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_cannot_say_what_stands_is_named_in_the_dialog(aws_site, clock, monkeypatch):
     ready(aws_site, monkeypatch)
     (aws_site.test_dir / "answers" / "card-status.out").write_text("no JSON\n", encoding="utf-8")
@@ -79,7 +75,6 @@ def test_a_card_that_cannot_say_what_stands_is_named_in_the_dialog(aws_site, clo
     assert question(aws_site) == f"{ASKED} What it may have to wait for is not known: card's answer is not in the form vmiao-server knows."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", [1, 120, 127])
 def test_an_end_that_is_none_of_cards_refusals_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch, code):
     """A fault after the plan was written ends so too: the plan stands."""
@@ -90,7 +85,6 @@ def test_an_end_that_is_none_of_cards_refusals_says_that_it_is_not_known(aws_sit
                                       "server-card status; server-card cancel-stop calls it off\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_while_card_plans_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
@@ -114,7 +108,6 @@ def test_ctrl_c_while_card_plans_says_that_it_is_not_known(aws_site, clock, capf
 FAILED = "Server stop: FAILED at 23:01Z (SHUTDOWN exit 1), after job 5 (lab): the server is still running. It is tried again until 06:43Z."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_state_says_cards_own_line_about_a_planned_stop(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     with_status(aws_site, stop_line=FAILED)
@@ -122,7 +115,6 @@ def test_state_says_cards_own_line_about_a_planned_stop(aws_site, clock, capfd, 
     assert capfd.readouterr().out.splitlines()[1:] == ["card: job 257 running for film", FAILED]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_state_as_json_has_the_line_too(aws_site, clock, capfd, monkeypatch):
     ready(aws_site, monkeypatch)
     with_status(aws_site, stop_line=FAILED)
@@ -130,7 +122,6 @@ def test_state_as_json_has_the_line_too(aws_site, clock, capfd, monkeypatch):
     assert json.loads(capfd.readouterr().out)["card"]["stop_line"] == FAILED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dialog_of_a_stop_by_hand_tells_of_the_plan(aws_site, clock, monkeypatch):
     ready(aws_site, monkeypatch)
     with_status(aws_site, stop_line=FAILED)

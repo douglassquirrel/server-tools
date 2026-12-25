@@ -2180,6 +2180,12 @@ never makes `state` fail. `--json` gives the same as `{"server", "state", "addre
 "minutes", "cost", "currency", "card"}`, with nulls where there is none; `card` is `{"running",
 "waiting", "reserved", "idle_since", "idle_minutes"}`, with `"running_beside"`, the others, when several jobs run at once, or `{"problem"}`.
 
+A planned stop (`card stop-after`), and one that failed or did not come, is told on a line of its own, in `card`'s words; in `--json` it is `card`'s `stop_line`, there only if there is something to tell. The dialog of `stop` has it too:
+
+```
+Server stop: FAILED at 23:01Z (SHUTDOWN exit 1), after job 5 (lab): the server is still running. It is tried again until 06:43Z.
+```
+
 ### The last known state, for anyone to read
 
 Each time `vmiao-server` has AWS's answer about the server (`state`, `start`, `stop`, and each look
@@ -2293,7 +2299,8 @@ until 20:00Z?", or `--code`), then has `card` on the server plan it (`card stop-
 the Mac need not stay awake. It needs the server running, at the address in the settings, with a
 `card` line, and `SHUTDOWN` in the server's `card.conf`. `card`'s own words are passed on; a
 refusal by `card` is 180, and nothing is planned. If the connection is lost, or there is no answer in 2 minutes, that is 180 too, but `card` may have planned the stop already: it says that this is
-not known, and `server-card status` tells. `--dry-run` asks no OK and has `card` say what
+not known, and `server-card status` tells; so too when `card` ends with an exit that is no refusal of its own. Before the OK it asks `card` what stands: the dialog names a hold or a reservation that the stop has to wait for, says so if that outlasts the plan
+(the server would not stop), and says if the `card` there is of an older release, which forgets a stop that fails. `--dry-run` asks no OK and has `card` say what
 it would do. To call it off: `server-card cancel-stop` from the Mac, or `card cancel-stop` on the server.
 
 ### firewall
@@ -2506,7 +2513,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 The notes of 6 to 22 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
 - 25 December 2026: **safety: when root uses `card`, `SHUTDOWN` and `SHUTDOWN_CANCEL` run as the account that `card.conf` is of,** no longer as root: before, whoever could write that file could have root run anything, at the planned stop. **To do before the next `stop-after` on a server whose `card.conf` is an account's:** let that account stop the server (`SHUTDOWN=sudo -n shutdown -h +10` and a sudo rule: see "card stop-after and cancel-stop"), or the stop fails, which `status` says, and the server runs on. Until this release is on a server where an account may write `card.conf`, use neither `stop-after` nor `cancel-stop` as root there. Both commands now have a minute to end.
-- 25 December 2026: **the planned stop once more:** a stop that was asked for and has not come in an hour is over, `status` says so, and `run` takes jobs again (before, it refused everybody without end, while the server was paid for); `stop-after` says at once when a hold or a reservation outlasts the plan; `cancel-stop` calls the shutdown off also where it only may have been asked for. **Cancel a planned stop before you install this release, and plan it again after:** a card that is running keeps the old rules to its end.
+- 25 December 2026: **the planned stop once more:** a stop that was asked for and has not come in an hour is over, `status` says so, and `run` takes jobs again (before, it refused everybody without end, while the server was paid for); `stop-after` says at once when a hold or a reservation outlasts the plan; `cancel-stop` calls the shutdown off also where it only may have been asked for. On the Mac `vmiao-server state` and the dialog of `stop` tell of the plan too, and `vmiao-server stop-after` names what outlasts it before the OK. `card status --json` has a new key, `stop_line`. **Cancel a planned stop before you install this release, and plan it again after:** a card that is running keeps the old rules to its end.
 - 25 December 2026: **`server-setup update` no longer takes a read that failed on the server for "nothing to update"** (it ended with 0): it says that the read failed, and ends with 220. **Every verb of `server-setup`** says so in words when ssh cannot be started, or when the server's answer is no text; before, both ended in a fault of its own. Where something was changed before, the message says what (`update`: put the hold back, and run it again).
 - 25 December 2026: **a planned server stop that fails, lapses or meets a restart is told, and not forgotten.** Before, a `SHUTDOWN` that failed once ended the plan with nobody told, and the rented server ran on; a full disk ended the helper for good; and a plan from before a restart could stop the server under whoever used it next. Now it is tried again until the plan's time, and `card status` says what became of it (`stop_over` in `--json` is new; `stop_after` may have `failed`). **Once the stop is asked for, `card run` refuses (121).** `cancel-stop` keeps the plan if `SHUTDOWN_CANCEL` fails. `vmiao-server stop-after` no longer says "nothing is planned" when the answer was lost.
 - 25 December 2026: **`server-boot --here status` says what else a program was added with** (`--env`, `--stop-wait`, `--log-group` and the conditions), as it is typed: whoever took a program away and added it again lost those without a word. Until this release is on a machine, look with `systemctl cat server-boot-WHO.NAME` before a `remove`.

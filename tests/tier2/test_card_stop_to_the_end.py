@@ -202,7 +202,6 @@ def test_a_full_disk_is_said_in_words(clock, folder, shutdown, stand_in_process,
 
 # For the Mac, which cannot tell by itself whether a helper on the server lives
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_json_has_the_line_that_status_prints(clock, folder, shutdown, stand_in_process, boot, capsys):  # noqa: F811
     assert as_json(clock, folder, capsys)["stop_line"] is None
     planned(clock, folder, stand_in_process)

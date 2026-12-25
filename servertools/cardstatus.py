@@ -105,6 +105,13 @@ def loaded_line(record):
     return "Loaded: " + "; ".join(parts) + "."
 
 
+def _stop_line(state, holds, held):
+    """The line about a planned server stop, or one that is over with nobody told; None if there is nothing to tell."""
+    if state.get("stop_after"):
+        return plan_line(state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"]))
+    return over_line(state["stop_over"]) if state.get("stop_over") else None
+
+
 def command_status(folder, args, clock):
     """card status: what is reserved, what runs, what waits, what has ended. Reads only."""
     now = clock.now()
@@ -116,13 +123,14 @@ def command_status(folder, args, clock):
     has_services = bool(folder.conf.get("SERVICES"))
     inst = installed_now()
     holds = standing(state, now)
+    stop_line = _stop_line(state, holds, held)
     if args.json:
         out = {"reservation": held, "running": running[0] if running else None,
                "waiting": waiting, "ended": state["ended"][-10:],
                "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
                                         for entry in state["reserve_queue"]],
                "memory": memory_now(folder.conf), "stop_after": state.get("stop_after"),
-               "stop_over": state.get("stop_over"), "holds": holds}
+               "stop_over": state.get("stop_over"), "stop_line": stop_line, "holds": holds}
         if len(running) > 1:
             out["running_beside"] = running[1:]
         if inst is not None:
@@ -155,10 +163,8 @@ def command_status(folder, args, clock):
         turns = ", ".join(f"{entry['who']} ({format_duration(entry['duration'])})"
                           for entry in state["reserve_queue"])
         print(f"Reservations waiting, in turn order: {turns}.")
-    if state.get("stop_after"):
-        print(plan_line(state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"])))
-    elif state.get("stop_over"):
-        print(over_line(state["stop_over"]))
+    if stop_line:
+        print(stop_line)
     window = window_line(state, folder.conf, now)
     if window:
         print(window)
