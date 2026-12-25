@@ -50,9 +50,8 @@ class Root:
 BECAME = [("groups", set(os.getgrouplist(ME.pw_name, ME.pw_gid))), ("group", ME.pw_gid), ("user", ME.pw_uid), ("left", ME.pw_name)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", [["status"], ["status", "--json"], ["usage"], ["release"], ["reserve", "10m", "--who", "ana"], ["hold", "--who", "ana", "--for", "1m", "a look"], ["cancel-stop"],
-                                  ["free"], ["log"], ["services"]])
+                                  ["free"], ["log", "1"], ["services"]])
 def test_root_becomes_the_queues_account_before_anything_is_read(clock, folder, as_root, verb):
     write_state(folder)
     card(clock, folder, *verb)
@@ -60,7 +59,6 @@ def test_root_becomes_the_queues_account_before_anything_is_read(clock, folder, 
     assert os.geteuid() == ME.pw_uid
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_of_an_accounts_card_conf_is_run_as_the_account(clock, folder, as_root, capsys):
     (folder / "card.conf").write_text("OWNER=ana\nMEMORY=/bin/sh -c 'echo $PPID'\n", encoding="utf-8")
     assert card(clock, folder, "status") == 0
@@ -68,7 +66,6 @@ def test_a_command_of_an_accounts_card_conf_is_run_as_the_account(clock, folder,
     assert as_root.done[:4] == BECAME
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_planned_stop_runs_as_the_account_and_says_so(clock, folder, shutdown, stand_in_process, capsys, as_root):  # noqa: F811
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     for more in (["--dry-run"], []):
@@ -84,7 +81,6 @@ def test_the_planned_stop_runs_as_the_account_and_says_so(clock, folder, shutdow
     assert calls(shutdown) == ["stop shutdown -h +10"] and as_root.done[:4] == BECAME
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_account_is_what_it_is(clock, folder, as_root, shutdown, stand_in_process, capsys):  # noqa: F811
     as_root.now["uid"] = ME.pw_uid
     planned(clock, folder, stand_in_process)
@@ -92,7 +88,6 @@ def test_an_account_is_what_it_is(clock, folder, as_root, shutdown, stand_in_pro
     assert [step for step in as_root.done if step[0] != "read"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_whoever_calls_card_from_inside_has_settled_that_itself(clock, folder, as_root):
     """cleanroom is card's owner for the time of a call, and must be root again after it."""
     write_state(folder)
@@ -100,7 +95,6 @@ def test_whoever_calls_card_from_inside_has_settled_that_itself(clock, folder, a
     assert as_root.done == [("read", str(folder))]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_run_refuses_root_and_becomes_nobody(clock, folder, as_root, capsys):
     write_state(folder)
     assert card(clock, folder, "run", "--who", "film", "--name", "b", "--limit", "1m", "--", "/usr/bin/true") == 134
@@ -108,14 +102,12 @@ def test_run_refuses_root_and_becomes_nobody(clock, folder, as_root, capsys):
     assert as_root.done == [] and read_state(folder)["jobs"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_of_run_is_made_as_the_account(clock, folder, as_root):
     write_state(folder)
     assert card(clock, folder, "run", "--who", "film", "--name", "b", "--limit", "1m", "--dry-run", "--", "/usr/bin/true") == 0
     assert as_root.done[:4] == BECAME
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_queue_of_an_account_that_the_machine_does_not_know_is_refused(clock, folder, as_root, monkeypatch, capsys):
     from servertools import cardjobs
     monkeypatch.setattr(cardjobs, "queue_owner", lambda path: (4242, None))
@@ -124,7 +116,6 @@ def test_a_queue_of_an_account_that_the_machine_does_not_know_is_refused(clock, 
     assert as_root.done == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_account_that_cannot_be_become_is_refused(clock, folder, as_root, monkeypatch, capsys):
     def refused(_uid):
         raise OSError(errno.EPERM, "Operation not permitted")
@@ -135,7 +126,6 @@ def test_an_account_that_cannot_be_become_is_refused(clock, folder, as_root, mon
 
 # The words are those of the file whose owner is asked: a name can be given to another file in between
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_conf_that_is_neither_the_accounts_nor_roots_is_refused(clock, folder, as_root, monkeypatch, capsys):
     """An account swaps its folder, or the file, for a link: it would have its words run as the account whose folder stood there a moment before."""
     monkeypatch.setattr(card_owner(), "owner_of_open", lambda file: ME.pw_uid + 1)
@@ -143,7 +133,6 @@ def test_a_card_conf_that_is_neither_the_accounts_nor_roots_is_refused(clock, fo
     assert capsys.readouterr().err == f"card: {folder / 'card.conf'} is neither {ME.pw_name}'s, whose queue this is, nor root's: nothing in it is run\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_conf_of_roots_in_an_accounts_folder_is_used_as_the_account(clock, folder, as_root, monkeypatch):
     monkeypatch.setattr(card_owner(), "owner_of_open", lambda file: 0)
     assert card(clock, folder, "status") == 0
@@ -159,7 +148,6 @@ def roots_queue(monkeypatch):
     monkeypatch.setattr(card_owner(), "owner_of_open", lambda file: 0)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_root_stays_root_on_a_queue_that_is_its_own_alone(clock, folder, as_root, roots_queue, monkeypatch):
     asked = []
     monkeypatch.setattr(card_owner(), "not_roots", lambda paths: asked.extend(map(str, paths)))
@@ -170,7 +158,6 @@ def test_root_stays_root_on_a_queue_that_is_its_own_alone(clock, folder, as_root
     assert asked[0] == "/" and asked[-2:] == [real, f"{real}/card.conf"] and os.path.dirname(real) in asked
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_queue_of_roots_that_another_account_could_change_is_refused(clock, folder, as_root, roots_queue, capsys):
     assert card(clock, folder, "status") == 134                         # the folder is the test user's: not root's alone
     err = capsys.readouterr().err
@@ -181,7 +168,6 @@ def test_a_queue_of_roots_that_another_account_could_change_is_refused(clock, fo
 
 # What an account's own state says of card's own work
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_files_that_the_state_names_as_forgotten_are_not_deleted(clock, folder, tmp_path):
     other = tmp_path / "another.log"
     other.write_text("kept\n", encoding="utf-8")
@@ -193,7 +179,6 @@ def test_files_that_the_state_names_as_forgotten_are_not_deleted(clock, folder, 
     assert other.exists() and not (folder / "usage.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nothing_of_roots_goes_with_it(monkeypatch, tmp_path):
     monkeypatch.setattr(os, "environ", {"PATH": "/root/bin", "SECRET": "roots", "HOME": "/root", "LANG": "en_GB.UTF-8", "TERM": "xterm"})
     monkeypatch.chdir(tmp_path)
@@ -203,7 +188,6 @@ def test_nothing_of_roots_goes_with_it(monkeypatch, tmp_path):
     assert os.getcwd() == "/"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_named_from_where_root_stands_is_found_after_it_has_moved(clock, folder, as_root, monkeypatch):
     write_state(folder)
     monkeypatch.chdir(folder.parent)

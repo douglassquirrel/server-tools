@@ -10,7 +10,7 @@ import shlex
 import stat
 from pathlib import Path
 
-from servertools import cardshare
+from servertools import cardowner, cardshare
 from servertools.cardbase import (
     KEEP_ENDED,
     RUN_CODES,
@@ -146,7 +146,7 @@ class Folder:
                 raise CardError(
                     f"card: there is no card.conf in {self.path}: write one with a line OWNER=NAME"
                 )
-            conf_text = conf_path.read_text(encoding="utf-8")
+            conf_text = cardowner.read_believed(conf_path)
         except PermissionError:
             raise CardError(
                 f"card: cannot read {conf_path} (permission denied): {PERMISSION_HOW}",
@@ -165,7 +165,7 @@ class Folder:
         """card.conf as it is now, so that every card run judges by the same settings (Settled 96). A file that has
         turned wrong or gone keeps the settings read last, and is said once for each fault."""
         try:
-            conf = parse_conf(self.conf_path.read_text(encoding="utf-8"))
+            conf = parse_conf(cardowner.read_believed(self.conf_path))
         except FileNotFoundError:
             why = "it is not there"
         except (OSError, UnicodeDecodeError):
@@ -190,6 +190,8 @@ class Folder:
             if not _is_a_state(state):
                 raise ValueError("JSON, but none of card's")
             state.setdefault("reserve_queue", [])
+            for own in ("_uses", "_forgotten"):          # what one change of the state hands on to its writing: never what a file says
+                state.pop(own, None)
             return state
         except PermissionError:
             raise CardError(
@@ -318,11 +320,11 @@ def stop_is_due(state, now):
 
 
 def _ask_for_the_stop(folder):
-    """Run SHUTDOWN; (why it failed or None, its lines of output)."""
+    """Run SHUTDOWN; (why it failed or None, its lines of output). One that did not end in its time may have worked, so it counts as asked: asked again each minute, each `shutdown -h +10` would put the one before it off."""
     why, lines = run_stop_command(folder, "SHUTDOWN")
-    if why and not why.startswith("card.conf"):
-        why = f"SHUTDOWN {why}" + (", so it is not known whether the server stops" if why.startswith("did not end") else "")
-    return why, lines
+    if why and why.startswith("did not end"):
+        return None, [f"SHUTDOWN {why}, so it is not known whether the server stops: it counts as asked"]
+    return (f"SHUTDOWN {why}" if why and not why.startswith("card.conf") else why), lines
 
 
 def check_stop(folder, state, now):

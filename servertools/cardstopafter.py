@@ -15,6 +15,7 @@ from servertools.cardbase import (
 )
 from servertools.cardhold import standing
 from servertools.cardload import running_user, user_runtime_dir
+from servertools.cardowner import SETTLED
 from servertools.cardstate import (
     CANCELLED,
     COMES_WITHIN,
@@ -31,7 +32,7 @@ from servertools.cardstate import (
     still_here,
     stop_is_due,
 )
-from servertools.cardstopcommand import run_stop_command, runs_as
+from servertools.cardstopcommand import run_stop_command
 from servertools.cardstopwaits import waits_for
 
 CARD = Path(__file__).resolve().parents[1] / "card"
@@ -128,17 +129,17 @@ def command_stop_after(folder, args, clock):
     if not folder.conf.get("SHUTDOWN"):
         raise CardError("card: card.conf has no SHUTDOWN: add a line SHUTDOWN=THE COMMAND THAT STOPS THE SERVER "
                         "(such as shutdown -h +10)", 121)
-    account = _whom_it_runs_as(folder)
+    how = _whom_it_runs_as() + _how_long_it_looks(folder)
     now = clock.now()
     until = now + args.within
     if args.dry_run:
         state = looking(folder, now)
-        job, more = planned_job(state, args.job), _what_stands(state, now, until) + account
+        job, more = planned_job(state, args.job), _what_stands(state, now, until) + how
         print(f"card: would stop the server after {label(job)} ends and the card is empty, until "
               f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}{more}")
         return 0
     with folder.changing(now) as state:
-        job, more = planned_job(state, args.job), _what_stands(state, now, until) + account
+        job, more = planned_job(state, args.job), _what_stands(state, now, until) + how
         try:
             helper = start_helper(folder.path, until)
         except OSError as error:
@@ -155,16 +156,31 @@ def _what_stands(state, now, until):
     return f"\ncard:{words}" if words else ""
 
 
-def _whom_it_runs_as(folder):
-    """A line about whom SHUTDOWN will run as, where that is not whoever plans the stop; "" where it is. A CardError if nobody can say whose it is."""
-    try:
-        account = runs_as(folder)
-    except CardError as error:
-        raise CardError(f"{error.message}. No stop is planned.", error.code) from None
+def _whom_it_runs_as():
+    """A line about whom SHUTDOWN will run as, where root planned the stop on an account's queue; "" otherwise."""
+    account = SETTLED["account"]
     if account is None:
         return ""
-    return (f"\ncard: SHUTDOWN will run as {account.pw_name}, whose card.conf this is, not as root: that account must be allowed to stop the server (such as "
+    return (f"\ncard: SHUTDOWN will run as {account.pw_name}, whose queue this is, not as root: that account must be allowed to stop the server (such as "
             "SHUTDOWN=sudo -n shutdown -h +10, and a sudo rule for it).")
+
+
+def ends_with_unit(cgroup=Path("/proc/self/cgroup")):
+    """The systemd service that this process belongs to, a server-job's say, which ends all that it started; None for a window or an ssh session, and where there is no systemd."""
+    try:
+        last = cgroup.read_text(encoding="utf-8").strip().rpartition("/")[2]
+    except OSError:
+        return None
+    return last if last.endswith(".service") else None
+
+
+def _how_long_it_looks(folder):
+    """A line where the helper will end before its plan; "" otherwise."""
+    unit = None if own_scope(folder.conf) else ends_with_unit()
+    if unit is None:
+        return ""
+    return (f"\ncard: The helper that looks for the stop ends with {unit}, from which this was typed: after that the stop comes only when somebody uses card. Plan it from outside that job, "
+            "or put SCOPE=user in card.conf.")
 
 
 def command_cancel_stop(folder, args, clock):

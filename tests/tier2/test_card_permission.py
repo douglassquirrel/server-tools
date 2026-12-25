@@ -67,7 +67,7 @@ def test_a_state_it_may_not_read_is_131_and_never_advice_to_move_it_aside(clock,
 
 
 def test_a_card_conf_it_may_not_read_is_131(clock, folder, capsys, monkeypatch):
-    deny_path(monkeypatch, "read_text", "card.conf")
+    deny_path(monkeypatch, "open", "card.conf")
     assert card_main(clock, "--dir", str(folder), "status") == 131
     assert capsys.readouterr().err == (f"card: cannot read {folder / 'card.conf'} (permission denied): {HOW}\n")
 

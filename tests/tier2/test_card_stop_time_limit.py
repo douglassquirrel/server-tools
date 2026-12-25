@@ -22,7 +22,6 @@ def new_conf(folder, *lines):
 NOT_KNOWN = "so it is not known whether the server stops: it counts as asked"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_that_does_not_end_is_ended_and_counts_as_asked(clock, folder, stand_in_process, tmp_path, capsys, monkeypatch):
     """It may have worked: asked again each minute, each `shutdown -h +10` would put the one before it off, and the server would go down under whoever came after the plan's end."""
     monkeypatch.setattr(stop_command(), "LIMIT", 0.3)
@@ -49,7 +48,6 @@ def roots_sudo(monkeypatch):
     monkeypatch.setattr(os, "killpg", refused)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_that_cannot_be_ended_is_left_and_the_change_is_noted(clock, folder, stand_in_process, capsys, roots_sudo):
     new_conf(folder, "SHUTDOWN=/bin/sleep 4")
     planned(clock, folder, stand_in_process)
@@ -60,7 +58,6 @@ def test_a_shutdown_that_cannot_be_ended_is_left_and_the_change_is_noted(clock, 
     assert f"SHUTDOWN did not end within 0.3 seconds, and could not be ended, {NOT_KNOWN}\n" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_cancel_that_cannot_be_ended_is_said(clock, folder, stand_in_process, capsys, roots_sudo):
     new_conf(folder, "SHUTDOWN=/usr/bin/true", "SHUTDOWN_CANCEL=/bin/sleep 4")
     planned(clock, folder, stand_in_process)
@@ -72,7 +69,6 @@ def test_a_shutdown_cancel_that_cannot_be_ended_is_said(clock, folder, stand_in_
 
 # The helper lives in the unit of whatever it was started from, unless it gets a scope of its own
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("cgroup", "unit"), [
     ("0::/system.slice/server-job-lab-plans.service\n", "server-job-lab-plans.service"),
     ("0::/user.slice/user-1000.slice/user@1000.service/app.slice/server-job-lab-plans.service\n", "server-job-lab-plans.service"),
@@ -84,7 +80,6 @@ def test_the_unit_that_card_was_started_from_is_known(tmp_path, cgroup, unit):
     assert cardstopafter.ends_with_unit(tmp_path / "none") is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_planned_from_inside_a_job_says_that_its_helper_ends_with_it(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):  # noqa: F811
     from servertools import cardstopafter
     monkeypatch.setattr(cardstopafter, "ends_with_unit", lambda: "server-job-lab-plans.service", raising=False)

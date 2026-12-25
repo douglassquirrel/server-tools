@@ -9,6 +9,7 @@ import os
 import signal
 import sys
 
+from servertools import cardjobs, cardowner
 from servertools.cardbase import (
     GONE,
     KEEP_ENDED,
@@ -80,7 +81,7 @@ EXIT_CODES = """exit codes:
   131  the queue's folder, or a file in it, cannot be read or written by card's user
   132  install-release: the release file is refused or cannot be read, or it is older than the current one and --allow-older was not given (nothing was changed)
   133  install-release: the release could not be put in its folder, or current could not be switched
-  134  run: refused, because root called it against a queue that belongs to another user (nothing was queued)
+  134  run: refused, because root called it against a queue that belongs to another user (nothing was queued); every verb: root cannot use this queue safely (the message says why)
   135  the job was idle and was stopped for a waiting job (run --idle-check); it is not put back"""
 
 
@@ -288,11 +289,16 @@ def _check_free_reserve(args):
 DISK_FAULTS = (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO)
 
 
-def _folder_named(args):
-    """card's folder, by --dir or CARD_DIR."""
+def _folder_named(args, settles):
+    """card's folder, by --dir or CARD_DIR. Where root calls card itself (settles), whom it works as on this queue is settled before anything of it is read."""
     where = args.dir or os.environ.get("CARD_DIR")
     if not where:
         raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that holds card.conf")
+    if settles and os.geteuid() == 0 and os.path.isdir(where):
+        where = os.path.abspath(where)               # it may leave the folder that it stands in
+        if args.verb == "run" and not args.dry_run:
+            cardjobs.refuse_root_run(where)
+        cardowner.settle(where, cardjobs.queue_owner(where)[0])
     return Folder(where)
 
 
@@ -308,6 +314,7 @@ def main(argv, clock=None, own_signals=True):
     clock, folder = clock or Clock(), None
     STOPPED["signal"] = None
     GONE.clear()
+    cardowner.forget()
     before = {number: signal.signal(number, on_signal) for number in SIGNALS} if own_signals else {}
     if own_signals:
         before[signal.SIGHUP] = signal.signal(signal.SIGHUP, on_hangup)
@@ -315,7 +322,7 @@ def main(argv, clock=None, own_signals=True):
         args = parse(argv)
         if args.verb == "install-release":
             return command_install_release(args, clock)
-        folder = _folder_named(args)
+        folder = _folder_named(args, own_signals)
         if args.verb in ("reserve", "window") and not args.who:
             args.who = folder.conf["OWNER"]
         return VERBS[args.verb](folder, args, clock)

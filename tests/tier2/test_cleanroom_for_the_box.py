@@ -65,7 +65,7 @@ def test_a_state_that_is_not_cards_is_told_with_the_way_on(private, capfd, text,
     assert close(capfd, *way)[0][-1] == CLOSED[-1]
 
 
-@pytest.mark.parametrize("look", ["read_text", "is_file", "is_symlink"])
+@pytest.mark.parametrize("look", ["open", "is_file", "is_symlink"])
 def test_a_card_conf_that_the_drive_cannot_read_keeps_no_drive_open(private, capfd, monkeypatch, look):  # noqa: F811
     real = getattr(pathlib.Path, look)
 

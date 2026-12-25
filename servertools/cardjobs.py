@@ -70,17 +70,17 @@ def queue_owner(path):
     return uid, name
 
 
-def refuse_root_run(folder):
-    """Refuse if root calls `card run` against a queue owned by another user."""
+def refuse_root_run(where):
+    """Refuse if root calls `card run` against a queue, the folder `where`, owned by another user."""
     if os.geteuid() != 0:
         return
-    uid, name = queue_owner(folder.path)
+    uid, name = queue_owner(where)
     if uid == 0:
         return
     who = name if name is not None else f"user {uid}"
     target = name if name is not None else f"'#{uid}'"
     mac = name if name is not None else str(uid)
-    msg_part1 = f"card: card was started by root, but the queue in {folder.path} belongs to {who}: "
+    msg_part1 = f"card: card was started by root, but the queue in {where} belongs to {who}: "
     msg_part2 = f"a job started by root runs as root and leaves root's files in {who}'s folders. "
     msg_part3 = f"Run card as {who}: sudo -n -u {target} card run ... "
     msg_part4 = f"(from the Mac: server-card --run-as {mac} run ...). Nothing was queued."
@@ -246,7 +246,7 @@ def command_run(folder, args, clock):
         words = _dry_run_words(job, reason, cardshare.running_jobs(state))
         print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} {words}")
         return 0
-    refuse_root_run(folder)
+    refuse_root_run(folder.path)
     job = queue(folder, args, clock)
     with folder.open_output(job["id"]) as kept:
         KEPT["file"] = kept

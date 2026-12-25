@@ -2,7 +2,7 @@
 at qiang's request: a job started by root runs as root and leaves root's files in the miao account's folders).
 
 The seams: `os.geteuid` (who calls card) and `servertools.cardjobs.queue_owner(path)`, which gives (uid, name) of the queue
-folder's owner, `name` None when the uid has no account here. Every other verb is left as it was."""
+folder's owner, `name` None when the uid has no account here. With every other verb card becomes that user: test_card_becomes_the_owner.py."""
 import os
 
 import pytest
@@ -16,6 +16,8 @@ MIAO = (999, "miao")
 def as_caller(monkeypatch, uid, owner):
     monkeypatch.setattr(os, "geteuid", lambda: uid)
     monkeypatch.setattr(cardjobs, "queue_owner", lambda path: owner, raising=False)
+    from servertools import cardowner
+    monkeypatch.setattr(cardowner, "settle", lambda where, uid: None)          # test_card_becomes_the_owner.py is about that
 
 
 def run_film(clock, folder):
