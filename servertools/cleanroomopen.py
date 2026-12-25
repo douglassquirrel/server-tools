@@ -211,10 +211,12 @@ class _Opening:
         if well:
             self.say(f"started again, with {'its' if len(well) == 1 else 'their'} output on the drive: {', '.join(well)}")
         self._no_page()
-        free = [cleanroomsteps.program_name(unit) for unit in started if unit not in (*wrong, *cleanroomsteps.conditional_programs())]
+        tried = [unit for unit in wrong if cleanroomsteps.runs_or_will(unit)]
+        free = [cleanroomsteps.program_name(unit) for unit in started if (unit not in wrong or unit in tried) and unit not in cleanroomsteps.conditional_programs()]
         if free:
             self.say(f"beside the drive, as added with no condition on one (--only-if-exists or --not-if-exists {cleanroomsteps.OPEN}): {', '.join(free)}")
-        return [f"{cleanroomsteps.program_name(unit)} {f'did not start again: {why}' if why else 'does not run again'}" for unit, why in wrong.items()]
+        return [f"{cleanroomsteps.program_name(unit)} {'ended, and is started again in a few seconds' if unit in tried else f'did not start again: {why}' if why else 'does not run again'}"
+                for unit, why in wrong.items()]
 
 
 def _not_opened(opening, why):

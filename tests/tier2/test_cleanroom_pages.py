@@ -206,7 +206,6 @@ def test_a_program_that_ends_at_once_is_named_and_the_drive_stays_open(everyday,
     assert not any("started again" in line for line in lines) and lines[-1].startswith("c07 is open at ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("kept", [None, "only_if"])
 def test_a_program_that_systemd_is_about_to_try_again_is_said_to_come_beside_the_drive(everyday, capfd, monkeypatch, kept):
     """Its first try beside the drive failed, and the next one, five seconds later, may stay up: tried on a real machine, 25 December 2026."""
