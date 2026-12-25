@@ -7,9 +7,11 @@
 # (compute instance get, vpc security-rule list); its answer for the Kth call is
 # $AWS_SERVER_TEST_DIR/answers/nebius.WORD-WORD-WORD.K.exit, with .out and .err beside it if the test wrote them; past
 # the last K the test wrote, the last one repeats. With no answer at all it says so and exits 99.
+# A test may call it a hundred times, so it starts as few programs as it can: the shell's own read and ${..%..} where they do.
 d="$AWS_SERVER_TEST_DIR"
-PATH="$PATH:/usr/bin"   # dirname and stat are there, not in /bin (the tests' PATH is the stand-ins and /bin)
-total=$(cat "$d/calls/nebius.count" 2>/dev/null || echo 0); total=$((total + 1)); echo "$total" > "$d/calls/nebius.count"
+PATH="$PATH:/usr/bin"   # stat is there, not in /bin (the tests' PATH is the stand-ins and /bin)
+count() { n=0; [ -e "$1" ] && read -r n < "$1"; n=$((n + 1)); echo "$n" > "$1"; }   # one more call: n, kept in the file
+count "$d/calls/nebius.count"; total=$n
 for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/nebius.$total"
 env > "$d/calls/nebius.$total.env"   # the environment it was given, for the tests that look at it
 bits() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
@@ -22,7 +24,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ -n "$config" ]; then
-  folder=$(dirname "$config")
+  folder=${config%/*}
   {
     if [ -d "$folder" ]; then echo "folder $(bits "$folder")"; else echo "no folder"; fi
     if [ -f "$folder/key.pem" ]; then echo "key.pem $(bits "$folder/key.pem")"; cat "$folder/key.pem"
@@ -30,10 +32,11 @@ if [ -n "$config" ]; then
   } > "$d/calls/nebius.$total.files"
 fi
 if [ "$1" = profile ]; then verb="$1-$2"; else verb="$1-$2-$3"; fi
-n=$(cat "$d/calls/nebius.$verb.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$d/calls/nebius.$verb.count"
+count "$d/calls/nebius.$verb.count"
 while [ "$n" -gt 1 ] && [ ! -e "$d/answers/nebius.$verb.$n.exit" ]; do n=$((n - 1)); done
 a="$d/answers/nebius.$verb.$n"
 if [ ! -e "$a.exit" ]; then echo "stand-in nebius: no answer written for $verb" >&2; exit 99; fi
 [ -e "$a.out" ] && cat "$a.out"
 [ -e "$a.err" ] && cat "$a.err" >&2
-exit "$(cat "$a.exit")"
+code=0; read -r code < "$a.exit"   # the file has no line end: read takes it all the same
+exit "$code"
