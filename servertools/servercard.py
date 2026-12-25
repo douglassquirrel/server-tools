@@ -17,6 +17,7 @@ from servertools import (
     servercarddelta,
     servercardheld,
     servercardlink,
+    serverinstall,
     servers,
 )
 from servertools.cardbase import format_name_list
@@ -242,25 +243,6 @@ def do_dry_run(settings, server, name, base, id_, project, sudo=False):
     return 0
 
 
-def install_script(base, id_, when, project):
-    """Return the text of the script to run on the server for this install."""
-    return f"""set -e
-base={shlex.quote(base)}; id={shlex.quote(id_)}; when={shlex.quote(when)}; proj={shlex.quote(project)}
-mkdir -p "$base/releases"
-cd "$base"
-if [ -d "releases/$id" ]; then cat > /dev/null; else
-  rm -rf "releases/$id.partial"; mkdir "releases/$id.partial"; tar -x -C "releases/$id.partial"
-  printf '%s %s\\n%s\\n' "$proj" "$id" "$when" > "releases/$id.partial/INSTALLED"
-  chmod -R go-w "releases/$id.partial"
-  mv "releases/$id.partial" "releases/$id"
-fi
-before=$(readlink current 2>/dev/null || true)
-rm -f current.new; ln -s "releases/$id" current.new
-python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' current.new current
-echo "$before"
-"""
-
-
 def _print_installed_line(project, id_, name, base, before):
     """Print the usual 'installed' line."""
     if before:
@@ -273,7 +255,7 @@ def _print_installed_line(project, id_, name, base, before):
 
 def run_install_script(settings, server, name, base, id_, when, archive_bytes, project, sudo=False):
     """Run the install script on the server, or raise Refused."""
-    script = install_script(base, id_, when, project)
+    script = serverinstall.install_script(base, id_, when, project)
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=archive_bytes, stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:
@@ -300,12 +282,12 @@ def get_manifest(settings, server, name, base, sudo=False):
 
 def run_delta_install(settings, server, name, base, id_, when, delta, current, project, sudo=False):
     """Run the delta install script on the server, or raise Refused."""
-    script = servercarddelta.delta_install_script(base, id_, when, project, current)
+    script = serverinstall.install_script(base, id_, when, project, current)
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=delta["tar"], stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
-    if proc.returncode == 3:
+    if proc.returncode == serverinstall.CURRENT_CHANGED:
         raise Refused(f"server-card: current on {name} changed while the install was prepared: "
                       "run it again; nothing was changed", 144)
     if proc.returncode != 0:

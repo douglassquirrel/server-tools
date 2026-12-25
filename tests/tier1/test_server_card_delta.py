@@ -10,7 +10,7 @@ import tarfile
 
 import pytest
 
-from servertools import servercarddelta
+from servertools import servercarddelta, serverinstall
 
 NAME = ".server-card-unchanged"
 
@@ -243,7 +243,7 @@ def server_with_release(tmp_path):
 
 
 def run_install(base, tar_bytes, current="releases/aaa", id_="bbb"):
-    script = servercarddelta.delta_install_script(str(base), id_, WHEN, "server-tools", current)
+    script = serverinstall.install_script(str(base), id_, WHEN, "server-tools", current)
     return subprocess.run(["sh", "-c", script], input=tar_bytes, capture_output=True, check=False)
 
 

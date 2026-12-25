@@ -211,29 +211,3 @@ def plan_delta(archive, files):
         "unchanged": unchanged_names,
         **counts,
     }
-
-
-def delta_install_script(base, id_, when, project, current):
-    """Return the sh script for delta install."""
-    return f"""set -e
-base={shlex.quote(base)}; id={shlex.quote(id_)}; when={shlex.quote(when)}
-proj={shlex.quote(project)}; cur={shlex.quote(current)}
-mkdir -p "$base/releases"
-cd "$base"
-now=$(readlink current 2>/dev/null || true)
-if [ "$now" != "$cur" ]; then
-  echo "server-card: current changed while the install was prepared" >&2
-  exit 3
-fi
-if [ -d "releases/$id" ]; then cat > /dev/null; else
-  rm -rf "releases/$id.partial"; mkdir "releases/$id.partial"; tar -x -C "releases/$id.partial"
-  python3 -c {shlex.quote(LINK_PROGRAM)} "releases/$id.partial" "$cur" || {{ rm -rf "releases/$id.partial"; exit 1; }}
-  printf '%s %s\\n%s\\n' "$proj" "$id" "$when" > "releases/$id.partial/INSTALLED"
-  chmod -R go-w "releases/$id.partial"
-  mv "releases/$id.partial" "releases/$id"
-fi
-before=$(readlink current 2>/dev/null || true)
-rm -f current.new; ln -s "releases/$id" current.new
-python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' current.new current
-echo "$before"
-"""
