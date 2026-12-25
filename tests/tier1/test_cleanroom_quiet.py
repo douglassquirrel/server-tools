@@ -84,7 +84,6 @@ def test_the_minute_is_a_minute():
     assert importlib.import_module("servertools.cleanroomquiet").LIMIT == 60
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_is_held_during_a_step_is_not_taken_by_the_watching_thread():
     """The kernel gives a signal to any thread that does not hold it: Python would then raise it in the middle of the step, and a mount would be cut off half way."""
     whole = []

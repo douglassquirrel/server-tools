@@ -2,6 +2,8 @@
 import sys
 import threading
 
+from servertools.stops import holding_stops
+
 LIMIT = 60          # seconds without a step done
 
 
@@ -16,7 +18,8 @@ class Quiet:
         self.watcher = threading.Thread(target=self._watch, daemon=True)
 
     def __enter__(self):
-        self.watcher.start()
+        with holding_stops():               # a thread holds what its maker held: a stop that is held during a step would else be given to this one, and heard in the middle of the step
+            self.watcher.start()
         return self
 
     def __exit__(self, *_):
