@@ -303,3 +303,20 @@ def test_who_alone_without_reserve_is_refused(clock, folder, services, marks, ca
     assert free(clock, folder, "--who", "film") == 2
     assert "--who needs --reserve" in capsys.readouterr().err
     assert stopped(marks) == []
+
+
+# On card's record of what is loaded, but its file has a fault since, or is gone (gardener's Request 54): card cannot stop it, so the card is not said to be free
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("fault", ["NONSENSE\n", None])
+def test_a_loaded_service_whose_file_cannot_be_used_is_named_and_the_card_is_not_said_to_be_free(clock, folder, services, marks, capsys, fault):
+    load(folder, marks, "alpha", "beta")
+    path = services / "beta.conf"
+    path.unlink()
+    if fault:
+        write_service(services, "beta", fault)
+    assert free(clock, folder, "--dry-run") == 130
+    assert free(clock, folder) == 130
+    out, err = capsys.readouterr()
+    assert "the card is free" not in out and stopped(marks) == ["alpha"]
+    assert "card: card has beta loaded, and cannot stop it: " in err and ("there is no beta.conf" in err if fault is None else "its service file cannot be used (" in err)

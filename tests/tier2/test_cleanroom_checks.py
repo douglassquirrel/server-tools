@@ -348,3 +348,29 @@ def test_a_whole_path_outside_the_card_folder_is_no_hindrance(box, capfd, value)
 
 def test_a_card_conf_with_no_services_line_is_no_hindrance(box, capfd):
     assert look(capfd)[0] == 0
+
+
+# A drive that is unlocked and mounted nowhere, and more than one (gardener's Request 54)
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+UNLOCKED = "c08 is unlocked, though it is mounted nowhere"
+
+
+@WAITING
+def test_status_names_a_drive_that_is_only_unlocked(box, capfd):
+    box.write("dev/mapper/c08", "")
+    assert status(capfd) == (3, ("", f"cleanroom: {UNLOCKED}: do not unplug it: run sudo ./cleanroom close\n"))
+
+
+@WAITING
+def test_status_names_every_drive_that_is_open(box, capfd):
+    box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/cleanroom-backup/main ext4 ro 0 0\n/dev/mapper/c08 /mnt/cleanroom-backup/copy ext4 rw 0 0\n")
+    code, (out, err) = status(capfd)
+    assert code == 3 and out == "" and "c07 is open at /mnt/cleanroom-backup/main; c08 is open at /mnt/cleanroom-backup/copy" in err and "run sudo ./cleanroom close" in err
+
+
+@WAITING
+@pytest.mark.parametrize("args", [("open", "c07"), ("backup", "c07", "c09")])
+def test_open_and_backup_want_it_locked_first(box, capfd, args):
+    box.write("dev/mapper/c08", "")
+    refused(capfd, f"{UNLOCKED}: close it first: sudo cleanroom close", *args, "--dry-run")
