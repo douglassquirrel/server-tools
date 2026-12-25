@@ -36,7 +36,7 @@ def test_serversetup_is_under_400_lines():
 
 
 def test_check_reads_and_judges_with_serverfacts(site, answer, monkeypatch, capfd):
-    answer.write_text(WHOLE, encoding="utf-8")
+    answer.write_text(WHOLE + "@@end@@\n", encoding="utf-8")
     seen = []
 
     def judge(facts, card=None):

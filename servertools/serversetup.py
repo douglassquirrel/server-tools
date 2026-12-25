@@ -150,6 +150,14 @@ def _last_line(text):
     return lines[-1] if lines else "it said nothing"
 
 
+def _judge_answer(verb, name, stdout):
+    """Judge the ended call's answer; returns the whole answer without its end mark, or raises Refused."""
+    answer, why = serverfacts.whole_answer(verb, stdout)
+    if why is not None:
+        raise Refused(f"server-setup: {name}: {verb}: the read failed on the server: {why}; what it had read is not used.", 220)
+    return answer
+
+
 def run_ssh(settings, server, verb, name):
     """Ask the server over ssh. Returns stdout text, or raises Refused."""
     argv = servers.ssh_argv(settings, server, serverfacts.COMMANDS[verb])
@@ -165,7 +173,7 @@ def run_ssh(settings, server, verb, name):
         last = _last_line(done.stderr)
         raise Refused(f"server-setup: {name}: {verb}: the read failed on the server (exit {done.returncode}): "
                       f"{last}; what it had read is not used.", 220)
-    return done.stdout
+    return _judge_answer(verb, name, done.stdout)
 
 
 def do_inspect(settings, server, name):

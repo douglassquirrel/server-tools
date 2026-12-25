@@ -2280,6 +2280,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
 - 24 December 2026: **`server-hours` no longer counts a job that a crash of the server left "running"**: it says that the job's end is not known, and counts none of its time. `--json` has it as `unended`.
+- 25 December 2026: **`server-setup inspect`, `check` and `baseline` also refuse an answer that is not whole** (exit 220): one that was cut short, or that says nothing where a server always says something (its system, kernel,
+  processor, memory or drives). The message names what is missing; `baseline` then writes no file. What a whole answer prints is as before.
 - 25 December 2026: **`leak-check watch` names the right paths on machines with an Intel or AMD processor.** There, a file or folder made by a name with no folder (`mkdir clips`)
   was said to be at the top of the machine, `/clips`: mostly a false alarm, but a leak could also be passed over. **Run a watch made with the release of 24 December on such a machine again.**
   It also knows the programs of a sandbox with process numbers of its own, is never "passed" after `io_uring` (exit 3), names what is written in `/dev` that is no ordinary device, and follows a link in the middle of a name (`link/../x`) to where it leads.

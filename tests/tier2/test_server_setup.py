@@ -37,7 +37,6 @@ def answer(site, tmp_path, monkeypatch):
 
 # inspect
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_inspect_prints_the_servers_answer_as_it_comes(site, answer, capfd):
     answer.write_text(INSPECTED + "@@end@@\n", encoding="utf-8")
     assert setup("inspect") == 0
@@ -103,7 +102,6 @@ def test_the_card_text_is_never_sent_to_the_server(site, answer, capfd):
 
 # baseline
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_baseline_writes_the_record_on_the_mac_and_says_where(site, answer, capfd, tmp_path):
     answer.write_text(RECORDED + "@@end@@\n", encoding="utf-8")
     out_folder = tmp_path / "base lines"
@@ -279,19 +277,16 @@ def refused(site, answer, capfd, tmp_path, verb, text, why):
     assert not list(out.glob("*"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["inspect", "check", "baseline"])
 def test_an_answer_with_no_end_mark_is_cut_short(site, answer, capfd, tmp_path, verb):
     refused(site, answer, capfd, tmp_path, verb, ANSWERS[verb], "its answer is cut short")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["inspect", "check", "baseline"])
 def test_no_answer_at_all_is_cut_short(site, answer, capfd, tmp_path, verb):
     refused(site, answer, capfd, tmp_path, verb, "", "its answer is cut short")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb, gone, why", [
     ("inspect", ["Ubuntu 26.04.1 LTS\n7.0.0-1018-aws\n"], "it says nothing under system"),
     ("inspect", ["NAME SIZE\nsda 1T\n", "Mem: 64\n"], "it says nothing under drives and memory"),
