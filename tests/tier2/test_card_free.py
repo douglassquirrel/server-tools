@@ -333,7 +333,6 @@ def seen(folder, monkeypatch):
 
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("stop_exit, left", [(0, 0), (1, 130)])
 def test_the_card_is_reserved_for_the_freeing_while_services_are_stopped_and_let_go_after(clock, folder, services, marks, seen, stop_exit, left):
     for name in ("alpha", "beta"):
@@ -344,7 +343,6 @@ def test_the_card_is_reserved_for_the_freeing_while_services_are_stopped_and_let
     assert read_state(folder)["reservation"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_that_comes_between_the_look_and_the_first_stop_keeps_its_services(clock, folder, services, marks, stand_in_process, capsys, monkeypatch):
     from servertools import cardfree
     load(folder, marks, "alpha", "beta")

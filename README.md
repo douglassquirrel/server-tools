@@ -654,8 +654,9 @@ card [--dir DIR] free [--dry-run] [--reserve DURATION [--who NAME]]
 ```
 
 Stops every loaded service, so that the card is empty: those on card's record, and those whose HEALTH answers though card did not start
-them, each by its STOP. No job is queued. It refuses, stopping nothing, while a job runs or waits or the card is reserved (exit 121). It
-never starts or stops the server. With `MEMORY` in card.conf it prints the memory in use before and after. If more than 500 MiB are still in
+them, each by its STOP. No job is queued. It refuses, stopping nothing, while a job runs or waits or the card is reserved (exit 121). While
+it stops them the card is reserved for `card free` itself, so that no job starts meanwhile on a service that is being stopped; that ends with
+it, and by itself after some minutes if it was killed. It never starts or stops the server. With `MEMORY` in card.conf it prints the memory in use before and after. If more than 500 MiB are still in
 use after the stops, or a STOP failed, it says so (exit 130). With `HOLDERS` in card.conf, it then lists what holds the memory. Run on
 the Mac, it is `server-card SERVER free`.
 
@@ -2448,6 +2449,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`card free` keeps jobs off while it stops services.** A job queued during the minutes that a STOP may take started at once, and its service was stopped under it. Now the card is reserved for `card free` itself until it has done (`status` says so), and is looked at once more first. And `card hold` says that a hold stands only once it is written.
 - 25 December 2026: **`cleanroom` with a drive in trouble. A backup made with an older release was called "the same" before it was written out to the backup drive:** if that drive was pulled out, or the machine switched off, before `closed and locked` came, make the backup again. Now `backup` and `close` write all out first, and say so if some of it did not get there. `status` and `close` say that a drive was pulled out, also when it happens while `close` waits. A full drive, or a file name that is no text, no longer keeps a drive from being closed. Ctrl-C is heard during `close --stop-now` too. A drive that cannot be locked comes with the lines to lock it by hand.
 - 25 December 2026: **`cleanroom open` no longer says "does not run again" of a program that systemd is about to try again.** One of `server-boot`'s whose first try beside the drive failed came up beside it five seconds later, unsaid. Now: `ended, and is started again in a few seconds`, and it is named among those `beside the drive` if it was added with no condition on one.
 - 25 December 2026: **new: `card hold`** (in-house-tools' request): a line in `card status` that says that a piece of work is being done on the server, though the card may be empty just now; it reserves nothing. **`server-card install` and `card install-release` stop at it,** for every project, unless `--although-held` is given: put one up before a long piece of work with gaps in it, and end it after.

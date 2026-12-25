@@ -152,6 +152,5 @@ def command_hold(folder, args, clock):
         else:
             line = _do_new_hold(state, who, seconds, what_clean, now)
 
-        print(line)
-
+    print(line)
     return 0

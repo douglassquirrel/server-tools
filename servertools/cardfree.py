@@ -9,7 +9,7 @@ from servertools.cardbase import (
     format_name_list,
     run_setting,
 )
-from servertools.cardload import (  # noqa: F401
+from servertools.cardload import (
     STOP_LIMIT,
     _read_memory,
     is_loaded,
@@ -17,7 +17,7 @@ from servertools.cardload import (  # noqa: F401
 )
 from servertools.cardreserve import command_reserve
 from servertools.cardservices import get_services_list, loaded_and_faulty
-from servertools.cardstate import (  # noqa: F401
+from servertools.cardstate import (
     active_reservation,
     end_reservation,
     looking,
@@ -29,8 +29,20 @@ FREEING = "card free"        # whose the card is while services are being stoppe
 @contextlib.contextmanager
 def _kept_for_the_freeing(folder, number, clock):
     """The card reserved for the freeing itself while `number` services are stopped, which may take minutes: looked at and reserved under one lock, so that no job comes in between, and let go however the block ends. A CardError if the card is not free any more."""
-    raise NotImplementedError
-    yield
+    now = clock.now()
+    with folder.changing(now) as state:
+        _refuse_if_busy(state, clock)
+        state["reservation"] = {"who": FREEING, "until": now + number * STOP_LIMIT + 60}
+        state["reservation_since"] = now
+
+    try:
+        yield
+    finally:
+        with folder.changing(clock.now()) as state:
+            res = state.get("reservation")
+            if res and res.get("who") == FREEING:
+                end_reservation(state, clock.now())
+                state["reservation"] = None
 
 
 def _refuse_wrong_use(folder, args):
@@ -67,7 +79,8 @@ def command_free(folder, args, clock):
         return _reserve_after(args, folder, clock) if args.reserve else 0
 
     _say_memory(folder, "before")
-    failures = _stop_all(folder, services, clock)
+    with _kept_for_the_freeing(folder, len(services), clock):
+        failures = _stop_all(folder, services, clock)
     used_after = _say_memory(folder, "after")
 
     _check_outcome(folder, failures, used_after)
