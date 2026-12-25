@@ -104,7 +104,6 @@ def kept_back(state, number=1):
     return cardgiveway.kept_back(state, CONF, next(one for one in state["jobs"] if one["id"] == number), NOW)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_keeps_a_marked_job_back_is_said_in_words():
     assert kept_back(state_of(marked(1))) is None
     assert kept_back(state_of(marked(1), marked(2))) is None
@@ -114,12 +113,10 @@ def test_what_keeps_a_marked_job_back_is_said_in_words():
     assert kept_back(ended(state_of(marked(1)), QUARTER)) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_without_the_mark_is_never_kept_back():
     assert kept_back(ended(state_of(job(1), job(2), job(3, state="running")), 1)) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_end_of_a_job_that_had_begun_without_the_mark_is_kept():
     state = state_of()
     for one in (job(4), {**marked(5), "started": NOW - 50}):
@@ -129,12 +126,10 @@ def test_the_end_of_a_job_that_had_begun_without_the_mark_is_kept():
     assert state["unmarked"] == {"id": 6, "ended": NOW}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_time_is_read_in_seconds_up_to_a_day():
     assert [cardgiveway.parse_give_way(text) for text in (None, "90s", "15m", "24h")] == [None, 90, 900, 86400]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("text, words", [("25h", "card: --give-way: at most 24h"), ("15", "card: '15' is not a duration"), ("0m", "card: '0m' is not a duration")])
 def test_a_time_that_is_none_is_refused(text, words):
     with pytest.raises(cardbase.CardError) as refused:

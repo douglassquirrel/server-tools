@@ -24,6 +24,7 @@ from servertools.cardbase import (
     say,
 )
 from servertools.cardfree import command_free
+from servertools.cardgiveway import parse_give_way  # noqa: F401
 from servertools.cardidle import parse_check
 from servertools.cardjobs import (
     check_name,

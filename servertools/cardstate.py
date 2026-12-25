@@ -19,6 +19,7 @@ from servertools.cardbase import (
     run_setting,
     say,
 )
+from servertools.cardgiveway import kept_back, note_end  # noqa: F401
 from servertools.cardwindow import held, size_of
 
 PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
