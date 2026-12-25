@@ -78,6 +78,7 @@ leak-check: watch NOT passed: the command wrote 1 path that is not in /mnt/clien
 
 - **While `cleanroom` has a drive open,** what is written under `/data/work` lands on the drive: give `--only-in /data/work` too.
 - **Not every path named is a leak:** a program's own lock or mark may be harmless. Read the list, and look at what is in the file.
+- **`chroot` is not followed:** what a program writes after it is named as if it had not moved. Look with `search` as well.
 - **What it cannot see:** what a service does for the command (`card`, a page, the journal), and what is written through a file that was open before. Look with `search` as well.
 - **A sandbox** (bubblewrap) has folders of its own under any name. What is written in one outside the folders given is `NOT KNOWN`, exit 3; a path inside them is taken at its word.
 - **A name with no folder** (`mkdir clips`) is taken from the folder that the program was in. Where that cannot be told, the name is `NOT KNOWN`, exit 3.

@@ -142,7 +142,6 @@ def test_the_way_up_is_kept_as_it_was_named_since_it_may_lead_from_a_link_until_
 @pytest.mark.parametrize("name, path", [
     ("link/../x", f"{DRIVE}/link/../x"), ("../link/../x/", f"{DRIVE}/../link/../x"), (f"{DRIVE}/link/../x", f"{DRIVE}/link/../x"), ("/../x", "/../x"),
 ])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_way_up_after_another_part_of_a_name_is_kept_though_strace_names_the_folder(name, path):
     assert written(f'1 mkdirat(AT_FDCWD<{DRIVE}>, "{name}", 0777) = 0') == [(path, False, 1)]
     assert written(f'1 renameat2(AT_FDCWD</>, "a", 5<{DRIVE}>, "{name}", RENAME_NOREPLACE) = 0') == [(path, False, 1)]

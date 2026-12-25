@@ -25,6 +25,7 @@ PATHS = re.compile(r'(?:(?:AT_FDCWD|\d+)<((?:[^>\\]|\\.)*)>, )?"((?:[^"\\]|\\.)*
 HERE = re.compile(r"AT_FDCWD<((?:[^>\\]|\\.)*)>")          # the process's own working folder, as strace names it
 HANDLE = re.compile(r"\d+<((?:[^>\\]|\\.)*)>")
 SEEN = re.compile(r"/\* (\d+) in strace's PID NS \*/")          # "= 2 /* 36227 in strace's PID NS */": the number that the lines of a sandbox's process begin with
+FRONT = re.compile(r"^(\.\.?(/+|$))+")          # "../../" at the front of a name
 ESCAPE = re.compile(r"\\([0-7]{1,3}|.)", re.DOTALL)
 LETTERS = {"n": "\n", "t": "\t", "r": "\r", "v": "\v", "f": "\f"}
 
@@ -38,12 +39,13 @@ def plain(text):
 
 def path_of(name, arguments, opened, folder):
     """The whole path that a call wrote: the file that was really opened, where strace says it. folder: where the process is; where that is not known, a name with no folder stays as it is.
-    A way up ("..") stays in the path, since from a link it does not lead to the folder that holds the link; from a folder that strace names itself it does."""
+    A way up ("..") stays in the path, since from a link it does not lead to the folder that holds the link; only at the front of a name it is taken off a folder that strace names, which is a real one."""
     if name in OPENS and opened and opened.startswith("/"):
         return plain(opened)
     given, last = PATHS.findall(arguments)[-1]
-    path = os.path.join(plain(given) or folder or "", plain(last))
-    if given or ".." not in path.split("/"):
+    name = plain(last)
+    path = os.path.join(plain(given) or folder or "", name)
+    if ".." not in (FRONT.sub("", name, count=1) if given else path).split("/"):
         return os.path.normpath(path)
     return path.rstrip("/")
 

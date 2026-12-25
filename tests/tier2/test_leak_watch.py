@@ -184,7 +184,6 @@ def test_the_way_up_from_a_link_on_the_drive_is_where_it_really_leads(watched, c
     assert said(capfd)[0][0] == "leak-check: NOT OK: /data/work/x: on a disk"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name", ["way/../x", "/mnt/client/c07/way/../x"])
 @pytest.mark.parametrize("call", ['mkdirat(AT_FDCWD</mnt/client/c07>, "{}", 0777) = 0', 'renameat2(AT_FDCWD</mnt/client/c07>, "a", AT_FDCWD</mnt/client/c07>, "{}", RENAME_NOREPLACE) = 0'])
 def test_a_link_in_the_middle_of_a_name_is_followed_though_strace_names_the_folder(watched, capfd, call, name):
