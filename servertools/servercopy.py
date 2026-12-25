@@ -46,7 +46,7 @@ def build_parser():
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT "
               "get SERVER_PATH... LOCAL_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] home [--exclude PATTERN]... [--check] "
-              "SERVER_PATH... LOCAL_FOLDER\n"
+              "[--verbose] SERVER_PATH... LOCAL_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER\n"
               "       server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...",
         description="Copy files and folders to a server (put) or from it (get), by tar over ssh, to a server named "
@@ -76,6 +76,8 @@ def build_parser():
                         help="with home: leave out files and folders matching this (rsync's pattern); again for more")
     parser.add_argument("--check", action="store_true",
                         help="with home: compare every file's sum, not only its size and time (slow on large files)")
+    parser.add_argument("--verbose", action="store_true",
+                        help="with home: name each file that came, a line each")
     parser.add_argument("direction", metavar="put|get|home|ls|rm")
     parser.add_argument("paths", nargs="*", metavar="PATH",
                         help="the files or folders to copy, then the folder to copy them into; for ls, the "
@@ -101,6 +103,8 @@ def _check_common(args):
             raise Refused("server-copy: --exclude is for home", 2)
         if args.check:
             raise Refused("server-copy: --check is for home", 2)
+        if args.verbose:
+            raise Refused("server-copy: --verbose is for home", 2)
     else:
         if args.replace:
             raise Refused("server-copy: --replace is for put and get", 2)
@@ -451,7 +455,7 @@ def bring_home(args, settings, name, server):
     """Run copyhome.home with retry logic if connection is lost."""
     def do_copy():
         copyhome.home(settings, server, name, args.paths[:-1], args.paths[-1], args.exclude, args.check,
-                      args.dry_run)
+                      args.dry_run, verbose=args.verbose)
     if args.dry_run:
         do_copy()
         return

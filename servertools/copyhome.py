@@ -100,6 +100,8 @@ def _judge(proc, name, source):
         msg = (f"server-copy: cannot reach server {name}, or the connection was lost (rsync exit {code}):"
                f" {last_err}; server-copy never starts a server; run it again to carry on")
         raise Refused(msg, 153)
+    if code == 23 and NOT_THERE.search(proc.stderr):
+        raise Refused(f"server-copy: {source} is not on {name}", 155)
     if code in (23, 24):
         msg = (f"server-copy: the copy of {source} from {name} is not complete (rsync exit {code}):"
                f" {last_err}; run it again to carry on")
@@ -110,24 +112,42 @@ def _judge(proc, name, source):
 
 def _size_words(size):
     """A size as a person says it, in thousands: 999 B, 61.4 KB, 20.0 MB, 1.5 GB."""
-    raise NotImplementedError
+    if size < 1000:
+        return f"{size} B"
+    if size < 1_000_000:
+        return f"{size / 1000:.1f} KB"
+    if size < 1_000_000_000:
+        return f"{size / 1_000_000:.1f} MB"
+    return f"{size / 1_000_000_000:.1f} GB"
 
 
 def _counted(number, one, many):
     """A number with its word: 1 file, 2 files."""
-    raise NotImplementedError
+    if number == 1:
+        return f"1 {one}"
+    return f"{number} {many}"
 
 
-def _say(name, source, local_folder, found, dry_run):
+def _say(name, source, local_folder, found, dry_run, verbose=False):
     k = len(found["came"])
     f = found["files"]
     b = found["bytes"]
     remote = source.rstrip("/") or "/"
+
+    if verbose:
+        for item in found["came"]:
+            if dry_run:
+                print(f"server-copy: would come: {item}")
+            else:
+                print(f"server-copy: came: {item}")
+
+    count_str = _counted(k, "file", "files")
+    total_str = _counted(f, "file or folder", "files and folders")
     if dry_run:
-        msg = (f"server-copy: would bring home from {name}: {k} files of {f} files and folders in {remote};"
+        msg = (f"server-copy: would bring home from {name}: {count_str} of {total_str} in {remote};"
                " nothing was copied")
     else:
-        msg = (f"server-copy: home from {name}: {k} files came ({b} B) of {f} files and folders in {remote},"
+        msg = (f"server-copy: home from {name}: {count_str} came ({_size_words(b)}) of {total_str} in {remote},"
                f" into {local_folder}")
     print(msg)
 
@@ -153,7 +173,7 @@ def bring(settings, server, name, source, local_folder, excludes=(), check=False
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def home(settings, server, name, sources, local_folder, excludes=(), check=False, dry_run=False):
+def home(settings, server, name, sources, local_folder, excludes=(), check=False, dry_run=False, verbose=False):
     """Copy files/folders home using rsync."""
     _refuse_early(sources, local_folder)
     if not dry_run:
@@ -161,4 +181,4 @@ def home(settings, server, name, sources, local_folder, excludes=(), check=False
 
     for source in sources:
         found = bring(settings, server, name, source, local_folder, excludes, check, dry_run)
-        _say(name, source, local_folder, found, dry_run)
+        _say(name, source, local_folder, found, dry_run, verbose)

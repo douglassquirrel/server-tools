@@ -157,7 +157,7 @@ def homes(monkeypatch):
     called = []
 
     def write(*answers):
-        def home(*args):
+        def home(*args, **more):
             called.append(args)
             code = answers[len(called) - 1]
             if code is not None:

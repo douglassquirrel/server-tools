@@ -125,7 +125,7 @@ def note(tmp_path):
 @pytest.fixture
 def homes(monkeypatch):
     called = []
-    monkeypatch.setattr(copyhome, "home", lambda *args: called.append(args))
+    monkeypatch.setattr(copyhome, "home", lambda *args, **more: called.append(args))
     return called
 
 
@@ -186,7 +186,7 @@ def test_each_fails_as_before_when_two_minutes_have_passed(site, disk, clock, ho
 def test_a_dry_run_asks_once(site, disk, clock, note, tmp_path, monkeypatch, words):  # noqa: F811
     jobs, _clips, _other = disk
 
-    def home(*args):
+    def home(*args, **more):
         raise lost()
     monkeypatch.setattr(copyhome, "home", home)
     fails(site, 500)
@@ -229,7 +229,7 @@ def test_a_get_that_removes_waits_before_its_removal_too(site, disk, clock, monk
 def test_a_home_cut_part_way_still_waits_far_longer_than_two_minutes(site, clock, monkeypatch, capfd, tmp_path):  # noqa: F811
     called = []
 
-    def home(*args):
+    def home(*args, **more):
         called.append(clock.time)
         if len(called) == 1:
             raise lost()

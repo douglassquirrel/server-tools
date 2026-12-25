@@ -1776,7 +1776,7 @@ lost`. Only the start of stderr is looked at (16 KB), where ssh says why it coul
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] put LOCAL... SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] get SERVER_PATH... LOCAL_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] [--replace] --remove --who PROJECT get SERVER_PATH... LOCAL_FOLDER
-server-copy [--settings FILE] [--server NAME] [--dry-run] home [--exclude PATTERN]... [--check] SERVER_PATH... LOCAL_FOLDER
+server-copy [--settings FILE] [--server NAME] [--dry-run] home [--exclude PATTERN]... [--check] [--verbose] SERVER_PATH... LOCAL_FOLDER
 server-copy [--settings FILE] [--server NAME] [--json] ls SERVER_FOLDER
 server-copy [--settings FILE] [--server NAME] [--dry-run] --who PROJECT rm SERVER_PATH...
 ```
@@ -1873,9 +1873,10 @@ options every tool here uses: the settings' server only, its known_hosts, its ke
   and time, and is slow on large files, so it is not the default.
 - **It never removes anything**, here or on the server, and writes nothing outside LOCAL_FOLDER, which it makes if
   missing. A named folder comes whole into LOCAL_FOLDER (a trailing `/` makes no difference), as with `get`.
-- **It says, for each path**, what came: `server-copy: home from gex: 3 files came (20000011 B) of 5 files and folders
-  in /data/work/trial/results, into /Users/me/results` (the bytes are those of the files that came; an excluded file
-  is not counted among the files and folders). `--dry-run` says `would bring home from gex: 4 files of 6 files and
+- **It says, for each path**, what came: `server-copy: home from gex: 3 files came (20.0 MB) of 5 files and folders
+  in /data/work/trial/results, into /Users/me/results` (the size is that of the files that came, in thousands: 1 MB is
+  1,000,000 bytes; an excluded file is not counted among the files and folders). With `--verbose`, a line before it for
+  each file that came: `server-copy: came: results/a.txt` (with `--dry-run`, `would come:`). `--dry-run` says `would bring home from gex: 4 files of 6 files and
   folders in ...; nothing was copied`, and makes nothing here.
 - Paths are copied one rsync each, in order, and the first that fails stops it: the rest are not tried.
 - It takes a server lacking a line only other steps need, as a plain `get` does.
@@ -1884,14 +1885,15 @@ options every tool here uses: the settings' server only, its known_hosts, its ke
 again. Tried for real against a test machine (13 December 2026), with the commands below:
 
 ```
-server-copy home --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results      # 3 files came, 20000011 B
+server-copy home --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results      # 3 files came (20.0 MB)
 server-copy home --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results      # 0 files came (0 B)
 server-copy home --check --exclude '*.safetensors' "/tmp/home-try/it's a dir" ~/results  # the changed a.txt came
-server-copy home /tmp/home-try/nowhere ~/results                                     # exit 161
+server-copy home /tmp/home-try/nowhere ~/results                                     # exit 155: it is not on the server
 ```
 
-Its own codes: a server path not given from `/` is 2; LOCAL_FOLDER that is a file 155; no rsync on this Mac 160; rsync
-exit 23 or 24 (a path missing on the server, or a file that vanished there while copying) 161; rsync exit 12 or ssh's
+Its own codes: a server path not given from `/` is 2; LOCAL_FOLDER that is a file, or a path
+that is not on the server, 155; no rsync on this Mac 160; rsync exit 23 or 24 for another reason (a file that cannot be
+read, or that vanished there while copying) 161; rsync exit 12 or ssh's
 255 (not reached, or the connection lost) 153; any other rsync failure 162, with the last line it said. A copy
 stopped part way is carried on by running the same command again.
 
@@ -2313,6 +2315,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`server-copy home` says what came more plainly:** the size as `20.0 MB`, not `20000011 B`; `1 file`; and a server path that is not there is said so, exit **155** (it was 161, with the advice to run it again, which could not help). New: `--verbose` names each file that came, a line each. `after-job --copy` says a missing path so too.
 - 25 December 2026: **`server-boot add --not-if-exists PATH`, and `PAGE=` in `/etc/cleanroom.conf`:** while a private drive is open, the everyday page is left stopped, and the drive is not opened while the voice page runs. **To do on each machine with private drives: add the everyday page again, once, with `--not-if-exists /run/miao/open`,** and put the voice page's `PAGE=` line in, after this release (an older one refuses the file).
 - 25 December 2026: **`cleanroom open` says what of the machine's a private drive hides,** such as a newer release of a tool, and then ends with the new exit code **5**: the drive is open (found by model-manager-tools: a session quietly ran an older release). **`card install-release` is refused while a private drive is open** (132), but with `--onto-the-open-pretend-drive`, for tests.
 - 25 December 2026: **`cleanroom close` says so once when a step has taken over a minute,** since the drive may not be answering, and goes on waiting as before. See "If the drive stops answering".

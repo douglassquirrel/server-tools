@@ -6,7 +6,6 @@ from test_copy_home import AGAIN, FIRST, SOURCE, home, rsync  # noqa: F401
 from servertools import copyhome, servercopy
 from servertools.copybase import Refused
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 GONE = ('rsync: [sender] link_stat "{0}" failed: No such file or directory (2)\n'
         "rsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1865) [sender=3.2.7]\n"
         "rsync(1): warning: receiver has empty file list: exiting\n")
@@ -19,9 +18,9 @@ def stats(size, files=4, came=("results/a.txt", "results/sub/b.txt")):
 # Sizes
 
 @pytest.mark.parametrize("size, words", [
-    (0, "0 B"), (999, "999 B"), pytest.param(1000, "1.0 KB", marks=waiting), pytest.param(61440, "61.4 KB", marks=waiting),
-    pytest.param(1_000_000, "1.0 MB", marks=waiting), pytest.param(20_000_011, "20.0 MB", marks=waiting),
-    pytest.param(1_500_000_000, "1.5 GB", marks=waiting), pytest.param(2_345_600_000_000, "2345.6 GB", marks=waiting)])
+    (0, "0 B"), (999, "999 B"), (1000, "1.0 KB"), (61440, "61.4 KB"),
+    (1_000_000, "1.0 MB"), (20_000_011, "20.0 MB"),
+    (1_500_000_000, "1.5 GB"), (2_345_600_000_000, "2345.6 GB")])
 def test_the_size_that_came_is_said_as_a_person_says_it(site, rsync, tmp_path, capfd, size, words):  # noqa: F811
     rsync.answer(1, stats(size))
     local = tmp_path / "home"
@@ -35,7 +34,6 @@ def test_the_count_that_after_job_reads_stays_in_bytes():
 
 # One file
 
-@waiting
 def test_one_file_that_came_is_one_file(site, rsync, tmp_path, capfd):  # noqa: F811
     rsync.answer(1, stats(5, came=("results/a.txt",)))
     local = tmp_path / "home"
@@ -43,7 +41,6 @@ def test_one_file_that_came_is_one_file(site, rsync, tmp_path, capfd):  # noqa: 
     assert capfd.readouterr().out == f"server-copy: home from gex: 1 file came (5 B) of 4 files and folders in {SOURCE}, into {local}\n"
 
 
-@waiting
 def test_a_server_path_that_is_one_file_is_said_as_one(site, rsync, tmp_path, capfd):  # noqa: F811
     rsync.answer(1, stats(5, files=1, came=("a.txt",)))
     local = tmp_path / "home"
@@ -51,7 +48,6 @@ def test_a_server_path_that_is_one_file_is_said_as_one(site, rsync, tmp_path, ca
     assert capfd.readouterr().out == f"server-copy: home from gex: 1 file came (5 B) of 1 file or folder in {SOURCE}/a.txt, into {local}\n"
 
 
-@waiting
 def test_a_dry_run_says_one_file_too(site, rsync, tmp_path, capfd):  # noqa: F811
     rsync.answer(1, stats(5, files=1, came=("a.txt",)))
     home(site, [f"{SOURCE}/a.txt"], tmp_path / "home", dry_run=True)
@@ -60,7 +56,6 @@ def test_a_dry_run_says_one_file_too(site, rsync, tmp_path, capfd):  # noqa: F81
 
 # A server path that is not there
 
-@waiting
 @pytest.mark.parametrize("path", ["/data/work/x", "/data/work/it's a \"naïve\" $HOME dir", "/data/work/x/"])
 def test_a_server_path_that_is_not_there_is_said_so_and_running_again_is_not_advised(site, rsync, tmp_path, path):  # noqa: F811
     rsync.answer(1, err=GONE.format("/data/work/x"), code=23)
@@ -91,7 +86,6 @@ def test_the_words_of_a_missing_path_with_a_lost_connection_are_a_lost_connectio
 
 # --verbose
 
-@waiting
 def test_verbose_says_each_file_that_came_before_the_count(site, rsync, tmp_path, capfd):  # noqa: F811
     rsync.answer(1, FIRST)
     rsync.answer(2, AGAIN)
@@ -102,7 +96,6 @@ def test_verbose_says_each_file_that_came_before_the_count(site, rsync, tmp_path
                                   f"server-copy: home from gex: 0 files came (0 B) of 4 files and folders in /data/work/trial/logs, into {local}\n"), "")
 
 
-@waiting
 def test_verbose_with_a_dry_run_says_what_would_come(site, rsync, tmp_path, capfd):  # noqa: F811
     rsync.answer(1, FIRST)
     home(site, [SOURCE], tmp_path / "home", dry_run=True, verbose=True)
@@ -126,7 +119,6 @@ def asked(monkeypatch):
     return made
 
 
-@waiting
 @pytest.mark.parametrize("flags, verbose", [((), False), (("--verbose",), True)])
 def test_the_command_hands_verbose_on(site, asked, tmp_path, flags, verbose):
     assert servercopy.main(["home", *flags, "/data/work/a", str(tmp_path / "home")]) == 0
@@ -134,7 +126,6 @@ def test_the_command_hands_verbose_on(site, asked, tmp_path, flags, verbose):
     assert more.get("verbose", args[8] if len(args) > 8 else None) is verbose
 
 
-@waiting
 @pytest.mark.parametrize("words", [("get", "/data/work/a", "here"), ("put", "a", "/data/work"), ("ls", "/data/work"), ("--who", "film", "rm", "/data/work/a")])
 def test_verbose_is_for_home_only(site, asked, capfd, words):
     assert servercopy.main(["--verbose", *words]) == 2
@@ -142,7 +133,6 @@ def test_verbose_is_for_home_only(site, asked, capfd, words):
     assert site.ssh_calls() == [] and asked == []
 
 
-@waiting
 def test_the_help_gives_verbose(capfd):
     assert servercopy.main(["--help"]) == 0
     assert "--verbose with home: name each file that came, a line each" in " ".join(capfd.readouterr().out.split())
