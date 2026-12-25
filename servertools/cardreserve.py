@@ -14,6 +14,7 @@ from servertools.cardbase import (
     stop_signal,
 )
 from servertools.cardstate import active_reservation, end_reservation, looking, pending_words
+from servertools.cardstopping import say_if_stopping
 
 
 def what_blocks(state, conf, who, entry, now):
@@ -113,6 +114,7 @@ def command_reserve(folder, args, clock):
     else:
         print(f"card: reserved for {args.who} until {clock_time(now + args.duration)}. "
               f"{effect_on(running, args.who)}")
+    say_if_stopping(state)
     return 0
 
 
@@ -141,6 +143,7 @@ def dry_reserve(folder, args, clock):
     else:
         print(f"card: would reserve for {args.who} until {clock_time(now + args.duration)}. "
               f"{effect_on(running, args.who)}")
+    say_if_stopping(state)
     return 0
 
 

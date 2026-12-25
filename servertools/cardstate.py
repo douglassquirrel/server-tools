@@ -158,6 +158,7 @@ class Folder:
         self.conf = parse_conf(conf_text)
         self.conf_path, self.conf_fault = conf_path, None
         self.state_path = self.path / "state.json"
+        self.stop_asked = None                # (which plan, when): the server stop that this process asked for
 
     def reread_conf(self):
         """card.conf as it is now, so that every card run judges by the same settings (Settled 96). A file that has
@@ -218,6 +219,7 @@ class Folder:
             clear_gone(state, now)
             clear_unbooted(state, now)
             expire_reservation(state, now)
+            settle_plan(state, now)
             yield state
             check_stop(self, state, now)
             uses = state.pop("_uses", [])
@@ -258,38 +260,76 @@ class Folder:
         return os.fdopen(handle, "ab", buffering=0)
 
 
+CANCELLED, LAPSED, RESTARTED, FAILED = "cancelled", "lapsed", "restarted", "failed: "      # how a planned server stop was over; FAILED with why after it
+
+
 def end_plan(state, now, how):
-    """The planned server stop is over (lapsed, cancelled, failed): kept among the last ten, and cleared."""
+    """The planned server stop is over: kept among the last ten, and cleared. Unless somebody called it off, it is kept as `stop_over` too, which status tells of until the next plan or cancel-stop: nobody was there when it
+    ended, and the rented server may run on."""
+    over = {**state["stop_after"], "ended": now, "how": how}
     stops = state.setdefault("stops", [])
-    stops.append({**state["stop_after"], "ended": now, "how": how})
+    stops.append(over)
     del stops[:-KEEP_ENDED]
-    state["stop_after"] = None
+    state["stop_after"], state["stop_over"] = None, None if how == CANCELLED else over
+
+
+def before_this_boot(plan, now):
+    """Whether the machine has started again since the stop was planned: by the boot the plan keeps, or, where an older card made it, by when the machine started."""
+    planned_in, now_in = plan.get("boot"), boot_id()
+    if planned_in is not None and now_in is not None:
+        return planned_in != now_in
+    uptime = machine_uptime()
+    return uptime is not None and plan["given"] < now - uptime
+
+
+def settle_plan(state, now):
+    """End a plan that is over by itself: made before the machine last started, or past its time."""
+    plan = state.get("stop_after")
+    if not plan:
+        return
+    if before_this_boot(plan, now):
+        end_plan(state, now, RESTARTED)
+    elif plan["shutdown_at"] is None and now >= plan["until"]:
+        end_plan(state, plan["until"], FAILED + plan["failed"]["why"] if plan.get("failed") else LAPSED)
+
+
+def stop_is_due(state, now):
+    """Whether a planned stop has yet to be asked for and may come now: its job has ended, nothing runs or waits, there is no reservation, none waits to reserve, and no hold stands."""
+    plan = state.get("stop_after")
+    return bool(plan) and plan["shutdown_at"] is None and not (
+        state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now))
+
+
+def _ask_for_the_stop(conf):
+    """Run SHUTDOWN; (why it failed or None, its lines of output)."""
+    if not conf.get("SHUTDOWN"):
+        return "card.conf has no SHUTDOWN", []
+    try:
+        code, lines = run_setting(conf["SHUTDOWN"], "SHUTDOWN")
+    except CardError:
+        return "SHUTDOWN could not start", []
+    return (f"SHUTDOWN exit {code}" if code else None), lines
 
 
 def check_stop(folder, state, now):
-    """At every change to card's state: run SHUTDOWN once, if a stop is planned, its job has ended and the card is
-    empty (nothing running or waiting, no reservation, none waiting to reserve) and no hold stands; let a plan past its time lapse."""
-    plan = state.get("stop_after")
-    if not plan or plan["shutdown_at"] is not None:
+    """At every change to card's state: run SHUTDOWN if a planned stop is due. One that fails stays planned, and is tried again at the next change, or by the plan's helper a minute later. One that worked is remembered by this
+    process as well: where the state could not be written (a full disk) it would be asked again, and each `shutdown -h +10` puts the one before it off."""
+    if not stop_is_due(state, now):
         return
-    if now >= plan["until"]:
-        end_plan(state, now, "lapsed")
+    plan = state["stop_after"]
+    this = (plan["job"], plan["given"])
+    if folder.stop_asked and folder.stop_asked[0] == this:
+        plan["shutdown_at"] = folder.stop_asked[1]
+        plan.pop("failed", None)
         return
-    if state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now):
-        return
-    if not folder.conf.get("SHUTDOWN"):
-        why = "card.conf has no SHUTDOWN"
-    else:
-        try:
-            code, lines = run_setting(folder.conf["SHUTDOWN"], "SHUTDOWN")
-            why = None if code == 0 else f"SHUTDOWN exit {code}"
-        except CardError:
-            why = "SHUTDOWN could not start"
+    why, lines = _ask_for_the_stop(folder.conf)
     if why:
-        say(f"the planned server stop after job {plan['job']} failed: {why}")
-        end_plan(state, now, f"failed: {why}")
+        plan["failed"] = {"at": now, "why": why}
+        say(f"the planned server stop after job {plan['job']} failed: {why}. The server is still running; it is tried again until {clock_time(plan['until'])}.")
         return
+    folder.stop_asked = (this, now)
     plan["shutdown_at"] = now
+    plan.pop("failed", None)
     say(f"the server is being stopped, as planned after job {plan['job']}: {' '.join(lines) or 'SHUTDOWN ran'}")
 
 
@@ -488,10 +528,11 @@ def label(job):
 
 
 def looking(folder, now):
-    """The state as it is now, gone jobs counted as gone, for reading only: nothing is written."""
+    """The state as it is now, gone jobs counted as gone and a planned stop that is over as over, for reading only: nothing is written."""
     state = folder.load()
     clear_gone(state, now)
     clear_unbooted(state, now)
+    settle_plan(state, now)
     return state
 
 

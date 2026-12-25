@@ -817,14 +817,18 @@ def stop_after(run):
                               stdin=subprocess.DEVNULL, check=False, timeout=120)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
-        problem = "cannot reach the server: ssh exit 255" if done.returncode == 255 else None
+        lost = "cannot reach the server: ssh exit 255" if done.returncode == 255 else f"ssh was ended by signal {-done.returncode}" if done.returncode < 0 else None
     except subprocess.TimeoutExpired:
-        problem = "no answer in 2 minutes"
+        lost = "no answer in 2 minutes"
     except OSError as error:
         problem = f"ssh could not be started: {error.strerror or error}"
-    if problem:
         record.line(f"card could not be asked: {problem}")
-        raise Refused(f"vmiao-server: card on the server could not be asked ({problem}): nothing is planned", 180)
+        raise Refused(f"vmiao-server: card on the server could not be asked ({problem}): nothing is planned", 180) from None
+    if lost:                             # card may have written the plan before its answer was lost
+        record.line(f"card did not answer: {lost}")
+        raise Refused(f"vmiao-server: card on the server did not answer ({lost}): " + (
+            "nothing is planned" if run.args.dry_run else
+            "it is not known whether the stop is planned: look with server-card status; server-card cancel-stop calls it off"), 180)
     if done.returncode != 0:
         record.line(f"card refused the stop-after (exit {done.returncode})")
         raise Refused(f"vmiao-server: card on the server refused the stop-after (exit {done.returncode}): nothing is "

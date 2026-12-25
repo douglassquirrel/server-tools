@@ -22,7 +22,7 @@ from servertools.cardstate import (
     run_code,
     turn_key,
 )
-from servertools.cardstopafter import plan_line
+from servertools.cardstopafter import over_line, plan_line
 from servertools.cardwindow import held as held_why
 from servertools.cardwindow import is_long, window_facts, window_line
 
@@ -121,7 +121,7 @@ def command_status(folder, args, clock):
                "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
                                         for entry in state["reserve_queue"]],
                "memory": memory_now(folder.conf), "stop_after": state.get("stop_after"),
-               "holds": holds}
+               "stop_over": state.get("stop_over"), "holds": holds}
         if len(running) > 1:
             out["running_beside"] = running[1:]
         if inst is not None:
@@ -156,6 +156,8 @@ def command_status(folder, args, clock):
         print(f"Reservations waiting, in turn order: {turns}.")
     if state.get("stop_after"):
         print(plan_line(state["stop_after"], holds))
+    elif state.get("stop_over"):
+        print(over_line(state["stop_over"]))
     window = window_line(state, folder.conf, now)
     if window:
         print(window)

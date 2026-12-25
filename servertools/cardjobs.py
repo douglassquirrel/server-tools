@@ -41,6 +41,7 @@ from servertools.cardstate import (
     record_end,
     why_waiting,
 )
+from servertools.cardstopping import being_stopped
 from servertools.cardwindow import gives_way_to, job_size
 
 
@@ -138,10 +139,18 @@ def check_work_disk(folder):
         raise CardError(cardworkdisk.refusal(place), 130)
 
 
+def refuse_while_stopping(state):
+    """Refuse a job once the server's stop has been asked for: it would be cut off some minutes after its start."""
+    stopping = being_stopped(state)
+    if stopping:
+        raise CardError(f"card: {stopping}. The job was not queued.", 121)
+
+
 def queue(folder, args, clock):
     """Put the job in the queue; with --no-wait, refuse instead if it cannot start now."""
     check_work_disk(folder)
     with folder.changing(clock.now()) as state:
+        refuse_while_stopping(state)
         job = new_job(state, args, clock.now())
         job["size"] = size_now(folder, job, state)
         state["next"] += 1
@@ -229,6 +238,7 @@ def command_run(folder, args, clock):
         args.share_most = share_most(folder, args.shares)
     if args.dry_run:
         state = looking(folder, clock.now())
+        refuse_while_stopping(state)
         job = new_job(state, args, clock.now())
         job["size"] = size_now(folder, job, state)
         state["jobs"].append(job)

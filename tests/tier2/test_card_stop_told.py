@@ -69,7 +69,6 @@ def as_json(clock, folder, capsys):
 
 # A SHUTDOWN that fails
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_that_fails_keeps_the_plan_and_status_says_failed(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     planned(clock, folder, stand_in_process)
@@ -81,7 +80,6 @@ def test_a_shutdown_that_fails_keeps_the_plan_and_status_says_failed(clock, fold
     assert as_json(clock, folder, capsys)["stop_after"]["failed"] == {"at": START, "why": "SHUTDOWN exit 1"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_helper_tries_a_failed_shutdown_again_until_it_works(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     planned(clock, folder, stand_in_process)
@@ -98,7 +96,6 @@ def test_the_helper_tries_a_failed_shutdown_again_until_it_works(clock, folder, 
     assert plan["shutdown_at"] == START + 240 and "failed" not in plan
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_that_failed_to_the_end_is_told_until_somebody_cancels_it(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     planned(clock, folder, stand_in_process, "--within", "1h")
@@ -118,7 +115,6 @@ def test_a_plan_that_failed_to_the_end_is_told_until_somebody_cancels_it(clock, 
 
 # A plan whose time has passed
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_that_lapsed_is_told(clock, folder, shutdown, stand_in_process, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     card(clock, folder, "stop-after", "5", "--who", "lab", "--within", "1h")
@@ -128,7 +124,6 @@ def test_a_plan_that_lapsed_is_told(clock, folder, shutdown, stand_in_process, c
     assert answer["stop_after"] is None and (answer["stop_over"]["how"], answer["stop_over"]["ended"]) == ("lapsed", START + 3600)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_new_plan_takes_the_word_of_the_old_one_away(clock, folder, shutdown, stand_in_process, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     card(clock, folder, "stop-after", "5", "--who", "lab", "--within", "1h")
@@ -138,14 +133,12 @@ def test_a_new_plan_takes_the_word_of_the_old_one_away(clock, folder, shutdown, 
     assert as_json(clock, folder, capsys)["stop_over"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_json_says_that_there_is_no_word_of_a_stop(clock, folder, capsys):
     assert as_json(clock, folder, capsys)["stop_over"] is None
 
 
 # A restart
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_of_another_boot_stops_nobodys_server_and_is_told(clock, folder, shutdown, stand_in_process, boot, capsys):
     planned(clock, folder, stand_in_process)
     assert read_state(folder)["stop_after"]["boot"] == THIS
@@ -157,7 +150,6 @@ def test_a_plan_of_another_boot_stops_nobodys_server_and_is_told(clock, folder, 
     assert told(clock, folder, capsys) == ["Server stop: OVER, planned after job 5 (lab): the machine has started again since, so it will not come. Plan it again if it is still wanted."]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_came_does_not_stand_in_the_way_after_the_next_start(clock, folder, shutdown, stand_in_process, boot, capsys):
     asked(clock, folder, stand_in_process)
     boot["id"] = "after the restart"
@@ -169,7 +161,6 @@ def test_a_stop_that_came_does_not_stand_in_the_way_after_the_next_start(clock, 
     assert calls(shutdown) == ["stop shutdown -h +10"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_with_no_boot_in_it_is_judged_by_when_the_machine_started(clock, folder, shutdown, stand_in_process, monkeypatch, capsys):
     planned(clock, folder, stand_in_process)
     state = read_state(folder)
@@ -205,7 +196,6 @@ def full_disk(monkeypatch, clock, until):
     monkeypatch.setattr(cardstate.Folder, "_write_state", fails)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_helper_outlives_a_full_disk_and_asks_for_the_stop_once_only(clock, folder, shutdown, stand_in_process, monkeypatch):
     planned(clock, folder, stand_in_process)
     full_disk(monkeypatch, clock, START + 400)
@@ -214,7 +204,6 @@ def test_the_helper_outlives_a_full_disk_and_asks_for_the_stop_once_only(clock, 
     assert read_state(folder)["stop_after"]["shutdown_at"] == START + 60
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_helper_writes_nothing_while_the_stop_is_not_due(clock, folder, shutdown, stand_in_process, monkeypatch):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     card(clock, folder, "stop-after", "5", "--who", "lab", "--within", "1h")
@@ -224,7 +213,6 @@ def test_the_helper_writes_nothing_while_the_stop_is_not_due(clock, folder, shut
     assert (folder / "state.json").stat().st_mtime_ns == before and calls(shutdown) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("uid", "scope", "systemd", "words"), [
     (0, None, True, ["systemd-run", "--scope", "--quiet", "--collect", "--"]),
     (0, "SCOPE=yes", True, ["systemd-run", "--scope", "--quiet", "--collect", "--"]),
@@ -241,22 +229,20 @@ def test_the_helper_gets_a_scope_of_its_own_where_the_machine_can(folder, monkey
     assert cardstopafter.own_scope(cardstate.Folder(folder).conf) == words
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-def test_a_helper_whose_scope_is_refused_is_started_without_one(folder, monkeypatch, tmp_path):
+def test_a_helper_whose_scope_is_refused_is_started_without_one(folder, monkeypatch):
     """systemd-run ends at once where it may not make a scope: a plan with no helper would wait for somebody to use card."""
-    (tmp_path / "refused").write_text("#!/bin/sh\necho asked >> \"$0.log\"\nexit 1\n", encoding="utf-8")
-    (tmp_path / "refused").chmod(0o755)
-    monkeypatch.setattr(cardstopafter, "own_scope", lambda conf: [str(tmp_path / "refused")])
+    started, start = [], cardstopafter._start
+    monkeypatch.setattr(cardstopafter, "_start", lambda words: (started.append(words), start(words))[1])
+    monkeypatch.setattr(cardstopafter, "own_scope", lambda conf: ["/usr/bin/false"])
     helper = REAL_HELPER(folder, 4_000_000_000, 0.05)
     try:
-        assert os.getsid(helper) == helper and (tmp_path / "refused.log").read_text(encoding="utf-8") == "asked\n"
+        assert os.getsid(helper) == helper and started == [["/usr/bin/false", *started[1]], started[1]]
         assert os.waitpid(helper, 0) == (helper, 0)                   # no plan is its own: it ends by itself
     finally:
         with contextlib.suppress(ProcessLookupError):
             os.kill(helper, 9)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_of_a_failed_stop_whose_helper_is_gone_says_both(folder):
     plan = {"job": 5, "who": "lab", "given": START, "until": START + 3600, "shutdown_at": None, "failed": {"at": START, "why": "SHUTDOWN exit 1"}}
     assert cardstopafter.plan_line(plan) == (
@@ -264,7 +250,6 @@ def test_status_of_a_failed_stop_whose_helper_is_gone_says_both(folder):
         "card cancel-stop, then plan it again.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_that_a_helper_of_another_boot_is_gone_though_its_number_is_in_use(clock, folder, shutdown, stand_in_process, boot):
     plan = {"job": 5, "who": "lab", "given": START, "until": START + 3600, "shutdown_at": None, "looker": os.getpid(), "boot": BEFORE}
     assert "Its helper is gone" in cardstopafter.plan_line(plan)
@@ -276,7 +261,6 @@ def test_status_says_that_a_helper_of_another_boot_is_gone_though_its_number_is_
 STOPPING = "the server is being stopped, asked at 08:00Z after job 5 (lab): card cancel-stop calls it off"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [[], ["--dry-run"], ["--no-wait"]])
 def test_no_job_is_queued_on_a_server_that_is_being_stopped(clock, folder, shutdown, stand_in_process, capsys, more):
     asked(clock, folder, stand_in_process)
@@ -287,7 +271,6 @@ def test_no_job_is_queued_on_a_server_that_is_being_stopped(clock, folder, shutd
     assert read_state(folder)["jobs"] == [] and calls(shutdown) == ["stop shutdown -h +10"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("words", [["reserve", "4h", "--who", "film"], ["reserve", "4h", "--who", "film", "--dry-run"], ["hold", "--who", "film", "--for", "4h", "the third film"]])
 def test_a_reservation_and_a_hold_say_that_the_server_is_being_stopped(clock, folder, shutdown, stand_in_process, capsys, words):
     asked(clock, folder, stand_in_process)
@@ -304,7 +287,6 @@ def test_after_the_stop_is_called_off_jobs_are_taken_again(clock, folder, shutdo
 
 # Calling it off
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_could_not_be_called_off_is_not_forgotten(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):
     asked(clock, folder, stand_in_process)
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
@@ -318,7 +300,6 @@ def test_a_stop_that_could_not_be_called_off_is_not_forgotten(clock, folder, shu
     assert told(clock, folder, capsys) == [] and calls(shutdown) == ["stop shutdown -h +10", "stop cancel", "stop cancel"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_cancel_that_cannot_start_keeps_the_plan_too(clock, folder, shutdown, stand_in_process, capsys):
     (folder / "card.conf").write_text(f"OWNER=ana\nSHUTDOWN={STOP_SERVER} shutdown -h +10\nSHUTDOWN_CANCEL=/no/such/program\n", encoding="utf-8")
     asked(clock, folder, stand_in_process)
@@ -329,7 +310,6 @@ def test_a_shutdown_cancel_that_cannot_start_keeps_the_plan_too(clock, folder, s
     assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z, after job 5 (lab)."]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_shutdown_cancel_the_plan_stays_and_the_way_on_is_said(clock, folder, shutdown, stand_in_process, capsys):
     (folder / "card.conf").write_text(f"OWNER=ana\nSHUTDOWN={STOP_SERVER} shutdown -h +10\n", encoding="utf-8")
     asked(clock, folder, stand_in_process)

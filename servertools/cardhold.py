@@ -6,6 +6,7 @@ from servertools.cardbase import (
     format_name_list,
     parse_duration,
 )
+from servertools.cardstopping import say_if_stopping
 
 LONGEST = 86400
 MOST_CHARACTERS = 200
@@ -154,4 +155,6 @@ def command_hold(folder, args, clock):
             line = _do_new_hold(state, who, seconds, what_clean, now)
 
     print(line)
+    if end is None:
+        say_if_stopping(state)
     return 0

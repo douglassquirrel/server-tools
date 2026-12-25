@@ -63,7 +63,6 @@ def test_cards_refusal_is_passed_on(aws_site, clock, capfd, monkeypatch):
     assert "aws stop-after: card refused the stop-after (exit 121)\n" in aws_site.log_text()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_connection_that_failed_or_was_lost_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
     """ssh's 255 does not tell whether card was asked before the connection went."""
     ready(aws_site, monkeypatch)

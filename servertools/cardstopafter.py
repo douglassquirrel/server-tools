@@ -1,43 +1,95 @@
-"""card's planned server stop: `card stop-after` and `cancel-stop`, the helper that looks for the stop while it is planned, and card status's line about the plan."""
+"""card's planned server stop: `card stop-after` and `cancel-stop`, the helper that looks for the stop while it is planned, and card status's line about the plan, or about one that is over with nobody told."""
 import os
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
+from servertools import cardstate
 from servertools.cardbase import (
     CardError,
     clock_time,
     format_name_list,
-    is_alive,
     run_setting,
     stop_signal,
 )
-from servertools.cardstate import end_of, end_plan, label, looking, no_such_job
+from servertools.cardload import running_user, user_runtime_dir
+from servertools.cardstate import (
+    CANCELLED,
+    FAILED,
+    LAPSED,
+    Folder,
+    end_of,
+    end_plan,
+    label,
+    looking,
+    no_such_job,
+    still_here,
+    stop_is_due,
+)
 
 CARD = Path(__file__).resolve().parents[1] / "card"
 LOOK_EVERY = 60          # seconds
+REFUSED_WITHIN = 2       # seconds in which systemd-run has ended if it may not make a scope
+
+
+def systemd_runs():
+    """Whether systemd is this machine's first process."""
+    return Path("/run/systemd/system").is_dir()
+
+
+def own_scope(conf):
+    """The words in front of the helper's command that give it a systemd scope of its own, as SCOPE in card.conf does for a service; none where the machine or the account cannot. In a scope it outlives a server-job in which the
+    stop was planned: systemd ends every process of a job's unit, one with a session of its own too."""
+    uid = running_user()[0]
+    scope = ["--scope", "--quiet", "--collect", "--"]
+    if not systemd_runs():
+        return []
+    if uid == 0:
+        return ["systemd-run", *scope]
+    return ["env", f"XDG_RUNTIME_DIR={user_runtime_dir(uid)}", "systemd-run", "--user", *scope] if conf.get("SCOPE") == "user" else []
+
+
+def _start(words):
+    return subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/")
 
 
 def start_helper(path, until, every=LOOK_EVERY):
-    """Start the helper that looks for a planned stop until its plan is over; its process number. card looks for the stop at each change to its state, but a reservation that runs out by the clock, or a job whose own card
-    was killed, changes nothing, and the rented server would run on. It has a session of its own, so no closed window or ended ssh ends it."""
+    """Start the helper that looks for a planned stop until its plan is over; its process number, which systemd-run hands on to it. card looks for the stop at each change to its state, but a reservation that runs out by the
+    clock, or a job whose own card was killed, changes nothing, and the rented server would run on. It has a session of its own, so no closed window or ended ssh ends it."""
     words = [sys.executable, str(CARD), "--dir", str(Path(path).resolve()), "look-for-stop", "--until", str(until), "--every", str(every)]
-    return subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/").pid
+    scope = own_scope(Folder(path).conf)
+    if scope:
+        try:
+            helper = _start(scope + words)
+            helper.wait(REFUSED_WITHIN)
+        except subprocess.TimeoutExpired:
+            return helper.pid
+        except OSError:                  # no systemd-run here
+            pass
+    return _start(words).pid
 
 
 def command_look_for_stop(folder, args, clock):
-    """card look-for-stop: the helper itself. Every change to card's state looks whether the stop is due, so an empty one does."""
+    """card look-for-stop: the helper itself. It reads, and changes card's state only when the stop is due: every change looks whether it is, so an empty one does. A fault that passes, a full disk say, does not end it."""
     while clock.now() <= args.until and not stop_signal():
         clock.sleep(args.every)
         try:
-            with folder.changing(clock.now()) as state:
-                plan = state.get("stop_after")
-        except CardError:                # it cannot be read just now: at the next look, perhaps
+            state = looking(folder, clock.now())
+            if _is_mine(state) and stop_is_due(state, clock.now()):
+                with folder.changing(clock.now()) as state:
+                    pass
+        except (CardError, OSError):     # it cannot be read or written just now: at the next look, perhaps
             continue
-        if not plan or plan["shutdown_at"] is not None or plan.get("looker") != os.getpid():
+        if not _is_mine(state):
             break
     return 0
+
+
+def _is_mine(state):
+    """Whether the plan in this state is the one that this helper looks for, and its stop has yet to be asked for."""
+    plan = state.get("stop_after")
+    return bool(plan) and plan["shutdown_at"] is None and plan.get("looker") == os.getpid()
 
 
 def planned_job(state, number):
@@ -72,44 +124,75 @@ def command_stop_after(folder, args, clock):
             helper = start_helper(folder.path, until)
         except OSError as error:
             raise CardError(f"card: the helper that looks for the stop could not be started ({error.strerror}): no stop is planned", 126) from None
-        state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None, "looker": helper}
+        state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None, "looker": helper, "boot": cardstate.boot_id()}
+        state["stop_over"] = None        # what status told of the plan before
     print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.")
     return 0
 
 
 def command_cancel_stop(folder, args, clock):
-    """card cancel-stop: end the planned server stop; if SHUTDOWN has already run, call it off."""
+    """card cancel-stop: end the planned server stop; if SHUTDOWN has already run, call it off, and only then forget the plan. What status tells of a stop that is over goes too."""
     with folder.changing(clock.now()) as state:
         plan = state.get("stop_after")
         if plan and args.who and plan["who"] != args.who:
             raise CardError(f"card: the planned server stop is {plan['who']}'s, not {args.who}'s: it was not "
                             "cancelled.", 121)
+        if plan and plan["shutdown_at"] is not None:
+            _call_off(folder.conf)       # an error leaves the state as it was
         if plan:
-            end_plan(state, clock.now(), "cancelled")
+            end_plan(state, clock.now(), CANCELLED)
+        elif not args.who or (state.get("stop_over") or {}).get("who") == args.who:
+            state["stop_over"] = None
     if not plan:
         print("card: no server stop is planned.")
-        return 0
-    if plan["shutdown_at"] is None:
+    elif plan["shutdown_at"] is None:
         print(f"card: the planned server stop after job {plan['job']} is cancelled.")
-        return 0
-    if not folder.conf.get("SHUTDOWN_CANCEL"):
-        raise CardError("card: the server's shutdown has already been asked for, and card.conf has no "
-                        "SHUTDOWN_CANCEL: call it off on the server by hand (shutdown -c)", 126)
-    code, _lines = run_setting(folder.conf["SHUTDOWN_CANCEL"], "SHUTDOWN_CANCEL")
-    if code:
-        raise CardError(f"card: SHUTDOWN_CANCEL failed (exit {code}): the server may still stop", 126)
-    print(f"card: the planned server stop after job {plan['job']} is cancelled; the server's shutdown was called "
-          "off (SHUTDOWN_CANCEL ran).")
+    else:
+        print(f"card: the planned server stop after job {plan['job']} is cancelled; the server's shutdown was called "
+              "off (SHUTDOWN_CANCEL ran).")
     return 0
+
+
+def _call_off(conf):
+    """Run SHUTDOWN_CANCEL; a CardError with the way on if it does not work."""
+    if not conf.get("SHUTDOWN_CANCEL"):
+        raise CardError("card: the server's shutdown has already been asked for, and card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand "
+                        "(shutdown -c), add a line SHUTDOWN_CANCEL=shutdown -c to card.conf, then card cancel-stop again", 126)
+    try:
+        code, _lines = run_setting(conf["SHUTDOWN_CANCEL"], "SHUTDOWN_CANCEL")
+        why = f"exit {code}" if code else None
+    except CardError:
+        why = "it could not start"
+    if why:
+        raise CardError(f"card: SHUTDOWN_CANCEL failed ({why}): the server may still stop, and the plan stays: call it off on the server by hand (shutdown -c), "
+                        "then card cancel-stop again", 126)
 
 
 def plan_line(plan, holds=()):
     """status's line about a planned server stop, with the holds that stand: they keep the server up."""
-    if plan["shutdown_at"] is None:
-        named = [f"hold {hold['id']} ({hold['who']}, until {clock_time(hold['until'])})" for hold in holds]
-        waits = f" It waits for the end of {format_name_list(named)} too." if named else ""
-        gone = "" if plan.get("looker") and is_alive(plan["looker"]) else (
-            " Its helper is gone, so it comes only when somebody uses card after that: card cancel-stop, then plan it again.")
-        return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
-                f"{clock_time(plan['until'])} ({plan['who']}).{waits}{gone}")
-    return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."
+    if plan["shutdown_at"] is not None:
+        return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."
+    helped = plan.get("looker") and still_here({"pid": plan["looker"], "boot": plan.get("boot")})
+    failed = plan.get("failed")
+    if failed:
+        again = f"It is tried again until {clock_time(plan['until'])}." if helped else (
+            "Its helper is gone, so it is tried again only when somebody uses card: card cancel-stop, then plan it again.")
+        return f"Server stop: FAILED at {clock_time(failed['at'])} ({failed['why']}), after job {plan['job']} ({plan['who']}): the server is still running. {again}"
+    named = [f"hold {hold['id']} ({hold['who']}, until {clock_time(hold['until'])})" for hold in holds]
+    waits = f" It waits for the end of {format_name_list(named)} too." if named else ""
+    gone = "" if helped else " Its helper is gone, so it comes only when somebody uses card after that: card cancel-stop, then plan it again."
+    return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
+            f"{clock_time(plan['until'])} ({plan['who']}).{waits}{gone}")
+
+
+def over_line(over):
+    """status's line about a planned server stop that is over, though nobody called it off: the rented server may run on, and cost money."""
+    after = f"after job {over['job']} ({over['who']})"
+    if over["how"].startswith(FAILED):
+        return (f"Server stop: FAILED ({over['failed']['why']}, last tried at {clock_time(over['failed']['at'])}), {after}: given up at {clock_time(over['ended'])}, "
+                "and the server runs on.")
+    if over["how"] == LAPSED:
+        return f"Server stop: LAPSED at {clock_time(over['ended'])}, planned {after}: it did not come in its time, and the server runs on."
+    if over["shutdown_at"] is not None:
+        return f"Server stop: asked of the server at {clock_time(over['shutdown_at'])}, {after}; the machine has started again since."
+    return f"Server stop: OVER, planned {after}: the machine has started again since, so it will not come. Plan it again if it is still wanted."

@@ -472,7 +472,20 @@ state, and, while the stop is planned, once a minute by itself (a small helper t
 too when a reservation runs out and nobody uses `card` any more; `status` says if it is gone), and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
 +10` gives ten minutes). The plan lapses after `--within` (default 12h, at most 24h). One plan at a
 time; JOB must be waiting or running. `cancel-stop` ends the plan, and if `SHUTDOWN` has already
-run, calls it off with `SHUTDOWN_CANCEL`. `status` shows the plan.
+run, calls it off with `SHUTDOWN_CANCEL`; if that fails (126) the plan stays, as the server may still stop. `status` shows the plan.
+
+**A stop that did not come is told, not forgotten,** as a rented server costs money while it runs:
+
+- **`SHUTDOWN` failed:** the plan stays, and it is tried again each minute until the plan's time: `Server stop: FAILED at 23:01Z (SHUTDOWN exit 1), after job 5 (lab): the server is still running. It is tried again until 06:43Z.`
+- **The plan's time passed:** `Server stop: LAPSED at ...`, or `Server stop: FAILED (...): given up at ...`, `and the server runs on.`
+- **The machine was started again:** a plan of before does not stop the server under whoever uses it now: `Server stop: OVER, ...: the machine has started again since, so it will not come.`
+
+`status` says the last two until the next `stop-after` or `cancel-stop`. With `--json` the plan is `stop_after` (with `failed`: `at` and `why`, once it has failed), and one that is over is `stop_over`, with `how` (`lapsed`, `restarted`, or `failed: ...`) and `ended`; both are null
+if there is nothing to tell.
+
+**Once `SHUTDOWN` has run,** `run` refuses new jobs (121), as they would be cut off some minutes later, and `reserve` and `hold` say `the server is being stopped, asked at ...: card cancel-stop calls it off`.
+
+The helper has a systemd scope of its own where `card` runs as root, or with `SCOPE=user`; so a stop that is planned from inside a `server-job` outlives that job. Elsewhere it ends with the job's unit, and `status` says that it is gone.
 
 `card` does not check anyone's OK for the stop: on the Mac, `vmiao-server stop-after` asks for it
 and then runs this. It is bookkeeping, not a lock. Without `SHUTDOWN` in `card.conf`, it is
@@ -2229,7 +2242,7 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 177 | **the server's host key is not the one known**: nothing was written | do not connect; tell the server's owner |
 | 178 | the started server does not answer on its ssh port | `vmiao-server start` again in a few minutes |
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
-| 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked | |
+| 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked, or its answer was lost (then the stop may be planned) | `server-card status`, if it says "not known" |
 | 181 | `stop --unattended`: card has work on the server, or a `card hold` stands, or card cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept | try later; put the line in |
 | 182 | `firewall`: the server's firewall keeps this Mac out | `vmiao-server let-me-in`, or add the address it names in AWS's console |
 | 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
@@ -2264,7 +2277,8 @@ asks for the OK ("Let the AWS server vmiao stop itself after job 257 ends and th
 until 20:00Z?", or `--code`), then has `card` on the server plan it (`card stop-after`, above), so
 the Mac need not stay awake. It needs the server running, at the address in the settings, with a
 `card` line, and `SHUTDOWN` in the server's `card.conf`. `card`'s own words are passed on; a
-refusal by `card` is 180, and nothing is planned. `--dry-run` asks no OK and has `card` say what
+refusal by `card` is 180, and nothing is planned. If the connection is lost, or there is no answer in 2 minutes, that is 180 too, but `card` may have planned the stop already: it says that this is
+not known, and `server-card status` tells. `--dry-run` asks no OK and has `card` say what
 it would do. To call it off: `server-card cancel-stop` from the Mac, or `card cancel-stop` on the server.
 
 ### firewall
@@ -2393,7 +2407,7 @@ run stopped before its end; `ning-server --help` lists them.
 | 0 | done; for `run`, the command's own exit code | |
 | 2 | bad arguments (a duration that is not one, no command after `--`) | see `--help` |
 | 120 | no folder given, the folder or its `card.conf` is missing, `card.conf` is wrong, the `SERVICES` folder is not there, or `state.json` cannot be read | the message names the fix; a broken `state.json` can be moved aside, losing the queue |
-| 121 | refused: `--no-wait` and the job cannot start now, or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service; `window`: no `LONG_WINDOW`, or not the owner; `free`: a job runs or waits, the card is reserved, or card.conf has no `SERVICES` (nothing was stopped) | wait, or ask for the reservation to be released; the message says which |
+| 121 | refused: `--no-wait` and the job cannot start now, or the server is being stopped (`run`), or the card is reserved for another name; `stop --who`: the job is another name's; `stop-after`: no `SHUTDOWN`, a stop already planned, a job not waiting or running; `cancel-stop --who`: another name's plan; `services --check`: no such service; `window`: no `LONG_WINDOW`, or not the owner; `free`: a job runs or waits, the card is reserved, or card.conf has no `SERVICES` (nothing was stopped) | wait, or ask for the reservation to be released; the message says which |
 | 122 | the job was still running at its limit and was stopped | give a longer `--limit` |
 | 123 | the command could not be started | check its name and path |
 | 124 | `card` itself was stopped (Ctrl-C, SIGTERM); its job was stopped and taken off. A hang-up does not stop it | |
@@ -2476,6 +2490,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 21 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **a planned server stop that fails, lapses or meets a restart is told, and not forgotten.** Before, a `SHUTDOWN` that failed once ended the plan with nobody told, and the rented server ran on; a full disk ended the helper for good; and a plan from before a restart could stop the server under whoever used it next. Now it is tried again until the plan's time, and `card status` says what became of it (`stop_over` in `--json` is new; `stop_after` may have `failed`). **Once the stop is asked for, `card run` refuses (121).** `cancel-stop` keeps the plan if `SHUTDOWN_CANCEL` fails. `vmiao-server stop-after` no longer says "nothing is planned" when the answer was lost.
 - 25 December 2026: **`server-boot --here status` says what else a program was added with** (`--env`, `--stop-wait`, `--log-group` and the conditions), as it is typed: whoever took a program away and added it again lost those without a word. Until this release is on a machine, look with `systemctl cat server-boot-WHO.NAME` before a `remove`.
 - 25 December 2026: **a service file that is no text, or that the disk cannot read, is named as one that cannot be used** (`card services`; 129 with `--check`), and the others are listed. **`server-setup log`** no longer ends in a fault of its own when what the server says is no text, or when ssh cannot be started (203: `nothing was changed`).
 

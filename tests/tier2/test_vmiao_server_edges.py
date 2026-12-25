@@ -1,6 +1,5 @@
 """Tier 2: vmiao-server's rarer failures: AWS or ssh-keyscan not answering, no osascript, files it cannot read or
 write, and the real clock."""
-import pytest  # noqa: I001  (commit-green: for the marks)
 import os
 import shutil
 import subprocess
@@ -197,7 +196,6 @@ def stop_after_ready(site, monkeypatch):
 NOT_KNOWN = "it is not known whether the stop is planned: look with server-card status; server-card cancel-stop calls it off\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_after_whose_card_does_not_answer_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
     """card may have written the plan before the answer was lost: the server would stop with nobody expecting it."""
     stop_after_ready(aws_site, monkeypatch)
@@ -206,7 +204,6 @@ def test_stop_after_whose_card_does_not_answer_says_that_it_is_not_known(aws_sit
     assert capfd.readouterr().err.endswith(f"vmiao-server: card on the server did not answer (no answer in 2 minutes): {NOT_KNOWN}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_after_whose_ssh_a_signal_ended_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
     stop_after_ready(aws_site, monkeypatch)
     real = awsserver.subprocess.run
