@@ -38,7 +38,7 @@ def wait(settings, server, name, who, job, every=30, sleep=time.sleep):
             print(f"{prefix}answering again")
             was_down = False
         state, words = serverjob.describe(facts)
-        if state == "running":
+        if state in ("running", "unknown"):
             if not running_said:
                 print(f"{prefix}{who}/{job}: {words}: waiting for it to end")
                 running_said = True

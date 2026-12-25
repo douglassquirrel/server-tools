@@ -158,10 +158,12 @@ def describe(facts):
     S = facts.get("started", "")
     active = facts.get("active", "")
     result = facts.get("result", "")
+    if active in ("active", "activating", "deactivating", "reloading"):
+        return ("running", f"running since {S}" if S else "running, since when is not known")
     if not S:
         return ("none", "no run of that name")
-    if active in ("active", "activating", "deactivating", "reloading"):
-        return ("running", f"running since {S}")
+    if active == "not-known":
+        return ("unknown", f"not known whether it runs: it was started in an account's own systemd, which does not answer, and its end is not written (started {S})")
     if not result:
         if S < facts.get("boot", ""):          # both as 2026-12-25T10:00:00Z, by the server's own clock
             return ("gone", f"gone: the server restarted while it ran, and nothing recorded its end (started {S})")

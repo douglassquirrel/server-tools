@@ -113,7 +113,7 @@ def test_a_folder_of_the_runs_that_is_a_link_is_refused_and_what_it_points_to_is
 
 def test_no_change_of_owner_follows_a_link(tmp_path, jobs):
     """One put there just after the look would else be followed."""
-    calls = script(tmp_path, serverjob.START, *AS_MIAO)[1]
+    calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_TOP="root", JOBOWNER_JOBS="root")[1]
     changes = [call for call in calls if call.startswith("chown")]
     assert changes and all(call.startswith("chown -h miao ") for call in changes)
 

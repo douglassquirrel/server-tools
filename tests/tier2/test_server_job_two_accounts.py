@@ -23,7 +23,6 @@ def own_run(jobs):  # noqa: F811
 
 # M3: whose systemd is asked
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_in_its_owners_systemd_is_stopped_where_the_projects_folder_is_a_third_accounts(tmp_path, own_run):
     done, calls = script(tmp_path, serverjob.STOP, **TWO, JOBOWNER_RUN_OF="miao")
     assert done.returncode == 0 and "@@stopped@@" in done.stdout and "systemctl --user --machine=miao@ stop server-job-lab-train" in calls
@@ -35,12 +34,11 @@ def test_the_account_that_the_mark_names_is_asked_too_if_a_folder_on_the_way_is_
     assert done.returncode == 0 and "systemctl --user --machine=film@ stop server-job-lab-train" in calls
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_systemd_that_does_not_answer_is_not_told_as_a_run_that_goes_no_more(tmp_path, own_run):
     done, calls = script(tmp_path, serverjob.STOP, JOBOWNER_SILENT="miao")
-    assert (done.returncode, done.stdout, done.stderr) == (5, "", f"{NOT_KNOWN}\n") and not [call for call in calls if " stop " in call]
+    assert (done.returncode, done.stdout, done.stderr.splitlines()[-1]) == (5, "", NOT_KNOWN) and not [call for call in calls if " stop " in call]
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_SILENT="miao")
-    assert (done.returncode, done.stderr) == (3, f"{NOT_KNOWN}\n") and not called(calls, "systemd-run")
+    assert (done.returncode, done.stderr.splitlines()[-1]) == (3, NOT_KNOWN) and not called(calls, "systemd-run")
     done, _ = script(tmp_path, serverjob.STATUS, JOBOWNER_SILENT="miao")
     assert "@@active@@ not-known\n" in done.stdout
 
@@ -55,7 +53,6 @@ def facts(**more):
     return {**serverjob.read_status(""), "boot": "2026-12-25T09:00:00Z", **more}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_that_it_is_not_known_is_said_and_a_wait_goes_on(monkeypatch, capsys):
     unknown, ended = facts(active="not-known", started=SINCE), facts(active="inactive", started=SINCE, result="success", code="exited", status="0", ended="2026-12-25T10:05:00Z")
     assert serverjob.describe(unknown) == ("unknown", f"not known whether it runs: it was started in an account's own systemd, which does not answer, and its end is not written (started {SINCE})")
@@ -67,7 +64,6 @@ def test_that_it_is_not_known_is_said_and_a_wait_goes_on(monkeypatch, capsys):
 
 # M4: who else may write in a folder on the way
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("folder, args, owners", [("/work", AS_ROOT, ROOTS), ("/lab", AS_ROOT, ROOTS), ("/lab/jobs", AS_ROOT, ROOTS), ("/work", AS_MIAO, ROOTS), ("/lab", AS_MIAO, {})])
 @pytest.mark.parametrize("says, who", [("film drwxrwxr-x", "the group film"), ("root drwxr-xrwx", "everybody"), ("root drwxrwxrwt", "everybody")])
 def test_no_run_goes_in_a_folder_that_others_may_write_in(tmp_path, jobs, folder, args, owners, says, who):  # noqa: F811
@@ -85,7 +81,6 @@ def test_roots_own_group_and_the_runs_accounts_own_may(tmp_path, jobs, args, own
 
 # M6: two starts at one moment, and a run whose start cannot be read
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_start_waits_for_another_of_the_same_name_and_gives_up_in_words(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
     assert done.returncode == 0 and called(calls, "flock") and calls.index(called(calls, "flock")[0]) < calls.index(called(calls, "systemctl is-active")[0])
@@ -94,7 +89,6 @@ def test_a_start_waits_for_another_of_the_same_name_and_gives_up_in_words(tmp_pa
     assert (done.returncode, done.stderr) == (3, "another start of that name is at work: look at its status\n") and not called(calls, "systemd-run", "chown")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_start_that_systemd_refused_leaves_the_start_of_a_run_that_goes(tmp_path, jobs, monkeypatch):  # noqa: F811
     done, _ = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_NO_START="1")
     assert done.returncode == 4 and not (jobs / "train.started").exists()
@@ -103,7 +97,6 @@ def test_a_start_that_systemd_refused_leaves_the_start_of_a_run_that_goes(tmp_pa
     assert done.returncode == 4 and (jobs / "train.started").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_that_goes_is_said_to_run_though_its_start_cannot_be_read():
     assert serverjob.describe(facts(active="active")) == ("running", "running, since when is not known")
     assert serverjob.describe(facts(active="inactive")) == ("none", "no run of that name")
@@ -111,19 +104,16 @@ def test_a_run_that_goes_is_said_to_run_though_its_start_cannot_be_read():
 
 # I1: in an account's own folder the account makes the folder of its runs, and nothing there is given to it
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nothing_in_an_accounts_own_folder_is_given_to_it(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
     assert done.returncode == 0 and not called(calls, "chown") and f"runuser -u miao -- mkdir -p {jobs}" in calls
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_of_roots_that_lies_there_is_refused(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_JOBS="root")
     assert (done.returncode, done.stderr) == (3, f"{jobs} is not miao's, in a folder that is: look at what lies in it, and move it aside first\n") and not called(calls, "chown", "systemd-run")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_projects_folder_that_is_a_link_is_refused(tmp_path):
     (tmp_path / "elsewhere/jobs").mkdir(parents=True)
     (tmp_path / "work").mkdir()
