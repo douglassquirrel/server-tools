@@ -21,6 +21,7 @@ STATE = "data/work/card-queue/state.json"
 CLOSING = [f"syncfs {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", f"syncfs {PLACE}", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
           "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"]
+AGAIN = "end it, and close again, or shut the machine down: once it is off, the drive is locked"
 
 
 @pytest.fixture
@@ -120,17 +121,19 @@ def test_a_job_keeps_it_open_and_is_named(private, capfd):
     stays_open(private, capfd, 'job 7 "scene" (film) runs, job 8 (film) waits: let them end, or close with --when-done or --stop-now')
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("path, group", [(f"{PLACE}/letter.txt", "user.slice"), (f"{TAKES}/one.mp4", "user.slice"), ("/data/work/card-queue/output/7.log", "user.slice")])
 def test_a_program_that_has_a_file_open_there_is_named_though_it_only_reads(private, capfd, path, group):
     private.program(812, "less", path, "0100000", group)
-    stays_open(private, capfd, f"in use by less (812): {path}: end it, and close again")
+    stays_open(private, capfd, f"in use by less (812): {path}: {AGAIN}")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_terminal_that_stands_in_the_drive_is_named(private, capfd):
     (private.root / "proc/813/fd").mkdir(parents=True)
     os.symlink(PLACE, private.root / "proc/813/cwd")
     private.write("proc/813/comm", "bash\n")
-    stays_open(private, capfd, f"in use by bash (813): {PLACE}: end it, and close again")
+    stays_open(private, capfd, f"in use by bash (813): {PLACE}: {AGAIN}")
 
 
 def test_the_logs_and_the_page_are_its_own_business(private, capfd):
@@ -139,6 +142,7 @@ def test_the_logs_and_the_page_are_its_own_business(private, capfd):
     assert close(capfd)[0] == CLOSED
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_service_stopped_before_it_was_refused_is_said(private, capfd):
     services = private.root / "data/work/services"
     services.mkdir()
@@ -146,7 +150,7 @@ def test_a_service_stopped_before_it_was_refused_is_said(private, capfd):
     (services / "talk.conf").chmod(0o600)
     private.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={services}\n")
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
-    stays_open(private, capfd, f"in use by less (812): {PLACE}/letter.txt: end it, and close again (the card's service talk was stopped; card starts it when a job needs it)")
+    stays_open(private, capfd, f"in use by less (812): {PLACE}/letter.txt: {AGAIN} (the card's service talk was stopped; card starts it when a job needs it)")
 
 
 # When done
@@ -204,9 +208,10 @@ def test_stop_now_stops_what_runs_and_what_waits(private, capfd, monkeypatch):
     assert asked == [[True]] and state(private)["reservation"] is None
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_now_stops_no_program_that_is_no_job(private, capfd):
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
-    stays_open(private, capfd, f"in use by less (812): {PLACE}/letter.txt: end it, and close again", "--stop-now")
+    stays_open(private, capfd, f"in use by less (812): {PLACE}/letter.txt: {AGAIN}", "--stop-now")
 
 
 # What was written meanwhile

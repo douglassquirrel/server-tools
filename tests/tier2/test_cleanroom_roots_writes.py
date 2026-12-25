@@ -138,6 +138,7 @@ CLOSED = "c07 is closed and locked: you can unplug it. Restart the machine befor
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("what, why", [(b"OWNER\n", "card.conf line 1: not KEY=value: 'OWNER'"), (b"\xff\xfe", "/data/work/card-queue/card.conf cannot be read: it is not text"),
                                        (None, "there is no card.conf in /data/work/card-queue: write one with a line OWNER=NAME"), ("a link", "/data/work/card-queue/card.conf is a link: put the file itself in its place")])
@@ -148,7 +149,7 @@ def test_a_card_conf_that_cannot_be_used_does_not_keep_the_drive_open(private, c
         path.symlink_to(private.root / "etc/cleanroom.conf")
     elif what is not None:
         path.write_bytes(what)
-    lines, err = close(capfd, *way)
+    lines, err = close(capfd, *way, left=1)          # the drive is closed, but a service of card's may run on, with what it read in memory
     assert err == "" and lines.count(f"{why}: {NOT_ASKED}") == 1 and lines[-1] == CLOSED and unlocked(private) == []
 
 

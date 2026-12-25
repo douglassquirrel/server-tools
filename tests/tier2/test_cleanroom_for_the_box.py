@@ -11,7 +11,7 @@ import threading
 import pytest
 from test_cleanroom_backup import MARK, REAL, backed_up, pair  # noqa: F401
 from test_cleanroom_checks import box, cleanroom, job  # noqa: F401
-from test_cleanroom_close import CLOSED, STATE, close, private, queue  # noqa: F401
+from test_cleanroom_close import AGAIN, CLOSED, STATE, close, private, queue  # noqa: F401
 from test_cleanroom_open import PLACE, calls, opened, ready  # noqa: F401
 from test_cleanroom_second_reading import EARLIER, NOT_ALL, ODD, fault
 from test_cleanroom_stops import stop, unlocked
@@ -65,6 +65,7 @@ def test_a_state_that_is_not_cards_is_told_with_the_way_on(private, capfd, text,
     assert close(capfd, *way)[0][-1] == CLOSED[-1]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("look", ["read_text", "is_file", "is_symlink"])
 def test_a_card_conf_that_the_drive_cannot_read_keeps_no_drive_open(private, capfd, monkeypatch, look):  # noqa: F811
     real = getattr(pathlib.Path, look)
@@ -74,7 +75,7 @@ def test_a_card_conf_that_the_drive_cannot_read_keeps_no_drive_open(private, cap
             raise OSError(errno.EIO, "Input/output error")
         return real(path, *args, **more)
     monkeypatch.setattr(pathlib.Path, look, failing)
-    lines, err = close(capfd)
+    lines, err = close(capfd, left=1)
     assert err == "" and lines.count(f"{QUEUE}/card.conf cannot be read (Input/output error): {NOT_ASKED}") == 1 and lines[-1] == CLOSED[-1]
 
 
@@ -202,6 +203,7 @@ def lock_held(box):  # noqa: F811
 KEEPS = f"card cannot be asked, as flock (812) keeps its lock: {NOT_ASKED}"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",)])
 def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, monkeypatch, way):  # noqa: F811
     slept = []
@@ -211,9 +213,10 @@ def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, mo
     with lock_held(private) as (freed, _):
         lines, err = close(capfd, *way, left=3)
     assert not freed and lines.count(KEEPS) == 1
-    assert err == f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: end it, and close again\n"
+    assert err == f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: {AGAIN}\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(private, capfd, monkeypatch):  # noqa: F811
     with lock_held(private) as (freed, held):
         slept = []
@@ -224,14 +227,16 @@ def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(priv
                 (private.root / "proc/812/fd/3").unlink()
                 fcntl.flock(held, fcntl.LOCK_UN)
         monkeypatch.setattr(cleanroomclose, "sleep", wait)
-        lines, err = close(capfd, "--when-done")
+        lines, err = close(capfd, "--when-done", left=1)
     assert not freed and err == "" and KEEPS in lines and f"waiting for flock (812): {QUEUE}/lock to end; Ctrl-C leaves the drive open" in lines and lines[-1] == CLOSED[-1]
 
 
-def test_a_holder_that_is_not_found_is_said_so(private, capfd):  # noqa: F811
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_holder_that_is_not_found_is_said_so_and_the_closing_is_not_called_well(private, capfd):  # noqa: F811
+    """Card's services may run on, with what they read in memory."""
     with lock_held(private) as (freed, _):
         (private.root / "proc/812/fd/3").unlink()
-        lines, _ = close(capfd)
+        lines, _ = close(capfd, left=1)
     assert not freed and f"card cannot be asked, as another program keeps its lock: {NOT_ASKED}" in lines and lines[-1] == CLOSED[-1]
 
 

@@ -75,11 +75,12 @@ def test_when_done_closes_a_full_drive_once_its_job_has_ended(private, capfd, mo
     assert lines == [NOTES, "job 8 (film) was waiting, and card cannot take it off its queue: it is passed over", "waiting for job 7 (film) to end; Ctrl-C leaves the drive open", *CLOSED]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_now_on_a_full_drive_says_that_the_job_cannot_be_asked_to_stop(private, capfd):  # noqa: F811
     queue(private, job(7, "running"))
     full(private)
     _, err = close(capfd, "--stop-now", left=3)
-    assert err == "cleanroom: c07 stays open: job 7 (film) runs, and card cannot ask it to stop: end it by hand, and close again\n" and "closing" not in marks(private)
+    assert err == "cleanroom: c07 stays open: job 7 (film) runs, and card cannot ask it to stop: end it by hand, and close again, or shut the machine down: once it is off, the drive is locked\n" and "closing" not in marks(private)
 
 
 def test_a_service_is_stopped_on_a_full_drive_and_the_drive_is_locked(private, capfd):  # noqa: F811

@@ -9,7 +9,7 @@ import threading
 import pytest
 from test_cleanroom_backup import backed_up, drives, pair, refused  # noqa: F401
 from test_cleanroom_checks import DRIVE, box, cleanroom, status  # noqa: F401
-from test_cleanroom_close import CLOSED, CLOSING, COPIES, close, cut_off, private  # noqa: F401
+from test_cleanroom_close import AGAIN, CLOSED, CLOSING, COPIES, close, cut_off, private  # noqa: F401
 from test_cleanroom_open import (  # noqa: F401
     HELD,
     PAGE,
@@ -86,12 +86,13 @@ def test_when_the_first_cannot_be_unmounted_the_second_is_closed_and_the_first_i
     assert not any("you can unplug" in line for line in lines) and marks(cut_off)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_both_are_in_use_both_are_named(cut_off, capfd):  # noqa: F811
     cut_off.program(812, "rsync", f"{COPIES}/main/letter.txt", "0100000")
     os.symlink(f"{COPIES}/copy/letter.txt", cut_off.root / "proc/812/fd/4")
     _, err = close(capfd, left=3)
     assert unlocked(cut_off) == ["c07", "c08"]
-    assert err == (f"cleanroom: c07 stays open: in use by rsync (812): {COPIES}/main/letter.txt: end it, and close again; c08 stays open: in use by rsync (812): {COPIES}/copy/letter.txt: end it, and close again: "
+    assert err == (f"cleanroom: c07 stays open: in use by rsync (812): {COPIES}/main/letter.txt: {AGAIN}; c08 stays open: in use by rsync (812): {COPIES}/copy/letter.txt: {AGAIN}: "
                    "do not unplug anything\n")
 
 
@@ -350,9 +351,10 @@ def test_a_page_that_must_not_run_keeps_a_backup_from_being_made(pair, capfd, mo
     assert said in (heard.err if late else heard.out) and unlocked(pair) == [] and (late or calls(pair) == [])
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_close_whose_settings_cannot_be_used_says_what_it_did_not_look_at(private, capfd):  # noqa: F811
     private.write("etc/cleanroom.conf", "nonsense\n")
-    lines, _ = close(capfd)
+    lines, _ = close(capfd, left=1)
     assert lines[0] == "/etc/cleanroom.conf: line 1: not KEY=value: 'nonsense': so card's jobs were not looked at, and none of its services was stopped"
 
 
