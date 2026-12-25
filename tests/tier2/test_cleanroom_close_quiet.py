@@ -21,7 +21,7 @@ def slow(private, monkeypatch):  # noqa: F811
 
     def stand_still(module, name):
         work = getattr(module, name)
-        monkeypatch.setattr(module, name, lambda *args, **more: (said.clear(), said.wait(10), work(*args, **more))[-1])
+        monkeypatch.setattr(module, name, lambda *args, **more: (said.wait(10), work(*args, **more))[-1])   # it says so once: a later call finds it said
     private.stand_still = stand_still
     return private
 
