@@ -120,7 +120,7 @@ def test_a_dry_run_copies_nothing_and_says_what_it_would_do(site, install, tmp_p
         f"server-card: would install server-tools {FIRST[:12]} on gex in {install}/releases/{FIRST[:12]} (current "
         "points nowhere); nothing was copied.\n")
     assert not install.exists()
-    assert len(site.ssh_calls()) == 1
+    assert len(site.ssh_calls()) == 2          # card status first, for the holds
     assert [call[2] for call in git_calls(tmp_path)] == ["rev-parse", "status"]
 
 

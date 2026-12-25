@@ -69,7 +69,7 @@ def test_the_first_install_asks_the_server_what_it_holds_and_then_sends_everythi
     assert capfd.readouterr().out == (
         f"server-card: installed server-tools {OLD} on gex: {install}/current now points to releases/{OLD} "
         "(it pointed nowhere).\n")
-    assert len(site.ssh_calls()) == 2
+    assert len(site.ssh_calls()) == 3          # card status first, for the holds
     assert size(stdin_log) > 300_000
 
 
@@ -260,7 +260,7 @@ def test_a_server_that_cannot_be_reached_for_the_manifest_is_143(site, install, 
 
 def test_a_dry_run_still_asks_the_server_once_and_sends_nothing(site, install, big, stdin_log, capfd):
     assert server_card("install", "--dry-run") == 0
-    assert len(site.ssh_calls()) == 1
+    assert len(site.ssh_calls()) == 2          # card status first, for the holds
     assert size(stdin_log) == 0
 
 

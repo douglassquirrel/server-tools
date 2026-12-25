@@ -207,7 +207,7 @@ def test_a_dry_run_copies_nothing_and_says_where_current_points(site, claw, tmp_
         f"server-card: would install {WHO} {ID} on gex in {folder}/releases/{ID} (current points nowhere); nothing "
         "was copied.\n")
     assert not folder.exists()
-    assert len(site.ssh_calls()) == 1
+    assert len(site.ssh_calls()) == 2          # card status first, for the holds
     assert [call[2] for call in git_calls(tmp_path)] == ["rev-parse", "rev-parse", "status"]
     assert bench(checkout) == 0
     capfd.readouterr()

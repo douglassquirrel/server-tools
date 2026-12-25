@@ -35,13 +35,14 @@ def test_sudo_makes_the_install_through_sudo_and_the_release_is_there(site, inst
     assert os.readlink(install / "current") == f"releases/{FIRST[:12]}"
     assert (install / "releases" / FIRST[:12] / "card").exists()
     calls = sudo_calls(sudo_log)
-    assert len(calls) == len(site.ssh_calls()) >= 2
+    assert len(calls) == len(site.ssh_calls()) - 1 >= 2          # all but card status, which goes as the settings' card line says
     assert all(call[:5] == PREFIX and len(call) == 6 for call in calls)
 
 
 def test_each_call_of_the_install_goes_through_sudo_the_command_the_server_is_given_starts_with_sudo(site, install, sudo_log):
     servercard.main(["install", "--sudo"])
-    assert all(call[-1].startswith("sudo -n env TAR_OPTIONS=--no-same-owner sh -c ") for call in site.ssh_calls())
+    assert site.ssh_calls()[0][-1].endswith("status --json")          # as the card line of the settings says
+    assert all(call[-1].startswith("sudo -n env TAR_OPTIONS=--no-same-owner sh -c ") for call in site.ssh_calls()[1:])
 
 
 def test_a_dry_run_with_sudo_asks_what_current_points_to_through_sudo_and_copies_nothing(site, install, sudo_log, capfd):

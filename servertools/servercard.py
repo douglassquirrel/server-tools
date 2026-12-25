@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servercardbundle, servercarddelta, servercardheld, servercardlink, servers  # noqa: F401
+from servertools import servercardbundle, servercarddelta, servercardheld, servercardlink, servers
 from servertools.cardbase import format_name_list
 
 CHECKOUT = Path(__file__).resolve().parent.parent
@@ -82,9 +82,10 @@ def server_for(args):
 
 
 def parse_install_args(arguments):
-    """Parse install arguments; return (dry_run, ref, who, checkout, sudo). Raise Refused on error."""
+    """Parse install arguments; return (dry_run, ref, who, checkout, sudo, although_held). Raise Refused on error."""
     dry_run = False
     sudo = False
+    although_held = False
     values = {"--commit": None, "--who": None, "--checkout": None}
     i = 0
     while i < len(arguments):
@@ -99,6 +100,13 @@ def parse_install_args(arguments):
                 raise Refused(INSTALL_USAGE, 2)
             sudo = True
             i += 1
+        elif arg == "--although-held":
+            if although_held:
+                raise Refused(INSTALL_USAGE, 2)
+            although_held = True
+            i += 1
+        elif "=" in arg and arg.split("=", 1)[0] == "--although-held":
+            raise Refused(INSTALL_USAGE, 2)
         elif arg in values:
             if values[arg] is not None:
                 raise Refused(INSTALL_USAGE, 2)
@@ -116,7 +124,7 @@ def parse_install_args(arguments):
     who, checkout = values["--who"], values["--checkout"]
     if (who is None) != (checkout is None):
         raise Refused(INSTALL_USAGE, 2)
-    return dry_run, values["--commit"], who, checkout, sudo
+    return dry_run, values["--commit"], who, checkout, sudo, although_held
 
 
 def get_commit(checkout, ref=None, own=False):
@@ -348,7 +356,7 @@ def setup_project(name, server, who, checkout_arg):
 
 def install(settings, name, server, args):
     """Install this checkout onto the server, or raise Refused."""
-    dry_run, ref, who, checkout_arg, sudo = parse_install_args(args.arguments)
+    dry_run, ref, who, checkout_arg, sudo, although_held = parse_install_args(args.arguments)
     if who is None:
         projects = get_projects_folder(name, server)
         base = projects + "/server-tools"
@@ -362,6 +370,9 @@ def install(settings, name, server, args):
     elif who is None:
         paths = paths_at(checkout, commit, paths)
     id_ = commit[:12]
+    words = servercardheld.look(settings, server, name, although_held, dry_run)
+    if words:
+        raise Refused(words, 144)
     if dry_run:
         return do_dry_run(settings, server, name, base, id_, project, sudo)
     archive = make_archive(checkout, commit, paths)

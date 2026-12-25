@@ -8,7 +8,6 @@ from conftest import FIRST, set_setting
 
 from servertools import servercard
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ID = FIRST[:12]
 
 
@@ -35,14 +34,12 @@ def nothing_sent(site, install):
     return not (install / "releases").exists() and not any("mkdir" in call[-1] for call in site.ssh_calls())
 
 
-@WAITS
 def test_an_install_stops_at_a_hold_before_anything_is_sent(site, install, held, capfd):
     assert server_card("install") == 144
     assert capfd.readouterr().err == f"{held}. Wait for its end, or ask film; to install all the same: --although-held. Nothing was installed\n"
     assert nothing_sent(site, install)
 
 
-@WAITS
 def test_every_hold_is_named_and_everybody_to_ask(site, install, capfd):
     times = stand(site, ("film", "the third film"), ("lab", "a $(measurement) of \"Zoë's\""))
     assert server_card("install") == 144
@@ -50,14 +47,12 @@ def test_every_hold_is_named_and_everybody_to_ask(site, install, capfd):
                                       "Wait for their end, or ask film and lab; to install all the same: --although-held. Nothing was installed\n")
 
 
-@WAITS
 def test_although_held_it_installs_and_still_says_the_hold(site, install, held, capfd):
     assert server_card("install", "--although-held") == 0
     assert capfd.readouterr().err == f"{held}. Going on all the same, as told.\n"
     assert os.readlink(install / "current") == f"releases/{ID}"
 
 
-@WAITS
 def test_a_dry_run_says_the_hold_too(site, install, held, capfd):
     assert server_card("install", "--dry-run") == 0
     heard = capfd.readouterr()
@@ -65,7 +60,6 @@ def test_a_dry_run_says_the_hold_too(site, install, held, capfd):
     assert nothing_sent(site, install)
 
 
-@WAITS
 def test_another_projects_install_stops_too(site, claw, held, capfd):
     checkout, projects = claw
     assert server_card("install", "--who", "bench", "--checkout", str(checkout)) == 144
@@ -77,7 +71,6 @@ def test_with_no_hold_nothing_is_said_of_it(site, install, capfd):
     assert capfd.readouterr().err == ""
 
 
-@WAITS
 @pytest.mark.parametrize("answer, why", [
     ('echo \'{"running": null}\'', "its card is older than holds"),
     ("echo 'card: no folder' >&2; exit 120", "card status there ended with exit 120"),
@@ -94,7 +87,6 @@ def test_where_it_cannot_be_told_that_is_said_and_the_install_goes_on(site, inst
     assert os.readlink(install / "current") == f"releases/{ID}"
 
 
-@WAITS
 def test_a_server_that_cannot_be_reached_is_said_as_before(site, install, capfd):
     site.ssh_fails.write_text("255\n", encoding="utf-8")
     assert server_card("install", "--although-held") == 143
@@ -107,7 +99,6 @@ def test_the_flag_is_given_once_and_takes_nothing(site, install, capfd, words):
     assert capfd.readouterr().err == f"{servercard.INSTALL_USAGE}\n" and "[--although-held]" in servercard.INSTALL_USAGE
 
 
-@WAITS
 def test_a_hold_is_written_from_the_mac_too(site, install, capfd):
     assert server_card("hold", "--who", "film", "--for", "1h", "Zoë's $film") == 0
     assert server_card("status") == 0

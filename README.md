@@ -680,6 +680,34 @@ card: reserved for film until 14:16Z. Nothing is running.
 With nothing loaded it says `card: nothing is loaded: the card is free.` (exit 0). With no `SERVICES` line in card.conf it refuses (121):
 card knows no service.
 
+### card hold
+
+```
+card [--dir DIR] hold --who NAME --for DURATION "WHAT IS BEING DONE"
+card [--dir DIR] hold --renew N --for DURATION --who NAME
+card [--dir DIR] hold --end N --who NAME
+```
+
+Says that a piece of work is being done on this server, though the card may be empty just now: a film between two of its pictures, a measurement. **It reserves nothing:** jobs run as usual. `status` shows it, and an install
+stops at it: `server-card install` (144) and `card install-release` (132) refuse while one stands, unless `--although-held` is given. **Everybody who reads the status sees the words, so no client's name and nothing private.**
+
+- `--for`: at most 24h. It ends by itself then, whatever became of whoever wrote it; `--renew` gives it a new time, counted from now; `--end` ends it.
+- Several may stand at once, each with a number that is never used again. Another name's cannot be ended or renewed (121), nor one that is over (121).
+- WHAT is 1 to 200 characters, put on one line; it is shown, never run.
+- An install that cannot tell whether one stands (an older card on the server, or none) says so and goes on.
+
+```
+$ card hold --who film --for 8h "the third film"
+card: hold 1: film until 16:00Z: the third film. It reserves nothing: jobs run as usual. It ends by itself then; sooner with: card hold --end 1 --who film
+$ card status
+Work going on: hold 1, film, since 08:00Z until 16:00Z: the third film
+Reserved: no.
+$ card hold --end 1 --who film
+card: hold 1 (film: the third film) is ended.
+```
+
+In `status --json` the list is `holds`, always there: a card that is older has none.
+
 ### card install-release
 
 ```
@@ -919,7 +947,7 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 ### server-card install
 
 ```
-server-card [--settings FILE] [--server NAME] install [--commit REF] [--sudo] [--dry-run]
+server-card [--settings FILE] [--server NAME] install [--commit REF] [--sudo] [--although-held] [--dry-run]
 server-card [--settings FILE] [--server NAME] install --who PROJECT --checkout FOLDER [--commit REF] [--dry-run]
 ```
 
@@ -2413,6 +2441,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **new: `card hold`** (in-house-tools' request): a line in `card status` that says that a piece of work is being done on the server, though the card may be empty just now; it reserves nothing. **`server-card install` and `card install-release` stop at it,** for every project, unless `--although-held` is given: put one up before a long piece of work with gaps in it, and end it after.
 - 25 December 2026: **a planned server stop comes with nobody using `card`.** `card stop-after` looked only when card's state changed: when a reservation ran out by the clock and nobody used card after it, the rented server ran on, and `status` went on saying that it would stop. Now `stop-after` starts a small helper that looks once a minute until the plan is over. **A stop planned with an older release has none:** `status` says so then; cancel it and plan it again. Also: `vmiao-server` and `ning-server` read a reservation that waits for the running job (`reserved for ana once job 7 ends`), where they said that card could not be asked; `stop --unattended` is refused when the settings have no `card` line; `after-job --stop` stops nothing when `who` fails.
 - 25 December 2026: **`cleanroom`: only one at a time, and nothing left unsaid at its edges.** Two `open`s at the same moment could show one client's files in the other's session: now a second `open`, `close`, `backup` or `work-backup` is refused while one is at work. A stop during the leak check no longer cuts it off unsaid; when one of two open drives cannot be closed, the other is, and both are named; Ctrl-D at `backup`'s question left both drives unlocked with a Python trace; a drive that somebody unlocked under another name is named; one that was pulled out and put back in is no longer called "closed and locked", as if nothing were lost. **`status` says "only half open"** where the opening was cut off after `/data/work` was made read-only. **New line at `open`:** `beside the drive, as added with no condition on one: ...` names each program of `server-boot`'s that runs beside a private drive: see whether each may. **For a page of `server-boot`'s use `PAGE=WHO/NAME`, never its file.** `backup` looks at the `PAGE` lines too; and `close` says so when it cannot use `/etc/cleanroom.conf`, for instance on an older release that does not know a line in it.
 - 25 December 2026: **`which-drive` on Linux takes a yes away from a BitLocker disk,** from one with a part whose kind Linux cannot tell, and from an empty one: until now it said "may be erased" of them.
