@@ -9,6 +9,7 @@ from servertools import leakcheck
 
 DRIVE = "80 49 252:9 / /mnt/client/c07 rw shared:95 - ext4 /dev/mapper/c07 rw\n"
 READ = '9 openat(AT_FDCWD</>, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3</etc/ld.so.cache>\n'        # how every real record begins
+WAIT = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WROTE = '9 openat(AT_FDCWD</>, "{0}", O_WRONLY|O_CREAT, 0666) = 3<{0}>\n'
 
 
@@ -17,6 +18,8 @@ def watched(machine):  # noqa: F811
     """The machine with a private drive open, and nothing written yet."""
     machine.mounts(ROOT + OTHERS + DRIVE)
     (machine.root / "mnt/client/c07").mkdir(parents=True)
+    for device in ("null", "nvidia0"):
+        os.symlink("/dev/null", machine.root / "dev" / device)          # a character device, as /dev has them
     machine.trace = lambda *paths, more="": (machine.folder / "trace").write_text(READ + "".join(WROTE.format(path) for path in paths) + more, encoding="utf-8")
     machine.trace()
     return machine
@@ -76,11 +79,12 @@ def test_a_folder_made_through_a_link_counts_where_it_really_is(watched, capfd):
     assert said(capfd)[0][0] == "leak-check: NOT OK: /tmp/d: in memory"
 
 
+@WAIT
 def test_what_a_sandbox_wrote_is_not_known_to_be_on_the_drive(watched, capfd):
     watched.trace("/mnt/client/c07/a", more="9 unshare(CLONE_NEWNS) = 0\n" + WROTE.format("/work/b") + WROTE.format("/mnt/client/c07/c"))
     assert watch() == 3
     assert said(capfd)[0] == ["leak-check: NOT KNOWN: /work/b: written in a sandbox, whose folders are its own",
-                              "leak-check: watch NOT complete: 1 path of a sandbox may lie anywhere on this machine; the others are in /mnt/client/c07"]
+                              "leak-check: watch NOT complete: 1 path may lie anywhere on this machine; the others are in /mnt/client/c07"]
 
 
 def test_the_command_has_its_own_output_and_its_words_are_passed_as_they_are(watched, capfd):
@@ -152,6 +156,72 @@ def test_the_help_names_it(capfd):
     assert leakcheck.main(["--help"]) == 0
     out = capfd.readouterr().out
     assert "leak-check watch --only-in FOLDER [--only-in FOLDER]... -- COMMAND" in out and "watch: the command wrote elsewhere" in out
+
+
+# Gardener's Request 25
+
+URING = "used io_uring, through which it can write files that strace does not see"
+
+
+@WAIT
+def test_a_name_with_no_folder_is_on_the_drive_when_the_command_was_started_there(watched, capfd, monkeypatch):
+    monkeypatch.chdir(watched.root / "mnt/client/c07")
+    watched.trace(more='9 mkdir("clips", 0777) = 0\n9 rename("clips", "films") = 0\n')
+    assert watch() == 0
+    assert said(capfd)[0] == ["leak-check: watch passed: all 2 paths that the command wrote are in /mnt/client/c07"]
+
+
+@WAIT
+def test_a_name_with_no_folder_is_elsewhere_when_the_command_was_started_elsewhere(watched, capfd, monkeypatch):
+    monkeypatch.chdir(watched.root / "tmp")
+    watched.trace(more='9 mkdir("mnt/client/c07/clips", 0777) = 0\n')
+    assert watch() == 1
+    assert said(capfd)[0][0] == "leak-check: NOT OK: /tmp/mnt/client/c07/clips: in memory"
+
+
+@WAIT
+def test_a_name_whose_folder_is_not_known_is_never_a_pass(watched, capfd):
+    watched.trace(more='9 fchdir(5) = 0\n9 mkdir("clips", 0777) = 0\n')
+    assert watch() == 3
+    assert said(capfd)[0] == ["leak-check: NOT KNOWN: clips: written in a folder that is not known",
+                              "leak-check: watch NOT complete: 1 path may lie anywhere on this machine; the others are in /mnt/client/c07"]
+
+
+@WAIT
+def test_a_folder_that_is_gone_is_refused_to_start_in(watched, capfd, monkeypatch):
+    def gone():
+        raise FileNotFoundError(2, "No such file or directory")
+    monkeypatch.setattr(os, "getcwd", gone)
+    refused(capfd, watch(), "the folder you are in is not there any more: go to another one")
+
+
+@WAIT
+def test_strace_is_asked_for_the_numbers_as_it_sees_them_itself(watched, capfd):
+    watch()
+    args = (watched.folder / "strace.args").read_text(encoding="utf-8").splitlines()
+    followed = next(arg for arg in args if arg.startswith("trace=")).partition("=")[2].split(",")
+    assert "--pidns-translation" in args[:args.index("--")] and {"chdir", "fchdir", "io_uring_setup"} <= set(followed)
+
+
+@WAIT
+def test_a_command_that_used_io_uring_is_never_a_pass(watched, capfd):
+    ring = "9 io_uring_setup(8, {flags=0, sq_entries=8}) = 5<anon_inode:[io_uring]>\n"
+    watched.trace("/mnt/client/c07/a", more=ring)
+    assert watch() == 3
+    assert said(capfd)[0] == [f"leak-check: watch NOT complete: the command {URING}"]
+    watched.trace("/tmp/x", more=ring)
+    assert watch() == 1
+    assert said(capfd)[0][:2] == ["leak-check: NOT OK: /tmp/x: in memory", f"leak-check: to note: the command {URING}"]
+
+
+@WAIT
+@pytest.mark.parametrize("path, where", [("/dev/words", "in memory"), ("/dev/gone", "in memory"), ("/dev/sda", "the disk itself")])
+def test_what_is_written_in_dev_and_is_no_character_device_is_named(watched, capfd, monkeypatch, path, where):
+    watched.write("dev/words", "x")
+    monkeypatch.setattr(leakcheck, "is_disk", lambda path: path == "/dev/sda")
+    watched.trace(path, "/dev/null")
+    assert watch() == 1
+    assert said(capfd)[0] == [f"leak-check: NOT OK: {path}: {where}", "leak-check: watch NOT passed: the command wrote 1 path that is not in /mnt/client/c07"]
 
 
 def test_the_stand_in_is_a_file_that_runs(watched):
