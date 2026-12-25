@@ -222,6 +222,8 @@ def sum_uses(uses, since):
     by = {}
     seen_jobs = set()
     for use in uses:
+        if use.get("lost"):
+            continue
         start = use["from"] if since is None else max(use["from"], since)
         if use["to"] <= start:
             continue
@@ -238,24 +240,55 @@ def sum_uses(uses, since):
     return by
 
 
+def lost_jobs(uses, since):
+    """The lost uses as a list of {"id": ..., "who": ...}, each job once, in the order of the log."""
+    out = []
+    seen_ids = set()
+    for use in uses:
+        if not use.get("lost"):
+            continue
+        if since is not None and use["to"] <= since:
+            continue
+        jid = use["id"]
+        if jid in seen_ids:
+            continue
+        seen_ids.add(jid)
+        out.append({"id": jid, "who": use["who"]})
+    return out
+
+
+def _say_lost(lost):
+    """The line that names the lost jobs; nothing when there is none."""
+    if lost:
+        whose = "its" if len(lost) == 1 else "their"
+        print(f"Not counted, as {whose} end is not known: " + ", ".join(f"job {job['id']} ({job['who']})" for job in lost))
+
+
+def _since(args):
+    """Read --since from args, raising CardError if invalid."""
+    if args.since is None:
+        return None
+    try:
+        return calendar.timegm(time.strptime(args.since, "%Y-%m-%d"))
+    except ValueError:
+        raise CardError(f"card: --since '{args.since}' is not a date: give it as YYYY-MM-DD, "
+                        "such as 2026-12-07", 2) from None
+
+
 def command_usage(folder, args, clock):
     """card usage: the card's finished use, summed by name, from the log of use. Reads only."""
-    since = None
-    if args.since is not None:
-        try:
-            since = calendar.timegm(time.strptime(args.since, "%Y-%m-%d"))
-        except ValueError:
-            raise CardError(f"card: --since '{args.since}' is not a date: give it as YYYY-MM-DD, "
-                            "such as 2026-12-07", 2) from None
+    since = _since(args)
     path = folder.path / "usage.log"
     uses = ([json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             if path.exists() else [])
     by = sum_uses(uses, since)
+    lost = lost_jobs(uses, since)
     if args.json:
-        print(json.dumps({"since": args.since, "by": by}))
+        print(json.dumps({"since": args.since, "by": by, "lost": lost}))
         return 0
     if not by:
         print("No use of the card recorded yet.")
+        _say_lost(lost)
         return 0
     print(f"Use of the card{f' since {args.since}' if args.since else ''}, finished jobs and "
           "reservations:")
@@ -263,4 +296,5 @@ def command_usage(folder, args, clock):
         sums = by[who]
         print(f"  {who}: jobs {format_duration(sums['jobs'])} ({sums['job_count']}), reserved "
               f"{format_duration(sums['reserved'])} ({sums['reservation_count']})")
+    _say_lost(lost)
     return 0

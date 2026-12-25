@@ -29,7 +29,6 @@ def test_the_line_of_a_job_that_ended_does_not(clock, folder):
     assert "lost" not in line
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_names_a_lost_job_and_counts_none_of_its_time(clock, folder, capsys):
     write_usage(folder, LOST, ENDED, {**LOST, "id": 9, "who": "voices"})
     assert usage(clock, folder) == 0
@@ -38,7 +37,6 @@ def test_usage_names_a_lost_job_and_counts_none_of_its_time(clock, folder, capsy
                                        "Not counted, as their end is not known: job 5 (film), job 9 (voices)\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_with_only_a_lost_job_names_it(clock, folder, capsys):
     write_usage(folder, LOST)
     assert usage(clock, folder) == 0
@@ -51,7 +49,6 @@ def test_usage_since_names_a_lost_job_only_if_its_line_ends_after_that(clock, fo
     assert "Not counted" not in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_as_json_names_the_lost_jobs(clock, folder, capsys):
     write_usage(folder, LOST, LOST, ENDED)
     assert usage(clock, folder, "--json") == 0
@@ -59,7 +56,6 @@ def test_usage_as_json_names_the_lost_jobs(clock, folder, capsys):
     assert (said["by"]["film"]["jobs"], said["by"]["film"]["job_count"], said["lost"]) == (600, 1, [{"id": 5, "who": "film"}])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_as_json_says_that_none_was_lost(clock, folder, capsys):
     write_usage(folder, ENDED)
     usage(clock, folder, "--json")

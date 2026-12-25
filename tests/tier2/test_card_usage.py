@@ -86,7 +86,6 @@ def test_usage_since_a_date_counts_only_the_time_after_it(clock, folder, capsys)
         "  film: jobs 8h30m (1), reserved 0s (0)\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_as_json(clock, folder, capsys):
     write_usage(folder, {"kind": "reservation", "who": "film", "from": START, "to": START + 60})
     card_main(clock, "--dir", str(folder), "usage", "--json")
