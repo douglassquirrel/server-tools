@@ -53,7 +53,7 @@ def test_a_folder_with_no_release_in_it_is_the_accounts_as_before(start, there):
 
 def script(tmp_path, text, *args, **more):
     """One of server-job's scripts, run as if by root; how it ended, and what the stand-ins were called with."""
-    env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log"), **more}
+    env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log"), "XDG_RUNTIME_DIR": str(tmp_path), **more}
     done = subprocess.run(["sh", "-s", "lab", "train", *args], input=text.replace("/data/work", str(tmp_path / "work")).replace("/run/server-job-", f"{tmp_path}/lock-"), env=env, capture_output=True, text=True, check=False)
     return done, (tmp_path / "log").read_text(encoding="utf-8").splitlines()
 

@@ -10,7 +10,7 @@ from servertools import serverjob, serverjobwait
 
 SINCE = "2026-12-25T10:00:00Z"
 TWO = {"JOBOWNER_TOP": "film", "JOBOWNER_JOBS": "miao"}          # the project's folder is film's, the runs' miao's
-NOT_KNOWN = "whether a run of that name goes is not known: it was started in an account's own systemd, which does not answer"
+NOT_KNOWN = "whether a run of that name goes is not known: the systemd that it was started in does not answer"
 
 
 @pytest.fixture
@@ -34,6 +34,7 @@ def test_the_account_that_the_mark_names_is_asked_too_if_a_folder_on_the_way_is_
     assert done.returncode == 0 and "systemctl --user --machine=film@ stop server-job-lab-train" in calls
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_systemd_that_does_not_answer_is_not_told_as_a_run_that_goes_no_more(tmp_path, own_run):
     done, calls = script(tmp_path, serverjob.STOP, JOBOWNER_SILENT="miao")
     assert (done.returncode, done.stdout, done.stderr.splitlines()[-1]) == (5, "", NOT_KNOWN) and not [call for call in calls if " stop " in call]
@@ -53,9 +54,10 @@ def facts(**more):
     return {**serverjob.read_status(""), "boot": "2026-12-25T09:00:00Z", **more}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_that_it_is_not_known_is_said_and_a_wait_goes_on(monkeypatch, capsys):
     unknown, ended = facts(active="not-known", started=SINCE), facts(active="inactive", started=SINCE, result="success", code="exited", status="0", ended="2026-12-25T10:05:00Z")
-    assert serverjob.describe(unknown) == ("unknown", f"not known whether it runs: it was started in an account's own systemd, which does not answer, and its end is not written (started {SINCE})")
+    assert serverjob.describe(unknown) == ("unknown", f"not known whether it runs: the systemd that it was started in does not answer, and its end is not written (started {SINCE})")
     answers = [unknown, unknown, ended]
     monkeypatch.setattr(serverjob, "read_run", lambda *_args: answers.pop(0))
     assert serverjobwait.wait({}, {}, "gex", "lab", "train", sleep=lambda _seconds: None) == 0
@@ -81,12 +83,13 @@ def test_roots_own_group_and_the_runs_accounts_own_may(tmp_path, jobs, args, own
 
 # M6: two starts at one moment, and a run whose start cannot be read
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_start_waits_for_another_of_the_same_name_and_gives_up_in_words(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
     assert done.returncode == 0 and called(calls, "flock") and calls.index(called(calls, "flock")[0]) < calls.index(called(calls, "systemctl is-active")[0])
     (tmp_path / "log").unlink()
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_LOCKED="1")
-    assert (done.returncode, done.stderr) == (3, "another start of that name is at work: look at its status\n") and not called(calls, "systemd-run", "chown")
+    assert (done.returncode, done.stderr) == (3, "another start of that name is at work: look at its status; if that shows none, see who holds the lock: sudo lslocks | grep server-job\n") and not called(calls, "systemd-run", "chown")
 
 
 def test_a_start_that_systemd_refused_leaves_the_start_of_a_run_that_goes(tmp_path, jobs, monkeypatch):  # noqa: F811
