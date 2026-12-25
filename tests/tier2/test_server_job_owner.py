@@ -170,5 +170,5 @@ def test_a_stop_that_systemd_refuses_gives_the_line_to_stop_it_by_hand(tmp_path,
 
 def test_a_stop_of_a_run_in_an_accounts_own_systemd_gives_that_line(tmp_path, jobs):
     (jobs / "train.user-unit").write_text("miao\n", encoding="utf-8")
-    done, _ = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1", JOBOWNER_STOP_FAILS="1")
+    done, _ = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="own", JOBOWNER_STOP_FAILS="1")
     assert done.stdout.splitlines()[-1] == "@@by-hand@@ sudo systemctl --user --machine=miao@ stop server-job-lab-train"
