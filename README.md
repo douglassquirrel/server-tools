@@ -487,6 +487,16 @@ if there is nothing to tell.
 
 The helper has a systemd scope of its own where `card` runs as root, or with `SCOPE=user`; so a stop that is planned from inside a `server-job` outlives that job. Elsewhere it ends with the job's unit, and `status` says that it is gone.
 
+**Whom `SHUTDOWN` and `SHUTDOWN_CANCEL` run as.** An account that uses `card` runs them as itself. When root uses `card`, they run as the account that `card.conf` is of, never as root from a file that an account may write: whoever writes
+that file would be root. `stop-after` then says so. That account must be allowed to stop the server, for instance with `SHUTDOWN=sudo -n shutdown -h +10`, `SHUTDOWN_CANCEL=sudo -n shutdown -c` and a rule of root's in `/etc/sudoers.d` (checked with `visudo -c`):
+
+```
+miao ALL=(root) NOPASSWD: /usr/sbin/shutdown -h +10, /usr/sbin/shutdown -c
+```
+
+Root runs them as root only where `card.conf` and its folder are root's alone; a file of root's that another account could change or replace is refused (134). Each has a minute: one that does not end is ended, and has failed. What it leaves
+behind in the background goes on.
+
 `card` does not check anyone's OK for the stop: on the Mac, `vmiao-server stop-after` asks for it
 and then runs this. It is bookkeeping, not a lock. Without `SHUTDOWN` in `card.conf`, it is
 refused.
@@ -2420,7 +2430,7 @@ run stopped before its end; `ning-server --help` lists them.
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`); `log`, `wait --output`: the job's kept output cannot be read | run card as the user that owns the queue folder, or ask that user |
 | 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, there is no release to go back to, or a private drive is open: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
-| 134 | `run`: refused, because root called card against a queue folder that belongs to another user (the account `miao`): a job started by root would run as root and leave root's files in that user's folders; nothing was queued (21 December 2026) | run card as that user: `sudo -n -u miao card run ...`, or from the Mac `server-card --run-as miao run ...` |
+| 134 | `run`: refused, because root called card against a queue folder that belongs to another user (the account `miao`): a job started by root would run as root and leave root's files in that user's folders; nothing was queued (21 December 2026). `stop-after`: root called it, and `card.conf` is root's but another account could change or replace it; no stop is planned | run card as that user: `sudo -n -u miao card run ...`, or from the Mac `server-card --run-as miao run ...`; give `card.conf` to the queue's account, or make it and its folder root's alone |
 | 135 | `run`: the job was idle (its own `--idle-check` said so) and was stopped for a waiting job; it is not put back (23 December 2026) | nothing: what the job served starts it again when it is next wanted |
 | 136 | `run --uses`, `run --keeps`, `services --check`: the service named is not offered on this machine: its file is right, but nothing is at its `ONLY_WHERE` path; nothing was queued, stopped or started (23 December 2026) | use a service that is offered (`card services`), or put what the path names on this machine |
 
@@ -2490,6 +2500,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 22 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **safety: when root uses `card`, `SHUTDOWN` and `SHUTDOWN_CANCEL` run as the account that `card.conf` is of,** no longer as root: before, whoever could write that file could have root run anything, at the planned stop. **To do before the next `stop-after` on a server whose `card.conf` is an account's:** let that account stop the server (`SHUTDOWN=sudo -n shutdown -h +10` and a sudo rule: see "card stop-after and cancel-stop"), or the stop fails, which `status` says, and the server runs on. Until this release is on a server where an account may write `card.conf`, use neither `stop-after` nor `cancel-stop` as root there. Both commands now have a minute to end.
 - 25 December 2026: **`server-setup update` no longer takes a read that failed on the server for "nothing to update"** (it ended with 0): it says that the read failed, and ends with 220. **Every verb of `server-setup`** says so in words when ssh cannot be started, or when the server's answer is no text; before, both ended in a fault of its own. Where something was changed before, the message says what (`update`: put the hold back, and run it again).
 - 25 December 2026: **a planned server stop that fails, lapses or meets a restart is told, and not forgotten.** Before, a `SHUTDOWN` that failed once ended the plan with nobody told, and the rented server ran on; a full disk ended the helper for good; and a plan from before a restart could stop the server under whoever used it next. Now it is tried again until the plan's time, and `card status` says what became of it (`stop_over` in `--json` is new; `stop_after` may have `failed`). **Once the stop is asked for, `card run` refuses (121).** `cancel-stop` keeps the plan if `SHUTDOWN_CANCEL` fails. `vmiao-server stop-after` no longer says "nothing is planned" when the answer was lost.
 - 25 December 2026: **`server-boot --here status` says what else a program was added with** (`--env`, `--stop-wait`, `--log-group` and the conditions), as it is typed: whoever took a program away and added it again lost those without a word. Until this release is on a machine, look with `systemctl cat server-boot-WHO.NAME` before a `remove`.

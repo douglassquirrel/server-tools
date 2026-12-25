@@ -35,7 +35,6 @@ def as_root(monkeypatch):
     return started
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_root_runs_an_accounts_shutdown_as_that_account(clock, folder, shutdown, stand_in_process, capsys, as_root):  # noqa: F811
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     as_root.clear()
@@ -54,14 +53,12 @@ def test_root_runs_an_accounts_shutdown_as_that_account(clock, folder, shutdown,
     assert len(as_root) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_by_root_says_whom_it_would_run_as(clock, folder, shutdown, stand_in_process, capsys, as_root):  # noqa: F811
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     assert card(clock, folder, "stop-after", "5", "--who", "lab", "--dry-run") == 0
     assert f"card: SHUTDOWN will run as {ME.pw_name}, whose card.conf this is, not as root" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_root_runs_its_own_shutdown_as_itself(clock, folder, shutdown, stand_in_process, capsys, as_root, monkeypatch):  # noqa: F811
     monkeypatch.setattr(stop_command(), "not_roots", lambda paths: None)
     planned(clock, folder, stand_in_process)
@@ -90,7 +87,6 @@ WHY = ("card.conf is root's, but another account could change it or put another 
        "of, or make the file and its folder root's alone")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_after_refuses_a_file_of_roots_that_another_could_change(clock, folder, shutdown, stand_in_process, capsys, as_root, roots_file_in_an_accounts_folder):  # noqa: F811
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     for more in ([], ["--dry-run"]):
@@ -100,7 +96,6 @@ def test_stop_after_refuses_a_file_of_roots_that_another_could_change(clock, fol
     assert read_state(folder).get("stop_after") is None and calls(shutdown) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_is_due_is_not_asked_from_a_file_of_roots_that_another_could_change(clock, folder, shutdown, stand_in_process, capsys, as_root, monkeypatch):  # noqa: F811
     planned(clock, folder, stand_in_process)
     monkeypatch.setattr(stop_command(), "owner_of", lambda path: 0)   # changed since the plan was made
@@ -110,7 +105,6 @@ def test_a_stop_that_is_due_is_not_asked_from_a_file_of_roots_that_another_could
 
 # for how long at most: it runs under card's lock
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_that_does_not_end_is_ended_and_has_failed(clock, folder, stand_in_process, capsys, monkeypatch):
     monkeypatch.setattr(stop_command(), "LIMIT", 0.3)
     new_conf(folder, "SHUTDOWN=/bin/sleep 20")
@@ -121,7 +115,6 @@ def test_a_shutdown_that_does_not_end_is_ended_and_has_failed(clock, folder, sta
     assert read_state(folder)["stop_after"]["failed"]["why"] == "SHUTDOWN did not end within 0.3 seconds, so it is not known whether the server stops"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_that_leaves_a_program_behind_does_not_hold_card(clock, folder, stand_in_process, capsys):
     new_conf(folder, "SHUTDOWN=/bin/sh -c 'sleep 8 & echo on its way'")
     planned(clock, folder, stand_in_process)
@@ -131,7 +124,6 @@ def test_a_shutdown_that_leaves_a_program_behind_does_not_hold_card(clock, folde
     assert "as planned after job 5: on its way\n" in capsys.readouterr().err and read_state(folder)["stop_after"]["shutdown_at"] == START
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_words_of_shutdown_that_are_no_text_do_not_end_the_helper(clock, folder, stand_in_process, capsys):
     new_conf(folder, "SHUTDOWN=/usr/bin/printf 'caf\\351\\n'")
     planned(clock, folder, stand_in_process)
@@ -140,7 +132,6 @@ def test_words_of_shutdown_that_are_no_text_do_not_end_the_helper(clock, folder,
     assert "caf\ufffd" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_cancel_that_does_not_end_keeps_the_plan(clock, folder, stand_in_process, capsys, monkeypatch):
     monkeypatch.setattr(stop_command(), "LIMIT", 0.3)
     new_conf(folder, "SHUTDOWN=/usr/bin/true", "SHUTDOWN_CANCEL=/bin/sleep 20")

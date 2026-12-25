@@ -10,7 +10,6 @@ from servertools.cardbase import (
     CardError,
     clock_time,
     format_name_list,
-    run_setting,
     stop_signal,
 )
 from servertools.cardload import running_user, user_runtime_dir
@@ -27,6 +26,7 @@ from servertools.cardstate import (
     still_here,
     stop_is_due,
 )
+from servertools.cardstopcommand import run_stop_command, runs_as
 
 CARD = Path(__file__).resolve().parents[1] / "card"
 LOOK_EVERY = 60          # seconds
@@ -111,12 +111,13 @@ def command_stop_after(folder, args, clock):
     if not folder.conf.get("SHUTDOWN"):
         raise CardError("card: card.conf has no SHUTDOWN: add a line SHUTDOWN=THE COMMAND THAT STOPS THE SERVER "
                         "(such as shutdown -h +10)", 121)
+    account = _whom_it_runs_as(folder)
     now = clock.now()
     until = now + args.within
     if args.dry_run:
         job = planned_job(looking(folder, now), args.job)
         print(f"card: would stop the server after {label(job)} ends and the card is empty, until "
-              f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}")
+              f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}{account}")
         return 0
     with folder.changing(now) as state:
         job = planned_job(state, args.job)
@@ -126,8 +127,20 @@ def command_stop_after(folder, args, clock):
             raise CardError(f"card: the helper that looks for the stop could not be started ({error.strerror}): no stop is planned", 126) from None
         state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None, "looker": helper, "boot": cardstate.boot_id()}
         state["stop_over"] = None        # what status told of the plan before
-    print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.")
+    print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.{account}")
     return 0
+
+
+def _whom_it_runs_as(folder):
+    """A line about whom SHUTDOWN will run as, where that is not whoever plans the stop; "" where it is. A CardError if nobody can say whose it is."""
+    try:
+        account = runs_as(folder)
+    except CardError as error:
+        raise CardError(f"{error.message}. No stop is planned.", error.code) from None
+    if account is None:
+        return ""
+    return (f"\ncard: SHUTDOWN will run as {account.pw_name}, whose card.conf this is, not as root: that account must be allowed to stop the server (such as "
+            "SHUTDOWN=sudo -n shutdown -h +10, and a sudo rule for it).")
 
 
 def command_cancel_stop(folder, args, clock):
@@ -138,7 +151,7 @@ def command_cancel_stop(folder, args, clock):
             raise CardError(f"card: the planned server stop is {plan['who']}'s, not {args.who}'s: it was not "
                             "cancelled.", 121)
         if plan and plan["shutdown_at"] is not None:
-            _call_off(folder.conf)       # an error leaves the state as it was
+            _call_off(folder)            # an error leaves the state as it was
         if plan:
             end_plan(state, clock.now(), CANCELLED)
         elif not args.who or (state.get("stop_over") or {}).get("who") == args.who:
@@ -153,17 +166,14 @@ def command_cancel_stop(folder, args, clock):
     return 0
 
 
-def _call_off(conf):
+def _call_off(folder):
     """Run SHUTDOWN_CANCEL; a CardError with the way on if it does not work."""
-    if not conf.get("SHUTDOWN_CANCEL"):
+    if not folder.conf.get("SHUTDOWN_CANCEL"):
         raise CardError("card: the server's shutdown has already been asked for, and card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand "
                         "(shutdown -c), add a line SHUTDOWN_CANCEL=shutdown -c to card.conf, then card cancel-stop again", 126)
-    try:
-        code, _lines = run_setting(conf["SHUTDOWN_CANCEL"], "SHUTDOWN_CANCEL")
-        why = f"exit {code}" if code else None
-    except CardError:
-        why = "it could not start"
+    why, _lines = run_stop_command(folder, "SHUTDOWN_CANCEL")
     if why:
+        why = f"it {why}" if why == "could not start" else why
         raise CardError(f"card: SHUTDOWN_CANCEL failed ({why}): the server may still stop, and the plan stays: call it off on the server by hand (shutdown -c), "
                         "then card cancel-stop again", 126)
 

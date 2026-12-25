@@ -20,11 +20,11 @@ from servertools.cardbase import (
     format_name_list,
     is_alive,
     parse_conf,
-    run_setting,
     say,
 )
 from servertools.cardgiveway import kept_back, note_end
 from servertools.cardhold import standing
+from servertools.cardstopcommand import run_stop_command
 from servertools.cardwindow import held, size_of
 
 PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
@@ -300,15 +300,12 @@ def stop_is_due(state, now):
         state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now))
 
 
-def _ask_for_the_stop(conf):
+def _ask_for_the_stop(folder):
     """Run SHUTDOWN; (why it failed or None, its lines of output)."""
-    if not conf.get("SHUTDOWN"):
-        return "card.conf has no SHUTDOWN", []
-    try:
-        code, lines = run_setting(conf["SHUTDOWN"], "SHUTDOWN")
-    except CardError:
-        return "SHUTDOWN could not start", []
-    return (f"SHUTDOWN exit {code}" if code else None), lines
+    why, lines = run_stop_command(folder, "SHUTDOWN")
+    if why and not why.startswith("card.conf"):
+        why = f"SHUTDOWN {why}" + (", so it is not known whether the server stops" if why.startswith("did not end") else "")
+    return why, lines
 
 
 def check_stop(folder, state, now):
@@ -322,7 +319,7 @@ def check_stop(folder, state, now):
         plan["shutdown_at"] = folder.stop_asked[1]
         plan.pop("failed", None)
         return
-    why, lines = _ask_for_the_stop(folder.conf)
+    why, lines = _ask_for_the_stop(folder)
     if why:
         plan["failed"] = {"at": now, "why": why}
         say(f"the planned server stop after job {plan['job']} failed: {why}. The server is still running; it is tried again until {clock_time(plan['until'])}.")

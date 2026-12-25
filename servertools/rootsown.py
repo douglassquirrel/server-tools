@@ -62,10 +62,10 @@ def of_release(base):
     return os.path.dirname(base), base, f"{base}/releases"
 
 
-def why_not(folders):
-    """The words for the first of these folders that is not root's alone, "" if there is none, or if we are not root."""
+def _first_not_roots(folders):
+    """The first of these paths that is not root's alone, and whose it is in words; None if there is none, or if we are not root."""
     if os.geteuid() != 0:
-        return ""
+        return None
     for folder in folders:
         try:
             found = os.stat(folder)
@@ -73,8 +73,20 @@ def why_not(folders):
             continue
         others = stat.S_IWOTH if found.st_gid == 0 else stat.S_IWOTH | stat.S_IWGRP
         if found.st_uid != 0 or found.st_mode & others:
-            return WORDS.format(folder=folder, says=f"{_name(pwd.getpwuid, found.st_uid)} {_name(grp.getgrgid, found.st_gid)} {stat.filemode(found.st_mode)}")
-    return ""
+            return folder, f"{_name(pwd.getpwuid, found.st_uid)} {_name(grp.getgrgid, found.st_gid)} {stat.filemode(found.st_mode)}"
+    return None
+
+
+def why_not(folders):
+    """The words for the first of these folders that is not root's alone, "" if there is none, or if we are not root."""
+    first = _first_not_roots(folders)
+    return WORDS.format(folder=first[0], says=first[1]) if first else ""
+
+
+def not_roots(paths):
+    """The first of these files and folders that is not root's alone, with whose it is: PATH: USER GROUP MODE; None if there is none, or if we are not root."""
+    first = _first_not_roots(paths)
+    return f"{first[0]}: {first[1]}" if first else None
 
 
 def why_not_release(base, id_):
