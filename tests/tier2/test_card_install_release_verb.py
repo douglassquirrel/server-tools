@@ -43,7 +43,9 @@ def test_back_is_a_flag_of_the_verb(tmp_path, clock, capsys):
     os.symlink(f"releases/{A}", projects / NAME / "current")
     (projects / NAME / "releases" / A / "INSTALLED").write_text(f"{NAME} {A}\n2026-12-19T09:00:00Z\n", encoding="utf-8")
     assert card.main(["install-release", "--back", NAME, "--projects", str(projects)], clock=clock) == 132
-    assert capsys.readouterr().err == f"card: install-release: {NAME} has no release before the current one ({A}): nothing was changed\n"
+    heard = capsys.readouterr().err.splitlines()
+    assert heard[0].startswith("card: install-release: whether work is going on here cannot be told (no card.conf in ")
+    assert heard[1:] == [f"card: install-release: {NAME} has no release before the current one ({A}): nothing was changed"]
 
 
 def test_the_exit_code_of_a_refusal_is_the_commands(tmp_path, clock, capsys):

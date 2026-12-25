@@ -1,13 +1,13 @@
 """card install-release: a release file from a stick put on this machine, or the way back to the release before. Reads the file, never changes it; the work is releaseinstall's. PLAN.md, "The design for the build" under the offline kit, and Settled 160."""
-import os  # noqa: F401
-import sys  # noqa: F401
+import os
+import sys
 import time
 from pathlib import Path
 
 from servertools import releaseinstall
 from servertools.cardbase import CardError
-from servertools.cardhold import going_on, standing, what_to_do  # noqa: F401
-from servertools.cardstate import Folder  # noqa: F401
+from servertools.cardhold import going_on, standing, what_to_do
+from servertools.cardstate import Folder
 
 OWN_FILE = Path(__file__).resolve()
 DRIVE_OPEN = Path("/run/miao/open")          # there only while cleanroom has a private drive open, with its code in it (cleanroomsteps.OPEN)
@@ -52,6 +52,29 @@ def _refuse_while_a_drive_is_open():
 
 def _stop_at_a_hold(args, projects, clock):
     """Stop at a piece of work that is going on here (`card hold`), or say that it cannot be told, or that it goes on as told."""
+    folder = Path(args.dir) if args.dir else Path(os.environ.get("CARD_DIR", str(projects / "card-queue")))
+
+    if not (folder / "card.conf").exists():
+        sys.stderr.write(f"card: install-release: whether work is going on here cannot be told (no card.conf in {folder}): ask before you go on, or give card's folder with --dir.\n")
+        return
+
+    try:
+        state = Folder(folder).load()
+    except CardError as e:
+        msg = str(e)
+        msg = msg.removeprefix("card: ")
+        sys.stderr.write(f"card: install-release: whether work is going on here cannot be told ({msg}): ask before you go on, or give card's folder with --dir.\n")
+        return
+
+    holds = standing(state, clock.now())
+    if not holds:
+        return
+
+    if args.although_held:
+        sys.stderr.write(f"card: install-release: work is going on here: {going_on(holds)}. Going on all the same, as told.\n")
+        return
+
+    raise CardError(f"card: install-release: work is going on here: {going_on(holds)}. {what_to_do(holds)}. Nothing was changed", releaseinstall.REFUSED)
 
 
 def command_install_release(args, clock):

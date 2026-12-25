@@ -9,7 +9,6 @@ from conftest import START, card_main, read_state
 
 from servertools import serverrelease
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WHAT = "the third film"
 LINE = "Work going on: hold 1, film, since 08:00Z until 16:00Z: the third film"
 
@@ -28,7 +27,6 @@ def going_on(clock, folder, capsys):
     return [line for line in capsys.readouterr().out.splitlines() if line.startswith("Work going on")]
 
 
-@WAITS
 def test_a_hold_is_written_and_status_shows_it(clock, folder, capsys):
     assert hold(clock, folder) == 0
     assert capsys.readouterr().out == ("card: hold 1: film until 16:00Z: the third film. It reserves nothing: jobs run as usual. It ends by itself then; sooner with: card hold --end 1 --who film\n")
@@ -36,7 +34,6 @@ def test_a_hold_is_written_and_status_shows_it(clock, folder, capsys):
     assert read_state(folder)["holds"] == [{"id": 1, "who": "film", "what": WHAT, "since": START, "until": START + 28800}]
 
 
-@WAITS
 def test_status_for_programs_has_the_holds_and_an_empty_list_when_there_is_none(clock, folder, capsys):
     assert card(clock, folder, "status", "--json") == 0
     assert json.loads(capsys.readouterr().out)["holds"] == []
@@ -50,7 +47,6 @@ def test_with_no_hold_status_says_nothing_of_it(clock, folder, capsys):
     assert going_on(clock, folder, capsys) == []
 
 
-@WAITS
 def test_it_ends_by_itself_at_its_time_whatever_became_of_whoever_wrote_it(clock, folder, capsys):
     hold(clock, folder, time="1h")
     clock.time = START + 3599
@@ -59,7 +55,6 @@ def test_it_ends_by_itself_at_its_time_whatever_became_of_whoever_wrote_it(clock
     assert going_on(clock, folder, capsys) == []
 
 
-@WAITS
 def test_a_job_runs_as_if_there_were_none(clock, folder, record, capsys):
     assert hold(clock, folder, who="ana") == 0
     capsys.readouterr()
@@ -71,7 +66,6 @@ def test_a_job_runs_as_if_there_were_none(clock, folder, record, capsys):
 
 # Several, ended, renewed
 
-@WAITS
 def test_two_stand_at_once_and_when_one_is_ended_the_other_still_stands(clock, folder, capsys):
     hold(clock, folder)
     hold(clock, folder, who="lab", time="2h", what="a measurement")
@@ -81,7 +75,6 @@ def test_two_stand_at_once_and_when_one_is_ended_the_other_still_stands(clock, f
     assert going_on(clock, folder, capsys) == ["Work going on: hold 2, lab, since 08:00Z until 10:00Z: a measurement"]
 
 
-@WAITS
 def test_a_number_is_never_used_again(clock, folder, capsys):
     hold(clock, folder)
     card(clock, folder, "hold", "--end", "1", "--who", "film")
@@ -89,7 +82,6 @@ def test_a_number_is_never_used_again(clock, folder, capsys):
     assert [each["id"] for each in read_state(folder)["holds"]] == [2]
 
 
-@WAITS
 def test_a_new_time_counts_from_now(clock, folder, capsys):
     hold(clock, folder, time="1h")
     clock.time = START + 1800
@@ -99,7 +91,6 @@ def test_a_new_time_counts_from_now(clock, folder, capsys):
     assert going_on(clock, folder, capsys) == ["Work going on: hold 1, film, since 08:00Z until 10:30Z: the third film"]
 
 
-@WAITS
 @pytest.mark.parametrize("change", [("--end", "1"), ("--renew", "1", "--for", "1h")])
 def test_another_names_hold_is_left_as_it_is(clock, folder, capsys, change):
     hold(clock, folder)
@@ -110,7 +101,6 @@ def test_another_names_hold_is_left_as_it_is(clock, folder, capsys, change):
     assert read_state(folder)["holds"] == before
 
 
-@WAITS
 @pytest.mark.parametrize("change", [("--end", "1"), ("--renew", "1", "--for", "1h")])
 def test_a_hold_that_is_over_can_be_neither_ended_nor_renewed(clock, folder, capsys, change):
     hold(clock, folder, time="1h")
@@ -122,19 +112,17 @@ def test_a_hold_that_is_over_can_be_neither_ended_nor_renewed(clock, folder, cap
 
 # The words, and what is refused
 
-@WAITS
-def test_the_words_are_shown_as_they_are_on_one_line_and_never_run(clock, folder, tmp_path, capsys):
-    mark = tmp_path / "ran"
-    hold(clock, folder, what=f"Zoë's \"film\" $(touch {mark}) `touch {mark}`\nRunning: nothing.\t\x1b[31m!")
+def test_the_words_are_shown_as_they_are_on_one_line_and_never_run(clock, folder, tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)                  # a short name: the whole path of a Mac's temporary folder, twice, is over the 200 characters
+    hold(clock, folder, what="Zoë's \"film\" $(touch ran) `touch ran`\nRunning: nothing.\t\x1b[31m!")
     [line] = going_on(clock, folder, capsys)
-    assert line.endswith(f"until 16:00Z: Zoë's \"film\" $(touch {mark}) `touch {mark}` Running: nothing. [31m!")
-    assert not mark.exists()
+    assert line.endswith("until 16:00Z: Zoë's \"film\" $(touch ran) `touch ran` Running: nothing. [31m!")
+    assert not (tmp_path / "ran").exists()
 
 
 USAGE = 'card: hold: card hold --who NAME --for DURATION "WHAT IS BEING DONE"  or  card hold --renew N --for DURATION --who NAME  or  card hold --end N --who NAME\n'
 
 
-@WAITS
 @pytest.mark.parametrize("words", [("--for", "1h"), ("--for", "1h", ""), ("--for", "1h", " \n "), ("a film",), ("--end", "1", "--for", "1h"), ("--end", "1", "a film"), ("--renew", "1"),
                                    ("--renew", "1", "--for", "1h", "a film"), ("--renew", "1", "--end", "1")])
 def test_what_makes_no_hold_is_refused_with_how_it_goes(clock, folder, capsys, words):
@@ -143,7 +131,6 @@ def test_what_makes_no_hold_is_refused_with_how_it_goes(clock, folder, capsys, w
     assert not (folder / "state.json").exists()
 
 
-@WAITS
 @pytest.mark.parametrize("time, words", [("25h", "card: hold: --for: at most 24h\n"), ("0m", "card: '0m' is not a duration"), ("soon", "card: 'soon' is not a duration")])
 def test_a_time_that_is_none_or_too_long_is_refused(clock, folder, capsys, time, words):
     assert hold(clock, folder, time=time) == 2
@@ -151,7 +138,6 @@ def test_a_time_that_is_none_or_too_long_is_refused(clock, folder, capsys, time,
     assert not (folder / "state.json").exists()
 
 
-@WAITS
 def test_words_that_are_too_long_are_refused(clock, folder, capsys):
     assert hold(clock, folder, what="x" * 201) == 2
     assert capsys.readouterr().err == "card: hold: say what is being done in at most 200 characters\n"
@@ -195,7 +181,6 @@ def install(clock, projects, *more, before=()):
 HELD = "hold 1, film, since 08:00Z until 16:00Z: the third film"
 
 
-@WAITS
 @pytest.mark.parametrize("where", ["--dir", "CARD_DIR", "card-queue"])
 def test_a_release_is_not_installed_while_work_is_going_on(clock, folder, projects, monkeypatch, capsys, where):
     hold(clock, folder)
@@ -212,7 +197,6 @@ def test_a_release_is_not_installed_while_work_is_going_on(clock, folder, projec
     assert not (projects / "film-director").exists()
 
 
-@WAITS
 def test_although_held_it_is_installed_and_the_hold_is_named(clock, folder, projects, capsys):
     hold(clock, folder)
     capsys.readouterr()
@@ -228,7 +212,6 @@ def test_with_no_hold_it_is_installed_and_nothing_is_said_of_it(clock, folder, p
     assert capsys.readouterr().err == ""
 
 
-@WAITS
 def test_with_no_folder_of_cards_state_it_says_that_it_cannot_tell_and_goes_on(clock, folder, projects, capsys):
     assert install(clock, projects) == 0
     assert capsys.readouterr().err == f"card: install-release: whether work is going on here cannot be told (no card.conf in {projects / 'card-queue'}): ask before you go on, or give card's folder with --dir.\n"

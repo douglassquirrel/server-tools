@@ -7,7 +7,7 @@ from pathlib import Path
 
 from servertools import cardshare
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
-from servertools.cardhold import hold_line, standing  # noqa: F401
+from servertools.cardhold import hold_line, standing
 from servertools.cardservices import services_part
 from servertools.cardstate import (
     PERMISSION_HOW,
@@ -114,12 +114,14 @@ def command_status(folder, args, clock):
                      key=lambda job: turn_key(job, folder.conf))
     has_services = bool(folder.conf.get("SERVICES"))
     inst = installed_now()
+    holds = standing(state, now)
     if args.json:
         out = {"reservation": held, "running": running[0] if running else None,
                "waiting": waiting, "ended": state["ended"][-10:],
                "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
                                         for entry in state["reserve_queue"]],
-               "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}
+               "memory": memory_now(folder.conf), "stop_after": state.get("stop_after"),
+               "holds": holds}
         if len(running) > 1:
             out["running_beside"] = running[1:]
         if inst is not None:
@@ -139,6 +141,8 @@ def command_status(folder, args, clock):
         print(f"Memory in use: {memory}")
     if has_services:
         print(loaded_line(state.get("loaded", {})))
+    for hold in holds:
+        print(f"Work going on: {hold_line(hold)}")
     if held:
         if held.get("until") is None:
             print(f"Reserved: {pending_words(held)}.")
