@@ -173,3 +173,24 @@ def test_an_idle_sharer_ends_only_for_a_job_that_could_then_start():
     assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) == 3
     jobs[2] = one(3)
     assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) is None
+
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@WAITING
+def test_an_idle_sharer_is_not_ended_for_a_job_that_can_start_beside_it():
+    jobs = [sharer(1, True), sharer(2)]
+    assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) is None
+
+
+def test_nor_for_one_that_can_start_beside_it_once_another_has_the_service_ready():
+    jobs = [sharer(1, True), sharer(2, True, preparing=True), sharer(3)]
+    assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) is None
+
+
+def test_an_idle_sharer_ends_for_a_job_that_needs_its_place_or_the_whole_card():
+    jobs = [sharer(1, True, most=1), sharer(2, most=1)]
+    assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) == 2
+    jobs = [sharer(1, True), one(2)]
+    assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) == 2

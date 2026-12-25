@@ -1,6 +1,7 @@
 """Tier 2: vmiao-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
 
+import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
 
 from servertools import awsserver
@@ -137,3 +138,32 @@ def test_a_stop_by_code_prints_the_card_line_first(aws_site, clock, capfd, monke
     code = awsserver.totp(awsserver.read_seed(RFC_SEED), int(START) // 30)
     assert aws_server(clock, "stop", "--code", code) == 0
     assert capfd.readouterr().out.startswith("card: job 7 running for film-director; 2 waiting; ")
+
+
+# Several jobs at once on the card, by consent (gardener's Request 41)
+
+SHARED = json.dumps({"reservation": None, "running": {"id": 7, "who": "film-director"}, "running_beside": [{"id": 8, "who": "bench"}, {"id": 9, "who": "film"}],
+                     "waiting": [], "ended": [], "reservations_waiting": [], "memory": None})
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@WAITING
+def test_state_and_the_stop_dialog_name_every_job_that_runs(aws_site, clock, capfd, monkeypatch):
+    with_card(aws_site, SHARED, monkeypatch=monkeypatch)
+    aws_site.describe(("running", OLD_ADDRESS), "stopped")
+    aws_site.answer("stop-instances", 1)
+    aws_site.dialog(out="button returned:Stop, gave up:false\n")
+    assert aws_server(clock, "stop") == 0
+    jobs = "job 7 running for film-director; job 8 running for bench; job 9 running for film"
+    [call] = aws_site.calls("osascript")
+    assert call[call.index("--") + 1].endswith(f" On the card: {jobs}. A stop cuts that off.")
+    assert capfd.readouterr().out.startswith(f"card: {jobs}\n")
+
+
+@WAITING
+def test_state_json_gives_the_others_only_when_several_run(aws_site, clock, capfd, monkeypatch):
+    with_card(aws_site, SHARED, monkeypatch=monkeypatch)
+    aws_site.describe(("running", OLD_ADDRESS))
+    assert aws_server(clock, "state", "--json") == 0
+    card = json.loads(capfd.readouterr().out)["card"]
+    assert (card["running"], card["running_beside"]) == ({"id": 7, "who": "film-director"}, [{"id": 8, "who": "bench"}, {"id": 9, "who": "film"}])

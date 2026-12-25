@@ -2,6 +2,7 @@
 import os
 import stat
 
+import pytest
 from conftest import START, end, ended_job, no_line, other_job
 
 from servertools import afterjob, copyhome
@@ -199,3 +200,20 @@ def test_settings_named_on_the_command_line_win_over_server_tools_settings(clock
     site.card_state(ended=[ended_job(7)])
     monkeypatch.setenv("SERVER_TOOLS_SETTINGS", "/nowhere/servers.conf")
     assert after(clock, "--settings", str(site.settings), "gex", "--card-job", "7") == 0
+
+
+# Several jobs at once on the card, by consent (gardener's Request 41): the job waited for need not be the first of them
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@WAITING
+def test_waits_for_a_job_that_runs_beside_another_copies_and_leaves_the_server_to_the_other(clock, site, stand_in_process, capsys):
+    first = other_job(4, stand_in_process)
+    site.card_state([first, other_job(5, stand_in_process, who="bench")])
+    clock.at(180, lambda: site.card_state([first], ended=[ended_job(5)]))
+    code = after(clock, "gex", "--card-job", "5", "--copy", str(site.results), str(site.home), "--stop")
+    out = capsys.readouterr().out.splitlines()
+    assert out[:2] == ["08:00:00Z gex: waiting for card job 5.", "08:03:00Z gex: job 5 ended with exit 0."]
+    assert out[-1] == "08:03:00Z gex: not stopped: card on gex has job 4 (film) running."
+    assert code == 126 and (site.home / "results it's").is_dir() and not site.stopped.exists()

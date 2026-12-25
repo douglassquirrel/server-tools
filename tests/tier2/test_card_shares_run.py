@@ -11,6 +11,8 @@ from conftest import CARD, START, STUBS, card_main, end, other_job, read_state, 
 from test_card_gone import marks, service, services, write_service  # noqa: F401  (fixtures)
 from test_card_scope_user import manager, scope_log  # noqa: F401  (fixtures)
 
+from servertools import cardidle
+
 
 @pytest.fixture
 def shared(folder, services, marks, manager, scope_log, record):
@@ -255,3 +257,29 @@ def test_three_at_once_two_share_and_the_service_is_started_once(shared, marks, 
 
 
 assert (STUBS / "userscope" / "systemd-run").exists()
+
+
+# A job that is idle (gardener's Request 41): asked again once its check has answered, as that may take ten seconds
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_idle_sharer_goes_on_when_the_waiting_job_started_beside_it_during_the_check(clock, shared, marks, stand_in_process, tmp_path, monkeypatch):
+    monkeypatch.setenv("CARD_TEST_MARK", str(tmp_path / "mark"))
+    beside(shared, marks, sharing(1, stand_in_process))
+    asked = []
+
+    def rewrite(change):
+        state = read_state(shared)
+        state["jobs"] = change({job["id"]: job for job in state["jobs"]})
+        (shared / "state.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def idle(job):
+        """While the check runs job 1 ends and job 3 starts in its place."""
+        asked.append(job["id"])
+        rewrite(lambda jobs: [jobs[2], sharing(3, stand_in_process)])
+        return True
+
+    monkeypatch.setattr(cardidle, "says_idle", idle)
+    clock.at(8, lambda: rewrite(lambda jobs: [*jobs.values(), sharing(3, stand_in_process, state="waiting", limit=120)]))
+    job = (str(STUBS / "long-first-time"),)
+    assert run(clock, shared, "--shares", "alpha", "--stoppable", "--idle-check", "check", "--limit", "30s", job=job) == 122
+    assert asked == [2]

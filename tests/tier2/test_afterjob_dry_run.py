@@ -1,4 +1,5 @@
 """Tier 2: after-job --dry-run looks once and says what it would do; copies, stops and logs nothing."""
+import pytest
 from conftest import ended_job, other_job
 
 from servertools import afterjob
@@ -66,3 +67,16 @@ def test_a_dry_run_with_no_connection_says_so_at_once(clock, site, capsys):
     assert after(clock, "gex", "--card-job", "7", "--dry-run") == 123
     assert capsys.readouterr().out.splitlines()[-1] == "dry run: no connection to gex (ssh exit 255)."
     assert not (site.project / "server log").exists()
+
+
+# Several jobs at once on the card, by consent (gardener's Request 41)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("awaited, who, other", [(5, "bench", "4 (film)"), (4, "film", "5 (bench)")])
+def test_a_dry_run_counts_every_job_that_runs(clock, site, stand_in_process, capsys, awaited, who, other):
+    site.card_state([other_job(4, stand_in_process), other_job(5, stand_in_process, who="bench")])
+    assert after(clock, "gex", "--card-job", str(awaited), "--stop", "--dry-run") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == f"dry run: job {awaited} ({who}) is running."
+    assert out[3] == (f"dry run: would stop gex if job {awaited} ends with exit 0 and every copy succeeds; as things are "
+                      f"now, it would not: card on gex has job {other} running.")
