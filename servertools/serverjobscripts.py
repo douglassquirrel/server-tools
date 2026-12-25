@@ -3,11 +3,11 @@
 The folder of the runs, /data/work/WHO/jobs, is often an account's own, and START and STOP run as root. An account can put a link, or a file of its own, in the place of any name there, or its whole folder in the place of that one. So root runs no file of it,
 and reads and writes there only as its owner."""
 
-# owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, or root if no other could. Links are followed: what counts is whose the folder is.
+# owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, by its own folder or one above it, or root if no other could. Links are followed: what counts is whose the folder is.
 # as_owner COMMAND: run it as that account where root would run it. show FILE: its text, nothing if it is not there; never through a link, as one may have been left in a folder that is root's now.
 AS_ITS_OWNER = r"""
 owner=root
-for folder in "$top" "$dir"; do
+for folder in /data/work "$top" "$dir"; do
   theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
   if [ "$theirs" != root ]; then owner=$theirs; break; fi
 done
@@ -70,13 +70,14 @@ echo "$now" > "$dir/$name.started" || exit 1
 
 # Refused, before anything is changed: a run in a folder that a third account could change, and one that would give its account the folder in which another's run goes on writing.
 WHOSE_FOLDERS = r"""
-for folder in "$top" "$dir"; do
+for folder in /data/work "$top" "$dir"; do
   theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
   case $theirs in
     root|"$user") continue ;;
     UNKNOWN) way="start it under another --who" ;;
     *) way="start it with --run-as $theirs, or under another --who" ;;
   esac
+  if [ "$folder" = /data/work ]; then way="start it with --run-as $theirs, or give that folder to root"; fi
   echo "$folder belongs to $theirs, who could put anything in the place of what $user's run writes there: $way" >&2; exit 3
 done
 other=$(systemctl show --property=Id,User,WorkingDirectory,ActiveState "server-job-$who-*.service" 2>/dev/null | awk -v top="$top" -v user="$user" '

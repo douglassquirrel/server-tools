@@ -58,14 +58,12 @@ def test_no_run_goes_in_a_folder_that_a_third_account_could_change(tmp_path, job
     assert not called(calls, "chown", "systemd-run", "runuser") and list(jobs.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_where_another_account_could_put_another_project_in_the_place_of_this_one(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *AS_ROOT, **ROOTS, JOBOWNER_WORK="film")
     assert (done.returncode, done.stderr) == (3, f"{tmp_path}/work belongs to film, who could put anything in the place of what root's run writes there: start it with --run-as film, or give that folder to root\n")
     assert not called(calls, "chown", "systemd-run", "runuser")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_lies_below_it_is_read_as_its_owner(tmp_path, old_run):
     _, calls = read(tmp_path, "STATUS", (), **ROOTS, JOBOWNER_WORK="film")
     assert called(calls, "runuser -u film -- ")
