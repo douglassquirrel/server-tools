@@ -90,3 +90,18 @@ def test_the_services_are_stopped_as_the_owner_of_the_folder(monkeypatch):
     stopped = []
     cleanroomsteps.stop_services("/data/card-queue", stopped)
     assert order[1:] == ["enter", "services", "exit"] and stopped == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_half_way_into_the_owner_leaves_root_behind(calls, monkeypatch):
+    """What is left to do is to lock the drive, which only root can."""
+    change = os.setresgid
+
+    def stopped(*args):
+        change(*args)
+        if args[0]:
+            raise KeyboardInterrupt
+    monkeypatch.setattr(os, "setresgid", stopped)
+    with pytest.raises(KeyboardInterrupt), cleanroomsteps.as_owner("/q"):
+        pass
+    assert calls[-3:] == [("setresuid", 0, 0, 0), ("setresgid", 0, 0, 0), ("setgroups", [0, 4])]

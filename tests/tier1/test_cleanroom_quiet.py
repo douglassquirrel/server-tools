@@ -91,3 +91,37 @@ def test_the_watching_thread_holds_every_stop_so_that_none_is_heard_in_the_middl
         pass
     assert set(STOPS) <= set(held)
     assert not set(STOPS) & set(signal.pthread_sigmask(signal.SIG_BLOCK, []))
+
+
+# How a line goes to the screen
+
+class Strict(io.TextIOWrapper):
+    """A screen that takes no more than its encoding has, as Python's own is in a locale such as en_GB.UTF-8; it counts what is written to it."""
+
+    def __init__(self, encoding):
+        super().__init__(io.BytesIO(), encoding=encoding, errors="strict", write_through=True)
+        self.parts = []
+
+    def write(self, text):
+        self.parts.append(text)
+        return super().write(text)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("encoding, words, shown", [("utf-8", "caf\udce9.txt", "caf\\udce9.txt"), ("utf-8", "café, 茶.txt", "café, 茶.txt"), ("ascii", "café.txt", "caf\\xe9.txt"), ("utf-8", "a\nb\x1b[2J", "a\\nb\\x1b[2J")])
+def test_a_line_is_written_whole_with_what_cannot_be_shown_written_out(encoding, words, shown):
+    """Whole: so that the lines of two threads do not run into each other."""
+    screen = Strict(encoding)
+    cleanroomquiet.put(f"cleanroom: {words}", screen)
+    assert screen.parts == [f"cleanroom: {shown}\n"] and screen.buffer.getvalue() == f"cleanroom: {shown}\n".encode()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_while_the_drive_is_written_out_nobody_is_told_to_switch_off_at_once(quiet, screen):
+    with watch(quiet, screen) as watched:
+        with watched.writing():
+            assert screen.shown.acquire(timeout=10)
+        assert screen.shown.acquire(timeout=10)
+    assert screen.getvalue().splitlines()[-1] + "\n" == LINE
+    assert ("cleanroom: this has taken over a minute: c07 is still being written out, which takes long on a slow drive: do not switch the machine off, and do not unplug it. "
+            "If nothing comes for an hour, it does not answer: switch the machine off then, and look at its files when it is open again\n") in screen.getvalue()
