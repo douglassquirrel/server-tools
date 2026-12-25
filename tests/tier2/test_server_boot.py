@@ -1,9 +1,11 @@
 """Tier 2: server-boot (in-house-tools' Request 23; PLAN.md, Settled 155): a program of a project's kept running from the machine's start. The machine is an
 invented /etc, /proc, /data and /opt under a folder; systemctl is a stand-in (tests/stubs/boot), whose answers are as Ubuntu 26.04 gave them on 19 December 2026."""
 import contextlib
+import grp
 import io
 import json
 import os
+import shlex
 
 import pytest
 from conftest import STUBS
@@ -293,6 +295,37 @@ def test_status_of_one_that_runs(added, capfd, monkeypatch):
     assert serverboot.status("in-house-tools", "page") == 0
     assert capfd.readouterr() == (said("status", SINCE, WHAT, OUTPUT), "")
     assert added.calls() == []
+
+
+ODD = 'WORDS=a "b" $c %d\\e\tü\nend'
+BESIDE = "to add it again as it is, give it too: "
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_says_what_else_it_was_added_with_as_it_is_typed(machine, capfd):
+    """The unit's first line does not tell of these: whoever removed a program and added it again lost them without a word."""
+    group = grp.getgrgid(os.getgid()).gr_name
+    assert serverboot.add(page(env=["PYTHONUNBUFFERED=1", ODD], stop_wait=10, log_group=group, not_if="/run/it is"), False) == 0
+    capfd.readouterr()
+    assert serverboot.status("in-house-tools", "page") == 0
+    given = f"--env PYTHONUNBUFFERED=1 --env {shlex.quote(ODD)} --stop-wait 10s --log-group {group} --not-if-exists '/run/it is'"
+    assert capfd.readouterr().out == said("status", SINCE, WHAT, f"{BESIDE}{given}", OUTPUT)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_says_the_condition_it_was_added_with(machine, capfd):
+    assert serverboot.add(page(only_if="/run/miao/open"), False) == 0
+    capfd.readouterr()
+    assert serverboot.status("in-house-tools", "page") == 0
+    assert f"{BESIDE}--only-if-exists /run/miao/open\n" in capfd.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_says_it_of_a_unit_that_an_older_release_wrote(added, capfd):
+    old = UNIT.replace('Environment="SERVER_BOOT_LOG=/data/work/in-house-tools/boot/page.log"\n', 'Environment="PYTHONUNBUFFERED=1"\n')
+    added.unit().write_text(old.replace("StandardOutput=journal", f"StandardOutput=append:/{LOG}"), encoding="utf-8")
+    assert serverboot.status("in-house-tools", "page") == 0
+    assert f"{BESIDE}--env PYTHONUNBUFFERED=1\n" in capfd.readouterr().out
 
 
 @pytest.mark.parametrize("restarts, words", [(1, "once"), (2, "2 times")])

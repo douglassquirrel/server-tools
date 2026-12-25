@@ -2,7 +2,10 @@
 "server-setup log (planned)", "How it is built", 67b). The stand-in ssh answers each call in turn from a folder
 (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent; the OK's dialog is the stand-in osascript, which opens nothing.
 Call 1 is the read, call 2 the change, call 3 (on) the proof over a new ssh call, and the last the read again."""
+import errno
+import os
 import shlex
+import subprocess
 
 import pytest
 from test_server_log import (  # the invented server's answers, shared with 67a's tests
@@ -292,6 +295,74 @@ def test_a_proof_past_its_time_limit_is_222(site, answers, dialog, capfd, monkey
     answers.call(3, hang=True)
     assert run(site, "on") == 222
     assert "(it did not answer)" in capfd.readouterr().err
+
+
+# what the server says may be no text, and ssh itself may not start: words, never a traceback, as the change may have been made
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("action, first", [("on", FRESH), ("off", COMPLETE)])
+def test_a_change_that_fails_in_words_that_are_no_text_says_them(site, answers, dialog, capfd, action, first):
+    answers.call(1, first)
+    answers.call(2, code=3)
+    (answers.folder / "2.err").write_bytes(b"caf\xe9: refused\n")
+    assert run(site, action) == 221
+    assert capfd.readouterr().err == (f"server-setup: gex: log {action}: the change failed on the server (exit 3): caf\ufffd: refused; "
+                                      "see server-setup log status\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_proof_in_words_that_are_no_text_says_them(site, answers, dialog, capfd):
+    answers.call(1, FRESH)
+    answers.call(2)
+    answers.call(3, code=5)
+    (answers.folder / "3.err").write_bytes(b"caf\xe9\n")
+    assert run(site, "on") == 222
+    assert "(exit 5: caf\ufffd)" in capfd.readouterr().err
+
+
+@pytest.fixture
+def ssh_starts(monkeypatch):
+    """ssh starts for the first so many calls, and cannot be started after them."""
+    real, begun = subprocess.run, []
+
+    def only(number):
+        def run(argv, *args, **more):
+            if "ssh" in os.path.basename(argv[0]):
+                if len(begun) == number:
+                    raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+                begun.append(argv)
+            return real(argv, *args, **more)
+        monkeypatch.setattr(subprocess, "run", run)
+    return only
+
+
+CANNOT = "ssh cannot be started (Resource temporarily unavailable)"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_read_whose_ssh_cannot_be_started_is_203(site, answers, dialog, capfd, ssh_starts):
+    ssh_starts(0)
+    assert run(site, "on") == 203
+    assert capfd.readouterr() == ("", f"server-setup: gex: log: {CANNOT}: nothing was read\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("action, first", [("on", FRESH), ("off", COMPLETE)])
+def test_a_change_whose_ssh_cannot_be_started_is_203_and_was_not_made(site, answers, dialog, capfd, ssh_starts, action, first):
+    answers.call(1, first)
+    ssh_starts(1)
+    assert run(site, action) == 203
+    assert capfd.readouterr().err == f"server-setup: gex: log {action}: {CANNOT}: nothing was changed\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_proof_whose_ssh_cannot_be_started_is_222(site, answers, dialog, capfd, ssh_starts):
+    answers.call(1, FRESH)
+    answers.call(2)
+    ssh_starts(2)
+    assert run(site, "on") == 222
+    assert capfd.readouterr().err == (f"server-setup: gex: log on: a new ssh call did not come through our wrapper ({CANNOT}): our ssh setting is "
+                                      "taken out again by itself within two minutes\n")
 
 
 def test_a_proof_that_answers_without_kept_is_222_with_its_words(site, answers, dialog, capfd):

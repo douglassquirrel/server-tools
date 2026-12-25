@@ -1,8 +1,10 @@
 """Tier 2: card services and services --check (Miao task 12; PLAN.md, "card services: service files").
 
 The services are invented; their commands are sh and echo. Nothing here starts a service."""
+import errno
 import json
 import os
+from pathlib import Path
 
 import pytest
 from conftest import card_main
@@ -102,6 +104,34 @@ def test_a_wrong_file_is_unusable_with_its_reason(clock, folder, services, capsy
     assert card(clock, folder, "services") == 129
     assert capsys.readouterr().out.endswith(
         "gamma: cannot be used: gamma.conf has no HEALTH: a service file needs START, STOP, HEALTH and MAINTAINER\n")
+
+
+@pytest.fixture(params=["not text", "a failing disk"])
+def unreadable(request, services, monkeypatch):
+    """beta's file cannot be read, though its owner and rights are right; why, in words."""
+    if request.param == "not text":
+        (services / "beta.conf").write_bytes(b"START=/bin/echo caf\xe9\n")
+        return "beta.conf cannot be read: it is not text"
+    real = Path.read_text
+
+    def failing(path, *args, **more):
+        if path.name == "beta.conf":
+            raise OSError(errno.EIO, "Input/output error")
+        return real(path, *args, **more)
+    monkeypatch.setattr(Path, "read_text", failing)
+    return "beta.conf cannot be read (Input/output error)"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_that_cannot_be_read_is_unusable_and_the_rest_are_listed(clock, folder, services, unreadable, capsys):
+    assert card(clock, folder, "services") == 129
+    assert capsys.readouterr().out == LISTED.partition("beta")[0] + f"beta: cannot be used: {unreadable}\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_check_of_a_file_that_cannot_be_read_says_so(clock, folder, services, unreadable, capsys):
+    assert card(clock, folder, "services", "--check", "beta") == 129
+    assert capsys.readouterr() == ("", f"card: service beta: {unreadable}\n")
 
 
 def test_a_file_whose_name_is_not_a_service_name_is_unusable(clock, folder, services, capsys):
