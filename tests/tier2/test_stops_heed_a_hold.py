@@ -55,7 +55,7 @@ def test_after_job_does_not_stop_a_server_with_a_hold_and_names_it(clock, site, 
 
 def test_after_job_stops_a_server_whose_hold_has_run_out(clock, site):
     site.card_state(ended=[ended_job(7)])
-    with_holds(site.queue, {**HOLD, "until": START - 1})
+    with_holds(site.queue, {**HOLD, "since": 1, "until": 2})         # long over on the server's own clock, which is the real one here
     assert after(clock, "--stop") == 0
     assert site.stopped.exists()
 
