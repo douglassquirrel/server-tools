@@ -2410,9 +2410,11 @@ Every message goes to stderr, starts with `card:` and says what happened and wha
 ## Testing
 
 ```bash
-.venv/bin/pytest          # the whole suite: 3132 tests, about 160 seconds, coverage 97%
+.venv/bin/pytest          # the whole suite: 6614 tests, about ten minutes, coverage 97%
 .venv/bin/ruff check .    # lint
 ```
+
+**Before a commit is called a release** it is tried once with the real thing, from a scratch folder on a server and with nothing installed: a run of `server-job` that ends, one that is stopped and one that meets its limit, with a `systemctl daemon-reload` meanwhile, through root and in an account's own systemd; `server-card install --dry-run` and whose the releases are; a program of `server-boot` added and removed. No stand-in of the suite can show that a real `systemd`, `find` or `cryptsetup` does what we believe. What could not be run is said, and never counts as passed.
 
 Coverage is measured for `servertools/`, counting the runs the tests start as programs too: 100%
 for most tools; `server-run` and `server-setup` (with `hold` and `driver`) are at 96% to 97%, and `vmiao-server`,
