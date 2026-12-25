@@ -220,8 +220,9 @@ def test_when_the_memory_cannot_be_let_go_the_two_are_not_called_the_same(pair, 
 BACK = ["if c07's are the damaged ones, make no backup; bring the good ones back from c08, by hand, and then run this again:",
         "  sudo ./cleanroom open c07",
         "  sudo cryptsetup open --readonly /dev/disk/by-label/c08 c08; sudo mkdir -p /run/c08; sudo mount -o ro,nosuid,nodev /dev/mapper/c08 /run/c08",
-        "  sudo cp -p /run/c08/NAME /mnt/client/c07/NAME          (for each NAME above that is damaged on c07)",
-        "  sudo umount /run/c08; sudo cryptsetup close c08; sudo ./cleanroom close; sudo reboot"]
+        "  sudo cp -p '/run/c08/NAME' '/mnt/client/c07/NAME'; sudo cmp '/run/c08/NAME' '/mnt/client/c07/NAME'          (for each NAME above that is damaged on c07; cmp says nothing where the two are the same)",
+        "  sudo umount /run/c08; sudo cryptsetup close c08; sudo ./cleanroom close",
+        "  sudo reboot          (only once it said that c07 is closed and locked, with nothing before it of NOT all: else a restart takes that word away, and the next backup may copy half a file over the good one)"]
 
 
 def test_how_a_good_file_comes_back_from_the_backup_is_said_where_the_run_stops(pair, capfd):  # noqa: F811
@@ -266,4 +267,4 @@ def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reac
 
 
 def test_an_identity_drives_files_are_brought_back_to_where_it_is_opened():
-    assert "  sudo cp -p /run/i02/NAME /mnt/identity/NAME          (for each NAME above that is damaged on i01)" in cleanroombackup.lines_to_bring_back("i01", "i02")
+    assert any(line.startswith("  sudo cp -p '/run/i02/NAME' '/mnt/identity/NAME'; sudo cmp ") for line in cleanroombackup.lines_to_bring_back("i01", "i02"))

@@ -96,8 +96,9 @@ def lines_to_bring_back(main, backup):
     return [f"if {main}'s are the damaged ones, make no backup; bring the good ones back from {backup}, by hand, and then run this again:",
             f"  sudo ./cleanroom open {main}",
             f"  sudo cryptsetup open --readonly /dev/disk/by-label/{backup} {backup}; sudo mkdir -p {at_backup}; sudo mount -o ro,nosuid,nodev /dev/mapper/{backup} {at_backup}",
-            f"  sudo cp -p {at_backup}/NAME {at_main}/NAME          (for each NAME above that is damaged on {main})",
-            f"  sudo umount {at_backup}; sudo cryptsetup close {backup}; sudo ./cleanroom close; sudo reboot"]
+            f"  sudo cp -p '{at_backup}/NAME' '{at_main}/NAME'; sudo cmp '{at_backup}/NAME' '{at_main}/NAME'          (for each NAME above that is damaged on {main}; cmp says nothing where the two are the same)",
+            f"  sudo umount {at_backup}; sudo cryptsetup close {backup}; sudo ./cleanroom close",
+            f"  sudo reboot          (only once it said that {main} is closed and locked, with nothing before it of NOT all: else a restart takes that word away, and the next backup may copy half a file over the good one)"]
 
 
 def why_stop(changes, total, newer, allow, right, main, backup):
