@@ -142,9 +142,10 @@ def test_where_the_folder_is_not_known_the_name_is_said_as_it_is_and_never_a_pat
 
 
 @WAIT
-def test_the_way_up_from_a_link_is_not_guessed_and_known_again_when_strace_names_the_folder():
+def test_the_way_up_is_kept_as_it_was_named_since_it_may_lead_from_a_link_until_strace_names_the_folder():
     lines = ['1 chdir("way") = 0', '1 chdir("..") = 0', '1 mkdir("a", 0777) = 0', '1 openat(AT_FDCWD</data>, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3</etc/ld.so.cache>', '1 mkdir("b", 0777) = 0']
-    assert written(*lines, start=[DRIVE]) == [("/data/b", False, 1), ("a", True, 1)]
+    assert written(*lines, start=[DRIVE]) == [("/data/b", False, 1), (f"{DRIVE}/way/../a", False, 1)]
+    assert written('1 mkdir("../a/", 0777) = 0', start=[f"{DRIVE}/way"]) == [(f"{DRIVE}/way/../a", False, 1)]
 
 
 # A sandbox with process numbers of its own: the lines are as strace 6.19 gave them on cr-box (aarch64), 25 December 2026

@@ -180,6 +180,22 @@ def test_a_name_with_no_folder_is_elsewhere_when_the_command_was_started_elsewhe
 
 
 @WAIT
+@pytest.mark.parametrize("calls", ['9 chdir("/mnt/client/c07/way") = 0\n9 mkdir("../x", 0777) = 0\n', '9 chdir("/mnt/client/c07/way/..") = 0\n9 mkdir("x", 0777) = 0\n', '9 mkdir("/mnt/client/c07/way/../x", 0777) = 0\n'])
+def test_the_way_up_from_a_link_on_the_drive_is_where_it_really_leads(watched, capfd, calls):
+    (watched.root / "data/work/deep").mkdir()
+    os.symlink(watched.root / "data/work/deep", watched.root / "mnt/client/c07/way")
+    watched.trace(more=calls)
+    assert watch() == 1
+    assert said(capfd)[0][0] == "leak-check: NOT OK: /data/work/x: on a disk"
+
+
+def test_the_way_up_in_a_sandbox_is_not_taken_for_the_drive(watched, capfd):
+    watched.trace(more='9 unshare(CLONE_NEWNS) = 0\n9 mkdir("/mnt/client/c07/../x", 0777) = 0\n')
+    assert watch() == 3
+    assert said(capfd)[0][0] == "leak-check: NOT KNOWN: /mnt/client/x: written in a sandbox, whose folders are its own"
+
+
+@WAIT
 def test_a_name_whose_folder_is_not_known_is_never_a_pass(watched, capfd):
     watched.trace(more='9 fchdir(5) = 0\n9 mkdir("clips", 0777) = 0\n')
     assert watch() == 3
