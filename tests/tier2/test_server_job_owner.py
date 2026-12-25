@@ -132,7 +132,6 @@ def test_a_stop_through_root_follows_no_link_either(tmp_path, jobs, there):
 
 # A stop is a stop, also where its note cannot be written: a full disk, say (gardener's M5, 25 December 2026)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
 @pytest.mark.parametrize("through_root", [True, False])
 def test_a_run_is_stopped_even_when_that_cannot_be_written_down(tmp_path, jobs, through_root):
@@ -144,7 +143,6 @@ def test_a_run_is_stopped_even_when_that_cannot_be_written_down(tmp_path, jobs, 
     assert done.returncode == 0 and done.stdout.splitlines()[-2:] == ["@@unnoted@@", "@@stopped@@"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_does_not_wait_for_its_note_before_it_stops_the_run(tmp_path, jobs):
     """A disk that hangs would else keep the run going: the note is a pipe here, on which nobody reads until the stop has been asked."""
     os.mkfifo(jobs / "a pipe")
@@ -164,14 +162,12 @@ def test_a_stop_does_not_wait_for_its_note_before_it_stops_the_run(tmp_path, job
             going.kill()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_systemd_refuses_gives_the_line_to_stop_it_by_hand(tmp_path, jobs):
     done, _ = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1", JOBOWNER_STOP_FAILS="1")
     assert done.returncode == 4 and "@@stopped@@" not in done.stdout
     assert done.stdout.splitlines()[-1] == "@@by-hand@@ sudo systemctl stop server-job-lab-train"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_of_a_run_in_an_accounts_own_systemd_gives_that_line(tmp_path, jobs):
     (jobs / "train.user-unit").write_text("miao\n", encoding="utf-8")
     done, _ = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1", JOBOWNER_STOP_FAILS="1")

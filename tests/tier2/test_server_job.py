@@ -199,7 +199,6 @@ def verb(site, function, *args, **flags):
 
 # ---- the scripts and the reading ----
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_scripts_are_the_ones_proved_on_the_test_machine():
     assert (serverjob.START, serverjob.STATUS, serverjob.STOP, serverjob.OUTPUT, serverjob.LIST) == (
         START, STATUS, STOP, OUTPUT, LIST)
@@ -399,7 +398,6 @@ def test_list_with_no_runs_says_so(site, answers, capfd):
 
 # ---- stop ----
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_stops_a_running_run_as_root(site, answers, capfd):
     answers.call(1, "@@stopped@@\n")
     assert verb(site, serverjob.stop) == 0
@@ -428,7 +426,6 @@ def test_a_stop_that_fails_on_the_server_is_241(site, answers, capfd):
                                           "server-job-in-house-tools-ctl.service canceled.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_fails_gives_the_line_to_stop_it_by_hand(site, answers, capfd):
     answers.call(1, "@@by-hand@@ sudo systemctl stop server-job-in-house-tools-ctl\n", err="Job canceled.\n", code=4)
     assert verb(site, serverjob.stop) == 241
@@ -436,7 +433,6 @@ def test_a_stop_that_fails_gives_the_line_to_stop_it_by_hand(site, answers, capf
                                           "To stop it by hand, on the server: sudo systemctl stop server-job-in-house-tools-ctl")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_whose_note_could_not_be_written_is_a_stop_and_says_what_status_will_miss(site, answers, capfd):
     answers.call(1, "@@unnoted@@\n@@stopped@@\n", err="sh: 1: cannot create ctl.stopped: No space left on device\n")
     assert verb(site, serverjob.stop) == 0

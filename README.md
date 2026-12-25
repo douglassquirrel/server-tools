@@ -1250,7 +1250,7 @@ another in its place. So where one is installed, a run cannot make new things di
   24h) it is stopped as `stop` does. A name already running is refused (240). A new run of an ended name keeps the old
   run's files, renamed `NAME-STARTTIME.*`. `--dry-run` says what it would start.
 - **stop** sends SIGTERM to the run and to everything it started, and SIGKILL after `--grace` (default 30s; at most 10m).
-  A run not running is said, exit 0.
+  A run not running is said, exit 0. The run is stopped also where that cannot be written down (a full disk, say): it is said, and `status` then does not say `by stop`. A stop that fails gives the line to type on the server.
 - **status** says `running since T`, `ended T with exit N`, `ended T by stop`, `ended T at its limit`, `ended T when the
   server restarted`, `ended T by signal S`, or `gone` (the server went down hard while it ran, and nothing recorded its
   end). `--json` gives it as one object. **output** gives the last `--lines` (20) or `--all` of its log. **list** gives
@@ -2457,6 +2457,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 20 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`server-job stop` stops the run also when the disk is full.** Before, it could not write its note there, ended with exit 241, and the run went on up to its limit. On an older checkout: `sudo systemctl stop server-job-WHO-NAME`, on the server.
 - 25 December 2026: **`server-boot`: a program's log is no longer opened as root. On each machine, `remove` and `add` every program again once this release is there.** systemd opened the log as root and followed a link: a program could put one in the log's place, end, and have what it said next written as root into any file, also from inside the sandbox. `server-boot --here status` names each unit that is still so. The log is kept, with what is in it.
 - 25 December 2026: **`server-card install` and `card install-release` are refused when they cannot tell whether a `card hold` stands** (a state that cannot be read, a `card status` that failed); before, they said so and went on. A connection lost at that question let the install in unsaid; now it stops it.
 - 25 December 2026: **`card free` keeps jobs off while it stops services.** A job queued during the minutes that a STOP may take started at once, and its service was stopped under it. Now the card is reserved for `card free` itself until it has done (`status` says so), and is looked at once more first. And `card hold` says that a hold stands only once it is written.

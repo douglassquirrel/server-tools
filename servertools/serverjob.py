@@ -147,8 +147,10 @@ else
   set -- systemctl
 fi
 note='rm -f "$1"; date -u +%Y-%m-%dT%H:%M:%SZ > "$1"'          # as the folder's owner: root would follow a link that lies there
-if [ "$(id -u)" = 0 ]; then runuser -u "$(stat -c %U "$dir")" -- sh -c "$note" sh "$dir/$name.stopped"; else sh -c "$note" sh "$dir/$name.stopped"; fi || exit 4
-"$@" stop "$unit" || exit 4
+if [ "$(id -u)" = 0 ]; then sudo="sudo "; runuser -u "$(stat -c %U "$dir")" -- sh -c "$note" sh "$dir/$name.stopped" & else sudo=; sh -c "$note" sh "$dir/$name.stopped" & fi
+noting=$!          # written beside the stop, which waits for no disk
+"$@" stop "$unit" || { echo "@@by-hand@@ $sudo$* stop $unit"; exit 4; }
+wait "$noting" || echo "@@unnoted@@"
 echo "@@stopped@@"
 """
 
@@ -444,12 +446,15 @@ def stop(settings, server, name, who, job, dry_run=False):
         print(e.message, file=sys.stderr)
         return e.code
     if rc != 0:
-        print(prefix + f"the stop failed on the server (exit {rc}): {last}", file=sys.stderr)
+        by_hand = [line[len("@@by-hand@@ "):] for line in out.splitlines() if line.startswith("@@by-hand@@ ")]
+        print(prefix + f"the stop failed on the server (exit {rc}): {last}" + (f" To stop it by hand, on the server: {by_hand[0]}" if by_hand else ""), file=sys.stderr)
         return 241
     if "@@not-running@@" in out:
         print(prefix + "not running: nothing to stop")
         return 0
     print(prefix + "stopped")
+    if "@@unnoted@@" in out:
+        print(prefix + f"that it was stopped by hand could not be written down ({last}): status will not say so", file=sys.stderr)
     return 0
 
 
