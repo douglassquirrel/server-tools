@@ -46,7 +46,9 @@ if [ "$(unit_state "$dir" "$name" "$unit")" = active ]; then
   exit 0
 fi
 mkdir -p "$dir" || exit 3
-chown "$user" "/data/work/$who" "$dir" || exit 3
+chown "$user" "$dir" || exit 3
+# Whoever owns a folder with a release in it can put another in its place: there the account gets only the folder of its runs.
+if [ ! -e "/data/work/$who/releases" ] && [ ! -L "/data/work/$who/current" ]; then chown "$user" "/data/work/$who" || exit 3; fi
 if [ -f "$dir/$name.started" ]; then
   was=$(tr -d ':' < "$dir/$name.started")
   for part in log end stopped started user-unit; do

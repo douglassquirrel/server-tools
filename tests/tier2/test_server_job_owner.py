@@ -29,7 +29,6 @@ def start(tmp_path):
 GIVEN = ["lab/jobs", "lab/jobs/train.started"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("installed", ["current", "a current that points nowhere", "releases"])
 def test_a_folder_with_a_release_in_it_keeps_its_owner(start, installed):
     (start.work / "lab").mkdir()
