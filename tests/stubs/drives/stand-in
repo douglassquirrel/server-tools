@@ -1,0 +1,8 @@
+#!/bin/bash --posix
+# Stand-in for diskutil, ioreg and lsblk (each a link to this file, on PATH only in which-drive's tests). Each call goes to $DRIVES_TEST_DIR/calls, a line each. It prints the file of $DRIVES_TEST_DIR
+# that is named as the call, spaces as _ and /dev/ left out (diskutil_list_-plist_external), or nothing if there is none; with NAME.code there, the program says NAME.err and exits with that code.
+d=$DRIVES_TEST_DIR; name=${0##*/}
+echo "$name $*" >> "$d/calls"
+if [ -e "$d/$name.code" ]; then cat "$d/$name.err" >&2; read -r code < "$d/$name.code"; exit "$code"; fi
+file=$name; for word; do file=${file}_${word#/dev/}; done
+if [ -e "$d/$file" ]; then cat "$d/$file"; fi
