@@ -316,6 +316,12 @@ def _real_folder(where, args):
     return real
 
 
+def _went_away(folder, error):
+    """The file of the queue's that this error says is not there (any more), None if it tells of something else."""
+    name = os.fspath(error.filename) if error.filename and error.errno in (errno.ENOENT, errno.ENOTDIR) else ""
+    return name if name.startswith(f"{folder.path}/") else None
+
+
 def _not_noted(folder, error, verb):
     """Say that card's notes could not be written; the exit code."""
     if 2 not in GONE:
@@ -347,7 +353,13 @@ def main(argv, clock=None, own_signals=True):
             print(error.message, file=sys.stderr)
         return error.code
     except OSError as error:
-        if folder is None or not own_signals or error.errno not in DISK_FAULTS:         # whoever calls card from inside must know that its notes were not written
+        if folder is None or not own_signals:         # whoever calls card from inside must know that its notes were not written
+            raise
+        gone = _went_away(folder, error)
+        if gone:
+            print(f"card: {gone} went away while card was at work ({error.strerror}): look at the queue's folder, then run it again", file=sys.stderr)
+            return 120
+        if error.errno not in DISK_FAULTS:
             raise
         return _not_noted(folder, error, args.verb)
     finally:

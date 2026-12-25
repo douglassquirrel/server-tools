@@ -135,7 +135,6 @@ def test_a_folder_that_goes_between_two_looks_is_said_in_words(clock, folder, as
     assert as_root.done == [] and capsys.readouterr().err == f"card: whose the folder {folder} is cannot be told (No such file or directory): root reads nothing of it\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("verb", "name"), [(["release"], "lock"), (["status"], "state.json")])
 def test_a_folder_that_goes_while_card_works_is_said_in_words(clock, folder, monkeypatch, capsys, verb, name):
     from servertools import cardstate
