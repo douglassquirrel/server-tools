@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from conftest import START, STUBS, card_main, other_job, read_state, write_state
+from conftest import START, STUBS, card_main, end, other_job, read_state, write_state
 
 RECORD = str(STUBS / "record-args")
 
@@ -16,7 +16,7 @@ def test_the_mark_is_kept_with_the_job_and_only_when_it_was_given(clock, folder,
     write_state(folder, [other_job(1, stand_in_process, limit=60)])
     seen = {}
     clock.at(2, lambda: seen.update(read_state(folder)))
-    clock.at(3, stand_in_process.kill)
+    clock.at(3, lambda: end(stand_in_process))
     run(clock, folder, "--give-way", "15m")
     assert [job.get("give_way") for job in seen["jobs"]] == [None, 900]
 
