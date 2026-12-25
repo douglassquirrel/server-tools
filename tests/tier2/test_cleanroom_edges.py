@@ -66,8 +66,18 @@ def test_a_close_that_finds_the_marks_of_one_cut_off_makes_the_leak_check_and_ta
     for name in MARKS:
         private.write(f"run/miao/{name}", "c07\n")
     lines, err = close(capfd, left=1)
-    assert (lines, err, marks(private)) == (["no private drive is open, but a closing of c07 was cut off before its end: what it left is done now", CLOSED[2], "Restart the machine before any other work: sudo reboot"], "", [])
+    assert (lines, err, marks(private)) == (["no private drive is open, but c07 was not closed to the end: what was left is done now", CLOSED[2], "Restart the machine before any other work: sudo reboot"], "", [])
     assert close(capfd) == (["no private drive is open: nothing to do"], "")
+
+
+@WAITS
+@pytest.mark.parametrize("why, words", [(cleanroomclose.leakcheck.Refused("/proc/self/mountinfo cannot be read"), "/proc/self/mountinfo cannot be read"), (ValueError("odd"), "a fault in cleanroom itself (ValueError: odd)")])
+def test_a_leak_check_that_is_refused_or_has_a_fault_is_said_not_to_be_made(private, capfd, monkeypatch, why, words):  # noqa: F811
+    def refuse(*_args):
+        raise why
+    monkeypatch.setattr(cleanroomclose.leakcheck, "written_since", refuse)
+    lines, err = close(capfd, left=1)
+    assert err == "" and f"leak check: NOT made: {words}" in lines and lines[-1] == CLOSED[-1] and marks(private) == []
 
 
 # Two drives are open, and one of them cannot be closed
@@ -270,6 +280,7 @@ def test_a_look_is_not_kept_waiting_and_status_says_that_one_is_at_work(box, cap
 
 @WAITS
 def test_a_second_open_while_the_first_waits_at_its_passphrase_is_refused(ready, capfd, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cleanroomclose, "leak_check", lambda *_args: True)
     real, second = cleanroomsteps.unlock, []
 
     def asked(device, code):
@@ -312,7 +323,7 @@ def test_a_program_started_again_with_no_condition_is_named_to_be_looked_at(read
     other = "server-boot-in-house-tools.other.service"
     ready.write(f"etc/systemd/system/{other}", EVERYDAY.format("/run/miao/open").replace("not_if", "only_if").replace("Exists=!", "Exists="))
     lines, err = opened(capfd)
-    said = "added with no condition on a private drive, so it runs beside one: is that right? in-house-tools/page"
+    said = "beside the drive, as added with no condition on one (--only-if-exists or --not-if-exists /run/miao/open): in-house-tools/page"
     assert err == "" and lines[lines.index("started again, with their output on the drive: in-house-tools/other, in-house-tools/page") + 1] == said
     assert {other, PAGE} <= set(active(ready))
 
