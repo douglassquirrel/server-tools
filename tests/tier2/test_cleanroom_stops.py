@@ -1,0 +1,143 @@
+"""Tier 2: cleanroom stopped by hand, killed, or its window closed, at any moment (gardener's Request 54, point 3): what is said at the end agrees with what is unlocked, and nothing is left half done. The signals are
+real ones, sent to this process as each step ends; the programs are stand-ins, as in test_cleanroom_open.py."""
+import os
+import signal
+import sys
+
+import pytest
+from test_cleanroom_backup import STEPS, backed_up, pair  # noqa: F401
+from test_cleanroom_checks import box, cleanroom  # noqa: F401
+from test_cleanroom_close import CLOSED, close, job, private, queue  # noqa: F401
+from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F401
+
+from servertools import cleanroomclose, cleanroomsteps
+
+pytestmark = pytest.mark.skip(reason="waiting for the code: a stop that is not heard would end the whole run")
+STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
+
+
+def stop(number=signal.SIGINT):
+    assert signal.getsignal(number) != signal.SIG_DFL, "not heard: it would end Python at once, and pytest with it"
+    os.kill(os.getpid(), number)
+
+
+def stop_after(monkeypatch, beginning, number=signal.SIGINT, step="run"):
+    """The signal comes just after the first call of a program that begins like this."""
+    real, sent = getattr(cleanroomsteps, step), []
+
+    def stepped(*argv):
+        found = real(*argv)
+        if not sent and " ".join(map(str, argv)).replace(os.environ["CLEANROOM_TEST_DIR"] + "/root", "").startswith(beginning):
+            sent.append(argv)
+            stop(number)
+        return found
+    monkeypatch.setattr(cleanroomsteps, step, stepped)
+    return sent
+
+
+def unlocked(box):  # noqa: F811
+    return sorted(path.name for path in box.root.glob("dev/mapper/*"))
+
+
+def ended(capfd):
+    return capfd.readouterr().err
+
+
+# open
+
+@pytest.mark.parametrize("number", STOPS)
+def test_a_stop_just_after_the_unlocking_locks_it_again(ready, capfd, monkeypatch, number):  # noqa: F811
+    before = [signal.getsignal(one) for one in STOPS]
+    stop_after(monkeypatch, "", number, step="unlock")
+    assert cleanroom("open", "c07") == 3
+    assert unlocked(ready) == [] and ended(capfd) == "cleanroom: stopped by hand; c07 is locked, and all is as it was\n"
+    assert [signal.getsignal(one) for one in STOPS] == before
+
+
+def test_a_stop_at_the_passphrase_asks_cryptsetup_and_says_that_nothing_was_changed(ready, capfd, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cleanroomsteps, "unlock", lambda *_args: stop())
+    assert cleanroom("open", "c07") == 3
+    assert "cryptsetup status c07" in calls(ready) and ended(capfd) == "cleanroom: c07 was not unlocked; nothing was changed\n"
+
+
+def test_an_unlocking_cut_off_that_nobody_can_tell_the_end_of_is_said_to_be_not_locked(ready, capfd, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cleanroomsteps, "unlock", lambda *_args: stop())
+    (ready.folder / "fails").write_text("cryptsetup status\n", encoding="utf-8")
+    assert cleanroom("open", "c07") == 4
+    assert "c07 is NOT locked" in ended(capfd)
+
+
+@pytest.mark.parametrize("call", [step for step in OPENING if not step.startswith("cryptsetup")])
+def test_a_closed_window_at_each_step_of_open_puts_all_back(ready, capfd, monkeypatch, call):  # noqa: F811
+    sent = stop_after(monkeypatch, call, signal.SIGHUP)
+    assert cleanroom("open", "c07") == 3
+    assert sent and unlocked(ready) == [] and PAGE in active(ready) and ended(capfd).endswith("c07 is locked, and all is as it was\n")
+
+
+# close
+
+@pytest.mark.parametrize("number", STOPS)
+@pytest.mark.parametrize("call", ["systemctl stop", "systemctl restart auditd", "umount", "cryptsetup close"])
+def test_once_it_locks_no_stop_cuts_a_closing_off(private, capfd, monkeypatch, call, number):  # noqa: F811
+    sent = stop_after(monkeypatch, call, number)
+    lines, err = close(capfd)
+    assert sent and err == "" and unlocked(private) == [] and lines[-1] == CLOSED[-1]
+
+
+@pytest.mark.parametrize("number", STOPS)
+def test_a_stop_while_it_waits_leaves_the_drive_open_and_says_so(private, capfd, monkeypatch, number):  # noqa: F811
+    queue(private, job(7, "running"))
+    monkeypatch.setattr(cleanroomclose, "sleep", lambda _seconds: stop(number))
+    _, err = close(capfd, "--when-done", left=3)
+    assert err.startswith("cleanroom: c07 stays open: stopped by hand") and unlocked(private) == ["c07"] and not (private.root / "run/miao/closing").exists()
+
+
+def test_a_terminal_that_is_gone_cuts_nothing_off(private, monkeypatch):  # noqa: F811
+    class Gone:
+        def write(self, _text):
+            raise OSError(5, "Input/output error")
+
+        def flush(self):
+            raise OSError(5, "Input/output error")
+    monkeypatch.setattr(sys, "stdout", Gone())
+    monkeypatch.setattr(sys, "stderr", Gone())
+    assert cleanroom("close") == 0 and unlocked(private) == []
+
+
+# backup
+
+def test_a_stop_just_after_the_second_drive_was_unlocked_locks_both(pair, capfd, monkeypatch):  # noqa: F811
+    real, asked = cleanroomsteps.unlock, []
+
+    def second(device, code):
+        found = real(device, code)
+        asked.append(code)
+        if code == "c08":
+            stop()
+        return found
+    monkeypatch.setattr(cleanroomsteps, "unlock", second)
+    _, err = backed_up(capfd, left=3)
+    assert asked == ["c07", "c08"] and unlocked(pair) == [] and err == "cleanroom: stopped by hand; c08 and c07 are locked, and all is as it was\n"
+
+
+@pytest.mark.parametrize("call", [step for step in STEPS[2:STEPS.index("mount -o remount,ro /data/work") + 1] if not step.startswith("rsync")])
+def test_a_closed_window_at_each_step_before_the_copy_puts_all_back(pair, capfd, monkeypatch, call):  # noqa: F811
+    sent = stop_after(monkeypatch, call, signal.SIGHUP)
+    _, err = backed_up(capfd, left=3)
+    assert sent and unlocked(pair) == [] and err.endswith("c08 and c07 are locked, and all is as it was\n")
+
+
+@pytest.mark.parametrize("number", STOPS)
+def test_a_stop_while_it_copies_locks_both_and_one_that_cannot_be_locked_is_named(pair, capfd, monkeypatch, number):  # noqa: F811
+    from servertools import cleanroombackuprun
+    monkeypatch.setattr(cleanroombackuprun._Run, "copy", lambda self: stop(number))
+    (pair.folder / "fails").write_text("cryptsetup close c08\n", encoding="utf-8")
+    _, err = backed_up(capfd, left=4)
+    assert unlocked(pair) == ["c08"] and "the copy stopped half way" in err and "c08 is NOT locked: do not unplug it: run sudo ./cleanroom close" in err
+
+
+@pytest.mark.parametrize("call", ["umount", "cryptsetup close"])
+def test_once_it_locks_no_stop_cuts_a_backup_off(pair, capfd, monkeypatch, call):  # noqa: F811
+    sent = stop_after(monkeypatch, call, signal.SIGHUP)
+    lines, err = backed_up(capfd)
+    assert sent and err == "" and unlocked(pair) == [] and lines[-1].startswith("c07 and c08 are closed and locked")
