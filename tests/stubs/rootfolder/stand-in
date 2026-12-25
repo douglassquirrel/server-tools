@@ -1,9 +1,13 @@
 #!/bin/sh
-# Stand-in for id and stat (each a link to this file, on PATH only in test_install_roots_folders.py): the scripts of an install, as if run by root. id -u says 0. stat says that a folder is root's, but for one whose path ends with $ROOTFOLDER_ODD,
-# of which it says $ROOTFOLDER_SAYS, or nothing and fails if that is empty. What else is asked of id goes to the real one.
+# Stand-in for id, stat and find (each a link to this file, on PATH only in test_install_roots_folders.py): the scripts of an install, as if run by root. id -u says 0. stat says that a folder is root's, but for one whose path ends with $ROOTFOLDER_ODD,
+# of which it says $ROOTFOLDER_SAYS, or nothing and fails if that is empty. find, asked for what is not root's in a release, says nothing, but for one whose path ends with $ROOTFOLDER_THEIRS, of which it names the file card. What else is asked of id goes to the real one.
 if [ "${0##*/}" = id ]; then
   [ "$*" = -u ] && { echo 0; exit 0; }
   exec /usr/bin/id "$@"
+fi
+if [ "${0##*/}" = find ]; then
+  case $1 in *"${ROOTFOLDER_THEIRS:-/no such release}") echo "$1/card" ;; esac
+  exit 0
 fi
 for last in "$@"; do :; done
 [ -e "$last" ] || exit 1

@@ -1,3 +1,7 @@
 #!/bin/sh
-# Stand-in for sync, on PATH only in test_install_roots_folders.py: writes where current pointed when it was asked, in $ROOTFOLDER_SYNCS.
-[ -z "${ROOTFOLDER_SYNCS:-}" ] || echo "sync $*: current is $(readlink current 2>/dev/null || echo nowhere)" >> "$ROOTFOLDER_SYNCS"
+# Stand-in for sync, on PATH only in test_install_roots_folders.py: writes what it was asked for and where current pointed then, in $ROOTFOLDER_SYNCS. What is not there it cannot write out. It fails, as on a disk with a fault, when asked for $ROOTFOLDER_SYNC_FAILS once current points
+# somewhere, or, if $ROOTFOLDER_SYNC_FAILS_AFTER is set, there.
+now=$(readlink current 2>/dev/null || echo nowhere)
+[ -z "${ROOTFOLDER_SYNCS:-}" ] || echo "sync $*: current is $now" >> "$ROOTFOLDER_SYNCS"
+[ -e "$2" ] || { echo "sync: $2 is not there" >&2; exit 1; }
+if [ "$2" = "${ROOTFOLDER_SYNC_FAILS:-}" ] && [ "$now" != nowhere ] && [ "$now" = "${ROOTFOLDER_SYNC_FAILS_AFTER:-$now}" ]; then echo "sync: error syncing '$2': Input/output error" >&2; exit 1; fi
