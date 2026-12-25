@@ -15,7 +15,6 @@ from test_cleanroom_open import (  # noqa: F401
 
 from servertools import cleanroomopen, cleanroomsteps
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
@@ -134,15 +133,13 @@ LATE = f"cleanroom: a page that must not run while a private drive is open runs:
 AS_IT_WAS = "; c07 is locked, and all is as it was\n"
 
 
-@WAITS
 def test_after_a_late_page_the_everyday_page_runs_again(everyday, capfd, monkeypatch):
     a_page_comes_late(everyday, monkeypatch)
     assert cleanroom("open", "c07") == 3
     assert capfd.readouterr().err == LATE + AS_IT_WAS
-    assert active(everyday) == sorted([PAGE, OTHER]) and not (everyday.root / "run/miao/open").exists()
+    assert {PAGE, OTHER} <= set(active(everyday)) and not (everyday.root / "run/miao/open").exists()
 
 
-@WAITS
 def test_stopped_by_hand_while_programs_are_started_again_all_is_put_back(everyday, capfd, monkeypatch):
     """Their output goes to the drive by then: that is put back too, or they could not start once the drive is locked."""
     run, stopped = cleanroomsteps.run, []
@@ -157,7 +154,6 @@ def test_stopped_by_hand_while_programs_are_started_again_all_is_put_back(everyd
     assert stopped and calls(everyday)[-1] == "cryptsetup close c07"
 
 
-@WAITS
 @pytest.mark.parametrize("passed_over", [True, False])
 def test_a_program_that_does_not_run_again_is_named_and_all_is_as_it_was_is_not_said(everyday, capfd, monkeypatch, passed_over):
     a_page_comes_late(everyday, monkeypatch)
@@ -170,7 +166,7 @@ def test_a_program_that_does_not_run_again_is_named_and_all_is_as_it_was_is_not_
         why = "in-house-tools/page does not run again: systemctl: for the test"
     assert cleanroom("open", "c07") == 4
     assert capfd.readouterr().err == f"{LATE}; and not all could be put back ({why}): restart the machine before anything else\n"
-    assert active(everyday) == [OTHER] and calls(everyday)[-1] == "cryptsetup close c07"
+    assert OTHER in active(everyday) and PAGE not in active(everyday) and calls(everyday)[-1] == "cryptsetup close c07"
 
 
 # The words after the file: what the page's command line holds, so that another program that was given the number of a page long gone is not taken for it

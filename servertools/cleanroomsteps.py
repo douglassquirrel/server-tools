@@ -154,11 +154,33 @@ def stop_programs(units):
         run("systemctl", "stop", *units)
 
 
+def _output_file(unit):
+    """The file that says where a program's output goes while a drive is open."""
+    return f"{UNITS}/{unit}.d/90-cleanroom.conf"
+
+
+def outputs(units):
+    """What that file holds now for each program, None where there is none: for put_outputs."""
+    return {unit: at(_output_file(unit)).read_text(encoding="utf-8") if at(_output_file(unit)).exists() else None for unit in units}
+
+
+def put_outputs(before):
+    """Have what the programs say go where it went before, as `outputs` found it."""
+    for unit, text in before.items():
+        if text is not None:
+            write(_output_file(unit), text)
+        elif at(_output_file(unit)).exists():
+            at(_output_file(unit)).unlink()
+            with contextlib.suppress(OSError):      # its folder too, unless it holds something else
+                at(_output_file(unit)).parent.rmdir()
+    run("systemctl", "daemon-reload")
+
+
 def output_to(units, folder):
     """Have what the programs say go to a folder of the drive."""
     at(folder).mkdir(parents=True, exist_ok=True)
     for unit in units:
-        write(f"{UNITS}/{unit}.d/90-cleanroom.conf", OUTPUT_TEXT.format(f"{folder}/{unit[len('server-boot-'):-len('.service')]}.log"))
+        write(_output_file(unit), OUTPUT_TEXT.format(f"{folder}/{unit[len('server-boot-'):-len('.service')]}.log"))
     run("systemctl", "daemon-reload")
 
 

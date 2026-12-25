@@ -106,12 +106,28 @@ class _Opening:
         running = cleanroomsteps.running_programs()
         self.units = sorted({*running, *cleanroomsteps.programs_before(), *cleanroomsteps.conditional_programs()})
         if running:
-            self.step(lambda: cleanroomsteps.run("systemctl", "start", *running), cleanroomsteps.stop_programs, running)
+            self.back.append(lambda: self._run_again(running))
+            self.step(self._take_marks_away, cleanroomsteps.stop_programs, running)      # undone last first: the marks go before a program starts
         if self.settings.card:
             cleanroomsteps.stop_services(self.settings.card, self.services)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
+
+    @staticmethod
+    def _run_again(units):
+        """Start the programs that ran before; a Failed that names each that does not run then (systemd passes over a start whose condition says no, with exit 0)."""
+        wrong = []
+        for unit in units:
+            why = ""
+            try:
+                cleanroomsteps.run("systemctl", "start", unit)
+            except Failed as failed:
+                why = f": {failed}"
+            if not cleanroomchecks.is_active(unit):
+                wrong.append(f"{cleanroomsteps.program_name(unit)} does not run again{why}")
+        if wrong:
+            raise Failed("; ".join(wrong))
 
     def _move_logs(self):
         before = cleanroomsteps.read_audit_conf()
@@ -170,20 +186,26 @@ class _Opening:
             cleanroomsteps.write(cleanroomsteps.CLIENT, f"{self.code}\n")
 
     @staticmethod
-    def _unmark(before):
-        for path in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, *([] if before else [OPENED, cleanroomsteps.PROGRAMS])):
+    def _take_marks_away(*others):
+        """The marks that say that a drive is open, and others if named, are there no more."""
+        for path in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, *others):
             if at(path).exists():
                 at(path).unlink()
+
+    def _unmark(self, before):
+        self._take_marks_away(*([] if before else [OPENED, cleanroomsteps.PROGRAMS]))
 
     def start_again(self):
         """Start the programs that ran, with what they say on the drive, unless they are to stay stopped; those that did not start, with why."""
         wrong = []
         if not self.units:
             return wrong
-        cleanroomsteps.output_to(self.units, f"{self.held}/boot")
+        before = cleanroomsteps.outputs(self.units)
+        self.step(lambda: cleanroomsteps.put_outputs(before), cleanroomsteps.output_to, self.units, f"{self.held}/boot")
         if self.pages_stopped:
             self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}; to start one: sudo ./server-boot --here start --who WHO --name NAME")
             return wrong
+        self.back.append(lambda: cleanroomsteps.stop_programs(self.units))
         left = [unit for unit in cleanroomsteps.programs_to_leave() if unit in self.units]
         for unit in self.units:
             if unit in left:
