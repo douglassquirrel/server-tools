@@ -11,12 +11,14 @@ class CannotReach(Exception):
 
 
 def ask(settings, server):
-    """(the holds that stand, None), or (None, why it cannot be told); the pair (None, None) when ssh itself failed (exit 255)."""
+    """(the holds that stand, None); ([], why) where there can be none, as no card there knows of them; (None, why) where it cannot be told. A CannotReach if ssh itself failed."""
     words = server["card"] + ["status", "--json"]
     argv = servers.ssh_argv(settings, server, servers.remote(words))
     result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if result.returncode == 255:
-        return (None, None)
+        raise CannotReach()
+    if result.returncode == 127:
+        return ([], "there is no card there yet")
     if result.returncode != 0:
         return (None, f"card status there ended with exit {result.returncode}")
     try:
@@ -26,7 +28,7 @@ def ask(settings, server):
     if not isinstance(data, dict):
         return (None, BAD_ANSWER)
     if "holds" not in data:
-        return (None, "its card is older than holds")
+        return ([], "its card is older than holds")
     holds = data["holds"]
     if not _well_formed(holds):
         return (None, BAD_ANSWER)
@@ -50,8 +52,15 @@ def _well_formed(holds):
 def look(settings, server, name, although_held, dry_run):
     """Say on stderr what is going on on the server; the words to refuse the install with, or None when it may go on."""
     holds, why = ask(settings, server)
-    if why is None and holds is None:
-        return None
+    if holds is None:
+        base = f"server-card: whether work is going on on {name} cannot be told ({why})."
+        if dry_run:
+            print(f"{base} An install would be refused without --although-held.", file=sys.stderr)
+            return None
+        if although_held:
+            print(f"{base} Going on all the same, as told.", file=sys.stderr)
+            return None
+        return f"{base} Ask whoever works there, and look with server-card status; to install all the same: --although-held. Nothing was installed"
     if why is not None:
         print(f"server-card: whether work is going on on {name} cannot be told ({why}): ask before you go on.", file=sys.stderr)
         return None

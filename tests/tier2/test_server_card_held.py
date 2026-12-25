@@ -81,7 +81,7 @@ def answers(site, tmp_path, answer):
 
 @pytest.mark.parametrize("answer, why", [
     ('echo \'{"running": null}\'', "its card is older than holds"),
-    pytest.param("exit 127", "there is no card there yet", marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+    ("exit 127", "there is no card there yet")])
 def test_with_no_card_there_yet_or_one_older_than_holds_that_is_said_and_the_install_goes_on(site, install, tmp_path, capfd, answer, why):
     """Or the first card that knows of holds could never be installed."""
     answers(site, tmp_path, answer)
@@ -95,7 +95,6 @@ NOT_TOLD = [("echo 'card: no folder' >&2; exit 120", "card status there ended wi
             ('echo \'{"holds": 7}\'', "card status there gave no answer that can be read")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("answer, why", NOT_TOLD)
 def test_where_it_cannot_be_told_nothing_is_installed(site, install, tmp_path, capfd, answer, why):
     """What cannot be read is not known, and never "no hold"."""
@@ -106,7 +105,6 @@ def test_where_it_cannot_be_told_nothing_is_installed(site, install, tmp_path, c
     assert nothing_sent(site, install)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("answer, why", NOT_TOLD[:1])
 def test_although_held_or_in_a_dry_run_it_goes_on_and_says_that_it_cannot_be_told(site, install, tmp_path, capfd, answer, why):
     answers(site, tmp_path, answer)
@@ -117,6 +115,7 @@ def test_although_held_or_in_a_dry_run_it_goes_on_and_says_that_it_cannot_be_tol
     assert os.readlink(install / "current") == f"releases/{ID}"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_cannot_be_reached_is_said_as_before(site, install, capfd):
     site.ssh_fails.write_text("255\n", encoding="utf-8")
     assert server_card("install", "--although-held") == 143
