@@ -554,6 +554,7 @@ def _empty_and_shut(closing, way):
         if closing.services:
             one = len(closing.services) == 1
             words += f" (the card's service{'' if one else 's'} {', '.join(closing.services)} {'was' if one else 'were'} stopped; card starts {'it' if one else 'them'} when a job needs {'it' if one else 'them'})"
+        words += "".join(f" ({name} {cleanroomsteps.MAY_BE_STOPPED})" for name in closing.stopping)
         raise StaysOpen(f"{closing.code} stays open: {words}", by_hand) from why
     try:
         closing.shut()

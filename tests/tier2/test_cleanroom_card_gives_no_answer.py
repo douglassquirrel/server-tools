@@ -97,7 +97,6 @@ def test_the_service_whose_stop_was_under_way_is_named_at_the_closing(private, c
     assert f"{SILENT}: not every service of card's may be stopped; voice {MAY_BE}" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("first", "words"), [
     (('{"stopping": "voice"}',), f"(voice {MAY_BE})"),
     (('{"stopped": "talk"}', '{"stopping": "voice"}'), f"(the card's service talk was stopped; card starts it when a job needs it) (voice {MAY_BE})")])
