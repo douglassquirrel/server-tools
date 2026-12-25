@@ -85,7 +85,6 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS

@@ -1,6 +1,8 @@
 """Tier 2: cleanroom, after gardener's reading of 25 December 2026, 16:50Z: a backup that is a true copy of its main drive opens when the main drive is lost (M1); a drive that the kernel has made read-only after a fault is never called closed as if all
 were on it (M2), and that is said by each close until the restart (I2); a file that differs in its content alone is not copied over the backup's without a word (M3); and what was copied is compared as it is on the drives, not in memory (I1).
 Stand-ins as in test_cleanroom_open.py and test_cleanroom_backup.py."""
+import os
+
 import pytest
 from test_cleanroom_backup import (  # noqa: F401
     COPY,
@@ -25,11 +27,11 @@ LOST = "--the-main-drive-is-lost"
 
 # M1: the backup of a drive that was in use says its main drive's name
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("mark", ["MAIN=c07 BACKUP=c08\n", ""])
 def test_a_backup_that_carries_its_main_drives_name_opens_when_the_main_drive_is_lost(ready, capfd, mark):  # noqa: F811
     a_drive_with(ready, "c08", mark)
     ready.write(f"{C08}/cleanroom/code", "c07\n")
+    (ready.root / C08 / "cleanroom").chmod(0o700)          # as rsync copied it
     capfd.readouterr()
     assert cleanroom("open", "c08", LOST) == 0
     out = capfd.readouterr().out
@@ -49,6 +51,7 @@ def test_a_backup_that_names_a_third_drive_is_still_refused(ready, capfd):  # no
 def test_a_drive_that_is_no_backup_and_says_another_name_is_refused_as_before(ready, capfd):  # noqa: F811
     a_drive_with(ready, "c08", None)
     ready.write(f"{C08}/cleanroom/code", "c07\n")
+    (ready.root / C08 / "cleanroom").chmod(0o700)          # as rsync copied it
     capfd.readouterr()
     assert cleanroom("open", "c08", LOST) == 3
     assert "this drive says that it is c07, not c08" in capfd.readouterr().err
@@ -58,7 +61,7 @@ def test_a_drive_that_is_no_backup_and_says_another_name_is_refused_as_before(re
 
 FAULT = "the machine stopped writing on it after a fault"
 NOT_ALL = f"NOT all that was written reached c07 ({FAULT}): look at its files when it is open again"
-EARLIER = "NOT all that was written reached c07: a close before this one, since the machine was started, found that: look at its files when it is open again"
+EARLIER = "NOT all that was written reached c07: cleanroom found that before, since the machine was started: look at its files when it is open again"
 LOCKED = "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"
 
 
@@ -73,7 +76,6 @@ def fault(box, place, how="ro"):  # noqa: F811
     box.write("proc/mounts", "".join(lines))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("how", ["ro", "emergency_ro", "shutdown"])
 def test_close_of_a_drive_that_the_kernel_made_read_only_does_not_say_that_all_is_well(private, capfd, how):  # noqa: F811
     fault(private, PLACE, how)
@@ -81,7 +83,6 @@ def test_close_of_a_drive_that_the_kernel_made_read_only_does_not_say_that_all_i
     assert lines.count(NOT_ALL) == 1 and lines[-1] == LOCKED and unlocked(private) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_during_the_session_that_the_drive_takes_no_more(private, capfd):  # noqa: F811
     assert cleanroom("status") == 0
     fault(private, PLACE)
@@ -99,7 +100,6 @@ def test_a_drive_that_cleanroom_never_made_writable_is_no_fault(private, capfd):
     assert not any("NOT all" in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_backup_drive_that_the_kernel_made_read_only_gets_no_good_word(pair, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.syncfs
     again = []
@@ -110,7 +110,6 @@ def test_a_backup_drive_that_the_kernel_made_read_only_gets_no_good_word(pair, c
 
 # I2: said by each close until the restart
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_close_after_one_that_could_not_lock_the_drive_says_it_again(private, capfd):  # noqa: F811
     fault(private, PLACE)
     (private.folder / "fails-once").write_text("cryptsetup close c07\n", encoding="utf-8")
@@ -120,7 +119,6 @@ def test_a_close_after_one_that_could_not_lock_the_drive_says_it_again(private, 
     assert EARLIER in lines and lines[-1] == LOCKED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_close_that_finds_the_drive_still_mounted_says_it_again_and_only_once(private, capfd):  # noqa: F811
     (private.folder / "fails-once").write_text("syncfs\n", encoding="utf-8")
     (private.folder / "fails").write_text(f"umount {PLACE}\n", encoding="utf-8")
@@ -136,7 +134,6 @@ def test_the_note_of_it_stays_until_the_restart_and_a_good_close_leaves_none(pri
     assert not (private.root / "run/miao/unwritten").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_backup_that_did_not_reach_its_drive_is_said_by_the_close_that_locks_it(pair, capfd):  # noqa: F811
     (pair.folder / "fails").write_text("syncfs\ncryptsetup close c08\n", encoding="utf-8")
     backed_up(capfd, left=4)
@@ -152,7 +149,6 @@ NAMED = ["  the same size and time, but other content: voice.wav", "  the same s
 RIGHT = "--the-main-drive-is-right"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_that_differs_in_its_content_alone_stops_the_run_and_is_named(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     lines, err = backed_up(capfd, left=3)
@@ -160,25 +156,22 @@ def test_a_file_that_differs_in_its_content_alone_stops_the_run_and_is_named(pai
     assert [line for line in lines if "same size and time, but" in line] == NAMED
     assert "  changed: changed.txt" in lines and "  changed: grown.txt" in lines and "  changed: voice.wav" not in lines
     assert err == ("cleanroom: stopped, before anything was copied: 2 files have the same size and time on both drives, but other content (named above): one of the two is damaged, and it is not known which: "
-                   f"look at them on c07 (cleanroom open c07, after a restart); if c07's are right, {RIGHT} copies them; c08 and c07 are locked, and all is as it was\n")
+                   f"look at them on c07 (cleanroom open c07); if c07's are right, {RIGHT} copies them; c08 and c07 are locked, and all is as it was\n")
     assert REAL not in calls(pair) and pair.asked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_all_of_them_are_named_however_many_there_are(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text("".join(f">fc........ {number}.wav\n" for number in range(45)), encoding="utf-8")
     lines, _ = backed_up(capfd, left=3)
     assert len([line for line in lines if "same size and time, but" in line]) == 45
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_to_allow_deletions_does_not_allow_that(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     backed_up(capfd, "--allow-deletions", left=3)
     assert REAL not in calls(pair)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_the_word_that_the_main_drive_is_right_they_are_named_and_copied(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     lines, err = backed_up(capfd, RIGHT)
@@ -187,10 +180,10 @@ def test_with_the_word_that_the_main_drive_is_right_they_are_named_and_copied(pa
     assert "  the same size and time, but other content: voice.wav\n" in record.read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_too_many_deletions_and_a_damaged_file_are_both_said(pair, capfd):  # noqa: F811
     for number in range(30):
         pair.write(f"{COPY}/{number}.txt", "x")
+        os.utime(pair.root / COPY / f"{number}.txt", (1_000_000, 1_000_000))
     (pair.folder / "rsync-dry-1").write_text(">fc........ voice.wav\n" + "".join(f"*deleting   {number}.txt\n" for number in range(30)), encoding="utf-8")
     _, err = backed_up(capfd, left=3)
     assert "files would be deleted: more than 5 in 100 (--allow-deletions goes on all the same); 1 file has the same size and time on both drives, but other content (named above)" in err
@@ -204,7 +197,6 @@ def test_one_that_still_differs_so_after_the_copy_is_not_the_same(pair, capfd): 
 
 # I1: compared as it is on the drives
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_kernel_lets_go_of_what_it_holds_after_the_writing_out_and_before_the_comparing(pair, capfd, monkeypatch):  # noqa: F811
     done, real = [], cleanroomsteps.read_anew
     monkeypatch.setattr(cleanroomsteps, "read_anew", lambda: (real(), done.append(calls(pair)[-1])))
@@ -214,7 +206,6 @@ def test_the_kernel_lets_go_of_what_it_holds_after_the_writing_out_and_before_th
     assert lines[lines.index("copied, and compared: the two are the same") - 1] == "comparing the two, both read anew from the drives: this may take as long as the copy"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_the_memory_cannot_be_let_go_the_two_are_not_called_the_same(pair, capfd):  # noqa: F811
     (pair.root / "proc/sys/vm/drop_caches").unlink()
     (pair.root / "proc/sys/vm/drop_caches").mkdir()

@@ -253,6 +253,7 @@ class _Closing:
             if self.unwritten:
                 return
             self.unwritten = True
+            cleanroomsteps.note_unwritten(self.code)
             self.say(f"NOT all that was written reached {self.code} ({failed}): look at its files when it is open again")
 
     def _changed(self):
@@ -330,7 +331,8 @@ def _pulled_out(closing):
 
 def _not_locked(why, code, mounted):
     """The error for a drive that is not locked, with a way on for a fault that comes back each time."""
-    return NotLocked(f"{why}; {code} is NOT locked yet, it is still {'open' if mounted else 'unlocked'}: run cleanroom close again, and do not unplug it; if it says the same again: "
+    lost = ", and not all that was written is on it" if cleanroomsteps.was_unwritten(code) else ""
+    return NotLocked(f"{why}; {code} is NOT locked yet, it is still {'open' if mounted else 'unlocked'}{lost}: run cleanroom close again, and do not unplug it; if it says the same again: "
                      f"{cleanroomchecks.by_hand(code, mounted)}; or shut the machine down: once it is off, the drive is locked")
 
 
@@ -345,12 +347,16 @@ def _lock_only(code):
 
 def _close_one(code, place, way, say):
     """Close one drive, or lock it if it is only unlocked; how that ended: WELL, UNSURE, or GONE for one that was pulled out, which is let go. A StaysOpen or a NotLocked if it is not closed. Once it is locked, stops are ignored."""
+    lost = cleanroomsteps.was_unwritten(code)          # said by each close until the restart: the kernel tells of it only once
+    if lost:
+        say(f"NOT all that was written reached {code}: cleanroom found that before, since the machine was started: look at its files when it is open again")
     if place is None:
         _lock_only(code)
-        return WELL
+        return UNSURE if lost else WELL
     with cleanroomquiet.Quiet(code) as quiet:
         quiet.until_written_out()
         closing = _Closing(code, place, say, quiet)
+        closing.unwritten = lost
         try:
             there = cleanroomchecks.is_there(code)
         except Failed as failed:

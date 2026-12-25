@@ -65,14 +65,15 @@ def check_pair(main, backup, main_mark, backup_mark, adopt):
 
 # What would change
 
-Changes = namedtuple("Changes", "new changed deleted touched")
+Changes = namedtuple("Changes", "new changed deleted touched doubtful", defaults=((),))
 _DELETING = "*deleting   "
 _NEW = "+++++++++"
+_CONTENT_ALONE = "c.."          # rsync's c, s and t: the content differs, the size and the time do not
 
 
 def parse_changes(text):
-    """The files that rsync's -i list says would be new, changed, deleted, or only touched (time, mode, owner); a Failed if a line is none of these."""
-    new, changed, deleted, touched = [], [], [], []
+    """The files that rsync's -i list says would be new, changed, deleted, only touched (time, mode, owner), or doubtful: of the same size and time, but other content, so that one of the two is damaged; a Failed if a line is none of these."""
+    new, changed, deleted, touched, doubtful = [], [], [], [], []
     for line in text.splitlines():
         if line.startswith(_DELETING):
             deleted.append(line[len(_DELETING):])
@@ -81,12 +82,25 @@ def parse_changes(text):
             if kind == _NEW:
                 new.append(name)
             elif line[0] in "<>" and line[1] == "f":
-                changed.append(name)
+                (doubtful if kind.startswith(_CONTENT_ALONE) else changed).append(name)
             else:
                 touched.append(name)
         elif line.strip():
             raise Failed(f"rsync said something that is not a list of changes: {line.strip()!r}")
-    return Changes(new, changed, deleted, touched)
+    return Changes(new, changed, deleted, touched, doubtful)
+
+
+def why_stop(changes, total, newer, allow, right, main):
+    """Why nothing is to be copied yet, in words with the way on; "" if nothing stands in the way. allow: --allow-deletions was given; right: --the-main-drive-is-right."""
+    words = []
+    reasons = judge(changes, total, newer, allow)
+    if reasons:
+        words.append(f"{'; '.join(reasons)} (--allow-deletions goes on all the same)")
+    if changes.doubtful and not right:
+        one = len(changes.doubtful) == 1
+        words.append(f"{len(changes.doubtful)} {'file has' if one else 'files have'} the same size and time on both drives, but other content (named above): one of the two is damaged, and it is not known which: "
+                     f"look at {'it' if one else 'them'} on {main} (cleanroom open {main}); if {main}'s {'is' if one else 'are'} right, --the-main-drive-is-right copies {'it' if one else 'them'}")
+    return "; ".join(words)
 
 
 def judge(changes, total, newer, allow):

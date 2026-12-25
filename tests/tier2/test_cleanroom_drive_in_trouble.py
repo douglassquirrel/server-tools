@@ -188,7 +188,7 @@ def test_a_backup_is_written_out_before_it_is_compared_and_once_more_before_it_i
     did = calls(pair)
     assert did[did.index(REAL):did.index(f"umount /{COPY}")] == [REAL, SYNC_COPY, DRY, "systemctl restart auditd", SYNC_COPY]
     at = lines.index("copying c07 onto c08 ...")
-    assert lines[at + 1:at + 3] == ["writing it out to c08: this may take some minutes", "copied, and compared: the two are the same"]
+    assert lines[at + 1:at + 4] == ["writing it out to c08: this may take some minutes", "comparing the two, both read anew from the drives: this may take as long as the copy", "copied, and compared: the two are the same"]
 
 
 def test_a_copy_that_did_not_reach_the_backup_is_not_called_the_same_and_leaves_no_mark(pair, capfd):  # noqa: F811

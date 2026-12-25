@@ -52,8 +52,8 @@ def _rsync(*flags, source, target):
 class _Run:
     """One run: what was done so far, and how to undo it."""
 
-    def __init__(self, main, backup, adopt, allow, say, settings):
-        self.main, self.backup, self.adopt, self.allow, self.say, self.settings = main, backup, adopt, allow, say, settings
+    def __init__(self, main, backup, adopt, allow, right, say, settings):
+        self.main, self.backup, self.adopt, self.allow, self.right, self.say, self.settings = main, backup, adopt, allow, right, say, settings
         self.back, self.unlocked, self.mounted, self.services = [], [], [], []
         self.changes, self.how, self.record = None, None, []
         self.asked = None                # the drive that cryptsetup is asked to unlock, while how that ended is not known
@@ -114,19 +114,24 @@ class _Run:
         _, (newest_main, _) = cleanroombackup.scan(MAIN_AT)
         newer = name if modified > newest_main else None
         c = self.changes = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
-        self.record = [f"to copy {self.main} onto {self.backup}: {len(c.new)} new, {len(c.changed)} changed, {len(c.deleted)} deleted, {len(c.touched)} only touched"]
+        self.record = [f"to copy {self.main} onto {self.backup}: {len(c.new)} new, {len(c.changed)} changed, {len(c.deleted)} deleted, {len(c.touched)} only touched"
+                       + (f", {len(c.doubtful)} with the same size and time but other content" if c.doubtful else "")]
         for kind in ("new", "changed", "deleted"):
             self.record += [f"  {kind}: {name}" for name in getattr(c, kind)]
+        doubtful = [f"  the same size and time, but other content: {name}" for name in c.doubtful]
+        self.record += doubtful
         self.say(self.record[0])
+        for line in doubtful:            # all of them, always: one of the two copies is damaged
+            self.say(line)
         for kind in ("new", "changed", "deleted"):
             names = getattr(c, kind)
             for name in names[:LISTED]:
                 self.say(f"  {kind}: {name}")
             if len(names) > LISTED:
                 self.say(f"  {kind}: and {len(names) - LISTED} more (the record has them all)")
-        reasons = cleanroombackup.judge(c, total, newer, self.allow)
-        if reasons:
-            raise Failed(f"stopped, before anything was copied: {'; '.join(reasons)} (--allow-deletions goes on all the same)")
+        why = cleanroombackup.why_stop(c, total, newer, self.allow, self.right, self.main)
+        if why:
+            raise Failed(f"stopped, before anything was copied: {why}")
         want = f"{self.main} {self.backup}" if self.how == "adopt" else "yes"
         question = (f"Copy {self.main} onto {self.backup} now, and take {self.backup} as its backup? Type the two codes, {want}: " if self.how == "adopt"
                     else f"Copy {self.main} onto {self.backup} now? Type yes: ")
@@ -164,15 +169,17 @@ class _Run:
 
     def copy(self):
         """Copy, write all of it out to the backup, compare; the names that still differ afterwards. By content (-c), as it is compared: a file that a failed write left wrong at the right size and time would never be mended.
-        Written out first: rsync does not wait for the drive, and what is compared just after it is read from memory."""
+        Written out first, as rsync does not wait for the drive; then what the kernel holds in memory is let go, so that the comparing reads what the drives themselves hold."""
         self.say(f"copying {self.main} onto {self.backup} ...")
         _rsync("-aHAXc", source=MAIN_AT, target=COPY_AT)
         self.say(f"writing it out to {self.backup}: this may take some minutes")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
             raise Failed(f"{self.backup} was pulled out")
+        cleanroomsteps.read_anew()
+        self.say("comparing the two, both read anew from the drives: this may take as long as the copy")
         left = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
-        names = [*left.new, *left.changed, *left.deleted, *left.touched]
+        names = [*left.new, *left.changed, *left.doubtful, *left.deleted, *left.touched]
         if self.how == "adopt" and not names:
             self._mark()
         return names
@@ -199,6 +206,7 @@ class _Run:
         try:
             cleanroomsteps.write_out(COPY_AT)
         except Failed as failed:
+            cleanroomsteps.note_unwritten(self.backup)
             raise Failed(f"{what} did not reach {self.backup} ({failed})") from None
 
     def shut(self, quiet):
@@ -242,14 +250,14 @@ def _not_done(run, why):
     return Stopped(f"{why}; {ended}{but}", 3)
 
 
-def backup_drives(main, backup, adopt, allow, say, settings):
+def backup_drives(main, backup, adopt, allow, right, say, settings):
     """Copy the main drive onto its backup; the exit code. A Stopped if it did not end well."""
     with stopping_once():
-        return _backed_up(main, backup, adopt, allow, say, settings)
+        return _backed_up(main, backup, adopt, allow, right, say, settings)
 
 
-def _backed_up(main, backup, adopt, allow, say, settings):
-    run = _Run(main, backup, adopt, allow, say, settings)
+def _backed_up(main, backup, adopt, allow, right, say, settings):
+    run = _Run(main, backup, adopt, allow, right, say, settings)
     say(f"type the passphrase of {main}, then that of {backup}: nothing is shown as you type")
     copying, after = False, "the backup can be run again: the main drive was only read"
     try:

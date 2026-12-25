@@ -72,7 +72,7 @@ class _Opening:
         self._not_a_backup()
         cleanroomsteps.check_filesystem(self.code, self.place)
         cleanroomsteps.remount(self.place, "rw")
-        named = cleanroomsteps.own_folder(self.code, self.place)
+        named = cleanroomsteps.own_folder(self.code, self.place, self.was_backup)
         self.say(f"unlocked, and mounted at {self.place}")
         try:
             free, total = cleanroomsteps.free_space(self.place)

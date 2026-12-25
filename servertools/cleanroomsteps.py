@@ -30,6 +30,10 @@ SETTLE = 3                              # seconds: what a program is given to en
 OPEN = f"{MARKS}/open"                # exists only while a private drive is open: for programs that must start only then
 BACKING = f"{MARKS}/backup"          # from the beginning of a backup until its leak check is made
 PROGRAMS = f"{MARKS}/programs"     # the units that ran when a drive was first opened since the start, for the next opening
+WRITABLE = f"{MARKS}/writable"     # where the drive is mounted that cleanroom made writable, while it is: read-only there means that the kernel gave up writing on it
+UNWRITTEN = f"{MARKS}/unwritten"   # the drives that not all reached, a line each, until the restart: the kernel tells of a write that failed only once
+GAVE_UP = {"ro", "emergency_ro", "shutdown"}          # the options of a filesystem that the kernel stopped writing on
+MEMORY_OF_FILES = "/proc/sys/vm/drop_caches"
 
 
 def run(*argv):
@@ -127,11 +131,54 @@ def write_out(place):
             syncfs(at(place))
     except OSError as error:
         raise Failed(error.strerror) from None
+    if gave_up(place):
+        raise Failed("the machine stopped writing on it after a fault")
+
+
+def gave_up(place):
+    """Whether the kernel has made read-only a drive that cleanroom had made writable, as it does after a fault: what waited in memory is dropped then, and syncfs says that all is well."""
+    return _made_writable() == place and any(where == place and GAVE_UP & set(options) for _, where, _, options in Machine().mounts)
+
+
+def _made_writable():
+    """Where the drive is mounted that cleanroom made writable, or None."""
+    try:
+        return at(WRITABLE).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def note_unwritten(code):
+    """Keep until the restart that not all reached this drive. If that cannot be kept, it has still been said."""
+    with contextlib.suppress(Failed):
+        if not was_unwritten(code):
+            write(UNWRITTEN, "".join(f"{one}\n" for one in [*_unwritten(), code]))
+
+
+def was_unwritten(code):
+    return code in _unwritten()
+
+
+def _unwritten():
+    try:
+        return at(UNWRITTEN).read_text(encoding="utf-8").split()
+    except OSError:
+        return []
+
+
+def read_anew():
+    """Have the kernel let go of what it holds of files in memory, so that what is read next comes from the drives themselves."""
+    try:
+        at(MEMORY_OF_FILES).write_text("3\n", encoding="utf-8")
+    except OSError as error:
+        raise Failed(f"what was copied cannot be read anew from the drives ({error.strerror})") from None
 
 
 def umount(place):
     """Unmount, never by force."""
     run("umount", str(at(place)))
+    if _made_writable() == place:
+        at(WRITABLE).unlink()
 
 
 def umount_if_mounted(code, place):
@@ -143,6 +190,8 @@ def umount_if_mounted(code, place):
 def remount(place, how):
     """Make a mounted drive read-only ("ro") or writable ("rw")."""
     run("mount", "-o", f"remount,{how}", str(at(place)))
+    if how == "rw":
+        write(WRITABLE, f"{place}\n")
 
 
 def make_work(how):
@@ -182,9 +231,9 @@ def keep_name(code, folder):
         raise Failed(f"the drive's name cannot be written on it: {error.strerror}") from None
 
 
-def own_folder(code, place):
+def own_folder(code, place, was_backup=None):
     """Make cleanroom's own folder on the drive, if this is its first time, and see to its name there. What to say of it: "first", "named again" (its name was never kept: the file is empty),
-    or None. A Failed if the drive says that it is another."""
+    or None. was_backup: the pair of a backup that becomes the main drive: copied from its main drive, it says that one's name, and gets its own. A Failed if the drive says that it is another."""
     folder = at(place) / "cleanroom"
     try:
         said = (folder / "code").read_text(encoding="utf-8").strip()
@@ -195,6 +244,9 @@ def own_folder(code, place):
     except UnicodeDecodeError:
         raise Failed("the drive's name on it cannot be read: it is not text") from None
     if said and said != code:
+        if was_backup and said == (was_backup.main or said):          # an empty mark names no main drive
+            keep_name(code, folder)
+            return None
         raise Failed(f"this drive says that it is {said}, not {code}")
     if not said:
         keep_name(code, folder)

@@ -20,7 +20,7 @@ NEEDS_ROOT = "it needs root: run it with sudo in front"
 DESCRIPTION = """\
 cleanroom open CODE [--pages-stopped] [--network-open] [--the-main-drive-is-lost] [--dry-run]
 cleanroom close [--when-done | --stop-now]
-cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--network-open] [--dry-run]
+cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--the-main-drive-is-right] [--network-open] [--dry-run]
 cleanroom status
 
 open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log goes on it, and an
@@ -133,7 +133,7 @@ def do_backup(args):
         say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")
         return 0 if well else 3
     try:
-        return cleanroombackuprun.backup_drives(args.main, args.backup, args.adopt, args.allow_deletions, say, settings)
+        return cleanroombackuprun.backup_drives(args.main, args.backup, args.adopt, args.allow_deletions, args.the_main_drive_is_right, say, settings)
     except cleanroombackuprun.Stopped as stopped:
         return fail(str(stopped), stopped.code)
 
@@ -155,7 +155,7 @@ def do_status(_args):
 
 
 def _in_trouble(drives, machine):
-    """A drive that somebody opened under another name, or that was pulled out while it was open, in words with what to do; "" if there is none."""
+    """A drive that somebody opened under another name, or that was pulled out while it was open, or that the kernel stopped writing on, in words with what to do; "" if there is none."""
     by_hand = cleanroomchecks.opened_by_hand(machine)
     if by_hand:
         return "; ".join([*([cleanroomchecks.open_in_words(drives)] if drives else []), by_hand])
@@ -163,6 +163,10 @@ def _in_trouble(drives, machine):
     if gone:
         was = "was pulled out while it was" if len(gone) == 1 else "were pulled out while they were"
         return f"{' and '.join(gone)} {was} open: what is written there now is lost: do no more work; run sudo ./cleanroom close, and restart"
+    failed = [code for code, place in drives if place and cleanroomsteps.gave_up(place)]
+    if failed:
+        return (f"the machine stopped writing on {' and '.join(failed)} after a fault: what was written last is not on it, and nothing more will be: do no more work; "
+                "run sudo ./cleanroom close, and restart")
     return ""
 
 
@@ -207,6 +211,7 @@ def build_parser():
     backing.add_argument("backup", metavar="BACKUP", type=_code, help="its backup's label, such as i02 or c08")
     backing.add_argument("--adopt", action="store_true", help="take a backup that has no mark yet as the backup of MAIN, once the copy is made and compared")
     backing.add_argument("--allow-deletions", action="store_true", help="go on although many files would be deleted from the backup, or it holds a file newer than any on MAIN")
+    backing.add_argument("--the-main-drive-is-right", action="store_true", help="copy also the files that have the same size and time on both drives but other content, once you know that MAIN's are the good ones")
     backing.add_argument("--network-open", action="store_true", help="go on although the network is open: for a test machine")
     backing.add_argument("--dry-run", action="store_true", help="look at the machine and the drives' labels, and change nothing")
     backing.set_defaults(work=do_backup)
