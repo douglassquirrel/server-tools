@@ -122,3 +122,15 @@ def test_ctrl_c_still_ends_a_command_of_card_conf_that_hangs(monkeypatch):
     code, _lines = cardbase.run_setting(["/bin/sleep", "4"], "MEMORY")
     timer.join()
     assert code != 0 and time.monotonic() < began + 3
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("verb", [["status"], ["run", "--who", "film", "--name", "b", "--limit", "1m", "--", "/usr/bin/true"]])
+def test_a_folder_that_goes_between_two_looks_is_said_in_words(clock, folder, as_root, monkeypatch, capsys, verb):  # noqa: F811
+    """Seen for real, once in 300 tries (setup-test, 25 December 2026): a traceback."""
+    def gone(path):
+        raise FileNotFoundError(2, "No such file or directory", path)
+    write_state(folder)
+    monkeypatch.setattr(cardjobs, "queue_owner", gone)
+    assert card(clock, folder, *verb) == 120
+    assert as_root.done == [] and capsys.readouterr().err == f"card: whose the folder {folder} is cannot be told (No such file or directory): root reads nothing of it\n"
