@@ -11,7 +11,6 @@ def run(clock, folder, *more):
     return card_main(clock, "--dir", str(folder), "run", "--who", "film", "--name", "batch", "--limit", "10m", *more, "--", RECORD, "x")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_mark_is_kept_with_the_job_and_only_when_it_was_given(clock, folder, record, stand_in_process):
     write_state(folder, [other_job(1, stand_in_process, limit=60)])
     seen = {}
@@ -21,7 +20,6 @@ def test_the_mark_is_kept_with_the_job_and_only_when_it_was_given(clock, folder,
     assert [job.get("give_way") for job in seen["jobs"]] == [None, 900]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marked_job_waits_out_its_time_after_the_last_other_job(clock, folder, record, capsys):
     write_state(folder, next_number=3)
     state = read_state(folder)
@@ -33,7 +31,6 @@ def test_a_marked_job_waits_out_its_time_after_the_last_other_job(clock, folder,
     assert "card: job 3 waits: it gives way until 08:14Z, as job 2 ended at 07:59Z." in capsys.readouterr().err.replace(' "batch"', "").splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_wait_refuses_a_job_that_would_give_way(clock, folder, record, stand_in_process, capsys):
     write_state(folder, [other_job(1, stand_in_process, state="waiting")])
     assert run(clock, folder, "--give-way", "15m", "--no-wait") == 121
@@ -41,7 +38,6 @@ def test_no_wait_refuses_a_job_that_would_give_way(clock, folder, record, stand_
     assert not record.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_that_the_job_gives_way(clock, folder, record, capsys):
     assert run(clock, folder, "--give-way", "15m", "--dry-run") == 0
     assert "(limit 10m, cannot be stopped, gives way for 15m)" in capsys.readouterr().out

@@ -48,7 +48,8 @@ def new_job(state, args, now):
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
             "no_output": bool(getattr(args, "no_output", False)),
-            **({"idle_check": args.idle_check} if getattr(args, "idle_check", None) else {})}
+            **({"idle_check": args.idle_check} if getattr(args, "idle_check", None) else {}),
+            **({"give_way": args.give_way} if getattr(args, "give_way", None) else {})}
 
 
 def queue_owner(path):
@@ -105,6 +106,19 @@ def size_now(folder, job, state):
     starts = state.get("starts", {})
     waits = {service["name"]: starts.get(service["name"], service["wait"]) for service in usable}
     return job_size(base, job["uses"], waits, state.get("loaded", {}))
+
+
+def _dry_run_words(job, reason):
+    """The words a dry run prints about the job's properties and waiting status."""
+    stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
+    expect_part = f", expected {format_duration(job['expect'])}" if job.get("expect") is not None else ""
+    give_way_part = ""
+    if job.get("give_way"):
+        give_way_part = f", gives way for {format_duration(job['give_way'])}"
+    part = services_part(job)
+    tail = f"; {part}" if part else ""
+    wait_text = f"it would wait: {reason}." if reason else "nothing ahead of it."
+    return (f"(limit {format_duration(job['limit'])}{expect_part}, {stopping}{give_way_part}{tail}); " + wait_text)
 
 
 def check_work_disk(folder):
@@ -205,13 +219,8 @@ def command_run(folder, args, clock):
         job["size"] = size_now(folder, job, state)
         state["jobs"].append(job)
         reason = why_waiting(state, folder.conf, job, clock.now())
-        stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
-        expect_part = f", expected {format_duration(job['expect'])}" if job.get("expect") is not None else ""
-        part = services_part(job)
-        tail = f"; {part}" if part else ""
-        print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} "
-              f"(limit {format_duration(job['limit'])}{expect_part}, {stopping}{tail}); "
-              + (f"it would wait: {reason}." if reason else "nothing ahead of it."))
+        words = _dry_run_words(job, reason)
+        print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} {words}")
         return 0
     refuse_root_run(folder)
     job = queue(folder, args, clock)
