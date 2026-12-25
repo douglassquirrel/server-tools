@@ -1,7 +1,9 @@
 #!/bin/sh
-# Stand-in for chown, systemd-run, systemctl, runuser, id and stat (each a link to this file, on PATH only in test_server_job_owner.py and test_server_job_root.py): what it was called with goes to $JOBOWNER_LOG, a line each. It changes nothing.
+# Stand-in for chown, systemd-run, systemctl, runuser, id, stat and flock (each a link to this file, on PATH only in the test_server_job_*.py that run server-job's scripts): what it was called with goes to $JOBOWNER_LOG, a line each. It changes nothing.
 # systemctl says that the unit runs if $JOBOWNER_RUNS is set (in an account's own manager alone if it is "own"; another word than 1 is the state that it says), else that none does; it fails at a stop if $JOBOWNER_STOP_FAILS is set, and at a show it gives
-# the file $JOBOWNER_SHOWN. id says root, or the number $JOBOWNER_UID, and knows no account called UNKNOWN. stat says whose a folder is: $JOBOWNER_JOBS for the folder of the runs, $JOBOWNER_TOP for the project's (miao for both if not said), $JOBOWNER_WORK for the one that holds the projects (root).
+# the file $JOBOWNER_SHOWN. Asked by root of an account's own manager: it says nothing for the accounts in $JOBOWNER_SILENT, and with $JOBOWNER_RUN_OF set the run goes in that account's manager alone. systemd-run fails if $JOBOWNER_NO_START is set.
+# id says root, or the number $JOBOWNER_UID, and knows no account called UNKNOWN; an account's group has its name. stat says whose a folder is: $JOBOWNER_JOBS for the folder of the runs, $JOBOWNER_TOP for the project's (miao for both if not said), $JOBOWNER_WORK for the one
+# that holds the projects (root); asked for the rights too: of the owner's group and drwxr-xr-x, but for the folder whose path ends with $JOBOWNER_OPEN, of which it says $JOBOWNER_SAYS (GROUP RIGHTS). flock fails if $JOBOWNER_LOCKED is set.
 # runuser -u USER -- COMMAND runs the command, or does nothing if $JOBOWNER_NO_ACCOUNT is set, and fails if $JOBOWNER_ACCOUNT_FAILS is.
 name=${0##*/}; echo "$name $*" >> "$JOBOWNER_LOG"
 runs=${JOBOWNER_RUNS:-}
@@ -10,6 +12,11 @@ case $name in
     case "$*" in
       *show*) [ -z "${JOBOWNER_SHOWN:-}" ] || cat "$JOBOWNER_SHOWN" ;;
       *is-active*)
+        of=; for word in "$@"; do case $word in --machine=*) of=${word#--machine=}; of=${of%@} ;; esac; done
+        if [ -n "$of" ]; then
+          case " ${JOBOWNER_SILENT:-} " in *" $of "*) echo "Failed to connect to user scope bus via machine transport" >&2; exit 1 ;; esac
+          if [ -n "${JOBOWNER_RUN_OF:-}" ]; then if [ "$of" = "$JOBOWNER_RUN_OF" ]; then echo active; exit 0; else echo inactive; exit 3; fi; fi
+        fi
         case "$runs $*" in
           " "*) echo inactive; exit 3 ;;
           "own "*--user*) echo active ;;
@@ -19,8 +26,14 @@ case $name in
         esac ;;
       *stop*) if [ -n "${JOBOWNER_STOP_FAILS:-}" ]; then echo "Job canceled." >&2; exit 1; fi ;;
     esac ;;
-  id) case "$*" in -u) echo "${JOBOWNER_UID:-0}" ;; *UNKNOWN*) echo "id: 'UNKNOWN': no such user" >&2; exit 1 ;; *) echo root ;; esac ;;
-  stat) for last in "$@"; do :; done; case $last in */jobs) echo "${JOBOWNER_JOBS:-miao}" ;; */work) echo "${JOBOWNER_WORK:-root}" ;; *) echo "${JOBOWNER_TOP:-miao}" ;; esac ;;
+  systemd-run) if [ -n "${JOBOWNER_NO_START:-}" ]; then echo "Failed to start transient service unit" >&2; exit 1; fi ;;
+  flock) [ -z "${JOBOWNER_LOCKED:-}" ] || exit 1 ;;
+  id) case "$*" in -u) echo "${JOBOWNER_UID:-0}" ;; *UNKNOWN*) echo "id: 'UNKNOWN': no such user" >&2; exit 1 ;; -gn*) echo "$2" ;; *) echo root ;; esac ;;
+  stat) for last in "$@"; do :; done; case $last in */jobs) of=${JOBOWNER_JOBS:-miao} ;; */work) of=${JOBOWNER_WORK:-root} ;; *) of=${JOBOWNER_TOP:-miao} ;; esac
+    case "$*" in
+      *%A*) case $last in *"${JOBOWNER_OPEN:-/no such folder}") echo "$of $JOBOWNER_SAYS" ;; *) echo "$of $of drwxr-xr-x" ;; esac ;;
+      *) echo "$of" ;;
+    esac ;;
   runuser) [ -n "${JOBOWNER_NO_ACCOUNT:-}" ] && exit 0; [ -n "${JOBOWNER_ACCOUNT_FAILS:-}" ] && exit 1; shift 3; exec "$@" ;;
 esac
 exit 0

@@ -17,8 +17,8 @@ def start(tmp_path):
     work.mkdir()
 
     def run():
-        env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log")}
-        done = subprocess.run(["sh", "-s", "lab", "train", "60", "5", "miao", "true"], input=serverjob.START.replace("/data/work", str(work)), env=env, capture_output=True, text=True, check=False)
+        env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log"), "JOBOWNER_TOP": "root", "JOBOWNER_JOBS": "root"}
+        done = subprocess.run(["sh", "-s", "lab", "train", "60", "5", "miao", "true"], input=serverjob.START.replace("/data/work", str(work)).replace("/run/server-job-", f"{tmp_path}/lock-"), env=env, capture_output=True, text=True, check=False)
         assert done.returncode == 0 and done.stdout.startswith("@@started@@"), done.stderr
         calls = [line.split() for line in (tmp_path / "log").read_text(encoding="utf-8").splitlines()]
         assert [call[0] for call in calls].count("systemd-run") == 1
@@ -54,7 +54,7 @@ def test_a_folder_with_no_release_in_it_is_the_accounts_as_before(start, there):
 def script(tmp_path, text, *args, **more):
     """One of server-job's scripts, run as if by root; how it ended, and what the stand-ins were called with."""
     env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log"), **more}
-    done = subprocess.run(["sh", "-s", "lab", "train", *args], input=text.replace("/data/work", str(tmp_path / "work")), env=env, capture_output=True, text=True, check=False)
+    done = subprocess.run(["sh", "-s", "lab", "train", *args], input=text.replace("/data/work", str(tmp_path / "work")).replace("/run/server-job-", f"{tmp_path}/lock-"), env=env, capture_output=True, text=True, check=False)
     return done, (tmp_path / "log").read_text(encoding="utf-8").splitlines()
 
 
