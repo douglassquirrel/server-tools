@@ -34,7 +34,6 @@ def test_the_account_that_the_mark_names_is_asked_too_if_a_folder_on_the_way_is_
     assert done.returncode == 0 and "systemctl --user --machine=film@ stop server-job-lab-train" in calls
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_systemd_that_does_not_answer_is_not_told_as_a_run_that_goes_no_more(tmp_path, own_run):
     done, calls = script(tmp_path, serverjob.STOP, JOBOWNER_SILENT="miao")
     assert (done.returncode, done.stdout, done.stderr.splitlines()[-1]) == (5, "", NOT_KNOWN) and not [call for call in calls if " stop " in call]
@@ -54,7 +53,6 @@ def facts(**more):
     return {**serverjob.read_status(""), "boot": "2026-12-25T09:00:00Z", **more}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_that_it_is_not_known_is_said_and_a_wait_goes_on(monkeypatch, capsys):
     unknown, ended = facts(active="not-known", started=SINCE), facts(active="inactive", started=SINCE, result="success", code="exited", status="0", ended="2026-12-25T10:05:00Z")
     assert serverjob.describe(unknown) == ("unknown", f"not known whether it runs: the systemd that it was started in does not answer, and its end is not written (started {SINCE})")
@@ -83,7 +81,6 @@ def test_roots_own_group_and_the_runs_accounts_own_may(tmp_path, jobs, args, own
 
 # M6: two starts at one moment, and a run whose start cannot be read
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_start_waits_for_another_of_the_same_name_and_gives_up_in_words(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
     assert done.returncode == 0 and called(calls, "flock") and calls.index(called(calls, "flock")[0]) < calls.index(called(calls, "systemctl is-active")[0])

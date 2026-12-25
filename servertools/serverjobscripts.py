@@ -25,10 +25,10 @@ fi
 # Where a run's unit is (open question 131): a run started by an account that is not root and has linger is a unit in that account's own systemd manager, marked by $dir/$name.user-unit (the account's name); any other is a unit of the machine's own systemd.
 # The mark is the account's to write, so the machine's own systemd is asked first, and as root the mark counts only where a folder on the way is that account's own.
 # whose_managers NAME: for root, the accounts in whose systemd manager the run may be: the owner of the folder of the runs, and that one.
-# unit_state NAME UNIT prints the state as `systemctl is-active` does. For a run in the manager of another account, which only root may ask, it goes by the files (ended once its end is written, or once the machine has started again since it began), and so for root where no manager
-# answers; if the files do not say either, that is "not-known" for root.
+# unit_state NAME UNIT prints the state as `systemctl is-active` does. A systemd that does not answer prints nothing, which is never taken for "inactive": then it goes by the files (ended once its end is written, or once the machine has started again since it began), and so
+# for a run in the manager of another account, which only root may ask. If the files do not say either, that is "not-known", or "active" for whoever may not ask.
 UNIT_STATE = r"""
-NOT_KNOWN="whether a run of that name goes is not known: it was started in an account's own systemd, which does not answer"
+NOT_KNOWN="whether a run of that name goes is not known: the systemd that it was started in does not answer"
 is_going() { case $1 in active|activating|deactivating|reloading) ;; *) return 1 ;; esac; }
 whose_managers() {
   near=$(stat -L -c %U "$dir" 2>/dev/null); marked=$(show "$dir/$1.user-unit")
@@ -39,10 +39,13 @@ whose_managers() {
   done
 }
 unit_state() {
+  otherwise=not-known asked= silent=
   state=$(systemctl is-active "$2" 2>/dev/null)
-  if is_going "$state" || [ ! -f "$dir/$1.user-unit" ]; then echo "$state"; return; fi
-  if [ "$(id -u)" = 0 ]; then
-    otherwise=not-known asked= silent=
+  if is_going "$state"; then echo "$state"; return; fi
+  [ -n "$state" ] || silent=yes
+  if [ ! -f "$dir/$1.user-unit" ]; then
+    if [ -z "$silent" ]; then echo "$state"; return; fi
+  elif [ "$(id -u)" = 0 ]; then
     for u in $(whose_managers "$1"); do
       asked=yes state=$(systemctl --user --machine="$u@" is-active "$2" 2>/dev/null)
       if is_going "$state"; then echo "$state"; return; fi
@@ -51,12 +54,14 @@ unit_state() {
     [ -n "$(show "$dir/$1.user-unit")" ] || asked=yes          # a link, or an empty one, is no mark
     if [ -n "$asked" ] && [ -z "$silent" ]; then echo inactive; return; fi
   elif [ "$(id -un)" = "$(show "$dir/$1.user-unit")" ]; then
-    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$2" 2>/dev/null; return
+    state=$(XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$2" 2>/dev/null)
+    if [ -n "$state" ]; then echo "$state"; return; fi
   else
     otherwise=active
   fi
-  if [ -f "$dir/$1.end" ] || [ "$(expr "$(show "$dir/$1.started")" \< \
-      "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; then
+  began=$(show "$dir/$1.started")          # none is no time before the machine's start
+  if [ -f "$dir/$1.end" ] || { [ -n "$began" ] && [ "$(expr "$began" \< \
+      "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; }; then
     echo inactive
   else
     echo "$otherwise"
@@ -118,16 +123,24 @@ if [ -n "$other" ]; then
 fi
 """
 
+
+def _one_at_a_time(folder, sudo=""):
+    """From the first look to the end one start of a name at a time: a second one would else put the first's files aside, and take its marks away. The lock is gone with this shell. Whoever can open a file can lock it, so no other account can open this one."""
+    return f"""
+mask=$(umask); umask 077
+exec 9> "{folder}/server-job-$who-$name.lock" || exit 3
+umask "$mask"
+flock -w 30 9 || {{ echo "another start of that name is at work: look at its status; if that shows none, see who holds the lock: {sudo}lslocks | grep server-job" >&2; exit 3; }}
+"""
+
+
 START = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
 top=/data/work/$who
 dir=$top/jobs
 unit=server-job-$who-$name
-# From the first look to the end one start of a name at a time: a second one would else put the first's files aside. The lock is root's, and gone with this shell.
-exec 9> "/run/server-job-$who-$name.lock" || exit 3
-flock -w 30 9 || { echo "another start of that name is at work: look at its status" >&2; exit 3; }
-""" + AS_ITS_OWNER + UNIT_STATE + r"""
+""" + _one_at_a_time("/run", "sudo ") + AS_ITS_OWNER + UNIT_STATE + r"""
 state=$(unit_state "$name" "$unit")
 if is_going "$state"; then
   echo "@@already@@ $(show "$dir/$name.started")"
@@ -156,7 +169,8 @@ systemd-run --quiet --unit "$unit" --collect --expand-environment=no --uid "$use
   --property=WorkingDirectory="$top" \
   --property=ExecStopPost=":/bin/sh -c '"'""" + AT_THE_END + r"""'"' sh $dir/$name.end" \
   -- /bin/sh -c '""" + IN_THE_LOG + r"""' sh "$dir/$name.log" "$@" || {
-  is_going "$(unit_state "$name" "$unit")" || runuser -u "$user" -- rm -f "$dir/$name.started"
+  state=$(unit_state "$name" "$unit")
+  [ "$state" = not-known ] || is_going "$state" || runuser -u "$user" -- rm -f "$dir/$name.started"
   exit 4
 }
 echo "@@started@@ $now"
@@ -171,11 +185,13 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 top=/data/work/$who
 dir=$top/jobs
 unit=server-job-$who-$name
-""" + AS_ITS_OWNER + UNIT_STATE + r"""
-if is_going "$(unit_state "$name" "$unit")" || systemctl --user is-active --quiet "$unit"; then
+""" + _one_at_a_time("$XDG_RUNTIME_DIR") + AS_ITS_OWNER + UNIT_STATE + r"""
+state=$(unit_state "$name" "$unit")
+if is_going "$state" || systemctl --user is-active --quiet "$unit"; then
   echo "@@already@@ $(show "$dir/$name.started")"
   exit 0
 fi
+[ "$state" != not-known ] || { echo "$NOT_KNOWN" >&2; exit 3; }
 mkdir -p "$dir" || exit 3
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 sh -s "$dir" "$name" "$now" <<'FILES' || exit 3
@@ -185,8 +201,11 @@ systemd-run --user --quiet --unit "$unit" --collect --expand-environment=no \
   --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
   --property=WorkingDirectory="$top" \
   --property=StandardOutput="append:$dir/$name.log" --property=StandardError="append:$dir/$name.log" \
-  --property=ExecStopPost=":/bin/sh -c '"'""" + AT_THE_END + r"""'"' sh $dir/$name.end" -- "$@" \
-  || { rm -f "$dir/$name.started" "$dir/$name.user-unit"; exit 4; }
+  --property=ExecStopPost=":/bin/sh -c '"'""" + AT_THE_END + r"""'"' sh $dir/$name.end" -- "$@" || {
+  state=$(systemctl --user is-active "$unit" 2>/dev/null)
+  [ -z "$state" ] || is_going "$state" || rm -f "$dir/$name.started" "$dir/$name.user-unit"
+  exit 4
+}
 echo "@@started@@ $now"
 """
 

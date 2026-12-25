@@ -160,10 +160,11 @@ def describe(facts):
     result = facts.get("result", "")
     if active in ("active", "activating", "deactivating", "reloading"):
         return ("running", f"running since {S}" if S else "running, since when is not known")
+    if active == "not-known":
+        return ("unknown", f"not known whether it runs: the systemd that it was started in does not answer, and its end is not written (started {S})" if S
+                else "not known whether a run of that name goes: systemd does not answer")
     if not S:
         return ("none", "no run of that name")
-    if active == "not-known":
-        return ("unknown", f"not known whether it runs: it was started in an account's own systemd, which does not answer, and its end is not written (started {S})")
     if not result:
         if S < facts.get("boot", ""):          # both as 2026-12-25T10:00:00Z, by the server's own clock
             return ("gone", f"gone: the server restarted while it ran, and nothing recorded its end (started {S})")
@@ -273,6 +274,9 @@ def stop(settings, server, name, who, job, dry_run=False):
             print(e.message, file=sys.stderr)
             return e.code
         state, words = describe(facts)
+        if state == "unknown":
+            print(prefix + f"{words}; a stop now would fail; nothing was stopped", file=sys.stderr)
+            return 241
         if state == "running":
             print(prefix + f"would stop it ({words}); nothing was stopped")
         else:
