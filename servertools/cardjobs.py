@@ -438,7 +438,7 @@ def watch(folder, job, child, clock):
         job["gave_way_to"] = gives_way_to(state, folder.conf, job, clock.now())
         if job["gave_way_to"] is not None:
             return "gave way", stop(child, job["id"], grace, clock)
-        job["idle_for"] = gives_card_to(state, folder.conf, job, clock.now())
+        job["idle_for"] = gives_card_to(folder, state, job, clock)
         if job["idle_for"] is not None:
             return "stopped, idle", stop(child, job["id"], grace, clock)
 

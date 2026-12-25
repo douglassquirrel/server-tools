@@ -18,6 +18,11 @@ def job_numbers(jobs):
     return f"job{'' if len(jobs) == 1 else 's'} {format_name_list([str(job['id']) for job in jobs])}"
 
 
+def once_ready(jobs):
+    """These jobs as they will be when each has its service ready."""
+    return [{key: fact for key, fact in job.items() if key != "preparing"} for job in jobs]
+
+
 def why_not_yet(job, running):
     """Why a job may not join these, with which it shares a service, just now, in words; None when it may."""
     preparing = [other for other in running if other.get("preparing")]

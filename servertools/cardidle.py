@@ -6,6 +6,7 @@ import shlex
 import subprocess
 
 from servertools.cardbase import CardError, say
+from servertools.cardshare import once_ready
 from servertools.cardstate import whose_turn
 
 LIMIT = 10
@@ -27,7 +28,9 @@ def parse_check(text, stoppable):
 
 
 def waits_behind(state, conf, job, now):
-    """The number of the job that could start now if this one were not running; None when none could."""
+    """The number of the job that cannot start while this one runs, and could if it did not; None when there is none."""
+    if whose_turn({**state, "jobs": once_ready(state["jobs"])}, conf, now) is not None:
+        return None     # it can start beside those that run: now, or once they have the service ready
     others = [other for other in state["jobs"] if other["id"] != job["id"]]
     new_state = {**state, "jobs": others}
     if "give_way" not in job:
@@ -52,11 +55,10 @@ def says_idle(job):
     return False
 
 
-def gives_card_to(state, conf, job, now):
-    """The number of the waiting job that an idle running job gives the card to; None if it goes on."""
+def gives_card_to(folder, state, job, clock):
+    """The number of the waiting job that an idle running job gives the card to; None if it goes on. Asked again once the check has answered: it may take LIMIT seconds, and the queue may have changed."""
     if not job["stoppable"] or not job.get("idle_check"):
         return None
-    waiting = waits_behind(state, conf, job, now)
-    if waiting is None or not says_idle(job):
+    if waits_behind(state, folder.conf, job, clock.now()) is None or not says_idle(job):
         return None
-    return waiting
+    return waits_behind(folder.load(), folder.conf, job, clock.now())

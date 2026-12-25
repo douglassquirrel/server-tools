@@ -4,6 +4,7 @@ LONG_WINDOW in card.conf gives the window's hours in UTC, as minutes of the day 
 `card window open|close` sets state["window"] = {"open", "until", "who"}, which counts instead of the hours until
 "until", the window's next edge by its hours. A long job is one whose size is over SHORT."""
 from servertools.cardbase import CardError, clock_time, format_duration
+from servertools.cardshare import once_ready
 
 DAY = 86400
 
@@ -101,7 +102,7 @@ def gives_way_to(state, conf, job, now):
         return None
     from servertools.cardstate import turn_key, whose_turn  # cardstate imports this module
 
-    ready = [{key: fact for key, fact in other.items() if key != "preparing"} for other in state["jobs"]]
+    ready = once_ready(state["jobs"])
     if whose_turn({**state, "jobs": ready}, conf, now) is not None:
         return None     # it can start beside those that run: now, or once they have the service ready
     givers = sorted((other for other in ready if other["id"] == job["id"] or other["state"] == "running" and _may_give_way(other, conf)), key=lambda other: turn_key(other, conf))

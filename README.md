@@ -233,7 +233,8 @@ card: job 1 ended with exit 0 after 0s.
   (`--idle-check "llama-swap-job idle q27-fp8"`); card splits it into words and runs it **with no shell**, so nothing in it is
   expanded. It must exit 0 when the job is idle and anything else when it is not or cannot tell. card runs it only while the job
   runs **and another job waits that could start** if this one were not running (the queue's order, a reservation and the long-jobs
-  window decide that as always), at each look of its own, giving it 10 seconds. When it says idle, the job is stopped as for a
+  window decide that as always), at each look of its own, giving it 10 seconds. A job that can start beside those that run
+  (`--shares`) ends nobody, and card looks once more when the check has said idle. When it says idle, the job is stopped as for a
   reservation and **ended, not put back**: `job 4 was idle and job 5 waits: it was stopped, and is not put back.`, exit 135; what it
   served starts it again when it is next wanted. A check that cannot be run, or does not end in time, counts as not idle, and card
   says so once. A job is never stopped on a doubt, and never while nobody waits. What "idle" means is the check's own business:
@@ -284,7 +285,7 @@ card: job 4 shares flash with jobs 2 and 3.
 card: job 4 starts: ./job.sh four 8
 ```
 
-- `--shares flash` counts as `--uses flash` (both may be given); `--uses` of another service beside it is refused (exit 2). `--keeps`, `--stoppable`, `--give-way` and `--no-wait` may be given with it. A job that gives way shares only with others that give way.
+- `--shares flash` counts as `--uses flash` (both may be given); `--uses` of another service beside it is refused (exit 2). `--keeps`, `--stoppable`, `--give-way` and `--no-wait` may be given with it. A job that gives way joins only others that give way; a job without `--give-way` may join it.
 - **A job that joins others starts nothing and stops nothing.** If the service does not answer it (asked three times, 5 seconds apart), it is not started again under those who use it: `card: job 4: flash does not answer, and jobs 2 and 3 share it: it was not started again: the job is not run.`, exit 130.
 - **Refused at once, also in a dry run (exit 121):** a service whose file has no `SHARE=`; and card.conf without `SCOPE` (unless the service has a `SANDBOX`), since the service would then end with the job that started it, under the others.
 - **A reservation** stops every sharer of another name that can be stopped, and waits for the rest; `reserve --after-current` waits for them all. While the card is reserved for a name, that name's own jobs may share. By day (the long-jobs window) long sharers give way to a short job: none if it can join them, one if one place is enough, all if it needs the card alone.
@@ -2072,7 +2073,7 @@ card: could not be asked (cannot reach the server: ssh exit 255)
 "Idle since" is the later of the last job's end and the server's start. A card that cannot be asked
 never makes `state` fail. `--json` gives the same as `{"server", "state", "address", "since",
 "minutes", "cost", "currency", "card"}`, with nulls where there is none; `card` is `{"running",
-"waiting", "reserved", "idle_since", "idle_minutes"}`, or `{"problem"}`.
+"waiting", "reserved", "idle_since", "idle_minutes"}`, with `"running_beside"`, the others, when several jobs run at once, or `{"problem"}`.
 
 ### The last known state, for anyone to read
 
@@ -2399,6 +2400,7 @@ The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-f
 - 25 December 2026: **new command `which-drive`**: before a drive is erased, it says which one it is, by its serial number and a list of your drives (`~/.which-drive.list`). It only reads. On the Mac, and on Linux from a checkout.
 - 25 December 2026: **`server-copy home` says what came more plainly:** the size as `20.0 MB`, not `20000011 B`; `1 file`; and a server path that is not there is said so, exit **155** (it was 161, with the advice to run it again, which could not help). New: `--verbose` names each file that came, a line each. `after-job --copy` says a missing path so too.
 - 25 December 2026: **`card run --shares SERVICE` is new, with `SHARE=N` in a service file: several jobs at once on one model, by consent.** Nothing changes for a job without the flag. For whoever reads `card status`: when several jobs run there is a `Running:` line for each, and in `--json` `running` is the first of them and `running_beside` (there only then) holds the others. `SHARE=` goes into a service file only when this release is on that server: an older card cannot read such a file. See "Several jobs at once on one service".
+- 25 December 2026: **mended for jobs that share the card (`card run --shares`):** an idle job (`--idle-check`) is no longer ended for a job that can start beside it; `after-job` finds and waits for any of the jobs that run, not only the first, and says that the server may not be stopped while another runs; `vmiao-server` and `ning-server` name every running job before a stop. Until this release is on a server, use neither `--idle-check` nor `after-job` with a job that shares.
 - 25 December 2026: **`server-card install` and `bundle` with `--commit` take an older commit as it was,** with the commands that it has, and name those that it is from before (`commit 78e623a92904 is from before which-drive: it goes out without it.`). Before, every command newly added to a release stopped the way back to an older one. And **`which-drive` goes into a release** from now on.
 - 25 December 2026: **`cleanroom open`, when it fails, starts the everyday page again.** Before, a page added with `--not-if-exists /run/miao/open` stayed stopped after an opening that was undone, although `open` said `all is as it was`: until this release is on the machine, look with `server-boot --here status` after a refusal, and start the page by hand. **To do on a machine whose `/etc/cleanroom.conf` names a `webui-run.pid`:** write `webui` after it, in place of `open-webui serve`.
 - 25 December 2026: **`server-boot add --not-if-exists PATH`, and `PAGE=` in `/etc/cleanroom.conf`:** while a private drive is open, the everyday page is left stopped, and the drive is not opened while the voice page runs. **To do on each machine with private drives: add the everyday page again, once, with `--not-if-exists /run/miao/open`,** and put the voice page's `PAGE=` line in, after this release (an older one refuses the file).

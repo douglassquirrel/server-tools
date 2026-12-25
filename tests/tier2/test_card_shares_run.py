@@ -261,7 +261,6 @@ assert (STUBS / "userscope" / "systemd-run").exists()
 
 # A job that is idle (gardener's Request 41): asked again once its check has answered, as that may take ten seconds
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_idle_sharer_goes_on_when_the_waiting_job_started_beside_it_during_the_check(clock, shared, marks, stand_in_process, tmp_path, monkeypatch):
     monkeypatch.setenv("CARD_TEST_MARK", str(tmp_path / "mark"))
     beside(shared, marks, sharing(1, stand_in_process))

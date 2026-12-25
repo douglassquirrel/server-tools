@@ -71,7 +71,6 @@ def test_a_dry_run_with_no_connection_says_so_at_once(clock, site, capsys):
 
 # Several jobs at once on the card, by consent (gardener's Request 41)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("awaited, who, other", [(5, "bench", "4 (film)"), (4, "film", "5 (bench)")])
 def test_a_dry_run_counts_every_job_that_runs(clock, site, stand_in_process, capsys, awaited, who, other):
     site.card_state([other_job(4, stand_in_process), other_job(5, stand_in_process, who="bench")])

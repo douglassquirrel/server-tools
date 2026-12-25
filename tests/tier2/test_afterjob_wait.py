@@ -2,7 +2,6 @@
 import os
 import stat
 
-import pytest
 from conftest import START, end, ended_job, no_line, other_job
 
 from servertools import afterjob, copyhome
@@ -204,10 +203,8 @@ def test_settings_named_on_the_command_line_win_over_server_tools_settings(clock
 
 # Several jobs at once on the card, by consent (gardener's Request 41): the job waited for need not be the first of them
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@WAITING
 def test_waits_for_a_job_that_runs_beside_another_copies_and_leaves_the_server_to_the_other(clock, site, stand_in_process, capsys):
     first = other_job(4, stand_in_process)
     site.card_state([first, other_job(5, stand_in_process, who="bench")])

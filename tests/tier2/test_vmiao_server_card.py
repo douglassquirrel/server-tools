@@ -1,7 +1,6 @@
 """Tier 2: vmiao-server says what is on the card, in state and in the stop dialog (Settled 56)."""
 import json
 
-import pytest
 from conftest import NEW_ADDRESS, OLD_ADDRESS, RFC_SEED, START, no_line, remove_setting, with_card
 
 from servertools import awsserver
@@ -144,10 +143,8 @@ def test_a_stop_by_code_prints_the_card_line_first(aws_site, clock, capfd, monke
 
 SHARED = json.dumps({"reservation": None, "running": {"id": 7, "who": "film-director"}, "running_beside": [{"id": 8, "who": "bench"}, {"id": 9, "who": "film"}],
                      "waiting": [], "ended": [], "reservations_waiting": [], "memory": None})
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@WAITING
 def test_state_and_the_stop_dialog_name_every_job_that_runs(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, SHARED, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS), "stopped")
@@ -160,7 +157,6 @@ def test_state_and_the_stop_dialog_name_every_job_that_runs(aws_site, clock, cap
     assert capfd.readouterr().out.startswith(f"card: {jobs}\n")
 
 
-@WAITING
 def test_state_json_gives_the_others_only_when_several_run(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, SHARED, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS))

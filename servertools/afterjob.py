@@ -157,7 +157,7 @@ class Run:
                     else:
                         self.note(f"job {number} ended: {entry['how']}.")
                     return entry
-            jobs = ([status["running"]] if status["running"] else []) + status["waiting"]
+            jobs = jobs_running(status) + status["waiting"]
             mine = [job for job in jobs if job["id"] == number]
             if not mine:
                 raise Finished(f"not stopped: card on {self.name} does not know job {number}.", 124)
@@ -211,6 +211,11 @@ class Run:
         self.note(f"copied {server_path} to {local}: {count} came, {found['bytes']} bytes.")
 
 
+def jobs_running(status):
+    """Every job that has the card now: the first, and those that share a service with it (an older card names no others)."""
+    return [status["running"], *status.get("running_beside", [])] if status["running"] else []
+
+
 def outcome_problem(args, ending):
     """Why the job did not end as expected, in words; None if it did."""
     number = args.card_job
@@ -252,7 +257,7 @@ def why_unsafe(run, status=None, leave_out=None):
     """
     status = status or run.card_status()
     name = run.name
-    running = [job for job in [status["running"]] if job and job["id"] != leave_out]
+    running = [job for job in jobs_running(status) if job["id"] != leave_out]
     waiting = [job for job in status["waiting"] if job["id"] != leave_out]
     if running:
         job = running[0]
@@ -318,8 +323,8 @@ def card_job_now(status, number, name):
         if entry["id"] == number:
             how = f"exit {entry['exit']}" if entry["how"] == "ended" else entry["how"]
             return f"job {number} ({entry['who']}) has ended: {how}."
-    for job in [status["running"]] + status["waiting"]:
-        if job and job["id"] == number:
+    for job in jobs_running(status) + status["waiting"]:
+        if job["id"] == number:
             return f"job {number} ({job['who']}) is {job['state']}."
     raise Finished(f"card on {name} does not know job {number}.", 124)
 
