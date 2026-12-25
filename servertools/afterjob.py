@@ -15,6 +15,7 @@ from pathlib import Path
 
 from servertools import copyhome, servers
 from servertools.cardbase import CardError, format_duration, parse_duration
+from servertools.cardstate import held_words
 from servertools.copybase import Refused
 from servertools.servers import ServerError as AfterJobError
 from servertools.servers import remote, ssh_argv
@@ -266,10 +267,10 @@ def why_unsafe(run, status=None, leave_out=None):
         job = waiting[0]
         return f"card on {name} has job {job['id']} ({job['who']}) waiting"
     if status["reservation"]:
-        held = status["reservation"]
-        until = time.strftime("%H:%MZ", time.gmtime(held["until"]))
-        return f"card on {name} is reserved for {held['who']} until {until}"
-    _code, output = run.ask(["who"])
+        return f"card on {name} is reserved {held_words(status['reservation'])}"
+    code, output = run.ask(["who"])
+    if code != 0:
+        return f"cannot tell whether anybody is logged in on {name} (who ended with exit {code})"
     people = sorted({line.split()[0] for line in output.splitlines() if line.strip()}
                     - set(run.args.ignore_user))
     if people:

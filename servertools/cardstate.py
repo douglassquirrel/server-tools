@@ -29,9 +29,17 @@ PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
 
 def pending_words(reservation):
     """The words for a pending reservation's end: 'for ana for 15m once job 1 ends'."""
+    return f"for {reservation['who']} for {format_duration(reservation['duration'])} {_once_words(reservation)}"
+
+
+def _once_words(reservation):
     jobs = after_jobs(reservation)
-    once = f"job {jobs[0]} ends" if len(jobs) == 1 else f"jobs {format_name_list([str(number) for number in jobs])} end"
-    return f"for {reservation['who']} for {format_duration(reservation['duration'])} once {once}"
+    return f"once job {jobs[0]} ends" if len(jobs) == 1 else f"once jobs {format_name_list([str(number) for number in jobs])} end"
+
+
+def held_words(reservation):
+    """Whom a reservation holds the card for, and until when: 'for ana until 09:00Z', or 'for ana once job 7 ends' of one that waits for that."""
+    return f"for {reservation['who']} {_once_words(reservation) if reservation['until'] is None else 'until ' + clock_time(reservation['until'])}"
 
 
 def after_jobs(reservation):

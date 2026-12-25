@@ -1,6 +1,7 @@
 """card: share one graphics card on a server between projects and its owner.
 
-One folder of state on the server; no background process: each `card run` waits its own turn.
+One folder of state on the server; no background process: each `card run` waits its own turn. (While a server stop is
+planned, and only then, a small helper looks for it once a minute: cardstopafter.py.)
 PLAN.md, "card", says what it does; card's parts are in the card*.py modules beside this one."""
 import argparse
 import os
@@ -45,7 +46,12 @@ from servertools.cardstatus import (
     command_wait,
     job_line,
 )
-from servertools.cardstopafter import command_cancel_stop, command_stop_after
+from servertools.cardstopafter import (
+    LOOK_EVERY,
+    command_cancel_stop,
+    command_look_for_stop,
+    command_stop_after,
+)
 from servertools.cardwindow import command_window
 
 # Names reached through `card` as before the split; card's parts live in the card*.py modules beside this one.
@@ -165,6 +171,9 @@ def build_parser():
     stop_after.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     cancel_stop = verbs.add_parser("cancel-stop", help="end the planned server stop, calling it off if asked", allow_abbrev=False)
     cancel_stop.add_argument("--who", help="cancel it only if it is this name's")
+    look_for_stop = verbs.add_parser("look-for-stop", help="card's own: what stop-after starts, to look for the stop while it is planned", allow_abbrev=False)
+    look_for_stop.add_argument("--until", type=float, required=True, metavar="SECONDS")
+    look_for_stop.add_argument("--every", type=float, default=LOOK_EVERY, metavar="SECONDS")
     usage = verbs.add_parser("usage", help="who has used the card, and for how long", allow_abbrev=False)
     usage.add_argument("--since", metavar="YYYY-MM-DD", help="count only use after this day began")
     usage.add_argument("--json", action="store_true", help="the same as JSON, for programs")
@@ -198,7 +207,7 @@ def build_parser():
 
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
          "release": command_release, "wait": command_wait, "log": command_log, "usage": command_usage,
-         "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop,
+         "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop, "look-for-stop": command_look_for_stop,
          "services": command_services, "window": command_window, "free": command_free, "hold": command_hold}
 
 

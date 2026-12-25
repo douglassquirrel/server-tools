@@ -580,6 +580,13 @@ def disk(site):
 
 
 @pytest.fixture(autouse=True)
+def _no_test_starts_the_helper_of_stop_after(monkeypatch):
+    """It lives on by itself, that is its purpose: a test that wants the real one takes it from the module before this."""
+    from servertools import cardstopafter
+    monkeypatch.setattr(cardstopafter, "start_helper", lambda *_args: os.getpid())
+
+
+@pytest.fixture(autouse=True)
 def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
     """The cleanroom tests pretend to be root with folders of the test user's: cleanroom must not really become their owner (as_owner has its own tests)."""
     name = request.module.__name__

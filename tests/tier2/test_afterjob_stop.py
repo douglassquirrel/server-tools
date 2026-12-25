@@ -1,5 +1,4 @@
 """Tier 2: after-job --stop stops the server only when every check passes."""
-import pytest
 from conftest import START, ended_job, other_job
 
 from servertools import afterjob
@@ -117,7 +116,6 @@ def test_refuses_stop_before_connecting_when_the_server_has_no_stop_or_state(clo
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_does_not_stop_when_who_fails(clock, site, capsys, monkeypatch, tmp_path):
     site.card_state(ended=[ended_job(7)])
     ask = afterjob.Run.ask
@@ -127,7 +125,6 @@ def test_does_not_stop_when_who_fails(clock, site, capsys, monkeypatch, tmp_path
     assert not site.stopped.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_reservation_that_waits_for_a_job_is_said_without_a_time(clock, site, capsys):
     site.card_state(reservation={"who": "ana", "until": None, "duration": 3600, "after_job": 9}, ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126

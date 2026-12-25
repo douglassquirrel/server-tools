@@ -467,7 +467,8 @@ card [--dir DIR] cancel-stop [--who NAME]
 `stop-after JOB` plans that the server stops itself once that job has ended **and the card is
 empty**: nothing running or waiting, no reservation, none waiting to reserve. A job anyone queues
 meanwhile keeps the card busy, so nobody's work is cut off. `card` looks at every change of its
-state, and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
+state, and, while the stop is planned, once a minute by itself (a small helper that `stop-after` starts, so that the stop comes
+too when a reservation runs out and nobody uses `card` any more; `status` says if it is gone), and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
 +10` gives ten minutes). The plan lapses after `--within` (default 12h, at most 24h). One plan at a
 time; JOB must be waiting or running. `cancel-stop` ends the plan, and if `SHUTDOWN` has already
 run, calls it off with `SHUTDOWN_CANCEL`. `status` shows the plan.
@@ -2168,7 +2169,7 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 178 | the started server does not answer on its ssh port | `vmiao-server start` again in a few minutes |
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
 | 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked | |
-| 181 | `stop --unattended`: card has work on the server, or cannot be asked; the OK given ahead is kept | try later |
+| 181 | `stop --unattended`: card has work on the server, or cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept | try later; put the line in |
 | 182 | `firewall`: the server's firewall keeps this Mac out | `vmiao-server let-me-in`, or add the address it names in AWS's console |
 | 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
 
@@ -2412,6 +2413,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **a planned server stop comes with nobody using `card`.** `card stop-after` looked only when card's state changed: when a reservation ran out by the clock and nobody used card after it, the rented server ran on, and `status` went on saying that it would stop. Now `stop-after` starts a small helper that looks once a minute until the plan is over. **A stop planned with an older release has none:** `status` says so then; cancel it and plan it again. Also: `vmiao-server` and `ning-server` read a reservation that waits for the running job (`reserved for ana once job 7 ends`), where they said that card could not be asked; `stop --unattended` is refused when the settings have no `card` line; `after-job --stop` stops nothing when `who` fails.
 - 25 December 2026: **`cleanroom`: only one at a time, and nothing left unsaid at its edges.** Two `open`s at the same moment could show one client's files in the other's session: now a second `open`, `close`, `backup` or `work-backup` is refused while one is at work. A stop during the leak check no longer cuts it off unsaid; when one of two open drives cannot be closed, the other is, and both are named; Ctrl-D at `backup`'s question left both drives unlocked with a Python trace; a drive that somebody unlocked under another name is named; one that was pulled out and put back in is no longer called "closed and locked", as if nothing were lost. **`status` says "only half open"** where the opening was cut off after `/data/work` was made read-only. **New line at `open`:** `beside the drive, as added with no condition on one: ...` names each program of `server-boot`'s that runs beside a private drive: see whether each may. **For a page of `server-boot`'s use `PAGE=WHO/NAME`, never its file.**
 - 25 December 2026: **a stop at any moment leaves no private drive half open:** a closed window or a kill ended `cleanroom` at once, with the drive unlocked and nothing put back; Ctrl-C while `close` locked it showed a Python trace. Now each is heard as Ctrl-C is, and once `close` has begun to lock nothing cuts it off.
 - 25 December 2026: **`cleanroom` leaves no private drive open unsaid:** after a backup that was cut off, `close` closed the first of the two drives, said that it could be unplugged and ended with 0, with no word of the second; now it closes both. `status` names a drive that is unlocked and mounted nowhere, where it said that none was open. `close` run again after a failed lock makes the leak check, or says that it was NOT made (exit 1). `open`, `backup`, `close` and `card free` name a service that card has loaded and cannot stop, as its file has a fault or is gone; `card free` no longer says that the card is free then (130).

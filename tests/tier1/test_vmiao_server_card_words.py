@@ -89,11 +89,9 @@ def test_says_a_running_job_alone():
     assert awsserver.card_line(card, NOW) == "card: job 3 running for film"
 
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 PENDING = {"who": "ana", "until": None, "duration": 3600, "after_job": 7}
 
 
-@WAITS
 def test_a_reservation_that_waits_for_the_running_job_is_read_and_the_job_is_named():
     card = awsserver.read_card(status(running={"id": 7, "who": "film"}, reservation=PENDING), STARTED)
     assert card["running"] == {"id": 7, "who": "film"} and card["idle_since"] is None
@@ -102,7 +100,6 @@ def test_a_reservation_that_waits_for_the_running_job_is_read_and_the_job_is_nam
     assert awsserver.card_json(card, NOW)["reserved"] == {"who": "ana", "until": None, "after_jobs": [7]}
 
 
-@WAITS
 def test_a_reservation_that_waits_for_several_jobs_names_them():
     card = awsserver.read_card(status(running={"id": 7, "who": "film"}, reservation={**PENDING, "after_jobs": [7, 8]}), STARTED)
     assert awsserver.card_line(card, NOW).endswith("reserved for ana once jobs 7 and 8 end")

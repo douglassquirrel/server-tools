@@ -1,9 +1,42 @@
-"""card's planned server stop: `card stop-after` and `cancel-stop`, and card status's line about the plan (moved
-from cardjobs.py unchanged, 12 December 2026, to keep that module short)."""
+"""card's planned server stop: `card stop-after` and `cancel-stop`, the helper that looks for the stop while it is planned, and card status's line about the plan."""
+import os
 import shlex
+import subprocess
+import sys
+from pathlib import Path
 
-from servertools.cardbase import CardError, clock_time, run_setting
+from servertools.cardbase import (
+    CardError,
+    clock_time,
+    is_alive,
+    run_setting,
+    stop_signal,
+)
 from servertools.cardstate import end_of, end_plan, label, looking, no_such_job
+
+CARD = Path(__file__).resolve().parents[1] / "card"
+LOOK_EVERY = 60          # seconds
+
+
+def start_helper(path, until, every=LOOK_EVERY):
+    """Start the helper that looks for a planned stop until its plan is over; its process number. card looks for the stop at each change to its state, but a reservation that runs out by the clock, or a job whose own card
+    was killed, changes nothing, and the rented server would run on. It has a session of its own, so no closed window or ended ssh ends it."""
+    words = [sys.executable, str(CARD), "--dir", str(Path(path).resolve()), "look-for-stop", "--until", str(until), "--every", str(every)]
+    return subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/").pid
+
+
+def command_look_for_stop(folder, args, clock):
+    """card look-for-stop: the helper itself. Every change to card's state looks whether the stop is due, so an empty one does."""
+    while clock.now() <= args.until and not stop_signal():
+        clock.sleep(args.every)
+        try:
+            with folder.changing(clock.now()) as state:
+                plan = state.get("stop_after")
+        except CardError:                # it cannot be read just now: at the next look, perhaps
+            continue
+        if not plan or plan["shutdown_at"] is not None or plan.get("looker") != os.getpid():
+            break
+    return 0
 
 
 def planned_job(state, number):
@@ -34,7 +67,11 @@ def command_stop_after(folder, args, clock):
         return 0
     with folder.changing(now) as state:
         job = planned_job(state, args.job)
-        state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None}
+        try:
+            helper = start_helper(folder.path, until)
+        except OSError as error:
+            raise CardError(f"card: the helper that looks for the stop could not be started ({error.strerror}): no stop is planned", 126) from None
+        state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None, "looker": helper}
     print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.")
     return 0
 
@@ -68,6 +105,8 @@ def command_cancel_stop(folder, args, clock):
 def plan_line(plan):
     """status's line about a planned server stop."""
     if plan["shutdown_at"] is None:
+        gone = "" if plan.get("looker") and is_alive(plan["looker"]) else (
+            " Its helper is gone, so it comes only when somebody uses card after that: card cancel-stop, then plan it again.")
         return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
-                f"{clock_time(plan['until'])} ({plan['who']}).")
+                f"{clock_time(plan['until'])} ({plan['who']}).{gone}")
     return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."

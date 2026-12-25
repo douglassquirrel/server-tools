@@ -21,6 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from servertools import servers
+from servertools.cardstate import after_jobs, held_words
 
 QUERY = ("Reservations[0].Instances[0].{State:State.Name,PublicIpAddress:PublicIpAddress,"
          "LaunchTime:LaunchTime}")
@@ -725,14 +726,13 @@ def unattended(run, record, info, key):
     """The OK for an unattended stop: one given ahead, and nothing on the card it would cut off; used up unless a
     dry run."""
     allowance = ok_given_ahead(run, record, key)
-    card = run.ask_card(info)
-    if card is not None:
-        say(record, card_line(card, run.clock.now()))
-        if "problem" in card or (card["idle_since"] is None and not card.get("idle_unknown")):
-            what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
-                    else f"would cut off work on the card ({card_parts(card)})")
-            record.line(f"refused: the stop {what}; the OK given ahead is kept")
-            raise Refused(f"{run.prog}: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
+    card = run.ask_card(info) or {"problem": f"the settings have no card line for {run.name}"}
+    say(record, card_line(card, run.clock.now()))
+    if "problem" in card or (card["idle_since"] is None and not card.get("idle_unknown")):
+        what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
+                else f"would cut off work on the card ({card_parts(card)})")
+        record.line(f"refused: the stop {what}; the OK given ahead is kept")
+        raise Refused(f"{run.prog}: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
     if run.args.dry_run:
         print(f"dry run: the OK given ahead would be used ({ok_ahead_words(allowance, reason=False)})")
         return
@@ -1092,7 +1092,7 @@ def read_card(text, started, prog="vmiao-server"):
         jobs = [] if running is None else [{"id": int(job["id"]), "who": str(job["who"])} for job in [running, *answer.get("running_beside", [])]]
         card = {"running": jobs[0] if jobs else None, **({"running_beside": jobs[1:]} if len(jobs) > 1 else {}),
                 "waiting": len(waiting),
-                "reserved": None if held is None else {"who": str(held["who"]), "until": float(held["until"])}}
+                "reserved": None if held is None else _reserved(held)}
     except (ValueError, TypeError, KeyError, AttributeError):
         raise ValueError(f"card's answer is not in the form {prog} knows") from None
     idle = card["running"] is None and not card["waiting"] and card["reserved"] is None
@@ -1103,6 +1103,13 @@ def read_card(text, started, prog="vmiao-server"):
     return card
 
 
+def _reserved(held):
+    """A reservation as card gives it; one that waits for jobs to end has no time yet, and names them."""
+    if held["until"] is None:
+        return {"who": str(held["who"]), "until": None, "after_jobs": [int(number) for number in after_jobs(held)]}
+    return {"who": str(held["who"]), "until": float(held["until"])}
+
+
 def card_parts(card):
     """What is on a card that is not idle, in a few words."""
     parts = []
@@ -1111,7 +1118,7 @@ def card_parts(card):
     if card["waiting"]:
         parts.append(f"{card['waiting']} waiting")
     if card["reserved"]:
-        parts.append(f"reserved for {card['reserved']['who']} until {utc(card['reserved']['until'], '%H:%MZ')}")
+        parts.append(f"reserved {held_words(card['reserved'])}")
     return "; ".join(parts)
 
 
@@ -1146,7 +1153,7 @@ def card_json(card, now):
     idle = card["idle_since"]
     return {"running": card["running"], **({"running_beside": card["running_beside"]} if "running_beside" in card else {}), "waiting": card["waiting"],
             "reserved": None if card["reserved"] is None else {
-                "who": card["reserved"]["who"], "until": utc(card["reserved"]["until"], "%Y-%m-%dT%H:%M:%SZ")},
+                **card["reserved"], "until": None if card["reserved"]["until"] is None else utc(card["reserved"]["until"], "%Y-%m-%dT%H:%M:%SZ")},
             "idle_since": None if idle is None else utc(idle, "%Y-%m-%dT%H:%M:%SZ"),
             "idle_minutes": None if idle is None else max(0, int(now - idle) // 60)}
 

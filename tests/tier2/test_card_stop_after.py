@@ -11,6 +11,9 @@ import pytest
 from conftest import CARD, START, STUBS, card_main, end, other_job, read_state, write_state
 
 from servertools import card as card_module
+from servertools import cardstopafter
+
+REAL_HELPER = cardstopafter.start_helper             # before the stand-in that every test has
 
 STOP_SERVER = shlex.quote(str(STUBS / "stop-server"))
 
@@ -47,7 +50,7 @@ def test_plans_a_stop_after_a_running_job(clock, folder, shutdown, stand_in_proc
     assert capsys.readouterr().out == (
         "card: the server will stop after job 5 (film) ends and the card is empty, until 20:00Z.\n")
     assert read_state(folder)["stop_after"] == {
-        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 12 * 3600, "shutdown_at": None}
+        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 12 * 3600, "shutdown_at": None, "looker": os.getpid()}
     assert calls(shutdown) == []
 
 
@@ -82,6 +85,9 @@ def test_stops_after_the_named_job_when_its_own_card_run_ends_it(folder, shutdow
     assert card_module.main(["--dir", str(folder), "run", "--who", "film", "--name", "plans", "--limit", "1m", "--",
                              *command]) == 0
     assert calls(shutdown) == ["stop shutdown -h +10"]
+    helper = read_state(folder)["stop_after"]["looker"]
+    assert os.getsid(helper) == helper           # it outlived the job that started it; within a minute it would end by itself
+    os.kill(helper, 9)
 
 
 def test_waits_for_other_work_on_the_card_and_cuts_off_nobodys(clock, folder, shutdown, capsys):
@@ -228,7 +234,7 @@ def test_status_says_the_plan_and_gives_it_as_json(clock, folder, shutdown, stan
     capsys.readouterr()
     card(clock, folder, "status", "--json")
     assert json.loads(capsys.readouterr().out)["stop_after"] == {
-        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 43200, "shutdown_at": None}
+        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 43200, "shutdown_at": None, "looker": os.getpid()}
     end(stand_in_process)
     clock.sleep(120)
     card(clock, folder, "release")
@@ -296,13 +302,11 @@ def look_for_stop(clock, folder, until=START + 12 * 3600):
 @pytest.fixture
 def looker(monkeypatch):
     """The helper that stop-after starts, not started: its words, and the number of this very process as its own."""
-    from servertools import cardstopafter
     started = []
-    monkeypatch.setattr(cardstopafter, "start_helper", lambda *args: (started.append(args), os.getpid())[1], raising=False)
+    monkeypatch.setattr(cardstopafter, "start_helper", lambda *args: (started.append(args), os.getpid())[1])
     return started
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_has_a_helper_that_looks_for_it(clock, folder, shutdown, stand_in_process, looker):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     assert plan_after(clock, folder, 5) == 0
@@ -310,7 +314,6 @@ def test_a_plan_has_a_helper_that_looks_for_it(clock, folder, shutdown, stand_in
     assert read_state(folder)["stop_after"]["looker"] == os.getpid()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_reservation_that_runs_out_with_nobody_using_card_lets_the_planned_stop_come(clock, folder, shutdown, stand_in_process, looker):
     write_state(folder, [other_job(5, stand_in_process)], reservation={"who": "ana", "until": START + 600}, next_number=6)
     plan_after(clock, folder, 5)
@@ -319,7 +322,6 @@ def test_a_reservation_that_runs_out_with_nobody_using_card_lets_the_planned_sto
     assert calls(shutdown) == ["stop shutdown -h +10"] and START + 600 <= read_state(folder)["stop_after"]["shutdown_at"] <= START + 660
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ended_by", ["cancel", "lapse", "another plan's helper"])
 def test_the_helper_ends_with_its_plan(clock, folder, shutdown, stand_in_process, looker, ended_by):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
@@ -334,7 +336,6 @@ def test_the_helper_ends_with_its_plan(clock, folder, shutdown, stand_in_process
     assert calls(shutdown) == [] and clock.time <= START + (3660 if ended_by == "lapse" else 60)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_helper_goes_on_when_the_state_cannot_be_read_for_a_moment(clock, folder, shutdown, stand_in_process, looker, monkeypatch):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
@@ -350,7 +351,6 @@ def test_the_helper_goes_on_when_the_state_cannot_be_read_for_a_moment(clock, fo
     assert look_for_stop(clock, folder) == 0 and calls(shutdown) == ["stop shutdown -h +10"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_when_nobody_looks_for_the_stop_any_more(clock, folder, shutdown, stand_in_process, looker, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
@@ -363,12 +363,10 @@ def test_status_says_when_nobody_looks_for_the_stop_any_more(clock, folder, shut
             "card cancel-stop, then plan it again.") in capsys.readouterr().out.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_helper_that_cannot_be_started_refuses_the_plan(clock, folder, shutdown, stand_in_process, monkeypatch, capsys):
-    from servertools import cardstopafter
-
     def fails(*_args, **_more):
         raise OSError(11, "Resource temporarily unavailable")
+    monkeypatch.setattr(cardstopafter, "start_helper", REAL_HELPER)
     monkeypatch.setattr(cardstopafter.subprocess, "Popen", fails)
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     assert plan_after(clock, folder, 5) == 126
@@ -376,12 +374,10 @@ def test_a_helper_that_cannot_be_started_refuses_the_plan(clock, folder, shutdow
     assert read_state(folder).get("stop_after") is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_real_helper_runs_on_its_own_and_ends_at_cancel(folder, shutdown, stand_in_process):
-    from servertools import cardstopafter
     from servertools.cardbase import Clock
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
-    helper = cardstopafter.start_helper(folder, 4_000_000_000, 0.05)
+    helper = REAL_HELPER(folder, 4_000_000_000, 0.05)
     try:
         assert os.getsid(helper) == helper       # no closed window or ended ssh ends it
         assert card_main(Clock(), "--dir", str(folder), "cancel-stop") == 0
