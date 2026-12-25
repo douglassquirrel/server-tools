@@ -21,7 +21,8 @@ AUDIT = "auditd"
 OPENED = "/run/miao/opened"          # the code of the drive opened last, gone at the next start
 CODE = re.compile(r"[a-z][0-9]{2,3}")
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.
-OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", "/system.slice/server-boot-")
+BOOT_GROUPS = "/system.slice/server-boot-"
+OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", BOOT_GROUPS)
 
 # card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk; the pages that must not run
 Settings = namedtuple("Settings", "card folders empty pages", defaults=((), ()))
@@ -291,7 +292,13 @@ def not_empty(folders):
 
 
 def _runs(page):
-    """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's, which open stops itself."""
+    """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's that open stops and leaves stopped."""
+    from servertools.cleanroomsteps import (  # cleanroomsteps imports this module
+        OPEN,
+        program_name,
+        programs_to_leave,
+    )
+
     file = page.file
     try:
         number = at(file).read_text(encoding="ascii").strip()
@@ -304,11 +311,19 @@ def _runs(page):
     if not number.isdigit():
         return f"{file} holds no process number"
     program = at("/proc") / number
-    if not program.exists() or _read_proc(program, "cgroup").strip().rpartition("::")[2].startswith(OWN_GROUPS):
+    if not program.exists():
         return None
     if not all(word in _read_proc(program, "cmdline") for word in page.words):
         return None                          # the number of a page that has ended, given to another program since
-    return f"{_read_proc(program, 'comm').strip()} ({number}), of {file}: end it first"
+    group = _read_proc(program, "cgroup").strip().rpartition("::")[2]
+    if not group.startswith(BOOT_GROUPS):
+        return f"{_read_proc(program, 'comm').strip()} ({number}), of {file}: end it first"
+    unit = group.split("/")[2]
+    if unit in programs_to_leave():
+        return None
+    who, _, name = program_name(unit).partition("/")
+    return (f"{who}/{name} ({number}), of {file}: open stops it, but would start it again: add it again, once, as it was and with the condition: "
+            f"sudo ./server-boot --here add --who {who} --name {name} ... --not-if-exists {OPEN}")
 
 
 def running_pages(pages):

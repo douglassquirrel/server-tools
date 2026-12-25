@@ -15,7 +15,6 @@ from test_cleanroom_open import (  # noqa: F401
 
 from servertools import cleanroomopen, cleanroomsteps
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
@@ -80,14 +79,12 @@ ADD_AGAIN = (f"in-house-tools/page (812), of {VOICE}: open stops it, but would s
 
 
 @pytest.mark.parametrize("condition", [None, "/run/other"])
-@waiting
 def test_one_that_open_would_start_again_is_refused_and_what_is_missing_is_named(named, capfd, condition):
     of_server_boot(named, condition)
     left, lines = look(capfd)
     assert left == 3 and wrong(ADD_AGAIN) in lines
 
 
-@waiting
 def test_it_is_refused_before_the_passphrase_and_goes_on_running(ready, capfd):  # noqa: F811
     ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
     of_server_boot(ready, None)
@@ -199,7 +196,6 @@ def test_a_program_that_does_not_run_again_is_named_and_all_is_as_it_was_is_not_
 
 # A program that open starts again and that does not run (Request 46)
 
-@waiting
 def test_a_program_that_ends_at_once_is_named_and_the_drive_stays_open(everyday, capfd, monkeypatch):
     def ends(_seconds):
         left = [unit for unit in active(everyday) if unit != OTHER]
@@ -210,7 +206,6 @@ def test_a_program_that_ends_at_once_is_named_and_the_drive_stays_open(everyday,
     assert not any("started again" in line for line in lines) and lines[-1].startswith("c07 is open at ")
 
 
-@waiting
 def test_a_program_that_systemd_passes_over_is_named_too(everyday, capfd):
     everyday.write(f"etc/systemd/system/{OTHER}", "[Unit]\nConditionPathExists=!/run/other\n")
     everyday.write("run/other", "")

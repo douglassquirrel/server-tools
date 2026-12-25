@@ -116,18 +116,10 @@ class _Opening:
 
     @staticmethod
     def _run_again(units):
-        """Start the programs that ran before; a Failed that names each that does not run then (systemd passes over a start whose condition says no, with exit 0)."""
-        wrong = []
-        for unit in units:
-            why = ""
-            try:
-                cleanroomsteps.run("systemctl", "start", unit)
-            except Failed as failed:
-                why = f": {failed}"
-            if not cleanroomchecks.is_active(unit):
-                wrong.append(f"{cleanroomsteps.program_name(unit)} does not run again{why}")
+        """Start the programs that ran before; a Failed that names each that does not run then."""
+        wrong = cleanroomsteps.start_programs(units)
         if wrong:
-            raise Failed("; ".join(wrong))
+            raise Failed("; ".join(f"{cleanroomsteps.program_name(unit)} does not run again{why and ': '}{why}" for unit, why in wrong.items()))
 
     def _move_logs(self):
         before = cleanroomsteps.read_audit_conf()
@@ -197,29 +189,23 @@ class _Opening:
 
     def start_again(self):
         """Start the programs that ran, with what they say on the drive, unless they are to stay stopped; those that did not start, with why."""
-        wrong = []
         if not self.units:
-            return wrong
+            return []
         before = cleanroomsteps.outputs(self.units)
         self.step(lambda: cleanroomsteps.put_outputs(before), cleanroomsteps.output_to, self.units, f"{self.held}/boot")
         if self.pages_stopped:
             self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}; to start one: sudo ./server-boot --here start --who WHO --name NAME")
-            return wrong
+            return []
         self.back.append(lambda: cleanroomsteps.stop_programs(self.units))
         left = [unit for unit in cleanroomsteps.programs_to_leave() if unit in self.units]
-        for unit in self.units:
-            if unit in left:
-                continue
-            try:
-                cleanroomsteps.run("systemctl", "start", unit)
-            except Failed as failed:
-                wrong.append(f"{cleanroomsteps.program_name(unit)} did not start again: {failed}")
+        started = [unit for unit in self.units if unit not in left]
+        wrong = cleanroomsteps.start_programs(started)
         if left:
             self.say(f"left stopped while the drive is open: {', '.join(map(cleanroomsteps.program_name, left))}")
-        well = [cleanroomsteps.program_name(unit) for unit in self.units if cleanroomchecks.is_active(unit)]
+        well = [cleanroomsteps.program_name(unit) for unit in started if unit not in wrong]
         if well:
             self.say(f"started again, with {'its' if len(well) == 1 else 'their'} output on the drive: {', '.join(well)}")
-        return wrong
+        return [f"{cleanroomsteps.program_name(unit)} {f'did not start again: {why}' if why else 'does not run again'}" for unit, why in wrong.items()]
 
 
 def _not_opened(opening, why):

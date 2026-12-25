@@ -7,6 +7,7 @@ import stat
 import subprocess
 import time
 from pathlib import Path, PurePosixPath
+from time import sleep
 
 from servertools import cardload, serverreadonly
 from servertools.cardbase import CardError
@@ -22,6 +23,7 @@ UNITS = "/etc/systemd/system"
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\n"
 MARKS = "/run/miao"
 CLIENT = f"{MARKS}/client"
+SETTLE = 3                              # seconds: what a program is given to end by itself after its start, as server-boot add gives it
 OPEN = f"{MARKS}/open"                # exists only while a private drive is open: for programs that must start only then
 PROGRAMS = f"{MARKS}/programs"       # the units that ran when a drive was first opened since the start, for the next opening
 
@@ -134,6 +136,19 @@ def own_folder(code, place):
 def program_name(unit):
     """in-house-tools/page, of server-boot-in-house-tools.page.service."""
     return unit[len("server-boot-"):-len(".service")].replace(".", "/", 1)
+
+
+def start_programs(units):
+    """Start them; {unit: why} for each that does not run a moment later, why being "" where systemd gave no reason (it passes over a start whose condition says no, with exit 0)."""
+    why = {}
+    for unit in units:
+        try:
+            run("systemctl", "start", unit)
+        except Failed as failed:
+            why[unit] = str(failed)
+    if units:
+        sleep(SETTLE)
+    return {unit: why.get(unit, "") for unit in units if not is_active(unit)}
 
 
 def running_programs():
