@@ -5,7 +5,7 @@ import tarfile
 from io import BytesIO
 from pathlib import Path
 
-from servertools import serverrelease, servers
+from servertools import rootsown, serverrelease, servers
 from servertools.cardbase import CardError
 
 INSTALLED = "INSTALLED"
@@ -91,8 +91,16 @@ def _unpack_release(release, base, id_, when):
         raise CardError(f"card: install-release: the release could not be put in {base}/releases/{id_}: {error.strerror}; current was not changed", FAILED)
 
 
+def _check_roots_own(base):
+    """A CardError where root would install in a folder that another account could change."""
+    why = rootsown.why_not(rootsown.of_release(str(base)))
+    if why:
+        raise CardError(f"card: install-release: {why}; nothing was changed", REFUSED)
+
+
 def _switch_current(projects, name, id_, before):
-    """Switch the current symlink to releases/id_."""
+    """Switch the current symlink to releases/id_, once all that was written is on the disk: at a power cut the switch would else outlive the files."""
+    os.sync()
     base = Path(projects) / name
     temp_link = base / "current.new"
     if temp_link.exists() or temp_link.is_symlink():
@@ -105,6 +113,7 @@ def _switch_current(projects, name, id_, before):
             os.remove(temp_link)
         ptr = before if before else "nowhere"
         raise CardError(f"card: install-release: current could not be switched: {error.strerror}; it still points to {ptr}", FAILED)
+    os.sync()
 
 
 def install_release(data, projects, when, dry_run=False, allow_older=False):
@@ -122,6 +131,7 @@ def install_release(data, projects, when, dry_run=False, allow_older=False):
     id_ = release["id"]
     made = release["made"]
     base = proj_path / name
+    _check_roots_own(base)
     before = _read_current(proj_path, name)
 
     if before == f"releases/{id_}":
@@ -177,6 +187,7 @@ def go_back(name, projects, dry_run=False):
 
     proj_path = Path(projects)
     base = proj_path / name
+    _check_roots_own(base)
     current_link = base / "current"
 
     if not current_link.is_symlink():

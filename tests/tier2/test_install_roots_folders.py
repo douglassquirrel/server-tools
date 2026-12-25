@@ -45,7 +45,6 @@ def words(folder, says):
 
 # server-card install
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("part", ["", "/server-tools", "/server-tools/releases"])
 @pytest.mark.parametrize("says", SAYS)
 def test_root_installs_nothing_in_a_folder_that_another_account_could_change(site, install, as_root, monkeypatch, capfd, part, says):
@@ -68,7 +67,6 @@ def test_a_folder_that_roots_own_group_may_change_is_roots(site, install, as_roo
     assert server_card() == 0 and server_card() == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_who_said_yes_is_not_written_there_either(site, install, as_root, monkeypatch):
     install.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("ROOTFOLDER_ODD", "/server-tools")
@@ -77,7 +75,6 @@ def test_who_said_yes_is_not_written_there_either(site, install, as_root, monkey
     assert done.returncode != 0 and done.stderr == f"{words(install, 'miao miao drwxr-xr-x')}\n" and not (install / "although-held.log").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("there", [True, False])
 def test_nor_through_a_link(tmp_path, there):
     (tmp_path / "server-tools").mkdir()
@@ -108,7 +105,6 @@ def sent(folder, data, size, env=None):
     return subprocess.run(["sh", "-c", serverinstall.install_script(str(folder), A, "2026-12-25T10:00:00Z", "lab", size)], input=data, capture_output=True, check=False, env=env)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_send_that_was_cut_off_between_two_files_is_no_release(tmp_path):
     """GNU tar takes such a stream for a whole one."""
     data = a_tar("card", "cleanroom")
@@ -121,7 +117,6 @@ def test_a_send_that_was_cut_off_between_two_files_is_no_release(tmp_path):
     assert [path.name for path in (tmp_path / "lab/releases").iterdir()] == [A]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_is_on_the_disk_before_current_points_to_it_and_the_switch_is_too_before_it_is_said(tmp_path):
     data, asked = a_tar("card"), tmp_path / "syncs"
     env = {**os.environ, "PATH": f"{STUBS / 'rootfolder'}:{os.environ['PATH']}", "ROOTFOLDER_SYNCS": str(asked)}
@@ -129,7 +124,6 @@ def test_a_release_is_on_the_disk_before_current_points_to_it_and_the_switch_is_
     assert asked.read_text(encoding="utf-8") == f"sync -f .: current is nowhere\nsync -f .: current is releases/{A}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("second", [False, True])
 def test_a_connection_lost_during_the_install_leaves_it_unknown_whether_current_was_switched(site, install, monkeypatch, capfd, second):
     if second:                                       # then only what changed is sent
@@ -147,7 +141,6 @@ def test_a_connection_lost_during_the_install_leaves_it_unknown_whether_current_
 
 # card install-release
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_file_is_not_installed_by_root_where_another_could_change_the_folder(projects, monkeypatch):  # noqa: F811
     put(projects, release())
     before = snapshot(projects)
@@ -180,7 +173,6 @@ def test_root_installs_in_folders_that_are_its_own(projects, monkeypatch):  # no
     assert releaseinstall.go_back(NAME, projects) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("part", ["", NAME, f"{NAME}/releases"])
 def test_one_that_everybody_may_write_in_is_not_roots_own(projects, monkeypatch, part):  # noqa: F811
     put(projects, release())
@@ -188,7 +180,6 @@ def test_one_that_everybody_may_write_in_is_not_roots_own(projects, monkeypatch,
     assert f"{projects / part} can be changed by another account than root (root " in refusal(projects, release(B, T2))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_file_is_on_the_disk_before_current_points_to_it(projects, monkeypatch):  # noqa: F811
     asked = []
     monkeypatch.setattr(releaseinstall.os, "sync", lambda: asked.append((current(projects), (projects / NAME / "releases" / A / "INSTALLED").exists())))
@@ -196,7 +187,6 @@ def test_a_release_file_is_on_the_disk_before_current_points_to_it(projects, mon
     assert asked == [(None, True), (f"releases/{A}", True)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_who_said_yes_is_not_written_by_root_where_another_could_change_the_folder(projects, monkeypatch):  # noqa: F811
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     with pytest.raises(OSError, match="can be changed by another account than root"):

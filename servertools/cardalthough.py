@@ -1,9 +1,12 @@
 """The record of an install that went on beside a piece of work (`card hold`) because somebody said yes: --although-held NAME. PLAN.md, "card hold". It lies in the projects folder, not in card's: both install commands know
 that folder, also where the card is older, damaged or not to be found."""
 
+import errno
+import os
 import shlex
 from pathlib import Path
 
+from servertools import rootsown
 from servertools.cardhold import one_line
 
 FILE = "server-tools/although-held.log"
@@ -20,10 +23,13 @@ def line(when, what, name, why):
 
 
 def write_here(projects, words):
-    """Add a line to the record on this machine, and make its folder in the projects folder if it is not there; an OSError if it cannot be written, or if there is no projects folder."""
+    """Add a line to the record on this machine, and make its folder in the projects folder if it is not there; an OSError if it cannot be written, if there is no projects folder, if it is a link, or if root would write where another account could put one."""
     p = Path(path_in(projects))
+    why = rootsown.why_not([projects, str(p.parent)])
+    if why:
+        raise PermissionError(errno.EPERM, why)
     p.parent.mkdir(exist_ok=True)
-    with open(p, "a", encoding="utf-8") as f:
+    with open(p, "a", encoding="utf-8", opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW, 0o644)) as f:
         f.write(words + "\n")
 
 
@@ -34,4 +40,5 @@ def script(projects, words):
     q_dir = shlex.quote(dir_path)
     q_file = shlex.quote(full_path)
     q_words = shlex.quote(words)
-    return f"mkdir -p {q_dir} && printf '%s\\n' {q_words} >> {q_file}"
+    return (f"{rootsown.guard(projects, dir_path)}file={q_file}\n[ ! -L \"$file\" ] || {{ echo \"$file is a link: nothing is written through one\" >&2; exit 1; }}\n"
+            f"mkdir -p {q_dir} && printf '%s\\n' {q_words} >> \"$file\"")

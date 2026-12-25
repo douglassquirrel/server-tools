@@ -13,6 +13,7 @@ from pathlib import Path
 
 from servertools import (
     cardalthough,
+    rootsown,
     servercardbundle,
     servercarddelta,
     servercardheld,
@@ -226,13 +227,26 @@ def remote_command(script, sudo):
     return "sudo -n env TAR_OPTIONS=--no-same-owner sh -c " + shlex.quote(script)
 
 
+def stop_if_not_roots(proc):
+    """Raise Refused if a script ended because root would install in a folder that another account could change."""
+    if proc.returncode == rootsown.NOT_ROOTS:
+        raise Refused(f"server-card: {last_line(proc.stderr)}. Nothing was installed", 144)
+
+
+def lost_during_the_install(name):
+    """The Refused for an ssh exit 255 of the install script itself: it may have ended before the connection did."""
+    return Refused(f"server-card: the connection to {name} was lost during the install (ssh exit 255): it is not known whether current was switched. "
+                   "server-card install --dry-run says where it points; the same install can be made again", 143)
+
+
 def do_dry_run(settings, server, name, base, id_, project, sudo=False):
     """Do a dry run: print what would happen, or raise Refused."""
-    script = "readlink " + shlex.quote(base + "/current") + " || true"
+    script = rootsown.guard(*rootsown.of_release(base)) + "readlink " + shlex.quote(base + "/current") + " || true"
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
+    stop_if_not_roots(proc)
     where = proc.stdout.strip()
     if where:
         msg = f"(current points to {where})"
@@ -255,11 +269,11 @@ def _print_installed_line(project, id_, name, base, before):
 
 def run_install_script(settings, server, name, base, id_, when, archive_bytes, project, sudo=False):
     """Run the install script on the server, or raise Refused."""
-    script = serverinstall.install_script(base, id_, when, project)
+    script = serverinstall.install_script(base, id_, when, project, len(archive_bytes))
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=archive_bytes, stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:
-        raise cannot_reach(name)
+        raise lost_during_the_install(name)
     if proc.returncode != 0:
         raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
                       "the server's words above); current was not changed", 144)
@@ -275,6 +289,7 @@ def get_manifest(settings, server, name, base, sudo=False):
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
+    stop_if_not_roots(proc)
     if proc.returncode != 0:
         return None
     return servercarddelta.parse_manifest(proc.stdout)
@@ -282,11 +297,11 @@ def get_manifest(settings, server, name, base, sudo=False):
 
 def run_delta_install(settings, server, name, base, id_, when, delta, current, project, sudo=False):
     """Run the delta install script on the server, or raise Refused."""
-    script = serverinstall.install_script(base, id_, when, project, current)
+    script = serverinstall.install_script(base, id_, when, project, len(delta["tar"]), current)
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=delta["tar"], stdout=subprocess.PIPE, stderr=None, check=False)
     if proc.returncode == 255:
-        raise cannot_reach(name)
+        raise lost_during_the_install(name)
     if proc.returncode == serverinstall.CURRENT_CHANGED:
         raise Refused(f"server-card: current on {name} changed while the install was prepared: "
                       "run it again; nothing was changed", 144)
