@@ -224,10 +224,7 @@ class Folder:
             settle_plan(state, now)
             yield state
             check_stop(self, state, now)
-            try:
-                self._keep(state)
-            except OSError as error:             # a full disk, say
-                raise CardError(f"card: the queue in {self.path} cannot be written ({error.strerror}): what this command did may not be noted: make room on that disk, then run it again") from None
+            self._keep(state)                    # an OSError goes to the caller: cleanroom must know that nothing was noted, and card's main says it
 
     def _keep(self, state):
         """Write the state, and what goes with it: the log of use, and the outputs that are kept no longer."""

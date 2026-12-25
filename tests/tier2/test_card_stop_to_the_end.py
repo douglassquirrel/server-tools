@@ -103,7 +103,7 @@ def test_a_stop_asked_on_a_full_disk_does_not_lapse(clock, folder, shutdown, sta
     known = cardstate.Folder(folder)
     full_disk(monkeypatch, clock, START + 3590)
     clock.sleep(3580)
-    with pytest.raises(cardbase.CardError, match="No space left"), known.changing(clock.now()):
+    with pytest.raises(OSError, match="No space left"), known.changing(clock.now()):
         pass
     clock.sleep(60)                                                   # the plan's time is over
     with known.changing(clock.now()):

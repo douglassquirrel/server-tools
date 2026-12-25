@@ -4,6 +4,7 @@ One folder of state on the server; no background process: each `card run` waits 
 planned, and only then, a small helper looks for it once a minute: cardstopafter.py.)
 PLAN.md, "card", says what it does; card's parts are in the card*.py modules beside this one."""
 import argparse
+import errno
 import os
 import signal
 import sys
@@ -284,9 +285,12 @@ def _check_free_reserve(args):
         raise CardError(error.message, 2) from None
 
 
+DISK_FAULTS = (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO)
+
+
 def main(argv, clock=None, own_signals=True):
     """Run card with these arguments; returns the exit code. own_signals: False for a caller that hears Ctrl-C and its like itself, also while card is at work (its state is written whole, or not at all)."""
-    clock = clock or Clock()
+    clock, folder = clock or Clock(), None
     STOPPED["signal"] = None
     GONE.clear()
     before = {number: signal.signal(number, on_signal) for number in SIGNALS} if own_signals else {}
@@ -308,6 +312,12 @@ def main(argv, clock=None, own_signals=True):
         if error.message and 2 not in GONE:
             print(error.message, file=sys.stderr)
         return error.code
+    except OSError as error:
+        if folder is None or not own_signals or error.errno not in DISK_FAULTS:         # whoever calls card from inside must know that its notes were not written
+            raise
+        if 2 not in GONE:
+            print(f"card: the queue in {folder.path} cannot be written ({error.strerror}): what this command did may not be noted: make room on that disk, then run it again", file=sys.stderr)
+        return 120
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
