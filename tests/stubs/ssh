@@ -39,7 +39,7 @@ if [ -n "$AFTER_TEST_SSH_ANSWERS" ]; then
   if [ -e "$d/$n.hang" ]; then exec sleep 30; fi
   if [ -e "$d/$n" ]; then cat "$d/$n"; fi
   if [ -e "$d/$n.err" ]; then cat "$d/$n.err" >&2; fi
-  number "$d/$n.code" 0; exit "$v"
+  number "$d/$n.code" 0; case $v in -*) kill "$v" $$ ;; esac; exit "$v"          # -9: ended by that signal
 fi
 if [ -n "$AFTER_TEST_SSH_ANSWER" ]; then
   cat "$AFTER_TEST_SSH_ANSWER"

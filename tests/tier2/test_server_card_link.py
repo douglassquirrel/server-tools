@@ -245,3 +245,29 @@ def test_a_piece_is_passed_on_before_the_next_is_asked_for():
 def test_the_mark_of_card_s_own_255_is_seen_when_cut_in_two():
     mark = servercardlink.OWN_255.encode()
     assert servercardlink.pass_on(Trickle(b"x\n" + mark[:9], mark[9:] + b"\n"), io.BytesIO()) == (None, True)
+
+
+# An ssh that a signal ended (cast-tools' find, 25 December 2026): the job goes on at the server just as after a cut
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number", [9, 15])
+def test_an_ssh_that_a_signal_ended_is_a_lost_connection_and_not_the_jobs_end(site, calls, capfd, number):
+    calls(("", QUEUED, -number), ("", "", 0), ("made\n", "", 3))
+    assert run_job() == 3
+    said = capfd.readouterr()
+    assert said.out == "made\n" and said.err.startswith(f"{QUEUED}server-card: ssh was ended here, by signal {number}: that is no end of the job.\n{GOES_ON}{LOST}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_so_it_is_in_a_wait_and_while_the_server_is_asked_whether_it_answers(site, calls, clock, capfd):
+    calls(("", "", 0), ("", "", -9), ("", "", -9), ("", "", 0), ("", "", -9), ("", "", 0), ("made\n", "", 0))
+    assert servercard.main(["wait", "417", "--output"]) == 0
+    assert capfd.readouterr().out == "made\n" and clock.slept == [5, 10, 5]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_one_that_ended_before_the_job_was_queued_does_not_say_that_the_server_was_not_reached(site, calls, capfd):
+    calls(("", "", -9))
+    assert run_job() == 143
+    assert capfd.readouterr().err == ("server-card: ssh was ended here, by signal 9: that is no end of the job.\n"
+                                      "server-card: the job may be queued all the same: look at server-card status before you run it again.\n")
