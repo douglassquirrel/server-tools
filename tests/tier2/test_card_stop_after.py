@@ -1,5 +1,6 @@
 """Tier 2: card stop-after and cancel-stop: the server stops itself after a named job, once the card is empty
 (Settled 58; PLAN.md, "card stop-after and cancel-stop"). SHUTDOWN is the stand-in stop-server, which records."""
+import contextlib
 import json
 import os
 import shlex
@@ -284,3 +285,107 @@ def test_cancel_whose_shutdown_cancel_fails_says_the_server_may_still_stop(clock
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     assert card(clock, folder, "cancel-stop") == 126
     assert capsys.readouterr().err.endswith("card: SHUTDOWN_CANCEL failed (exit 1): the server may still stop\n")
+
+
+# The server looks by itself while a plan stands (the reviewer's Request 54, point 9): a reservation that runs out by the clock, or a job whose own card was killed, changes nothing in card's state, and the rented server ran on
+
+def look_for_stop(clock, folder, until=START + 12 * 3600):
+    return card(clock, folder, "look-for-stop", "--until", str(until))
+
+
+@pytest.fixture
+def looker(monkeypatch):
+    """The helper that stop-after starts, not started: its words, and the number of this very process as its own."""
+    from servertools import cardstopafter
+    started = []
+    monkeypatch.setattr(cardstopafter, "start_helper", lambda *args: (started.append(args), os.getpid())[1], raising=False)
+    return started
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_plan_has_a_helper_that_looks_for_it(clock, folder, shutdown, stand_in_process, looker):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    assert plan_after(clock, folder, 5) == 0
+    assert [(str(path), until) for path, until in looker] == [(str(folder), START + 12 * 3600)]
+    assert read_state(folder)["stop_after"]["looker"] == os.getpid()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_reservation_that_runs_out_with_nobody_using_card_lets_the_planned_stop_come(clock, folder, shutdown, stand_in_process, looker):
+    write_state(folder, [other_job(5, stand_in_process)], reservation={"who": "ana", "until": START + 600}, next_number=6)
+    plan_after(clock, folder, 5)
+    end(stand_in_process)
+    assert look_for_stop(clock, folder) == 0
+    assert calls(shutdown) == ["stop shutdown -h +10"] and START + 600 <= read_state(folder)["stop_after"]["shutdown_at"] <= START + 660
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("ended_by", ["cancel", "lapse", "another plan's helper"])
+def test_the_helper_ends_with_its_plan(clock, folder, shutdown, stand_in_process, looker, ended_by):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    plan_after(clock, folder, 5, "--within", "1h")
+    if ended_by == "cancel":
+        card(clock, folder, "cancel-stop")
+    elif ended_by == "another plan's helper":
+        state = read_state(folder)
+        state["stop_after"]["looker"] = 1
+        (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    assert look_for_stop(clock, folder, START + 3600) == 0
+    assert calls(shutdown) == [] and clock.time <= START + (3660 if ended_by == "lapse" else 60)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_helper_goes_on_when_the_state_cannot_be_read_for_a_moment(clock, folder, shutdown, stand_in_process, looker, monkeypatch):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    plan_after(clock, folder, 5)
+    end(stand_in_process)
+    whole, sleep = (folder / "state.json").read_text(encoding="utf-8"), clock.sleep
+    (folder / "state.json").write_text("half", encoding="utf-8")
+
+    def mended(seconds):
+        sleep(seconds)
+        if clock.time > START + 100:
+            (folder / "state.json").write_text(whole, encoding="utf-8")
+    monkeypatch.setattr(clock, "sleep", mended)
+    assert look_for_stop(clock, folder) == 0 and calls(shutdown) == ["stop shutdown -h +10"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_says_when_nobody_looks_for_the_stop_any_more(clock, folder, shutdown, stand_in_process, looker, capsys):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    plan_after(clock, folder, 5)
+    state = read_state(folder)
+    del state["stop_after"]["looker"]            # planned by an older card; or its helper was killed
+    (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    capsys.readouterr()
+    card(clock, folder, "status")
+    assert ("Server stop: after job 5 ends and the card is empty, until 20:00Z (local-llm-trial). Its helper is gone, so it comes only when somebody uses card after that: "
+            "card cancel-stop, then plan it again.") in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_helper_that_cannot_be_started_refuses_the_plan(clock, folder, shutdown, stand_in_process, monkeypatch, capsys):
+    from servertools import cardstopafter
+
+    def fails(*_args, **_more):
+        raise OSError(11, "Resource temporarily unavailable")
+    monkeypatch.setattr(cardstopafter.subprocess, "Popen", fails)
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    assert plan_after(clock, folder, 5) == 126
+    assert capsys.readouterr().err == "card: the helper that looks for the stop could not be started (Resource temporarily unavailable): no stop is planned\n"
+    assert read_state(folder).get("stop_after") is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_real_helper_runs_on_its_own_and_ends_at_cancel(folder, shutdown, stand_in_process):
+    from servertools import cardstopafter
+    from servertools.cardbase import Clock
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    helper = cardstopafter.start_helper(folder, 4_000_000_000, 0.05)
+    try:
+        assert os.getsid(helper) == helper       # no closed window or ended ssh ends it
+        assert card_main(Clock(), "--dir", str(folder), "cancel-stop") == 0
+        assert os.waitpid(helper, 0)[1] == 0     # no plan is its own: it ends by itself
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(helper, 9)

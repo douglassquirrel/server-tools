@@ -207,3 +207,15 @@ def test_an_unattended_dry_run_checks_the_ok_without_using_it(aws_site, clock, c
 
 def test_unattended_and_a_code_together_are_bad_arguments(aws_site, clock):
     assert aws_server(clock, "stop", "--unattended", "--code", "123456") == 2
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_unattended_stop_with_no_card_line_in_the_settings_is_refused_and_keeps_the_ok(aws_site, clock, capfd):
+    text = aws_site.settings.read_text(encoding="utf-8")
+    allow(aws_site, clock)
+    aws_site.settings.write_text("".join(line for line in text.splitlines(True) if not line.startswith("card = ")), encoding="utf-8")
+    running_then_stopped(aws_site)
+    capfd.readouterr()
+    assert aws_server(clock, "stop", "--unattended") == 181
+    assert capfd.readouterr().err == ("vmiao-server: an unattended stop cannot tell what is on the card (the settings have no card line for aws): not stopped; the OK given ahead is kept\n")
+    assert ok_file(aws_site).exists() and "stop-instances" not in aws_site.aws_verbs()
