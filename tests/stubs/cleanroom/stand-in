@@ -6,24 +6,48 @@
 #   systemctl is-active U, stop U, start U, restart U: by the names in $CLEANROOM_TEST_DIR/active.
 #   rsync -aHAXnci ...: says the file root/../rsync-dry-N, N counting these calls (nothing if there is none); any other rsync does nothing.
 d=$CLEANROOM_TEST_DIR; root=$d/root; name=${0##*/}; mounts=$root/proc/mounts
-call=$(echo "$name $*" | sed "s|$root||g"); echo "$call" >> "$d/calls"
+# A test may call it fifty times, so it starts as few programs as it can: the shell's own read, case and ${..%%..} where they do.
+d=$CLEANROOM_TEST_DIR; root=$d/root; name=${0##*/}; mounts=$root/proc/mounts
+nl='
+'
+without_root() { left=$1; said=; while :; do case $left in *"$root"*) said=$said${left%%"$root"*}; left=${left#*"$root"} ;; *) said=$said$left; return ;; esac; done; }   # $1 with the machine's folder left out: in $said
+without_root "$name $*"; call=$said; echo "$call" >> "$d/calls"
 if [ -e "$d/fails" ]; then while read -r line; do case "$call" in "$line"*) echo "$name: for the test" >&2; exit 1 ;; esac; done < "$d/fails"; fi
-if [ -s "$d/fails-once" ]; then line=$(cat "$d/fails-once"); case "$call" in "$line"*) : > "$d/fails-once"; echo "$name: for the test" >&2; exit 1 ;; esac; fi
-off() { grep -vxF -- "$1" "$d/active" > "$d/active.new"; mv "$d/active.new" "$d/active"; }
-set -- $(echo "$*" | sed "s|$root||g")
+if [ -s "$d/fails-once" ]; then read -r line < "$d/fails-once"; case "$call" in "$line"*) : > "$d/fails-once"; echo "$name: for the test" >&2; exit 1 ;; esac; fi
+off() { kept=; while IFS= read -r one || [ -n "$one" ]; do [ "$one" = "$1" ] || kept=$kept$one$nl; done < "$d/active"; printf '%s' "$kept" > "$d/active"; }
+is_active() { while IFS= read -r one || [ -n "$one" ]; do if [ "$one" = "$1" ]; then return 0; fi; done < "$d/active"; return 1; }
+remounted() {   # remounted PLACE OPTIONS: the ro or rw of PLACE's lines becomes OPTIONS
+  kept=
+  while IFS= read -r one || [ -n "$one" ]; do
+    case $one in *" $1 "*)
+      after=${one#*" $1 "}; kind=${after%% *}; rest=${after#* }
+      case $kind in *[!a-z0-9]*) ;; *) case $rest in r[ow]*) one="${one%%" $1 "*} $1 $kind $2${rest#r?}" ;; esac ;; esac ;;
+    esac
+    kept=$kept$one$nl
+  done < "$mounts"
+  printf '%s' "$kept" > "$mounts"
+}
+unmounted() {   # unmounted PLACE: the last line that names it goes
+  before=; last=; after=
+  while IFS= read -r one || [ -n "$one" ]; do
+    case $one in *" $1 "*) before=$before$last$after; last=$one$nl; after= ;; *) after=$after$one$nl ;; esac
+  done < "$mounts"
+  printf '%s' "$before$after" > "$mounts"
+}
+without_root "$*"; set -- $said
 case "$name $1" in
-  "cryptsetup open") mkdir -p "$root/dev/mapper"; : > "$root/dev/mapper/$3" ;;
+  "cryptsetup open") [ -d "$root/dev/mapper" ] || mkdir -p "$root/dev/mapper"; : > "$root/dev/mapper/$3" ;;
   "cryptsetup close") rm "$root/dev/mapper/$2" ;;
   "cryptsetup status") [ -e "$root/dev/mapper/$2" ] || exit 4 ;;
   "mount --bind") if [ "$2" = /data/work ]; then dev=/dev/work; else dev=/dev/mapper/$(ls "$root/dev/mapper"); fi; echo "$dev $3 ext4 rw,nosuid,nodev 0 0" >> "$mounts" ;;
   "mount -t") echo "overlay $6 overlay rw,$5 0 0" >> "$mounts" ;;
   "mount -o") case "$2" in
-      remount,*) sed "s|\( $3 [a-z0-9]* \)r[ow]|\1${2#remount,}|" "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
-      *) echo "$3 $4 $(cat "$d/fstype" 2>/dev/null || echo ext4) rw,$2 0 0" >> "$mounts" ;;
+      remount,*) remounted "$3" "${2#remount,}" ;;
+      *) fstype=ext4; if [ -e "$d/fstype" ]; then read -r fstype < "$d/fstype"; fi; echo "$3 $4 $fstype rw,$2 0 0" >> "$mounts" ;;
     esac ;;
-  "rsync "*) case "$1" in -aHAXnci) n=$(cat "$d/rsync-n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$d/rsync-n"; cat "$d/rsync-dry-$n" 2>/dev/null || true ;; esac ;;
-  "umount "*) if [ "$1" = -l ]; then shift; fi; awk -v t=" $1 " '{l[NR]=$0} index($0, t) {last=NR} END {for (i = 1; i <= NR; i++) if (i != last) print l[i]}' "$mounts" > "$mounts.new"; mv "$mounts.new" "$mounts" ;;
-  "systemctl is-active") if grep -qxF -- "$2" "$d/active"; then echo active; else echo inactive; exit 3; fi ;;
+  "rsync "*) case "$1" in -aHAXnci) n=0; if [ -e "$d/rsync-n" ]; then read -r n < "$d/rsync-n"; fi; n=$((n + 1)); echo $n > "$d/rsync-n"; if [ -e "$d/rsync-dry-$n" ]; then cat "$d/rsync-dry-$n"; fi ;; esac ;;
+  "umount "*) if [ "$1" = -l ]; then shift; fi; unmounted "$1" ;;
+  "systemctl is-active") if is_active "$2"; then echo active; else echo inactive; exit 3; fi ;;
   "systemctl stop") shift; for u; do off "$u"; done ;;
   "systemctl start"|"systemctl restart") shift; for u; do off "$u"; echo "$u" >> "$d/active"; done ;;
 esac
