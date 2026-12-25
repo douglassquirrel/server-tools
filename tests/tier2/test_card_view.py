@@ -46,7 +46,7 @@ def asking(*paths, method="GET"):
     answers = []
 
     def serve(server):
-        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)   # it looks every 0.01 s whether it is to stop
         serving.start()
         try:
             for path in paths:
@@ -258,7 +258,7 @@ def test_a_head_request_gets_the_headers_and_no_page(site):
     raw = []
 
     def serve(server):
-        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)   # it looks every 0.01 s whether it is to stop
         serving.start()
         try:
             with socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=30) as connection:
@@ -287,7 +287,7 @@ def serving_with_changes(*steps):
     answers = []
 
     def serve(server):
-        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)   # it looks every 0.01 s whether it is to stop
         serving.start()
         try:
             for step in steps:
