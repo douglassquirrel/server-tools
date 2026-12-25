@@ -1,7 +1,5 @@
 """cleanroom open: a private drive opened, with the logs on it, /data/work read-only, and an overlay on /data/work whose layer is a folder of the drive, so that all that programs write under /data/work lands on the drive. Each step leaves its way back; when one fails, all that was
 done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
-import signal
-
 from servertools import (
     cleanroombackup,
     cleanroomchecks,
@@ -11,6 +9,7 @@ from servertools import (
 )
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.serverreadonly import Failed
+from servertools.stops import ignore_stops, stopping_once
 
 
 class NotOpened(Exception):
@@ -30,6 +29,21 @@ class _Opening:
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.units = [], [], []
         self.was_backup, self.hides = None, False
+        self.asked = self.unlocked = self.locked = False       # asked: cryptsetup was started, and how it ended is not known
+
+    def unlock(self, device):
+        """Have cryptsetup unlock the drive; whether it did. Its way back is known before it begins: a stop may come when it is done and nobody has said so."""
+        self.back.append(self._lock)
+        self.asked = True
+        self.unlocked = cleanroomsteps.unlock(device, self.code)
+        self.asked = False
+        return self.unlocked
+
+    def _lock(self):
+        if self.unlocked or (self.asked and cleanroomsteps.is_unlocked(self.code)):
+            self.unlocked = True
+            cleanroomsteps.lock(self.code)
+            self.locked = True
 
     def step(self, back, work, *args):
         """Do a step whose way back is known before it begins: half of it may be done when it fails."""
@@ -48,7 +62,6 @@ class _Opening:
 
     def open(self):
         """Every step, once the drive is unlocked."""
-        self.back.append(lambda: cleanroomsteps.lock(self.code))
         self._mark_opened()
         self._mount()
         self._stop()
@@ -210,13 +223,13 @@ class _Opening:
 
 def _not_opened(opening, why):
     """Undo what was done; the NotOpened that says how it ended."""
-    heard = signal.signal(signal.SIGINT, signal.SIG_IGN)      # the way back is not stopped by hand
-    try:
-        left = opening.undo()
-    finally:
-        signal.signal(signal.SIGINT, heard)
+    ignore_stops()                       # the way back is not cut off
+    left = opening.undo()
     if left:
-        return NotOpened(f"{why}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+        open_still = "" if opening.locked else f"{opening.code} is NOT locked, "
+        return NotOpened(f"{why}; {open_still}and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+    if not opening.unlocked:
+        return NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
     services = ", ".join(opening.services)
     but = f", but for the card's service{'s' if len(opening.services) > 1 else ''} {services}, which {'are' if len(opening.services) > 1 else 'is'} stopped" if services else ""
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{but}", 3)
@@ -228,13 +241,14 @@ def open_drive(code, settings, say, lost=False, pages_stopped=False):
     say("type the drive's passphrase: nothing is shown as you type")
     device = cleanroomchecks.find_drives(code)[0].device
     opening = _Opening(code, settings, say, lost, pages_stopped)
+    with stopping_once():
+        return _opened(opening, device)
+
+
+def _opened(opening, device):
     try:
-        unlocked = cleanroomsteps.unlock(device, code)
-    except KeyboardInterrupt:
-        unlocked = False
-    if not unlocked:
-        raise NotOpened(f"{code} was not unlocked; nothing was changed", 3)
-    try:
+        if not opening.unlock(device):
+            raise NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
         opening.open()
         seen = cleanroomtop.look(opening.place)
         return [*([seen] if seen else []), *opening.start_again()], opening.hides

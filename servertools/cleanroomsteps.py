@@ -15,6 +15,7 @@ from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import Folder, looking
 from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
 from servertools.serverreadonly import Failed, Machine
+from servertools.stops import holding_stops
 
 AUDIT_CONF = "/etc/audit/auditd.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/zz-cleanroom.conf"   # read after log-folders' own, so it wins
@@ -29,8 +30,9 @@ PROGRAMS = f"{MARKS}/programs"       # the units that ran when a drive was first
 
 
 def run(*argv):
-    """Run a program; a Failed with what it said if it fails. The machine's own paths are given as they are."""
-    serverreadonly.run(*argv)
+    """Run a program; a Failed with what it said if it fails. The machine's own paths are given as they are. A stop is heard once it has ended: no step is left half done."""
+    with holding_stops():
+        serverreadonly.run(*argv)
 
 
 def write(path, text):

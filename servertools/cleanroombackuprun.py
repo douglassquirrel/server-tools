@@ -8,6 +8,7 @@ from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.cleanroomclose import MEMORY_LOG
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
+from servertools.stops import ignore_stops, stopping_once
 
 PLACES = "/mnt/cleanroom-backup"
 MAIN_AT, COPY_AT = f"{PLACES}/main", f"{PLACES}/copy"
@@ -47,6 +48,7 @@ class _Run:
         self.main, self.backup, self.adopt, self.allow, self.say, self.settings = main, backup, adopt, allow, say, settings
         self.back, self.unlocked, self.mounted, self.services = [], [], [], []
         self.changes, self.how, self.record = None, None, []
+        self.asked = None                # the drive that cryptsetup is asked to unlock, while how that ended is not known
 
     def undo(self):
         """Undo all that was done, last first; what could not be undone, in words."""
@@ -58,18 +60,29 @@ class _Run:
                 left.append(str(failed))
         return left
 
+    def _unlock(self, code):
+        """Have cryptsetup unlock a drive. Its way back is known before it begins: a stop may come when it is done and nobody has said so."""
+        device = cleanroomchecks.find_drives(code)[0].device
+        self.back.append(lambda: self._lock(code))
+        self.asked = code
+        well = cleanroomsteps.unlock(device, code)
+        if well:
+            self.unlocked.append(code)
+        self.asked = None
+        if not well:
+            raise Failed(f"{code} was not unlocked")
+
     def _lock(self, code):
-        self.back.append(lambda: cleanroomsteps.lock(code))
-        self.unlocked.append(code)
+        if code not in self.unlocked and self.asked == code and cleanroomsteps.is_unlocked(code):
+            self.unlocked.append(code)
+        if code in self.unlocked:
+            cleanroomsteps.lock(code)
 
     def prepare(self):
         """Everything up to the copy: nothing is written on a drive until the word is given."""
         self._mark_opened()
         for code in (self.main, self.backup):
-            device = cleanroomchecks.find_drives(code)[0].device
-            if not cleanroomsteps.unlock(device, code):
-                raise Failed(f"{code} was not unlocked")
-            self._lock(code)
+            self._unlock(code)
         for code, place in ((self.main, MAIN_AT), (self.backup, COPY_AT)):
             cleanroomsteps.mount(code, place, "ro,nosuid,nodev")
             self.back.append(lambda place=place: cleanroomsteps.umount(place))
@@ -197,12 +210,25 @@ def _locked(run):
     return "nothing was changed" if not drives else f"{' and '.join(drives)} {'is' if len(drives) == 1 else 'are'} locked, and all is as it was"
 
 
+def _still_unlocked(run):
+    """Which of the two drives is not locked, or may not be, in words; "" if both are."""
+    left = []
+    for code in (run.main, run.backup):
+        try:
+            if cleanroomsteps.is_unlocked(code):
+                left.append(code)
+        except Failed:
+            left.append(code)
+    return f"; {' and '.join(left)} {'is' if len(left) == 1 else 'are'} NOT locked: do not unplug {'it' if len(left) == 1 else 'them'}: run sudo ./cleanroom close" if left else ""
+
+
 def _not_done(run, why):
     """Undo what was done; the Stopped that says how it ended."""
-    ended = _locked(run)
+    ignore_stops()                       # the way back is not cut off
     left = run.undo()
     if left:
-        return Stopped(f"{why}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+        return Stopped(f"{why}{_still_unlocked(run)}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+    ended = _locked(run)
     many = len(run.services) > 1
     but = f", but for the card's service{'s' if many else ''} {', '.join(run.services)}, which {'are' if many else 'is'} stopped" if run.services else ""
     return Stopped(f"{why}; {ended}{but}", 3)
@@ -210,6 +236,11 @@ def _not_done(run, why):
 
 def backup_drives(main, backup, adopt, allow, say, settings):
     """Copy the main drive onto its backup; the exit code. A Stopped if it did not end well."""
+    with stopping_once():
+        return _backed_up(main, backup, adopt, allow, say, settings)
+
+
+def _backed_up(main, backup, adopt, allow, say, settings):
     run = _Run(main, backup, adopt, allow, say, settings)
     say(f"type the passphrase of {main}, then that of {backup}: nothing is shown as you type")
     try:
@@ -221,10 +252,11 @@ def backup_drives(main, backup, adopt, allow, say, settings):
         raise _not_done(run, "stopped by hand") from None
     try:
         names = run.copy()
+        ignore_stops()                   # from here on nothing cuts the locking off
     except (Failed, OSError, KeyboardInterrupt) as failed:
         words = "stopped by hand" if isinstance(failed, KeyboardInterrupt) else str(failed)
         _end_anyway(run)
-        raise Stopped(f"{words}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and run cleanroom backup {main} {backup} again", 4) from None
+        raise Stopped(f"{words}{_still_unlocked(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and run cleanroom backup {main} {backup} again", 4) from None
     same = not names
     result = "the two are the same" if same else f"NOT the same after the copy: {', '.join(names)}"
     if same:
@@ -236,7 +268,7 @@ def backup_drives(main, backup, adopt, allow, say, settings):
         run.shut()
     except (Failed, OSError) as failed:
         _end_anyway(run)
-        raise Stopped(f"{failed}; {main} and {backup} may still be unlocked: run cleanroom close, and restart the machine", 4) from None
+        raise Stopped(f"{failed}{_still_unlocked(run) or '; both drives are locked'}; restart the machine", 4) from None
     clean = run.written()
     say(f"{main} and {backup} are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot")
     return 0 if same and clean else 1
@@ -244,6 +276,7 @@ def backup_drives(main, backup, adopt, allow, say, settings):
 
 def _end_anyway(run):
     """Whatever has been done, lock the drives: every step that can be taken, whatever fails."""
+    ignore_stops()
     for step in (lambda: cleanroomsteps.log_to(MEMORY_LOG), *(lambda place=place: cleanroomsteps.umount(place) for place in reversed(run.mounted)),
                  *(lambda code=code: cleanroomsteps.lock(code) for code in reversed(run.unlocked))):
         try:

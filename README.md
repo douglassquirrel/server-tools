@@ -1385,6 +1385,8 @@ The drive is opened all the same, with exit code 5, and **nothing is taken off i
 
 **Nothing private on a command line,** least of all after `sudo`: `sudo` writes its whole command line into the sign-in log and the journal, where it stays until the machine is restarted, and the command log on the drive keeps it. Give a script and its words on standard input.
 
+**Stopped by hand, killed, or its window closed:** Ctrl-C, Ctrl-\, a kill and a closed window are all heard as one stop, once, and Ctrl-Z does nothing. `open` and `backup` finish the step that they are at, put all back and lock the drives; a stop at the passphrase asks `cryptsetup` whether the drive was unlocked after all. What is said last agrees with what is so: `c07 is locked`, or `c07 is NOT locked`. `close` leaves the drive open as long as it waits or looks; once it has begun to lock, nothing cuts it off, a terminal that is gone neither.
+
 **If it ends badly:** after a power cut, just start the machine: nothing of the session is on it, and the drive opens again as before. If the drive was pulled out, run `cleanroom close`, which lets it go, and
 restart.
 
@@ -2406,6 +2408,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **a stop at any moment leaves no private drive half open:** a closed window or a kill ended `cleanroom` at once, with the drive unlocked and nothing put back; Ctrl-C while `close` locked it showed a Python trace. Now each is heard as Ctrl-C is, and once `close` has begun to lock nothing cuts it off.
 - 25 December 2026: **`cleanroom` leaves no private drive open unsaid:** after a backup that was cut off, `close` closed the first of the two drives, said that it could be unplugged and ended with 0, with no word of the second; now it closes both. `status` names a drive that is unlocked and mounted nowhere, where it said that none was open. `close` run again after a failed lock makes the leak check, or says that it was NOT made (exit 1). `open`, `backup`, `close` and `card free` name a service that card has loaded and cannot stop, as its file has a fault or is gone; `card free` no longer says that the card is free then (130).
 - 25 December 2026: **`which-drive`: a yes in the list now needs the drive's size and the words `one piece`** (`... | yes, Ana, 2026-12-24 | 256.0 GB | one piece`); without them it is "not known: do not erase". The serial number is the USB device's: until now a dock or a card reader listed with a yes got "may be erased" whatever disk was in it. A size that is not the listed one, a name such as `Card Reader`, a volume named as a private drive is, or a disk with another number of its own takes the yes away.
 - 25 December 2026: **new command `which-drive`**: before a drive is erased, it says which one it is, by its serial number and a list of your drives (`~/.which-drive.list`). It only reads. On the Mac, and on Linux from a checkout.

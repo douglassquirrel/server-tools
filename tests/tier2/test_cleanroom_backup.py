@@ -246,7 +246,7 @@ def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair
     (pair.folder / "fails").write_text("rsync -aHAX --delete\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
     assert err == ("cleanroom: rsync: for the test; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run cleanroom backup c07 c08 again\n")
-    assert calls(pair)[-4:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
+    assert calls(pair)[-6:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]
     assert pair.read("run/miao/opened") == "c08\n"
 
 
@@ -291,8 +291,8 @@ def test_something_written_to_the_machines_own_disks_is_said_and_the_run_is_not_
 def test_a_drive_that_will_not_unmount_at_the_end_is_said_and_locking_is_tried_all_the_same(pair, capfd):
     (pair.folder / "fails").write_text(f"umount /{COPY}\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
-    assert err.endswith("cleanroom: umount: for the test; c07 and c08 may still be unlocked: run cleanroom close, and restart the machine\n")
-    assert calls(pair)[-2:] == ["cryptsetup close c08", "cryptsetup close c07"]
+    assert err.endswith("cleanroom: umount: for the test; both drives are locked; restart the machine\n")
+    assert calls(pair)[-4:] == ["cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]
 
 
 # The machine is made quiet before the copy (PLAN.md, Settled 184: the second mend): server-boot's programs and the card's services stopped, no one writing on /data/work, /data/work read-only until the restart

@@ -12,7 +12,6 @@ from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F40
 
 from servertools import cleanroomclose, cleanroomsteps
 
-pytestmark = pytest.mark.skip(reason="waiting for the code: a stop that is not heard would end the whole run")
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
 

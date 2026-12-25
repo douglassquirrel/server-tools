@@ -9,6 +9,7 @@ from servertools.cardbase import format_name_list
 from servertools.cardstate import label
 from servertools.cleanroomchecks import OPENED, at
 from servertools.serverreadonly import Failed, Machine
+from servertools.stops import ignore_stops, stopping_once
 
 CLOSING = f"{cleanroomsteps.MARKS}/closing"     # programs that know of cleanroom start nothing new while it is there
 MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
@@ -229,6 +230,16 @@ def _close_one(code, place, way, say):
 
 def close_drive(way, say):
     """Close every private drive that is open, a session's one or the two of a backup that was cut off; the exit code. A StaysOpen or a NotLocked if one is not closed."""
+    with stopping_once():
+        try:
+            return _close_all(way, say)
+        except KeyboardInterrupt:        # between two drives, or before the first
+            left = cleanroomchecks.all_open(Machine())
+            words = f"{cleanroomchecks.open_in_words(left)}: do not unplug anything, and run cleanroom close again" if left else "no private drive is open"
+            raise StaysOpen(f"stopped by hand; {words}") from None
+
+
+def _close_all(way, say):
     closed, gone = [], []
     while True:
         left = [drive for drive in cleanroomchecks.all_open(Machine()) if drive[0] not in gone]
@@ -237,7 +248,8 @@ def close_drive(way, say):
             say(f"{closed[-1]} is closed and locked, but {format_name_list(still)} {'is' if len(still) == 1 else 'are'} still open: do not unplug anything yet")
         if not left:
             break
-        (closed if _close_one(*left[0], way, say) else gone).append(left[0][0])
+        with stopping_once():            # what one drive's locking passed over is heard again for the next
+            (closed if _close_one(*left[0], way, say) else gone).append(left[0][0])
     if not closed:
         if not gone:
             say("no private drive is open: nothing to do")
@@ -253,6 +265,7 @@ def _empty_and_shut(closing, way):
     """See that nothing runs on the drive, and lock it; a StaysOpen or a NotLocked if it is not."""
     try:
         closing.empty(way)
+        ignore_stops()                   # from here on nothing cuts the closing off
     except (StaysOpen, Failed, KeyboardInterrupt) as why:
         closing.give_up()
         words = "stopped by hand" if isinstance(why, KeyboardInterrupt) else str(why)

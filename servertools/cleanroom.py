@@ -1,5 +1,6 @@
 """cleanroom: opens and closes every private drive at the machine itself, so that nothing private is left on the machine. PLAN.md, Settled 183."""
 import argparse
+import contextlib
 import os
 import sys
 
@@ -40,12 +41,15 @@ exit codes:
 
 
 def say(line):
-    print(f"cleanroom: {line}", flush=True)
+    """Say a line. A terminal that is gone, as its window was closed, cuts nothing off: the drive is locked all the same."""
+    with contextlib.suppress(OSError):
+        print(f"cleanroom: {line}", flush=True)
 
 
 def fail(words, code):
     """Say a failure; gives its exit code back."""
-    print(f"cleanroom: {words}", file=sys.stderr, flush=True)
+    with contextlib.suppress(OSError):
+        print(f"cleanroom: {words}", file=sys.stderr, flush=True)
     return code
 
 
