@@ -186,7 +186,7 @@ def day_time(moment):
     return f"{clock_time(moment)} on {at.tm_mday} {time.strftime('%B', at)}"
 
 
-STOPPED = {"signal": None}
+STOPPED = {"signal": None, "times": 0}          # the last signal that asked card to stop, and how often one did: a second Ctrl-C has the number of the first
 SIGNALS = (signal.SIGINT, signal.SIGTERM)
 # Where the job's output is kept while card run runs it, and card's own outputs found gone (Settled 37).
 KEPT = {"file": None, "lock": threading.Lock()}
@@ -197,7 +197,7 @@ RUN_CODES = {"stopped at limit": 122, "could not start": 123, "card stopped": 12
 
 def on_signal(number, _frame):
     """Only record that card was asked to stop; the loops act on it."""
-    STOPPED["signal"] = number
+    STOPPED.update(signal=number, times=STOPPED["times"] + 1)
 
 
 def on_hangup(_number, _frame):
@@ -255,7 +255,7 @@ def say(message):
 def run_setting(command, key):
     """Run a command from card.conf, without a shell; (exit code, its lines of output). It has a session of its own: an account's command could write into the terminal of a person who calls card, root's say, and read what they type.
     It hears no Ctrl-C there, so card ends it when it is stopped itself meanwhile."""
-    before = STOPPED["signal"]
+    before = STOPPED["times"]
     try:
         child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
     except OSError as error:
@@ -266,7 +266,7 @@ def run_setting(command, key):
             said, _ = child.communicate(timeout=0.2)
             break
         except subprocess.TimeoutExpired:
-            if STOPPED["signal"] != before:
+            if STOPPED["times"] != before:
                 _end_session(child)
     return child.returncode, [line for line in said.splitlines() if line.strip()]
 

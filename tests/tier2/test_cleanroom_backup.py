@@ -57,7 +57,6 @@ def backed_up(capfd, *args, left=0, code="c07 c08"):
 
 # Looked at
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_dry_run_looks_at_the_machine_and_the_two_drives_and_changes_nothing(pair, capfd):
     before = everything(pair)
     assert cleanroom("backup", "c07", "c08", "--dry-run") == 0

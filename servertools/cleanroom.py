@@ -11,6 +11,7 @@ from servertools import (
     cleanroomopen,
     cleanroomquiet,
     cleanroomsteps,
+    cleanroomtop,
     serverreport,
 )
 from servertools.serverreadonly import Failed, Machine
@@ -77,7 +78,7 @@ def _look(args, settings):
     """Look whether the drive may be opened, and say all that was looked at; whether it may."""
     machine = Machine()
     _none_open(machine)
-    checks = cleanroomchecks.look(args.code, settings, machine, args.network_open, args.pages_stopped)
+    checks = [*cleanroomchecks.look(args.code, settings, machine, args.network_open, args.pages_stopped), cleanroomtop.machines_own()]
     words, well = serverreport.total(f"open {args.code}", checks)
     for line in (*map(serverreport.line, checks), words):
         say(line)
@@ -125,7 +126,7 @@ def do_backup(args):
     settings = cleanroomchecks.read_settings()
     machine = Machine()
     _none_open(machine)
-    checks = cleanroomchecks.look_for_backup(args.main, args.backup, machine, args.network_open, settings)
+    checks = [*cleanroomchecks.look_for_backup(args.main, args.backup, machine, args.network_open, settings), cleanroomtop.machines_own()]
     words, well = serverreport.total(f"backup {args.main} {args.backup}", checks)
     for line in (*map(serverreport.line, checks), words):
         say(line)

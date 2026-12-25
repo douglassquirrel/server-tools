@@ -124,7 +124,6 @@ def test_ctrl_c_still_ends_a_command_of_card_conf_that_hangs(monkeypatch):
     assert code != 0 and time.monotonic() < began + 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_ctrl_c_ends_it_as_the_first_does(monkeypatch):
     """The number of the signal is the same, so the stops are counted (gardener's first small one, 25 December 2026, 22:41Z)."""
     monkeypatch.setattr(cardbase, "STOPPED", {**cardbase.STOPPED, "signal": None})

@@ -1,10 +1,12 @@
-"""What other accounts can reach at the top of an open private drive (PLAN.md, Settled 245): only add-ons/ is meant for them."""
+"""What other accounts can reach at the top of an open private drive (PLAN.md, Settled 245): only add-ons/ is meant for them. And what they could change where root writes, or out of which root's commands come: on a drive, and in the machine's own
+folders (Settled 280 and 281)."""
 import os
 import stat
 
 from servertools import cleanroomchecks
 from servertools.cleanroomchecks import at
-from servertools.rootsown import NOT_KNOWN, all_in, in_words
+from servertools.rootsown import IN_USE_WORDS, NOT_KNOWN, WORDS, all_in, in_words
+from servertools.serverreport import Check
 
 ADD_ONS = "add-ons"                  # the one folder that is another account's, for a private training
 ROOT_ID = 0
@@ -62,21 +64,81 @@ def first_not_ours(top, inside=False):
     return None
 
 
+def _named(found):
+    """What first_not_ours found, with the machine's own path."""
+    return found.replace(str(at("/")).rstrip("/"), "")
+
+
+def _in_the_folder(top):
+    """The first path in a folder of root's, itself among them, that another account could change; None if there is none, or no such folder."""
+    return first_not_ours(at(top), inside=True) if os.path.lexists(at(top)) else None
+
+
+def _by_hand(code, place, *lines):
+    """The lines that mend a drive by hand: unlocked and mounted, mended, unmounted and locked."""
+    return "; ".join([f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/{code} {code}", f"sudo mkdir -p {place}", f"sudo mount -o nosuid,nodev /dev/mapper/{code} {place}", *lines, cleanroomchecks.by_hand(code, [place])])
+
+
+def _out_of_the_way(path, to):
+    """The line that moves something out of the way, under a name of its own each time: else the third goes into the folder of the first."""
+    return f"sudo mv {path} {to}.not-roots-$(date -u +%Y%m%dT%H%M%SZ)"
+
+
+def why_not_roots_top(code, place):
+    """Why a drive's top folder is not one below which root writes, with the lines to mend it by hand; "" if nothing is wrong. Reads only."""
+    top = first_not_ours(at(place))
+    if not top:
+        return ""
+    return (f"its top folder can be changed by another account than root ({top.partition(': ')[2]}), who could put another folder in the place of cleanroom's, where root writes. "
+            f"Look at what lies on it, and give it to root: {_by_hand(code, place, f'sudo chown root:root {place}', f'sudo chmod go-w {place}')}")
+
+
 def why_not_roots_alone(code, place):
     """Why a drive is not one on which root writes, and out of which root's commands come: another account could change its top folder, or the server-tools in its layer, which stands in the place of the machine's own while the drive is
     open (`sudo ./cleanroom close` is typed out of it). With the lines to mend it by hand; "" if nothing is wrong. Reads only."""
-    def by_hand(*lines):
-        return "; ".join([f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/{code} {code}", f"sudo mkdir -p {place}", f"sudo mount /dev/mapper/{code} {place}", *lines, cleanroomchecks.by_hand(code, [place])])
-    top = first_not_ours(at(place))
+    top = why_not_roots_top(code, place)
     if top:
-        return (f"its top folder can be changed by another account than root ({top.partition(': ')[2]}), who could put another folder in the place of cleanroom's, where root writes. "
-                f"Look at what lies on it, and give it to root: {by_hand(f'sudo chown root:root {place}', f'sudo chmod go-w {place}')}")
+        return top
     tools = f"{place}/cleanroom/work-upper/server-tools"
-    found = first_not_ours(at(tools), inside=True) if os.path.lexists(at(tools)) else None
+    found = _in_the_folder(tools)
     if found:
-        return (f"what it holds of server-tools, which would stand in the place of the machine's own while it is open, is not root's alone ({found.replace(str(at('/')).rstrip('/'), '')}): "
-                f"what root runs from there could be another account's. Take it out of the layer: {by_hand(f'sudo mv {tools} {place}/cleanroom/server-tools.not-roots')}")
+        return (f"what it holds of server-tools, which would stand in the place of the machine's own while it is open, is not root's alone ({_named(found)}): "
+                f"what root runs from there could be another account's. Take it out of the layer: {_by_hand(code, place, _out_of_the_way(tools, f'{place}/cleanroom/server-tools'))}")
     return ""
+
+
+def why_not_roots_record(code, place, name):
+    """Why the folder of a backup's record, on the drive mounted at place, is not one in which root writes: it, or something in it, could be changed by another account, so a link of that account's could lead root elsewhere. "" if nothing is wrong,
+    or it is not there yet."""
+    found = _in_the_folder(f"{place}/{name}")
+    if not found:
+        return ""
+    return (f"the folder of its record, {name}, in which root writes, is not root's alone ({_named(found)}), and could lead root elsewhere. "
+            f"Look at what lies in it, and take it out of the way: {_by_hand(code, place, _out_of_the_way(f'{place}/{name}', f'{place}/backup-log'))}")
+
+
+def _why_not_machines_own():
+    """Why the machine's own folders are not ones out of which root's commands may come, in words; "" if nothing is wrong. What is not there is not looked at."""
+    base = f"{cleanroomchecks.WORK}/server-tools"
+    for folder in (cleanroomchecks.WORK, base, f"{base}/releases"):
+        found = first_not_ours(at(folder)) if os.path.lexists(at(folder)) else None
+        if found:
+            return WORDS.format(folder=folder, says=found.partition(": ")[2])
+    if not os.path.islink(at(f"{base}/current")):
+        return ""
+    release = os.path.join(base, os.readlink(at(f"{base}/current")))
+    found = first_not_ours(at(release), inside=True)
+    return IN_USE_WORDS.format(release=release, base=base, id=os.path.basename(release), first=_named(found)) if found else ""
+
+
+def machines_own():
+    """The look at the machine's own /data/work and at the server-tools there: `sudo ./cleanroom close` is typed out of it, and the drive's layer takes the owner of /data/work. It finds a mistake; who had the folder before may have left more."""
+    wanted = "root's alone"
+    try:
+        why = _why_not_machines_own()
+    except OSError as error:
+        why = f"{NOT_KNOWN} ({error.strerror})"
+    return Check("the machine's own folders", wanted, why or wanted, "not ok" if why else "ok")
 
 
 def _facts(held):

@@ -42,7 +42,6 @@ def folder(machine, path=PRIVATE):
 
 # Right
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("there", [False, True])
 def test_a_folder_that_is_empty_or_not_there_is_right(named, capfd, there):
     if there:

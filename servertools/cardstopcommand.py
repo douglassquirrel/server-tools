@@ -3,7 +3,7 @@ import os
 import signal
 import subprocess
 
-LIMIT = 60          # seconds: they run under card's lock, and everybody waits for it
+LIMIT = 60          # seconds: SHUTDOWN_CANCEL runs under card's lock, and everybody waits for it; SHUTDOWN is waited for by whoever calls the stop off
 ENDS_WITHIN = 5     # seconds that it has to be gone once it is ended
 
 

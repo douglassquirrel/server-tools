@@ -9,6 +9,7 @@ from servertools import (
     cleanroomchecks,
     cleanroomquiet,
     cleanroomsteps,
+    cleanroomtop,
 )
 from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
@@ -99,6 +100,7 @@ class _Run:
             self.back.append(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place))      # before the mount: a stop may come when it is made and nobody has said so
             cleanroomsteps.mount(code, place, "ro,nosuid,nodev")
             self.mounted.append(place)
+        self._roots_alone()
         self.say(f"{self.main} is unlocked and mounted read-only at {MAIN_AT}; {self.backup} at {COPY_AT}")
         self.how = cleanroombackup.check_pair(self.main, self.backup, self._mark_of(self.main, MAIN_AT), self._mark_of(self.backup, COPY_AT), self.adopt)
         if self.how == "ok":
@@ -106,6 +108,13 @@ class _Run:
         else:
             self.say(f"{self.backup} has no mark yet: --adopt was given, so it is taken as the backup of {self.main} once the copy is made and compared")
         self._look()
+
+    def _roots_alone(self):
+        """Refuse a drive on which root is to write where another account may have put something, while both can only be read. During the copy only root reaches them: it is what lay there before that counts."""
+        for code, why in ((self.main, cleanroomtop.why_not_roots_top(self.main, MAIN_AT)), (self.backup, cleanroomtop.why_not_roots_top(self.backup, COPY_AT)),
+                          (self.backup, cleanroomtop.why_not_roots_record(self.backup, COPY_AT, LOG))):
+            if why:
+                raise Failed(f"{code}: {why}")
 
     def _mark_opened(self):
         """At once: if we are killed half way, another drive must still wait for a restart. The backup's code is put, so that not even the main drive is opened before it."""

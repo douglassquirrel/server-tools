@@ -114,7 +114,6 @@ def refused(capfd, words, *args):
 
 # A machine that is ready
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_ready_machine_passes_and_nothing_is_changed(box, capfd):
     before = everything(box)
     assert look(capfd) == (0, [*WELL, NO_PAGE, ROOTS, "open c07 passed: 10 ok, 1 to note", UNCHANGED])

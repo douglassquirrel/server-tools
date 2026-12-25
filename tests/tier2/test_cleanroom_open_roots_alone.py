@@ -40,7 +40,6 @@ def refused(ready, capfd, *words):  # noqa: F811
     return did
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("rights", "mode"), [(0o775, "drwxrwxr-x"), (0o757, "drwxr-xrwx"), (0o1777, "drwxrwxrwt")])
 def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, rights, mode):  # noqa: F811
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -49,7 +48,6 @@ def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, right
     assert f"mount -o remount,rw {PLACE}" not in did and not (ready.root / HELD.lstrip("/")).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_top_is_another_accounts_is_not_opened(ready, capfd, monkeypatch):  # noqa: F811
     from servertools import cleanroomtop
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -73,7 +71,6 @@ def layer_words(first):
             f"Take it out of the layer: {BY_HAND}sudo mv {LAYER}/server-tools {HELD}/server-tools.not-roots-$(date -u +%Y%m%dT%H%M%SZ){LOCK_IT}"))          # a name of its own each time: else the third goes into the folder of the first
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("which", ["", "/releases/aaa/cleanroom", "/releases"])
 def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_opened(ready, capfd, which):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
@@ -82,7 +79,6 @@ def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_
     refused(ready, capfd, *layer_words(f"{LAYER}/server-tools{which}: "))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a link", "a file"])
 def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, what):  # noqa: F811
     """The commands of this machine would be another's, or there would be none to close the drive with."""
@@ -94,7 +90,6 @@ def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, 
     refused(ready, capfd, *layer_words(f"{LAYER}/server-tools: no folder"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_tools_in_the_layer_that_cannot_be_looked_at_is_refused(ready, capfd, monkeypatch):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
     folder = ready.root / f"{OURS}/releases"
@@ -131,19 +126,16 @@ def looked(capfd, *args):
     return left, [line.removeprefix("cleanroom: ") for line in capfd.readouterr().out.splitlines()]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_folders_that_are_roots_alone_are_right(installed, capfd):
     left, lines = looked(capfd, "open", "c07")
     assert left == 0 and ROOTS in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_with_no_release_of_server_tools_is_right(ready, capfd):  # noqa: F811
     left, lines = looked(capfd, "open", "c07")
     assert left == 0 and ROOTS in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("which", ["data/work", MACHINES, f"{MACHINES}/releases"])
 def test_a_folder_of_the_machines_that_others_may_write_in_is_seen_before_the_passphrase(installed, capfd, which):
     (installed.root / which).chmod(0o775)
@@ -154,7 +146,6 @@ def test_a_folder_of_the_machines_that_others_may_write_in_is_seen_before_the_pa
     assert cleanroom("open", "c07") == 3 and calls(installed) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_of_the_release_in_use_that_others_may_write_in_is_seen(installed, capfd):
     (installed.root / MACHINES / "releases/bbb/cleanroom").chmod(0o666)
     left, lines = looked(capfd, "open", "c07")
@@ -162,7 +153,6 @@ def test_a_file_of_the_release_in_use_that_others_may_write_in_is_seen(installed
     assert left == 3 and line.startswith(f"NOT OK: the machine's own folders: /{MACHINES}/releases/bbb is the release in use, and it is not root's alone (/{MACHINES}/releases/bbb/cleanroom: ") and "install another release first" in line
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_of_the_machines_that_is_another_accounts_is_seen(installed, capfd, monkeypatch):
     from servertools import cleanroomtop
     monkeypatch.setattr(cleanroomtop, "ours", lambda: os.getuid() + 1)
@@ -170,7 +160,6 @@ def test_a_folder_of_the_machines_that_is_another_accounts_is_seen(installed, ca
     assert left == 3 and any(line.startswith("NOT OK: the machine's own folders: /data/work can be changed by another account than root (") for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_backup_looks_at_the_machines_own_folders_too(pair, capfd):  # noqa: F811
     left, lines = looked(capfd, "backup", "c07", "c08")
     assert left == 0 and ROOTS in lines
@@ -189,7 +178,6 @@ def test_no_drive_is_kept_open_for_it(private, capfd):  # noqa: F811
 AT = {"c07": "/mnt/cleanroom-backup/main", "c08": "/mnt/cleanroom-backup/copy"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", ["c07", "c08"])
 def test_a_backup_with_a_drive_whose_top_others_may_write_in_is_refused(pair, capfd, code):  # noqa: F811
     top = pair.root / AT[code].lstrip("/")
@@ -200,7 +188,6 @@ def test_a_backup_with_a_drive_whose_top_others_may_write_in_is_refused(pair, ca
     assert err.endswith("; c08 and c07 are locked, and all is as it was\n") and not [one for one in calls(pair) if one.startswith(("rsync", "systemctl"))]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a link", "a file in it", "the folder"])
 def test_a_backup_onto_a_drive_whose_log_folder_is_not_roots_alone_is_refused(pair, capfd, what):  # noqa: F811
     log = pair.root / AT["c08"].lstrip("/") / ".cleanroom-backup-log"

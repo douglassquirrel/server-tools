@@ -55,7 +55,6 @@ def test_a_page_that_runs_is_refused_and_named(named, capfd):
     assert left == 3 and wrong(f"python3 (812), of {VOICE}: end it first") in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("left_over", [None, "812\n"])
 def test_a_file_that_is_not_there_or_left_over_by_a_page_that_ended_is_right(named, capfd, left_over):
     if left_over:
