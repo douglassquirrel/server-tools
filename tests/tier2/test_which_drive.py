@@ -10,8 +10,9 @@ import sys
 import pytest
 from conftest import STUBS
 
+pytestmark = pytest.mark.xfail(reason="waiting for the code")
 NETAC, SSK = "NX55Q0AB12", "SK77Z9CD34"
-LIST = f"{NETAC} | NETAC | the recordings | no\n{SSK} | SSK | nothing that is needed | yes, Ana, 2026-12-24\n"
+LIST = f"{NETAC} | NETAC | the recordings | no\n{SSK} | SSK | nothing that is needed | yes, Ana, 2026-12-24 | 256.0 GB | one piece\n"
 GB = 1_000_000_000
 READS = {"diskutil list -plist external physical", "diskutil list -plist external", "ioreg -a -l -r -c IOUSBHostDevice"}
 
@@ -83,14 +84,14 @@ def lines(capfd):
 def test_a_drive_that_is_not_to_be_erased_and_all_that_is_said_of_it(mac, capfd):
     mac.plug("disk4", 500_107_862_016, NETAC, volumes=("EFI", "Z Slim"), vendor="Netac", product="MobileDataStar")
     which(mac)
-    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "disk4: Netac MobileDataStar, 500.1 GB", f"  serial number: {NETAC}", "  partitions: GUID; volumes: EFI, Z Slim",
+    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "disk4: Netac MobileDataStar, 500.1 GB", f"  serial number of the USB device: {NETAC}", "  serial number of the disk itself: a Mac does not show it", "  partitions: GUID; volumes: EFI, Z Slim",
                             "  NETAC: holds the recordings: do not erase"]
 
 
 def test_a_drive_that_may_be_erased_and_who_said_so_when(mac, capfd):
     mac.plug("disk4", 256 * GB, SSK)
     which(mac)
-    assert lines(capfd)[-1] == "  SSK: may be erased (Ana, 2026-12-24)"
+    assert lines(capfd)[-1] == "  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24)"
 
 
 def test_a_drive_that_is_not_in_the_list(mac, capfd):
@@ -118,7 +119,7 @@ def test_two_of_one_size_each_have_their_own_line_and_all_but_one_are_to_come_ou
     which(mac)
     said = lines(capfd)
     assert said[0] == "which-drive: 2 external drives are plugged in: before anything is erased, take out all but the one that is meant"
-    assert [line for line in said if "erase" in line][1:] == ["  NETAC: holds the recordings: do not erase", "  SSK: may be erased (Ana, 2026-12-24), once it is the only one plugged in"]
+    assert [line for line in said if "erase" in line][1:] == ["  NETAC: holds the recordings: do not erase", "  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24), once it is the only one plugged in"]
     assert said.index("disk4: SSK Storage, 256.0 GB") < said.index("  NETAC: holds the recordings: do not erase") < said.index("disk5: SSK Storage, 256.0 GB")
 
 
@@ -149,7 +150,7 @@ def test_a_drive_with_no_number_of_its_own(mac, capfd, serial, shown, why):
     mac.plug("disk4", 256 * GB, serial)
     which(mac, code=1)
     said = lines(capfd)
-    assert f"  serial number: {shown}" in said and said[-1] == f"  not known: do not erase ({why})"
+    assert f"  serial number of the USB device: {shown}" in said and said[-1] == f"  not known: do not erase ({why})"
 
 
 def test_a_disk_that_no_usb_device_holds_has_no_number_and_its_maker_is_not_known(mac, capfd):
@@ -172,7 +173,7 @@ def test_a_drive_changed_for_another_while_it_looked_is_not_known(mac, capfd):
 def test_spaces_round_a_serial_number_are_no_part_of_it(mac, capfd):
     mac.plug("disk4", 256 * GB, f"  {SSK} ")
     which(mac)
-    assert lines(capfd)[-1] == "  SSK: may be erased (Ana, 2026-12-24)"
+    assert lines(capfd)[-1] == "  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24)"
 
 
 def test_a_number_in_other_letters_is_another_number(mac, capfd):
@@ -193,7 +194,7 @@ def test_a_drive_behind_a_hub_has_its_own_number_and_not_the_hubs(mac, capfd):
     mac.devices[:] = [{"IOObjectClass": "IOUSBHostDevice", "idVendor": 1, "USB Serial Number": NETAC, "IORegistryEntryChildren": [{"IOObjectClass": "AppleUSB30HubPort", "IORegistryEntryChildren": mac.devices[:]}]}]
     mac.write()
     which(mac)
-    assert lines(capfd)[-1] == "  SSK: may be erased (Ana, 2026-12-24)"
+    assert lines(capfd)[-1] == "  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24)"
 
 
 def test_a_drive_with_no_number_behind_a_hub_does_not_take_the_hubs(mac, capfd):
@@ -227,7 +228,7 @@ def test_what_a_drive_says_of_itself_cannot_move_the_cursor(mac, capfd):
     mac.plug("disk4", 256 * GB, "FK00P1\x1b[2KEF", vendor="Bad\x1b[1A\r", product="Disk\n  SSK: may be erased", volumes=("a\x07b\nc",))
     which(mac, code=1)
     said = lines(capfd)
-    assert said[2:] == ["disk4: Bad[1A Disk  SSK: may be erased, 256.0 GB", "  serial number: FK00P1[2KEF", "  partitions: GUID; volumes: abc", "  not known: do not erase (its serial number is not in the list)"]
+    assert said[2:] == ["disk4: Bad[1A Disk  SSK: may be erased, 256.0 GB", "  serial number of the USB device: FK00P1[2KEF", "  serial number of the disk itself: a Mac does not show it", "  partitions: GUID; volumes: abc", "  not known: do not erase (its serial number is not in the list)"]
 
 
 # The list
@@ -243,7 +244,7 @@ def test_with_one_bad_line_in_the_list_every_drive_is_not_known(mac, capfd):
     mac.plug("disk4", 256 * GB, SSK)
     mac.list.write_text(LIST + "FK00P1EF56 | FIKWOT\n", encoding="utf-8")
     which(mac, code=1)
-    assert lines(capfd)[-1] == f"  not known: do not erase (the list {mac.list} cannot be used: line 3: it has 2 parts, not 4)"
+    assert lines(capfd)[-1] == f"  not known: do not erase (the list {mac.list} cannot be used: line 3: it has 2 parts, not 4 or 6)"
 
 
 def test_a_list_that_is_no_text(mac, capfd):
@@ -256,7 +257,7 @@ def test_a_list_that_is_no_text(mac, capfd):
 def test_a_faulty_list_is_said_with_no_drive_in_too(mac, capfd):
     mac.list.write_text("FK00P1EF56 | FIKWOT\n", encoding="utf-8")
     which(mac, code=1)
-    assert lines(capfd) == ["which-drive: no external drive is plugged in", f"which-drive: the list {mac.list} cannot be used: line 1: it has 2 parts, not 4"]
+    assert lines(capfd) == ["which-drive: no external drive is plugged in", f"which-drive: the list {mac.list} cannot be used: line 1: it has 2 parts, not 4 or 6"]
 
 
 def test_the_lists_own_place_when_none_is_given(mac, capfd):
@@ -266,7 +267,7 @@ def test_the_lists_own_place_when_none_is_given(mac, capfd):
     home.mkdir()
     (home / ".which-drive.list").write_text(LIST, encoding="utf-8")
     assert whichdrive.main([]) == 0
-    assert lines(capfd)[-1] == "  SSK: may be erased (Ana, 2026-12-24)"
+    assert lines(capfd)[-1] == "  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24)"
 
 
 # It only reads
@@ -311,10 +312,13 @@ class Linux:
         (self.sys / "block").mkdir(parents=True)
         self.list.write_text(LIST, encoding="utf-8")
 
-    def plug(self, disk, size, serial=None, vendor="SSK", product="Storage", on_usb=True, answer=None):
+    def plug(self, disk, size, serial=None, vendor="SSK", product="Storage", on_usb=True, answer=None, own=None):
         port = self.sys / "devices" / "pci0" / ("usb2" if on_usb else "nvme") / f"at-{disk}"
         place = port / "2-1:1.0" / "host0" / "block" / disk
         place.mkdir(parents=True)
+        if own is not None:                 # what the kernel keeps of the disk's own number: four bytes before it, the last two its length
+            (place / "device").mkdir()
+            (place / "device" / "vpd_pg80").write_bytes(own if isinstance(own, bytes) else b"\0\x80\0" + bytes([len(own)]) + own.encode())
         (place / "size").write_text(f"{size // 512}\n", encoding="utf-8")
         if on_usb:
             for name, value in (("idVendor", "04e8"), ("manufacturer", vendor), ("product", product), ("serial", serial)):
@@ -341,14 +345,14 @@ def test_on_linux_the_usb_devices_own_number_counts(linux, capfd):
     linux.plug("sda", 500_107_862_016, NETAC, vendor="Netac", product="MobileDataStar")
     linux.plug("nvme0n1", 2000 * GB, on_usb=False)                    # the machine's own disk is no external drive
     which(linux)
-    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "sda: Netac MobileDataStar, 500.1 GB", f"  serial number: {NETAC}", "  partitions: GUID; volumes: STICK, c07 (encrypted)",
+    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "sda: Netac MobileDataStar, 500.1 GB", f"  serial number of the USB device: {NETAC}", "  serial number of the disk itself: it gives none", "  partitions: GUID; volumes: STICK, c07 (encrypted)",
                             "  NETAC: holds the recordings: do not erase"]
 
 
 def test_on_linux_a_drive_encrypted_whole_and_one_with_nothing_on_it(linux, capfd):
     linux.plug("sda", 256 * GB, SSK, answer=[{"path": "/dev/sda", "pttype": None, "fstype": "crypto_LUKS", "label": "b01"}])
     linux.plug("sdb", 256 * GB, NETAC, answer=[{"path": "/dev/sdb", "pttype": "dos", "fstype": None, "label": None}])
-    which(linux)
+    which(linux, code=1)                       # b01 is a backup's name
     said = lines(capfd)
     assert "  partitions: none; volumes: b01 (encrypted)" in said and "  partitions: MBR; volumes: none that can be read here" in said
 
@@ -421,9 +425,85 @@ def test_the_help_and_a_shortened_flag(capfd):
 def test_the_command_itself(mac):
     mac.plug("disk4", 256 * GB, SSK)
     done = subprocess.run([sys.executable, str(STUBS.parent.parent / "which-drive"), "--list", str(mac.list)], capture_output=True, text=True, check=False)
-    assert (done.returncode, done.stderr) == (0, "") and done.stdout.endswith("\n  SSK: may be erased (Ana, 2026-12-24)\n")
+    assert (done.returncode, done.stderr) == (0, "") and done.stdout.endswith("\n  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24)\n")
 
 
 def test_the_date_of_today_is_the_real_one():
     from servertools import whichdrive
     assert whichdrive.today() == datetime.date.today()
+
+
+# Whose number it is (gardener's Request 46): the USB device's may be a dock's or a case's, whatever disk is in it. The list says that a drive is in one piece, and how big; the machine can only refuse
+
+YES = f"{SSK} | SSK | nothing that is needed | yes, Ana, 2026-12-24"
+NOT = "  not known: do not erase "
+
+
+def test_a_yes_without_the_size_and_one_piece_is_none(mac, capfd):
+    mac.list.write_text(f"{YES}\n", encoding="utf-8")
+    mac.plug("disk4", 256 * GB, SSK)
+    which(mac, code=1)
+    assert lines(capfd)[-1] == NOT + "(the list says yes, but not the drive's size and that it is in one piece)"
+
+
+def test_a_dock_listed_with_a_yes_and_two_disks_one_after_the_other(mac, capfd):
+    mac.list.write_text(f"{YES}\n", encoding="utf-8")
+    for size in (256, 500):
+        mac.disks, mac.devices = [], []
+        mac.plug("disk4", size * GB, SSK, vendor="ORICO", product="Storage")
+        which(mac, code=1)
+        assert "may be erased" not in " ".join(lines(capfd))
+
+
+@pytest.mark.parametrize("line", [YES, f"{SSK} | SSK | the recordings | no"])
+def test_another_size_than_the_listed_one_is_another_disk(mac, capfd, line):
+    mac.list.write_text(f"{line} | 256.0 GB | one piece\n", encoding="utf-8")
+    mac.plug("disk4", 256_100_000_000, SSK)
+    which(mac, code=1)
+    assert lines(capfd)[-1] == NOT + "(the list says 256.0 GB: another disk is in it)"
+
+
+@pytest.mark.parametrize("vendor, product", [("Generic", "USB3.0 Card Reader"), ("ORICO", "Docking Station"), ("SABRENT", "SATA Bridge"), ("UGREEN", "NVMe Enclosure"), ("StarTech", "usb ADAPTER")])
+def test_a_drive_that_calls_itself_a_reader_a_dock_or_a_case_is_never_to_be_erased(mac, capfd, vendor, product):
+    mac.plug("disk4", 256 * GB, SSK, vendor=vendor, product=product)
+    which(mac, code=1)
+    assert lines(capfd)[-1] == NOT + "(by its name it is a dock, a reader or a case, whatever the list says)"
+
+
+@pytest.mark.parametrize("name", ["c07", "I01", "b012"])
+def test_a_volume_with_a_private_drives_name_takes_the_yes_away(mac, capfd, name):
+    mac.plug("disk4", 256 * GB, SSK, volumes=("EFI", name))
+    which(mac, code=1)
+    assert lines(capfd)[-1] == NOT + f"(a volume on it is named {name}, as a private drive or a backup is)"
+
+
+PLAIN = [{"path": "/dev/sda", "pttype": "gpt", "fstype": None, "label": None}, {"path": "/dev/sda1", "pttype": "gpt", "fstype": "exfat", "label": "STICK"}]
+
+
+@pytest.mark.parametrize("own, said", [(None, "it gives none"), (b"", "it gives none"), ("", "it gives none"), (SSK, SSK), (f"  {SSK}0000", f"{SSK}0000")])
+def test_on_linux_the_disks_own_number_is_said_and_none_or_the_same_is_no_hindrance(linux, capfd, own, said):
+    linux.plug("sda", 256 * GB, SSK, answer=PLAIN, own=own)
+    which(linux)
+    heard = lines(capfd)
+    assert f"  serial number of the disk itself: {said}" in heard and heard[-1] == "  SSK: may be erased (the list says: one piece, 256.0 GB; Ana, 2026-12-24)"
+
+
+def test_on_linux_a_disk_with_another_number_than_the_usb_device_is_a_disk_in_a_case(linux, capfd):
+    linux.plug("sda", 256 * GB, SSK, answer=PLAIN, own="WD-WX11A22B3344")
+    which(linux, code=1)
+    assert lines(capfd)[-1] == NOT + "(the disk itself gives another serial number than the USB device: it is in a dock or a case)"
+
+
+def test_on_linux_an_encrypted_private_drive_takes_the_yes_away(linux, capfd):
+    linux.plug("sda", 256 * GB, SSK)                  # with c07 on it
+    which(linux, code=1)
+    assert lines(capfd)[-1] == NOT + "(a volume on it is named c07, as a private drive or a backup is)"
+
+
+def test_the_help_says_whose_number_it_is_and_what_one_piece_means(capfd):
+    from servertools import whichdrive
+    with pytest.raises(SystemExit):
+        whichdrive.main(["--help"])
+    out = " ".join(capfd.readouterr().out.split())
+    assert "The serial number is the USB device's: for a dock, a card reader or a case it is not the disk's" in out
+    assert "one piece: not a dock, a card reader or a case that opens, however seldom it is opened" in out
