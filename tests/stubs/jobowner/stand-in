@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for chown, systemd-run and systemctl (each a link to this file, on PATH only in test_server_job_owner.py): what it was called with goes to $JOBOWNER_LOG, a line each; it changes nothing. systemctl says that no unit runs.
+echo "${0##*/} $*" >> "$JOBOWNER_LOG"
+[ "${0##*/}" = systemctl ] && { echo inactive; exit 3; }
+exit 0
