@@ -439,4 +439,5 @@ def _no_drive_before():
 
 def look_for_backup(main, backup, machine, network_may_be_open, settings):
     """All that must be so before a backup drive is brought up to date from its main drive."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup), _jobs(settings.card), _writers()]
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup), _jobs(settings.card), _writers(),
+            _must_not_run(settings.pages, NONE_STARTED)]

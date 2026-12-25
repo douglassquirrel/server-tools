@@ -43,8 +43,9 @@ class _Closing:
             self.mounted += [*(where for _, where, _, _ in mounts if where == cleanroomsteps.LOWER), cleanroomchecks.WORK]
         try:
             settings = cleanroomchecks.read_settings()
-        except Failed:
+        except Failed as failed:
             settings = cleanroomchecks.Settings(None, [])
+            say(f"{failed}: so card's jobs were not looked at, and none of its services was stopped")
         self.card_path = settings.card
         self.card = settings.card if over else None
         self.held_card, self.services = False, []

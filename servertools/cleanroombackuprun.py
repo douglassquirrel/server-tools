@@ -2,7 +2,12 @@
 import subprocess
 import time
 
-from servertools import cleanroombackup, cleanroomchecks, cleanroomsteps
+from servertools import (
+    cleanroombackup,
+    cleanroomchecks,
+    cleanroomquiet,
+    cleanroomsteps,
+)
 from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.cleanroomclose import MEMORY_LOG, leak_check
@@ -149,6 +154,9 @@ class _Run:
             raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
         self.back.append(cleanroomsteps.work_as_before)
         cleanroomsteps.make_work("ro")
+        page = cleanroomchecks.running_pages(self.settings.pages, cleanroomchecks.LAST)
+        if page:
+            raise Failed(f"a page that must not run while a private drive is open runs: {page}")
         self.say(f"{WORK} is read-only until the next start")
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
 
@@ -216,7 +224,8 @@ def _backed_up(main, backup, adopt, allow, say, settings):
     say(f"type the passphrase of {main}, then that of {backup}: nothing is shown as you type")
     try:
         run.prepare()
-        run.quiet()
+        with cleanroomquiet.Quiet(backup, ". Ctrl-C is heard once this step has ended"):
+            run.quiet()
     except Exception as error:
         raise _not_done(run, cleanroomsteps.in_plain_words(error)) from error
     except KeyboardInterrupt:
@@ -235,8 +244,9 @@ def _backed_up(main, backup, adopt, allow, say, settings):
     else:
         say(f"NOT the same after the copy: {', '.join(names)}: run cleanroom backup {main} {backup} again after the restart")
     try:
-        run.write_record(result)
-        run.shut()
+        with cleanroomquiet.Quiet(backup):
+            run.write_record(result)
+            run.shut()
     except Exception as error:
         _end_anyway(run)
         raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_still_unlocked(run) or '; both drives are locked'}; restart the machine", 4) from error

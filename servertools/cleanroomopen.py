@@ -1,9 +1,12 @@
 """cleanroom open: a private drive opened, with the logs on it, /data/work read-only, and an overlay on /data/work whose layer is a folder of the drive, so that all that programs write under /data/work lands on the drive. Each step leaves its way back; when one fails, all that was
 done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
+import contextlib
+
 from servertools import (
     cleanroombackup,
     cleanroomchecks,
     cleanroomlayer,
+    cleanroomquiet,
     cleanroomsteps,
     cleanroomtop,
 )
@@ -195,7 +198,8 @@ class _Opening:
         before = cleanroomsteps.outputs(self.units)
         self.step(lambda: cleanroomsteps.put_outputs(before), cleanroomsteps.output_to, self.units, f"{self.held}/boot")
         if self.pages_stopped:
-            self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}; to start one: sudo ./server-boot --here start --who WHO --name NAME")
+            may = [unit for unit in self.units if unit not in [page.unit for page in self.settings.pages]]
+            self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}{'; to start one: sudo ./server-boot --here start --who WHO --name NAME' if may else ''}")
             return []
         self.back.append(lambda: cleanroomsteps.stop_programs(self.units))
         left = [unit for unit in cleanroomsteps.programs_to_leave() if unit in self.units]
@@ -238,9 +242,16 @@ def open_drive(code, settings, say, lost=False, pages_stopped=False):
 
 
 def _opened(opening, device):
+    with contextlib.ExitStack() as stack:           # so that the way back, too, says when a step of it stands still
+        return _open_and_start(opening, device, stack)
+
+
+def _open_and_start(opening, device, stack):
     try:
         if not opening.unlock(device):
             raise NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
+        quiet, say = stack.enter_context(cleanroomquiet.Quiet(opening.code, ". Ctrl-C is heard once this step has ended")), opening.say
+        opening.say = lambda line: (say(line), quiet.heard())
         opening.open()
         seen = cleanroomtop.look(opening.place)
         return [*([seen] if seen else []), *opening.start_again()], opening.hides

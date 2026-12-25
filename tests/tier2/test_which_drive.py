@@ -535,7 +535,6 @@ def test_on_linux_anything_encrypted_takes_the_yes_away(linux, capfd, label):
     assert lines(capfd)[-1] == NOT + "(something on it is encrypted)"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("rows, why", [
     ([{"path": "/dev/sda", "pttype": "gpt", "fstype": None, "label": None}, {"path": "/dev/sda1", "pttype": "gpt", "fstype": "BitLocker", "label": None}], "something on it is encrypted"),
     ([{"path": "/dev/sda", "pttype": "gpt", "fstype": None, "label": None}, {"path": "/dev/sda1", "pttype": "gpt", "fstype": None, "label": None}], "Linux cannot tell what is on it, or nothing is"),

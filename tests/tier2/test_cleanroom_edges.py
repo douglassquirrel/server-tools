@@ -25,7 +25,6 @@ from test_cleanroom_stops import STOPS, stop, stop_after, unlocked
 
 from servertools import cleanroombackuprun, cleanroomclose, cleanroomopen, cleanroomsteps
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 real_ask = cleanroombackuprun.ask
 MARKS = ("open", "client", "closing")
 
@@ -332,7 +331,6 @@ def test_a_close_with_the_mark_gone_locks_it(private, capfd):  # noqa: F811
 
 # Pages beside a backup; a settings file that close cannot use; a step that stands still
 
-@WAITS
 @pytest.mark.parametrize("late", [False, True])
 def test_a_page_that_must_not_run_keeps_a_backup_from_being_made(pair, capfd, monkeypatch, late):  # noqa: F811
     pair.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
@@ -351,14 +349,12 @@ def test_a_page_that_must_not_run_keeps_a_backup_from_being_made(pair, capfd, mo
     assert said in (heard.err if late else heard.out) and unlocked(pair) == [] and (late or calls(pair) == [])
 
 
-@WAITS
 def test_a_close_whose_settings_cannot_be_used_says_what_it_did_not_look_at(private, capfd):  # noqa: F811
     private.write("etc/cleanroom.conf", "nonsense\n")
     lines, _ = close(capfd)
     assert lines[0] == "/etc/cleanroom.conf: line 1: not KEY=value: 'nonsense': so card's jobs were not looked at, and none of its services was stopped"
 
 
-@WAITS
 def test_an_opening_and_a_backup_whose_step_stands_still_say_so(ready, capfd, monkeypatch):  # noqa: F811
     from servertools import cleanroomquiet
     said = threading.Event()
@@ -370,7 +366,6 @@ def test_an_opening_and_a_backup_whose_step_stands_still_say_so(ready, capfd, mo
     assert err == "" and any(line.startswith("this has taken over a minute") and line.endswith("Ctrl-C is heard once this step has ended") for line in lines)
 
 
-@WAITS
 def test_a_page_that_must_not_run_is_not_offered_to_be_started(ready, capfd):  # noqa: F811
     ready.write("etc/cleanroom.conf", f"{CONF}PAGE=in-house-tools/page\n")
     lines, _ = opened(capfd, more=("--pages-stopped",))

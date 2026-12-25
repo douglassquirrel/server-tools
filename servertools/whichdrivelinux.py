@@ -6,6 +6,7 @@ from servertools.whichdrivebase import ENCRYPTED, CannotRead, Drive, ask, not_ex
 
 SYS = Path("/sys")
 SCHEMES = {"gpt": "GUID", "dos": "MBR", None: "none"}
+ENCRYPTED_KINDS = ("crypto_LUKS", "BitLocker")
 SECTOR = 512             # /sys gives a disk's size in these, whatever the disk's own are
 
 
@@ -27,20 +28,29 @@ def _own_number(place):
 
 
 def _label(row):
-    return plain(row["label"]) + (ENCRYPTED if row["fstype"] == "crypto_LUKS" else "")
+    return plain(row["label"]) + (ENCRYPTED if row["fstype"] in ENCRYPTED_KINDS else "")
+
+
+def _unread(rows):
+    """Why something may be on a disk that is not among its volumes, in words; None if all is read. rows: the disk, then each thing on it."""
+    if any(row["fstype"] in ENCRYPTED_KINDS for row in rows):
+        return "something on it is encrypted"
+    if any(not row["fstype"] for row in rows[1:] or rows):
+        return "Linux cannot tell what is on it, or nothing is"
+    return None
 
 
 def _drive(disk, size, device, own):
     try:
         rows = json.loads(ask("lsblk", "-J", "-l", "-o", "PATH,PTTYPE,FSTYPE,LABEL", f"/dev/{disk}"))["blockdevices"]      # the disk, then each thing on it
         scheme, volumes = rows[0]["pttype"], [_label(row) for row in rows if row["label"]]
-        encrypted = any(row["fstype"] == "crypto_LUKS" for row in rows)
+        unread = _unread(rows)
         if any("children" in row for row in rows):
             raise LookupError
     except (ValueError, LookupError, TypeError):
         raise not_expected("lsblk") from None
     maker = " ".join(word for word in (_word(device, "manufacturer"), _word(device, "product")) if word)
-    return Drive(disk, size, maker, _word(device, "serial"), SCHEMES.get(scheme, plain(scheme)), volumes, own, "something on it is encrypted" if encrypted else None)
+    return Drive(disk, size, maker, _word(device, "serial"), SCHEMES.get(scheme, plain(scheme)), volumes, own, unread)
 
 
 def drives():
