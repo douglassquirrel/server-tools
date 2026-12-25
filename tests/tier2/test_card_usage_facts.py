@@ -1,7 +1,6 @@
 """Tier 2: card's log of use keeps three more facts of each job: its name, the services it uses, and `taken`, when card took it off the queue,
 before its services loaded (`from` stays the start of its command, so `from` less `taken` is the loading). server-hours reads them. A job that
 lacks a fact, queued by an older card, has its line without it. PLAN.md, "server-hours", part 1."""
-import pytest
 from conftest import START, card_main, end, other_job, write_state
 from test_card_ran_before_run import mark, reserve_once_begun, run_stoppable, waiting_job  # noqa: F401
 from test_card_service_wait_gives_way import (  # noqa: F401

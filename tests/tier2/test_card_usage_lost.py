@@ -1,7 +1,6 @@
 """Tier 2: a job that was lost (its card process went, or the machine did) has a line in card's log of use that says so, and card usage names it and counts none of its time (gardener's Request 30)."""
 import json
 
-import pytest
 from conftest import START, card_main, end, other_job, write_state
 from test_card_usage import usage_lines, write_usage
 
