@@ -2,9 +2,14 @@
 import contextlib
 import importlib
 import io
+import os
+import signal
 import threading
 
 import pytest
+
+from servertools import cleanroomquiet
+from servertools.stops import holding_stops, stopping_once
 
 LINE = ("cleanroom: this has taken over a minute: the drive may not be answering. I go on waiting. If nothing comes for some minutes, switch the machine off and on again: "
         "nothing of the session stays on it, and c07 opens again as before\n")
@@ -77,3 +82,16 @@ def test_nothing_is_left_running_when_a_step_fails(quiet, screen):
 
 def test_the_minute_is_a_minute():
     assert importlib.import_module("servertools.cleanroomquiet").LIMIT == 60
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_that_is_held_during_a_step_is_not_taken_by_the_watching_thread():
+    """The kernel gives a signal to any thread that does not hold it: Python would then raise it in the middle of the step, and a mount would be cut off half way."""
+    whole = []
+    with stopping_once(), pytest.raises(KeyboardInterrupt), cleanroomquiet.Quiet("c07"):
+        with holding_stops():
+            os.kill(os.getpid(), signal.SIGINT)
+            for _ in range(200_000):
+                pass
+            whole.append(True)
+    assert whole == [True]
