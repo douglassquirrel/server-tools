@@ -256,12 +256,13 @@ def test_inspect_ends_well_on_a_server_with_no_data_folder():
     assert (done.returncode, done.stdout.splitlines()[0]) == (0, "== space")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_says_what_215_216_and_220_mean_now(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out
     assert "\n  215  update: the upgrade failed (the message says whether the hold was put back)\n" in out
     assert "\n  216  update: the next kernel's NVIDIA module is not the driver's (not rebooted; the message says whether the hold was put back)\n" in out
-    assert "\n  220  inspect, check, baseline or log: the read failed on the server (sudo refused, say)\n" in out
+    assert "\n  220  inspect, check, baseline, log or update: the read failed on the server (sudo refused, say)\n" in out
 
 
 # an answer that is not whole is refused, though ssh ended well (gardener's Request 14, part B)

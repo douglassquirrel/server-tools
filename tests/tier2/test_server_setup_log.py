@@ -88,12 +88,13 @@ def test_a_server_not_in_known_hosts_is_refused_before_any_call(site, answers, c
     assert site.ssh_calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_gives_the_log_form_and_its_codes(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out
     assert "server-setup [--settings FILE] [--server NAME] log status|on|off [--dry-run]" in out
     for line in ("  219  log status: the command log is not complete\n",
-                 "  220  inspect, check, baseline or log: the read failed on the server (sudo refused, say)\n",
+                 "  220  inspect, check, baseline, log or update: the read failed on the server (sudo refused, say)\n",
                  "  221  log on or off: the change failed, or left the log not as asked\n",
                  ("  222  log on: a new ssh call did not come through our wrapper (our ssh setting goes again by "
                  "itself)\n"),
