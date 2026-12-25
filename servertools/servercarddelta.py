@@ -12,8 +12,16 @@ from servertools import rootsown
 
 UNCHANGED_NAME = ".server-card-unchanged"
 
+# A file that another account could change is never handed on by root: a hard link keeps its owner, who could change it in the new release too. So it is not told as there, and is sent; and what is linked is looked at once more, with each folder on the way to it.
+ROOTS_ALONE = '''
+def roots_alone(path):
+    found = os.lstat(path)
+    return os.getuid() != 0 or (found.st_uid == 0 and not found.st_mode & 0o022)
+'''
+
 MANIFEST_PROGRAM = '''
 import os, sys, hashlib, json
+''' + ROOTS_ALONE + '''
 base = sys.argv[1]
 current_link = os.path.join(base, "current")
 try:
@@ -38,6 +46,9 @@ files = {}
 if target:
     root = os.path.join(base, target)
     for dirpath, dirnames, filenames in os.walk(root):
+        if not roots_alone(dirpath):
+            dirnames[:] = []
+            continue
         rel_dir = os.path.relpath(dirpath, root)
         if rel_dir == ".":
             rel_dir = ""
@@ -45,7 +56,7 @@ if target:
             full = os.path.join(dirpath, name)
             if os.path.islink(full):
                 continue
-            if not os.path.isfile(full):
+            if not os.path.isfile(full) or not roots_alone(full):
                 continue
             rel_name = os.path.join(rel_dir, name) if rel_dir else name
             if rel_name == "INSTALLED" and rel_dir == "":
@@ -67,6 +78,7 @@ print(json.dumps({"current": target, "project": project, "files": files}))
 
 LINK_PROGRAM = '''
 import os, sys, shutil
+''' + ROOTS_ALONE + '''
 partial = sys.argv[1]
 target_rel = sys.argv[2]
 list_file = os.path.join(partial, ".server-card-unchanged")
@@ -78,6 +90,10 @@ for name in names:
     dst = os.path.join(partial, name)
     if not os.path.exists(src):
         print(f"server-card: the release now live has no {name}", file=sys.stderr)
+        sys.exit(1)
+    parts = name.split("/")
+    if not all(roots_alone(os.path.join(target_rel, *parts[:n])) for n in range(len(parts) + 1)):
+        print(f"server-card: {name} of the release now live is not root's alone: run the install again", file=sys.stderr)
         sys.exit(1)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     try:

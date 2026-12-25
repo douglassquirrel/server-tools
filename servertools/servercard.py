@@ -241,12 +241,14 @@ def lost_during_the_install(name):
 
 def do_dry_run(settings, server, name, base, id_, project, sudo=False):
     """Do a dry run: print what would happen, or raise Refused."""
-    script = rootsown.guard(*rootsown.of_release(base)) + "readlink " + shlex.quote(base + "/current") + " || true"
+    script = rootsown.guard(*rootsown.of_release(base)) + rootsown.release_guard(base, id_) + "readlink " + shlex.quote(base + "/current") + " || true"
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.returncode == 255:
         raise cannot_reach(name)
     stop_if_not_roots(proc)
+    if proc.returncode != 0:
+        raise Refused(f"server-card: where current points could not be asked on {name} (exit {proc.returncode}): {last_line(proc.stderr)}. Nothing was installed", 144)
     where = proc.stdout.strip()
     if where:
         msg = f"(current points to {where})"
@@ -255,6 +257,21 @@ def do_dry_run(settings, server, name, base, id_, project, sudo=False):
     print(f"server-card: would install {project} {id_} on {name} in {base}/releases/{id_} {msg}; "
           "nothing was copied.")
     return 0
+
+
+def stop_if_not_installed(proc, name, id_):
+    """Raise Refused if the install script ended badly, with what is so of current then."""
+    if proc.returncode == 255:
+        raise lost_during_the_install(name)
+    if proc.returncode == serverinstall.CURRENT_CHANGED:
+        raise Refused(f"server-card: current on {name} changed while the install was prepared: "
+                      "run it again; nothing was changed", 144)
+    if proc.returncode == serverinstall.NOT_ON_THE_DISK:
+        raise Refused(f"server-card: current on {name} points to releases/{id_} now, but that could not be written out to the disk (the server's words above), so a power cut may undo it: "
+                      "look at the disk, then make the same install again", 144)
+    if proc.returncode != 0:
+        raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
+                      "the server's words above); current was not changed", 144)
 
 
 def _print_installed_line(project, id_, name, base, before):
@@ -272,11 +289,7 @@ def run_install_script(settings, server, name, base, id_, when, archive_bytes, p
     script = serverinstall.install_script(base, id_, when, project, len(archive_bytes))
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=archive_bytes, stdout=subprocess.PIPE, stderr=None, check=False)
-    if proc.returncode == 255:
-        raise lost_during_the_install(name)
-    if proc.returncode != 0:
-        raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
-                      "the server's words above); current was not changed", 144)
+    stop_if_not_installed(proc, name, id_)
     before = proc.stdout.decode("utf-8", errors="replace").strip()
     _print_installed_line(project, id_, name, base, before)
     return 0
@@ -300,14 +313,7 @@ def run_delta_install(settings, server, name, base, id_, when, delta, current, p
     script = serverinstall.install_script(base, id_, when, project, len(delta["tar"]), current)
     cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
     proc = subprocess.run(cmd, input=delta["tar"], stdout=subprocess.PIPE, stderr=None, check=False)
-    if proc.returncode == 255:
-        raise lost_during_the_install(name)
-    if proc.returncode == serverinstall.CURRENT_CHANGED:
-        raise Refused(f"server-card: current on {name} changed while the install was prepared: "
-                      "run it again; nothing was changed", 144)
-    if proc.returncode != 0:
-        raise Refused(f"server-card: the install on {name} failed (exit {proc.returncode}, "
-                      "the server's words above); current was not changed", 144)
+    stop_if_not_installed(proc, name, id_)
     before = proc.stdout.decode("utf-8", errors="replace").strip()
     sf, tf = delta["sent_files"], delta["total_files"]
     sb, tb = delta["sent_bytes"], delta["total_bytes"]

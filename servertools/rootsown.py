@@ -1,15 +1,18 @@
-"""Whether another account than root could change a folder in which root installs a release. Whoever owns such a folder, or may write in it, can put another release in the place of the one installed, or a link where root writes: what root or another person runs from there would be theirs.
-Only an install made by root is held to it: an account that installs in its own folder gives nobody anything. The same rule in Python, for this machine, and in sh, for the scripts that go to a server."""
+"""Whether another account than root could change a folder in which root installs a release, or the release itself. Whoever owns such a folder, or may write in it, can put another release in the place of the one installed, or a link where root writes; and whoever owns a file of a
+release can change it for good, through each name that it has. What root or another person runs from there would be theirs.
+Only an install made by root is held to it: an account that installs in its own folder gives nobody anything. The same rules in Python, for this machine, and in sh, for the scripts that go to a server."""
 import grp
 import os
 import pwd
 import shlex
 import stat
 
-NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder
+NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder or release
 NOT_KNOWN = "whose it is cannot be read"
 WORDS = ("{folder} can be changed by another account than root ({says}), who could put another release in the place of the one installed. "
-         "On that machine look at what lies in it, then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+         "On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+RELEASE_WORDS = ("{release} is a release that is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
+                 "Take it out of the way: sudo mv {release} {base}/{id}.not-roots")
 
 # only_roots FOLDER...: fails at the first of these that is there and is not root's alone, with the words. The patterns: root's own group may write, no other group and nobody else.
 SH = f"""only_roots() {{
@@ -24,10 +27,26 @@ SH = f"""only_roots() {{
 }}
 """
 
+# only_roots_release BASE ID: fails, with the words, if BASE/releases/ID is there and anything in it is another account's, or may be written by others.
+RELEASE_SH = f"""only_roots_release() {{
+  [ "$(id -u)" = 0 ] && [ -e "$1/releases/$2" ] || return 0
+  first=$(find "$1/releases/$2" \\( ! -user 0 -o ! -type l \\( -perm -020 -o -perm -002 \\) \\) -print) || first="{NOT_KNOWN}"
+  [ -n "$first" ] || return 0
+  first=$(echo "$first" | head -1)
+  echo "{RELEASE_WORDS.format(release="$1/releases/$2", base="$1", id="$2", first="$first")}" >&2
+  return 1
+}}
+"""
+
 
 def guard(*folders):
     """The lines for the beginning of a script: it ends there, with NOT_ROOTS, if one of these folders is not root's alone."""
     return f"{SH}only_roots {' '.join(map(shlex.quote, folders))} || exit {NOT_ROOTS}\n"
+
+
+def release_guard(base, id_):
+    """The lines by which a script ends, with NOT_ROOTS, if this release is there already and is not root's alone."""
+    return f"{RELEASE_SH}only_roots_release {shlex.quote(base)} {shlex.quote(id_)} || exit {NOT_ROOTS}\n"
 
 
 def of_release(base):
@@ -48,6 +67,34 @@ def why_not(folders):
         if found.st_uid != 0 or found.st_mode & others:
             return WORDS.format(folder=folder, says=f"{_name(pwd.getpwuid, found.st_uid)} {_name(grp.getgrgid, found.st_gid)} {stat.filemode(found.st_mode)}")
     return ""
+
+
+def why_not_release(base, id_):
+    """The words for a release that is there already and is not root's alone; "" if it is, or is not there, or if we are not root."""
+    release = f"{base}/releases/{id_}"
+    if os.geteuid() != 0 or not os.path.lexists(release):
+        return ""
+    try:
+        first = next(filter(_could_be_changed, _all_in(release)), None)
+    except OSError:
+        first = NOT_KNOWN
+    return RELEASE_WORDS.format(release=release, base=base, id=id_, first=first) if first else ""
+
+
+def _all_in(folder):
+    """The folder and every path in it; an OSError if a part of it cannot be read."""
+    def fail(error):
+        raise error
+    yield folder
+    for top, names, files in os.walk(folder, onerror=fail):
+        for name in (*names, *files):
+            yield os.path.join(top, name)
+
+
+def _could_be_changed(path):
+    """Whether another account than root could change a file or a folder itself."""
+    found = os.lstat(path)
+    return found.st_uid != 0 or (not stat.S_ISLNK(found.st_mode) and bool(found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)))
 
 
 def _name(look, number):

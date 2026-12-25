@@ -85,6 +85,7 @@ def _unpack_release(release, base, id_, when):
                 _extract_member(tf, member, str(dest))
         installed_content = f"{release['project']} {id_}\n{when}\nmade: {release['made']}\n"
         (partial / INSTALLED).write_text(installed_content, encoding="utf-8")
+        os.sync()                    # before it gets its name: a name with no .partial means a whole release, whenever the power goes
         os.rename(partial, target)
     except OSError as error:
         shutil.rmtree(partial, ignore_errors=True)
@@ -94,6 +95,13 @@ def _unpack_release(release, base, id_, when):
 def _check_roots_own(base):
     """A CardError where root would install in a folder that another account could change."""
     why = rootsown.why_not(rootsown.of_release(str(base)))
+    if why:
+        raise CardError(f"card: install-release: {why}; nothing was changed", REFUSED)
+
+
+def _check_release_roots_own(base, id_):
+    """A CardError where root would switch to a release that is there already and that another account could change."""
+    why = rootsown.why_not_release(str(base), id_)
     if why:
         raise CardError(f"card: install-release: {why}; nothing was changed", REFUSED)
 
@@ -142,6 +150,7 @@ def install_release(data, projects, when, dry_run=False, allow_older=False):
 
     target_dir = base / f"releases/{id_}"
     exists = target_dir.exists()
+    _check_release_roots_own(base, id_)
 
     if dry_run:
         _print_dry_run(name, id_, made, base, before, exists)
@@ -215,6 +224,7 @@ def go_back(name, projects, dry_run=False):
 
     candidates.sort(key=lambda x: x[1], reverse=True)
     prev_id, prev_time = candidates[0]
+    _check_release_roots_own(base, prev_id)
 
     if dry_run:
         print(f"card: would go back: {base}/current to releases/{prev_id} ({name} {prev_id}, installed {prev_time}; it points to releases/{cur_id}); nothing was changed.")

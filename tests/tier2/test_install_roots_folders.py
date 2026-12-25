@@ -46,7 +46,7 @@ def as_root(monkeypatch):
 
 def words(folder, says):
     return (f"{folder} can be changed by another account than root ({says or 'whose it is cannot be read'}), who could put another release in the place of the one installed. "
-            f"On that machine look at what lies in it, then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+            f"On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 
 
 # server-card install
@@ -127,7 +127,7 @@ def test_a_release_is_on_the_disk_before_current_points_to_it_and_the_switch_is_
     data, asked = a_tar("card"), tmp_path / "syncs"
     env = {**os.environ, "PATH": f"{STUBS / 'rootfolder'}:{os.environ['PATH']}", "ROOTFOLDER_SYNCS": str(asked)}
     assert sent(tmp_path / "lab", data, len(data), env).returncode == 0
-    assert asked.read_text(encoding="utf-8") == f"sync -f .: current is nowhere\nsync -f .: current is releases/{A}\n"
+    assert asked.read_text(encoding="utf-8") == f"sync -f releases/{A}.partial: current is nowhere\nsync -f .: current is nowhere\nsync -f .: current is releases/{A}\n"
 
 
 @pytest.mark.parametrize("second", [False, True])
@@ -161,8 +161,14 @@ def test_a_release_file_is_not_installed_by_root_where_another_could_change_the_
 
 
 def owned_by_root(monkeypatch, odd=None, mode=0o755):
-    """Every folder is root's, 755; odd has the mode given."""
-    real = os.stat
+    """Every folder is root's, 755; odd has the mode given. What lies in a release is root's too."""
+    real, real_lstat = os.stat, os.lstat
+
+    def look_itself(path, *args, **more):
+        found = list(real_lstat(path, *args, **more))
+        found[4] = 0
+        return os.stat_result(found)
+    monkeypatch.setattr(os, "lstat", look_itself)
 
     def look(path, *args, **more):
         found = list(real(path, *args, **more))
@@ -190,7 +196,7 @@ def test_a_release_file_is_on_the_disk_before_current_points_to_it(projects, mon
     asked = []
     monkeypatch.setattr(releaseinstall.os, "sync", lambda: asked.append((current(projects), (projects / NAME / "releases" / A / "INSTALLED").exists())))
     put(projects, release())
-    assert asked == [(None, True), (f"releases/{A}", True)]
+    assert asked == [(None, False), (None, True), (f"releases/{A}", True)]          # the first before it has its name
 
 
 def test_who_said_yes_is_not_written_by_root_where_another_could_change_the_folder(projects, monkeypatch):  # noqa: F811
@@ -232,14 +238,12 @@ def live(tmp_path, monkeypatch):
 ALL = ["card", "servertools/more/two.py", "servertools/one.py"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("theirs, told", [("card", ALL[1:]), ("servertools/one.py", ALL[:2]), ("servertools", ["card"]), ("servertools/more", ["card", "servertools/one.py"]), (".", [])])
 def test_a_file_that_an_account_could_change_is_not_told_as_there_so_it_is_sent(live, monkeypatch, capsys, theirs, told):
     ran_as_root(monkeypatch, servercarddelta.MANIFEST_PROGRAM, live, theirs=[os.path.normpath(live / "releases/aaa" / theirs)])
     assert sorted(servercarddelta.parse_manifest(capsys.readouterr().out)["files"]) == told
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_one_that_others_may_write(live, monkeypatch, capsys):
     (live / "releases/aaa/card").chmod(0o664)
     ran_as_root(monkeypatch, servercarddelta.MANIFEST_PROGRAM, live)
@@ -252,7 +256,6 @@ def linked(live, monkeypatch, *names, theirs=()):
     ran_as_root(monkeypatch, servercarddelta.LINK_PROGRAM, "releases/bbb.partial", "releases/aaa", theirs=[live / "releases/aaa" / name for name in theirs])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("theirs", ["servertools/one.py", "servertools"])
 def test_one_that_became_so_since_is_not_linked_into_the_new_release(live, monkeypatch, capsys, theirs):
     with pytest.raises(SystemExit) as ended:
@@ -271,7 +274,6 @@ def not_roots(folder, first):
             f"Take it out of the way: sudo mv {folder} {folder.parent.parent}/{folder.name}.not-roots")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])
 def test_root_does_not_switch_to_a_release_that_is_there_and_not_roots(site, install, as_root, monkeypatch, capfd, flags):
     assert server_card() == 0
@@ -284,7 +286,6 @@ def test_root_does_not_switch_to_a_release_that_is_there_and_not_roots(site, ins
     assert not_roots(there, f"{there}/card") in capfd.readouterr().err and os.readlink(install / "current") == f"releases/{FIRST[:12]}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_does_card_install_it_or_go_back_to_it(projects, monkeypatch):  # noqa: F811
     put(projects, release())
     put(projects, release(B, T2), NOW2)
@@ -312,7 +313,6 @@ def test_nor_does_card_install_it_or_go_back_to_it(projects, monkeypatch):  # no
 
 # On the disk before it has its name (gardener's M2): a power cut would else leave half a release that the next install takes for a whole one
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_is_on_the_disk_before_it_has_its_name(tmp_path):
     data, asked = a_tar("card"), tmp_path / "syncs"
     env = {**os.environ, "PATH": f"{STUBS / 'rootfolder'}:{os.environ['PATH']}", "ROOTFOLDER_SYNCS": str(asked)}
@@ -320,7 +320,6 @@ def test_a_release_is_on_the_disk_before_it_has_its_name(tmp_path):
     assert asked.read_text(encoding="utf-8").splitlines()[0] == f"sync -f releases/{A}.partial: current is nowhere"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_file_is_too(projects, monkeypatch):  # noqa: F811
     asked, releases = [], projects / NAME / "releases"
     monkeypatch.setattr(releaseinstall.os, "sync", lambda: asked.append(sorted(path.name for path in releases.iterdir() if (path / "INSTALLED").exists())))
@@ -330,7 +329,6 @@ def test_a_release_file_is_too(projects, monkeypatch):  # noqa: F811
 
 # What is said of current is so (gardener's I4)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("second", [False, True])
 def test_a_fault_after_the_switch_is_not_told_as_current_not_changed(site, install, as_root, monkeypatch, capfd, second):
     if second:
@@ -347,7 +345,6 @@ def test_a_fault_after_the_switch_is_not_told_as_current_not_changed(site, insta
     assert os.readlink(install / "current") == f"releases/{id_}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_that_could_not_ask_does_not_say_that_current_points_nowhere(site, install, monkeypatch, tmp_path, capfd):
     monkeypatch.setenv("PATH", f"{STUBS / 'sudo-refuses'}:{os.environ['PATH']}")
     assert server_card("--sudo", "--dry-run") == 144
