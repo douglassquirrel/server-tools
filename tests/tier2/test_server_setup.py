@@ -250,7 +250,6 @@ def test_a_read_that_fails_on_the_server_is_220_and_not_used(site, tmp_path, mon
     assert not list(out.glob("*"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_inspect_ends_well_on_a_server_with_no_data_folder():
     command = serverfacts.COMMANDS["inspect"]
     assert command.endswith("df -h / /data 2>/dev/null; echo @@end@@")
@@ -313,7 +312,6 @@ def test_an_inspect_with_nothing_held_and_no_card_is_whole(site, answer, capfd):
     assert setup("inspect") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["inspect", "check", "baseline"])
 def test_each_command_ends_with_the_mark(verb):
     assert serverfacts.COMMANDS[verb].endswith("; echo @@end@@")

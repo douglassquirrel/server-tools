@@ -11,7 +11,6 @@ def text(verb, *without, more=""):
     return "".join(parts) + more
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["inspect", "check", "baseline"])
 def test_a_whole_answer_is_given_as_it_came_without_the_mark(verb):
     body = text(verb, more="\na line after a blank one\n\n")
@@ -19,14 +18,12 @@ def test_a_whole_answer_is_given_as_it_came_without_the_mark(verb):
     assert serverfacts.whole_answer(verb, body + "@@end@@\n\n  \n") == (body, None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["inspect", "check", "baseline"])
 def test_an_answer_without_the_mark_at_its_end_is_cut_short(verb):
     for answer in (text(verb), text(verb) + "@@end@@\nmore\n", "", "\n"):
         assert serverfacts.whole_answer(verb, answer)[1] == "its answer is cut short"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["inspect", "check", "baseline"])
 def test_a_part_with_nothing_under_it_is_named(verb):
     first = serverfacts.NEEDED[verb][0]
@@ -36,7 +33,6 @@ def test_a_part_with_nothing_under_it_is_named(verb):
     assert serverfacts.whole_answer(verb, "@@end@@\n") == ("", f"it says nothing under {said}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_follows_a_checks_heading_on_its_line_is_no_part_of_its_name():
     first = serverfacts.NEEDED["check"][0]
     answer = text("check").replace(f"@@{first}@@", f"@@{first}@@ 0")

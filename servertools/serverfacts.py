@@ -13,7 +13,7 @@ COMMANDS = {
                 "echo '== memory'; free -g; echo '== processor'; lscpu | grep -E 'Model name|^CPU\\(s\\)'; "
                 "echo '== held'; apt-mark showhold; "
                 "echo '== reboot'; cat /var/run/reboot-required.pkgs 2>/dev/null || echo none; "
-                "echo '== space'; df -h / /data 2>/dev/null; true"),
+                "echo '== space'; df -h / /data 2>/dev/null; echo @@end@@"),
     "check": ("echo \"@@smi@@ $(nvidia-smi --query-gpu=name,memory.total,driver_version,power.limit "
               "--format=csv,noheader >/dev/null 2>&1; echo $?)\"; "
               "nvidia-smi --query-gpu=name,memory.total,driver_version,power.limit --format=csv,noheader 2>&1; "
@@ -23,7 +23,7 @@ COMMANDS = {
               "echo \"$(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
               "echo \"$(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null | head -1)\"; "
               "echo @@reboot@@; cat /var/run/reboot-required.pkgs 2>/dev/null; "
-              "echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; true"),
+              "echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; echo @@end@@"),
     "baseline": ("echo '== system'; cat /etc/os-release; echo '== kernel'; uname -a; echo '== card'; nvidia-smi 2>&1; "
                  "echo '== card, details'; nvidia-smi -q 2>&1 | head -40; "
                  "echo '== driver'; cat /proc/driver/nvidia/version 2>/dev/null; echo '== processor'; lscpu; "
@@ -35,7 +35,7 @@ COMMANDS = {
                  "-H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null); if [ -n \"$t\" ]; then for k in "
                  "instance-type placement/availability-zone ami-id; do echo \"$k: $(curl -s -m 3 -H "
                  "\"X-aws-ec2-metadata-token: $t\" http://169.254.169.254/latest/meta-data/$k)\"; done; else "
-                 "echo 'not on AWS'; fi"),
+                 "echo 'not on AWS'; fi; echo @@end@@"),
 }
 
 
@@ -45,6 +45,48 @@ NEEDED = {                               # the parts of each answer that are nev
     "check": ("kernel",),
     "baseline": ("system", "kernel", "processor", "memory", "drives"),
 }
+
+
+def _nothing_under(names):
+    """The words for the parts with nothing under them; None when there is none."""
+    if not names:
+        return None
+    if len(names) == 1:
+        return f"it says nothing under {names[0]}"
+    if len(names) == 2:
+        return f"it says nothing under {names[0]} and {names[1]}"
+    return f"it says nothing under {', '.join(names[:-1])} and {names[-1]}"
+
+
+def whole_answer(verb, text):
+    """What the server answered, unchanged up to its end mark, and why it is not whole; None when it is."""
+    lines = text.splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines or lines[-1].strip() != END:
+        return "", "its answer is cut short"
+    answer_lines = lines[:-1]
+    answer = "".join(line + "\n" for line in answer_lines)
+    prefix = "@@" if verb == "check" else "== "
+    parts = {}
+    current = None
+    for line in answer_lines:
+        if line.startswith(prefix):
+            if verb == "check":
+                name = line[2:].split("@@")[0]
+            else:
+                name = line[len("== "):].strip()
+            current = name
+            parts[current] = []
+        elif current is not None:
+            parts[current].append(line)
+    empty = []
+    for name in NEEDED[verb]:
+        content = parts.get(name, [])
+        if not any(item.strip() for item in content):
+            empty.append(name)
+    why = _nothing_under(empty)
+    return answer, why
 
 
 def split_answer_parts(text):

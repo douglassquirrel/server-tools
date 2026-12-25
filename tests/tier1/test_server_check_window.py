@@ -50,6 +50,6 @@ def test_no_window_or_a_closed_one_adds_no_line():
 
 def test_the_command_reads_the_record_last_and_does_without_it():
     command = serverfacts.COMMANDS["check"]
-    assert command.endswith("echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; true")
+    assert command.endswith("echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; echo @@end@@")
     done = subprocess.run(["sh", "-c", command[command.index("echo @@reboot@@"):]], capture_output=True, text=True, check=False)
-    assert (done.returncode, done.stdout.splitlines()[-1]) == (0, "@@window@@")
+    assert (done.returncode, done.stdout.splitlines()[-2:]) == (0, ["@@window@@", "@@end@@"])
