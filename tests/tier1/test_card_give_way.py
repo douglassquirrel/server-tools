@@ -29,13 +29,11 @@ def test_a_marked_job_starts_when_there_is_no_other():
     assert turn(state_of(marked(1))) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("first", [{"who": "ana"}, {"limit": 60}, {"requeued": True}])
 def test_a_job_without_the_mark_goes_first_whatever_the_marked_one_is(first):
     assert turn(state_of(marked(1, **first), job(2, limit=7200))) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_marked_job_waits_after_the_last_job_without_the_mark_ended_and_then_starts():
     assert turn(ended(state_of(marked(1)), QUARTER - 1)) is None
     assert turn(ended(state_of(marked(1)), QUARTER)) == 1
@@ -45,7 +43,6 @@ def test_a_job_without_the_mark_does_not_wait_for_the_quiet():
     assert turn(ended(state_of(job(1)), 1)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_marked_job_has_its_own_time():
     state = ended(state_of(marked(1), marked(2, give_way=60)), 100)
     assert turn(state) == 2
@@ -63,7 +60,6 @@ def test_a_job_that_the_long_jobs_window_holds_is_not_waited_for():
     assert cardstate.whose_turn(state, noon, now) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_why_it_waits_is_said():
     assert why(state_of(marked(1), job(2)), 1) == "it gives way, and job 2 waits"
     assert why(ended(state_of(marked(1)), 60), 1) == "it gives way until 14:00Z, as job 7 ended at 13:45Z"
@@ -71,13 +67,11 @@ def test_why_it_waits_is_said():
     assert why(state_of(marked(1), job(2)), 2) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_behind_a_marked_one_that_gives_way_is_not_told_that_it_goes_first():
     state = ended(state_of(marked(1, limit=60), marked(2, limit=7200, give_way=30)), 40)
     assert (turn(state), why(state, 2)) == (2, None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_end_is_kept_for_the_marked_jobs_only_when_the_job_ran_without_the_mark():
     started = {"state": "running", "started": NOW - 50}
     for one, kept in ((job(4), None), (marked(4), None), ({**job(4), **started}, {"id": 4, "ended": NOW}), ({**marked(4), **started}, None)):

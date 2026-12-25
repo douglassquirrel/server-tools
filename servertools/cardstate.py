@@ -19,7 +19,7 @@ from servertools.cardbase import (
     run_setting,
     say,
 )
-from servertools.cardgiveway import kept_back, note_end  # noqa: F401
+from servertools.cardgiveway import kept_back, note_end
 from servertools.cardwindow import held, size_of
 
 PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
@@ -52,7 +52,7 @@ def whose_turn(state, conf, now):
     if reservation:
         waiting = [job for job in waiting if job["who"] == reservation["who"]]
     for job in sorted(waiting, key=lambda job: turn_key(job, conf)):
-        if held(state, conf, job, now) is None:
+        if held(state, conf, job, now) is None and kept_back(state, conf, job, now) is None:
             return job["id"]
     return None
 
@@ -296,6 +296,7 @@ def record_end(state, job, now, how, code):
     state["ended"].append(entry)
     if job.get("started") is not None:
         note_use(state, job_use(job, now))
+    note_end(state, job, now)
     begin_pending_reservation(state, job["id"], now)
     state.setdefault("_forgotten", []).extend(entry["id"] for entry in state["ended"][:-KEEP_ENDED])
     del state["ended"][:-KEEP_ENDED]
@@ -377,10 +378,27 @@ def why_waiting(state, conf, job, now):
             return f"the card is reserved {pending_words(reservation)}"
         return (f"the card is reserved for {reservation['who']} "
                 f"until {clock_time(reservation['until'])}")
-    ahead = sum(1 for other in state["jobs"]
-                if other["state"] == "waiting" and turn_key(other, conf) < turn_key(job, conf)
-                and held(state, conf, other, now) is None)
+    back = kept_back(state, conf, job, now)
+    if back is not None:
+        return back
+    ahead = _ahead_of(state, conf, job, now)
     return f"{ahead} job goes first" if ahead == 1 else f"{ahead} jobs go first"
+
+
+def _ahead_of(state, conf, job, now):
+    """How many jobs are ahead of this one in the queue."""
+    count = 0
+    for other in state["jobs"]:
+        if other["state"] != "waiting":
+            continue
+        if turn_key(other, conf) >= turn_key(job, conf):
+            continue
+        if held(state, conf, other, now) is not None:
+            continue
+        if kept_back(state, conf, other, now) is not None:
+            continue
+        count += 1
+    return count
 
 
 def describe(job):
