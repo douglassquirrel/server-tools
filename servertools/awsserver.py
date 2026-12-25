@@ -21,6 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from servertools import servers
+from servertools.cardhold import going_on
 from servertools.cardstate import after_jobs, held_words
 
 QUERY = ("Reservations[0].Instances[0].{State:State.Name,PublicIpAddress:PublicIpAddress,"
@@ -728,9 +729,11 @@ def unattended(run, record, info, key):
     allowance = ok_given_ahead(run, record, key)
     card = run.ask_card(info) or {"problem": f"the settings have no card line for {run.name}"}
     say(record, card_line(card, run.clock.now()))
-    if "problem" in card or (card["idle_since"] is None and not card.get("idle_unknown")):
+    if "problem" in card or card.get("holds") or not card_is_idle(card):
+        cut_off = ([] if "problem" in card or card_is_idle(card) else [f"work on the card ({card_parts(card)})"]) + (
+            [f"work that is going on ({going_on(card['holds'])})"] if card.get("holds") else [])
         what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
-                else f"would cut off work on the card ({card_parts(card)})")
+                else f"would cut off {' and '.join(cut_off)}")
         record.line(f"refused: the stop {what}; the OK given ahead is kept")
         raise Refused(f"{run.prog}: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
     if run.args.dry_run:
@@ -1093,6 +1096,8 @@ def read_card(text, started, prog="vmiao-server"):
         card = {"running": jobs[0] if jobs else None, **({"running_beside": jobs[1:]} if len(jobs) > 1 else {}),
                 "waiting": len(waiting),
                 "reserved": None if held is None else _reserved(held)}
+        holds = [{"id": int(hold["id"]), "who": str(hold["who"]), "what": str(hold["what"]), "since": float(hold["since"]), "until": float(hold["until"])}
+                 for hold in answer.get("holds", [])]          # an older card has none
     except (ValueError, TypeError, KeyError, AttributeError):
         raise ValueError(f"card's answer is not in the form {prog} knows") from None
     idle = card["running"] is None and not card["waiting"] and card["reserved"] is None
@@ -1100,7 +1105,14 @@ def read_card(text, started, prog="vmiao-server"):
     if idle and not known:
         card["idle_unknown"] = True   # idle, but since when is not known (a start ning-server did not make)
     card["idle_since"] = max(known) if idle and known else None
+    if holds:
+        card["holds"] = holds
     return card
+
+
+def card_is_idle(card):
+    """Whether nothing runs or waits on the card, and nobody has it reserved. A hold is another matter: it says that work goes on though the card is idle."""
+    return card["idle_since"] is not None or bool(card.get("idle_unknown"))
 
 
 def _reserved(held):
@@ -1123,19 +1135,28 @@ def card_parts(card):
 
 
 def card_line(card, now):
-    """The line `state` and `stop` print about the card."""
+    """The line `state` and `stop` print about the card, and the work that goes on (`card hold`)."""
     if "problem" in card:
         return f"card: could not be asked ({card['problem']})"
+    holds = f"; work going on: {going_on(card['holds'])}" if card.get("holds") else ""
     if card["idle_since"] is not None:
         idle = span(max(0, int(now - card["idle_since"]) // 60))
-        return f"card: idle since {utc(card['idle_since'], '%Y-%m-%dT%H:%MZ')} ({idle})"
+        return f"card: idle since {utc(card['idle_since'], '%Y-%m-%dT%H:%MZ')} ({idle}){holds}"
     if card.get("idle_unknown"):
-        return "card: idle (since when, not known)"
-    return f"card: {card_parts(card)}"
+        return f"card: idle (since when, not known){holds}"
+    return f"card: {card_parts(card)}{holds}"
 
 
 def card_sentence(card, now):
-    """The stop dialog's sentence about the card."""
+    """The stop dialog's words about the card, and the work that goes on (`card hold`)."""
+    words = _on_the_card(card, now)
+    if not card.get("holds"):
+        return words
+    return f"{words} {'But work is going on' if card_is_idle(card) else 'Work is going on too'}: {going_on(card['holds'])}."
+
+
+def _on_the_card(card, now):
+    """The stop dialog's sentence about what runs, waits and reserves."""
     if "problem" in card:
         return "What is on the card could not be asked."
     if card["idle_since"] is not None:
@@ -1155,7 +1176,9 @@ def card_json(card, now):
             "reserved": None if card["reserved"] is None else {
                 **card["reserved"], "until": None if card["reserved"]["until"] is None else utc(card["reserved"]["until"], "%Y-%m-%dT%H:%M:%SZ")},
             "idle_since": None if idle is None else utc(idle, "%Y-%m-%dT%H:%M:%SZ"),
-            "idle_minutes": None if idle is None else max(0, int(now - idle) // 60)}
+            "idle_minutes": None if idle is None else max(0, int(now - idle) // 60),
+            **({"holds": [{**hold, "since": utc(hold["since"], "%Y-%m-%dT%H:%M:%SZ"), "until": utc(hold["until"], "%Y-%m-%dT%H:%M:%SZ")}
+                          for hold in card["holds"]]} if card.get("holds") else {})}
 
 
 WITHIN = re.compile(r"([1-9][0-9]*)([mh])")

@@ -24,6 +24,7 @@ from servertools.cardbase import (
     say,
 )
 from servertools.cardgiveway import kept_back, note_end
+from servertools.cardhold import standing
 from servertools.cardwindow import held, size_of
 
 PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
@@ -267,14 +268,14 @@ def end_plan(state, now, how):
 
 def check_stop(folder, state, now):
     """At every change to card's state: run SHUTDOWN once, if a stop is planned, its job has ended and the card is
-    empty (nothing running or waiting, no reservation, none waiting to reserve); let a plan past its time lapse."""
+    empty (nothing running or waiting, no reservation, none waiting to reserve) and no hold stands; let a plan past its time lapse."""
     plan = state.get("stop_after")
     if not plan or plan["shutdown_at"] is not None:
         return
     if now >= plan["until"]:
         end_plan(state, now, "lapsed")
         return
-    if state["jobs"] or active_reservation(state, now) or state["reserve_queue"]:
+    if state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now):
         return
     if not folder.conf.get("SHUTDOWN"):
         why = "card.conf has no SHUTDOWN"

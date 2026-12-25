@@ -8,6 +8,7 @@ from pathlib import Path
 from servertools.cardbase import (
     CardError,
     clock_time,
+    format_name_list,
     is_alive,
     run_setting,
     stop_signal,
@@ -102,11 +103,13 @@ def command_cancel_stop(folder, args, clock):
     return 0
 
 
-def plan_line(plan):
-    """status's line about a planned server stop."""
+def plan_line(plan, holds=()):
+    """status's line about a planned server stop, with the holds that stand: they keep the server up."""
     if plan["shutdown_at"] is None:
+        named = [f"hold {hold['id']} ({hold['who']}, until {clock_time(hold['until'])})" for hold in holds]
+        waits = f" It waits for the end of {format_name_list(named)} too." if named else ""
         gone = "" if plan.get("looker") and is_alive(plan["looker"]) else (
             " Its helper is gone, so it comes only when somebody uses card after that: card cancel-stop, then plan it again.")
         return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
-                f"{clock_time(plan['until'])} ({plan['who']}).{gone}")
+                f"{clock_time(plan['until'])} ({plan['who']}).{waits}{gone}")
     return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."

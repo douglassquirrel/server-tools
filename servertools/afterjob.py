@@ -15,6 +15,7 @@ from pathlib import Path
 
 from servertools import copyhome, servers
 from servertools.cardbase import CardError, format_duration, parse_duration
+from servertools.cardhold import going_on
 from servertools.cardstate import held_words
 from servertools.copybase import Refused
 from servertools.servers import ServerError as AfterJobError
@@ -254,10 +255,19 @@ def carry_out(run):
 def why_unsafe(run, status=None, leave_out=None):
     """Why stopping the server now would not be safe, in words; None if it would be.
 
-    leave_out is a card job not to count (the one a dry run would wait for).
+    Card is asked last, as its answer changes soonest, and both again when that answer was long in coming (the connection was down). status is an answer that a dry run has already; leave_out is a card job not to count
+    (the one a dry run would wait for).
     """
-    status = status or run.card_status()
-    name = run.name
+    while True:
+        asked = run.clock.now()
+        somebody = _why_logged_in(run)
+        answer = status or run.card_status()
+        if status or run.clock.now() - asked < POLL:
+            return _why_card_is_used(run.name, answer, leave_out) or somebody
+
+
+def _why_card_is_used(name, status, leave_out):
+    """What card's status says that a stop would cut off, in words; None if nothing."""
     running = [job for job in jobs_running(status) if job["id"] != leave_out]
     waiting = [job for job in status["waiting"] if job["id"] != leave_out]
     if running:
@@ -268,6 +278,14 @@ def why_unsafe(run, status=None, leave_out=None):
         return f"card on {name} has job {job['id']} ({job['who']}) waiting"
     if status["reservation"]:
         return f"card on {name} is reserved {held_words(status['reservation'])}"
+    if status.get("holds"):
+        return f"work is going on on {name}: {going_on(status['holds'])}"
+    return None
+
+
+def _why_logged_in(run):
+    """Who is logged in on the server, or that it cannot be told, in words; None if nobody is that counts."""
+    name = run.name
     code, output = run.ask(["who"])
     if code != 0:
         return f"cannot tell whether anybody is logged in on {name} (who ended with exit {code})"
@@ -364,7 +382,7 @@ EXIT_CODES = """exit codes:
   123  gave up: no connection for the --give-up time; nothing stopped
   124  the job did not end as expected, or card or tmux did not answer; nothing stopped
   125  a copy failed; nothing stopped
-  126  not safe to stop (a card job, a reservation, someone logged in); nothing stopped
+  126  not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped
   127  the stop or state command failed or could not start
   130  interrupted (Ctrl-C); nothing stopped"""
 

@@ -465,7 +465,8 @@ card [--dir DIR] cancel-stop [--who NAME]
 ```
 
 `stop-after JOB` plans that the server stops itself once that job has ended **and the card is
-empty**: nothing running or waiting, no reservation, none waiting to reserve. A job anyone queues
+empty**: nothing running or waiting, no reservation, none waiting to reserve, and no `card hold` that stands (`status`
+names the hold that the stop waits for; at most until the plan's own time). A job anyone queues
 meanwhile keeps the card busy, so nobody's work is cut off. `card` looks at every change of its
 state, and, while the stop is planned, once a minute by itself (a small helper that `stop-after` starts, so that the stop comes
 too when a reservation runs out and nobody uses `card` any more; `status` says if it is gone), and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
@@ -690,7 +691,7 @@ card [--dir DIR] hold --end N --who NAME
 ```
 
 Says that a piece of work is being done on this server, though the card may be empty just now: a film between two of its pictures, a measurement. **It reserves nothing:** jobs run as usual. `status` shows it, and an install
-stops at it: `server-card install` (144) and `card install-release` (132) refuse while one stands, unless `--although-held NAME` is given. **Everybody who reads the status sees the words, so no client's name and nothing private.**
+stops at it: `server-card install` (144) and `card install-release` (132) refuse while one stands, unless `--although-held NAME` is given. **A stop of the server heeds it too:** `after-job --stop` (126) and `stop --unattended` (181) refuse and name it, a planned stop (`stop-after`) waits for its end, and `stop` by hand names it in the dialog. So end it when the work is done: a forgotten one keeps a rented server up, and paid for, until its time. **Everybody who reads the status sees the words, so no client's name and nothing private.**
 
 - `--for`: at most 24h. It ends by itself then, whatever became of whoever wrote it; `--renew` gives it a new time, counted from now; `--end` ends it.
 - Several may stand at once, each with a number that is never used again. Another name's cannot be ended or renewed (121), nor one that is over (121).
@@ -831,7 +832,7 @@ commands are split into words as a shell would, and run without one.
 3. **Checks the outcome:** a card job must have ended by itself with exit `--expect-exit` (default
    0); a tmux job must have `--marker` in the last five lines of `--log`.
 4. **Stops**, only with `--stop`, only if the outcome is right, every copy worked, card has nothing
-   running or waiting and no reservation, and nobody is logged in (`who`) but `--ignore-user`
+   running or waiting, no reservation and no `card hold`, and nobody is logged in (`who`) but `--ignore-user`
    names. Then it runs `stop`, then `state`, and prints their output.
 
 Every step goes to stdout with its UTC time, and to `after-job-YYYY-MM-DD.log` in the project's
@@ -876,7 +877,7 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 123 | gave up: no connection for the `--give-up` time; nothing stopped |
 | 124 | the job did not end as expected, or card or tmux did not answer; nothing stopped |
 | 125 | a copy failed; nothing stopped |
-| 126 | not safe to stop (a card job, a reservation, someone logged in); nothing stopped |
+| 126 | not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped |
 | 127 | the stop or state command failed or could not start |
 | 130 | interrupted (Ctrl-C); nothing stopped |
 
@@ -2229,7 +2230,7 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 178 | the started server does not answer on its ssh port | `vmiao-server start` again in a few minutes |
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
 | 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked | |
-| 181 | `stop --unattended`: card has work on the server, or cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept | try later; put the line in |
+| 181 | `stop --unattended`: card has work on the server, or a `card hold` stands, or card cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept | try later; put the line in |
 | 182 | `firewall`: the server's firewall keeps this Mac out | `vmiao-server let-me-in`, or add the address it names in AWS's console |
 | 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
 
@@ -2249,8 +2250,8 @@ number and `m` or `h`, at most `24h`. A new one replaces one not used.
 
 `vmiao-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
 for this server, not past its time, and uses it up first, so one OK never covers two stops. It
-refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, or
-cannot be asked. It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
+refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, while a `card hold`
+stands (it names it), or when `card` cannot be asked. (`stop` by hand names the hold in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
 checks the OK without using it.
 
 ### stop-after: the server stops itself after a job
@@ -2481,6 +2482,7 @@ The notes of 6 to 21 December 2026 are in [docs/notes-for-users.md](docs/notes-f
 - 25 December 2026: **`cleanroom`: open no private drive with an older release.** At each opening root wrote card's `card.conf` into a folder on the drive that is card's account's. A program that ran as that account in one session could leave a link there, and at the next opening root wrote through it into any file of the machine, and gave the file to that account. Now what lies there is taken away and the file is written new. With it: a pipe in the place of card's `lock` no longer holds `close` for ever, and a `card.conf` that cannot be used no longer keeps a drive open; a drive whose own folder `cleanroom` is not root's alone is refused; the two drives of a `backup` are out of reach of other accounts; `/data/work` in a session is mounted `nosuid,nodev`. And `card` itself refuses a link or a pipe in the place of its own files (120).
 
 - 25 December 2026: **`cleanroom`: no program of an account can keep `close` from working any more, and each refusal says a way on.** (1) Its lock was the folder `/run/miao`, which any account could lock; it is a file of root's now. (2) A `state.json` that is not card's, and a `card.conf` that the drive cannot read, end in words, not in a fault. (3) After `NOT all that was written reached c07` the last line is no longer "you can unplug it": restart, look at the files again, and make no backup before that. (4) Whoever keeps card's lock is named after ten seconds, and `close` goes on without card. **Where card was not asked, `close` ends with 1, no longer 0:** its services may run on until the restart. (5) "In use by ...: end it" says too that shutting the machine down locks the drive. And `backup` gives **a whole line for each damaged file**, to be typed as it stands, also for a file that the main drive cannot read; the backup is mounted for it below `/run/cleanroom-back`, which only root can enter.
+- 25 December 2026: **a stop of a server heeds a `card hold`.** Before, no stop looked at one, so a film between two of its pictures could lose its server while `after-job` said "safe to stop". Now `after-job --stop` (126) and `vmiao-server` or `ning-server stop --unattended` (181) refuse and name the hold; `stop` by hand names it in the dialog; a planned stop waits for its end, at most until the plan's own time, and `card status` says so. `state --json` has `holds` under `card` where one stands. **A forgotten hold keeps a rented server up:** end yours when the work is done. And `after-job` asks `card` last, just before the stop.
 - 25 December 2026: **`server-card run` and `wait`: an ssh that a signal ended counts as a lost connection.** Its code (247 for signal 9) was told as the job's own, though the job went on. Now that is said, and the same job is waited for over a new connection. So a code that `run` gives is the job's, or one of the exit codes below.
 - 25 December 2026: **`server-job`: "gone" and "not running" are said only where systemd said so.** Where the machine's own systemd gave no answer, `status` said "gone", `wait` ended with 243 and `stop` said "not running", of a run that went on; now it is "not known", as for an account's own systemd, `stop --dry-run` too (241). Two starts of one name at one moment by an account in its own systemd no longer take the marks of the run away. And no other account can hold the lock of root's starts. Each Mac checkout from which `server-job` is used must have this release.
 - 25 December 2026: **`server-job` where two accounts have to do with a run.** (1) `start` is refused also where a group (but root's, and the run's account's own) or everybody may write in `/data/work`, `/data/work/WHO` or its `jobs`: it gives the line that shuts it. (2) `stop` through root asks the systemd of the account that owns `jobs`, and of the one that started the run; before, it could say "not running" of a run that went. Where that systemd does not answer it says that it is not known, and fails; `status` says so too (`unknown` with `--json`), and `wait` goes on waiting. (3) Of two starts of one name at one moment the second waits, and finds the first's run. (4) A run that goes is said to run also when its start cannot be read. (5) In a project's folder that is an account's own, the account makes `jobs` itself, and a `jobs` that is root's there is refused. Each Mac checkout from which `server-job` is used must have this release.

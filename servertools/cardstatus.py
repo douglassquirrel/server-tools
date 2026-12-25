@@ -155,7 +155,7 @@ def command_status(folder, args, clock):
                           for entry in state["reserve_queue"])
         print(f"Reservations waiting, in turn order: {turns}.")
     if state.get("stop_after"):
-        print(plan_line(state["stop_after"]))
+        print(plan_line(state["stop_after"], holds))
     window = window_line(state, folder.conf, now)
     if window:
         print(window)

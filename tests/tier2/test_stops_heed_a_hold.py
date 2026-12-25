@@ -44,7 +44,6 @@ def last_line(capsys):
 
 # after-job --stop
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_job_does_not_stop_a_server_with_a_hold_and_names_it(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     with_holds(site.queue, HOLD)
@@ -60,7 +59,6 @@ def test_after_job_stops_a_server_whose_hold_has_run_out(clock, site):
     assert site.stopped.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_of_after_job_names_the_hold(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     with_holds(site.queue, HOLD)
@@ -82,7 +80,6 @@ def asked(monkeypatch, late=0):
     return questions
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_job_asks_card_last_so_that_its_answer_is_fresh_when_the_server_is_stopped(clock, site, monkeypatch):
     site.card_state(ended=[ended_job(7)])
     questions = asked(monkeypatch)
@@ -90,7 +87,6 @@ def test_after_job_asks_card_last_so_that_its_answer_is_fresh_when_the_server_is
     assert questions == ["card", "who", "card"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_job_asks_both_again_when_the_second_answer_was_long_in_coming(clock, site, monkeypatch):
     site.card_state(ended=[ended_job(7)])
     questions = asked(monkeypatch, late=1800)
@@ -105,7 +101,6 @@ def allowed(site, clock, server):
     assert server(["allow-stop"], clock=clock) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unattended_stop_refuses_at_a_hold_and_keeps_the_ok(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, IDLE_HELD, monkeypatch=monkeypatch)
     allowed(aws_site, clock, awsserver.main)
@@ -116,7 +111,6 @@ def test_an_unattended_stop_refuses_at_a_hold_and_keeps_the_ok(aws_site, clock, 
     assert (aws_site.log / "aws-server-stop-allowed.json").exists() and "stop-instances" not in aws_site.aws_verbs()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unattended_stop_of_ning_refuses_at_a_hold_too(ning_site, clock, capfd, monkeypatch):
     with_card(ning_site, IDLE_HELD, monkeypatch=monkeypatch)
     allowed(ning_site, clock, nebiusserver.main)
@@ -126,7 +120,6 @@ def test_an_unattended_stop_of_ning_refuses_at_a_hold_too(ning_site, clock, capf
     assert "compute-instance-stop" not in ning_site.commands()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unattended_stop_names_the_jobs_first_and_the_hold_after(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, BUSY_HELD, monkeypatch=monkeypatch)
     allowed(aws_site, clock, awsserver.main)
@@ -135,7 +128,6 @@ def test_an_unattended_stop_names_the_jobs_first_and_the_hold_after(aws_site, cl
     assert f"would cut off work on the card (job 7 running for lab) and work that is going on ({WORDS}): not stopped" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("answer", "sentence"), [
     (IDLE_HELD, f" The card has been idle since 06:00Z (2 h 0 min). But work is going on: {WORDS}."),
     (BUSY_HELD, f" On the card: job 7 running for lab. A stop cuts that off. Work is going on too: {WORDS}.")])
@@ -150,7 +142,6 @@ def test_the_dialog_of_a_stop_by_hand_names_the_hold_and_the_answer_decides(aws_
     assert "stop-instances" in aws_site.aws_verbs()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_state_names_the_hold(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, IDLE_HELD, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS))
@@ -161,7 +152,6 @@ def test_state_names_the_hold(aws_site, clock, capfd, monkeypatch):
         {"id": 1, "who": "film", "what": "the third film", "since": "2027-01-15T07:00:00Z", "until": "2027-01-15T09:00:00Z"}]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_holds_that_are_not_in_cards_form_are_an_answer_that_cannot_be_read(aws_site, clock, capfd, monkeypatch):
     with_card(aws_site, IDLE_HELD.replace('"until"', '"end"'), monkeypatch=monkeypatch)
     allowed(aws_site, clock, awsserver.main)
@@ -189,7 +179,6 @@ def planned(clock, folder, process, *more):
     end(process)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_planned_stop_waits_for_a_hold_and_comes_once_it_has_run_out(clock, folder, stopped, stand_in_process):
     planned(clock, folder, stand_in_process)
     with_holds(folder, HOLD)
@@ -200,7 +189,6 @@ def test_a_planned_stop_waits_for_a_hold_and_comes_once_it_has_run_out(clock, fo
     assert stopped.read_text() == "stop shutdown -h +10\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_writing_a_hold_does_not_set_off_a_stop_that_is_due(clock, folder, stopped, stand_in_process):
     planned(clock, folder, stand_in_process)
     assert card_main(clock, "--dir", str(folder), "hold", "--who", "film", "--for", "1h", "the third film") == 0
@@ -217,7 +205,6 @@ def test_a_planned_stop_waits_for_a_hold_at_most_until_its_own_time(clock, folde
     assert not stopped.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_that_a_hold_keeps_the_server_up(clock, folder, stopped, stand_in_process, capsys):
     planned(clock, folder, stand_in_process)
     with_holds(folder, HOLD, {**HOLD, "id": 2, "who": "ana"})
