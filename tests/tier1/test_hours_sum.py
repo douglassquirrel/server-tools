@@ -44,6 +44,7 @@ def test_the_seconds_inside_the_spans():
 
 # the whole report
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_record():
     assert hourssum.count(example(), None, None, 2.0) == {
         "from": at("13 22:00"), "to": NOW, "record_begins": at("13 22:00"), "rate": 2.0,
@@ -54,7 +55,7 @@ def test_the_whole_record():
         "services": [{"service": "alpha, beta", **kind(1, 1.5, 0.5, 33)}, {"service": "alpha", **kind(1, 1, 0.25, 33)},
                      {"service": "no service", **kind(1, 1, 0, 33)}, {"service": "not kept", **kind(1, 1, 0, 33)}],
         "stopped": [[at("14 03:00"), at("14 04:00")]],
-        "running": {"id": 5, "who": "voices"}, "unended": None, "loading_not_kept": 1, "reserved": 1800, "unread": 0}
+        "running": {"id": 5, "who": "voices"}, "unended": [], "loading_not_kept": 1, "reserved": 1800, "unread": 0}
 
 
 def test_a_job_put_back_is_one_job():
@@ -110,10 +111,11 @@ def test_a_day_the_machine_was_stopped_is_listed_with_nothing():
     assert report["days"][1] == {"day": "2027-01-12", **figures(0, 0, 0)}
 
 
-def test_only_the_part_of_a_job_while_the_machine_was_up_counts():
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_over_a_stop_of_the_machine_has_no_known_end_and_is_not_counted():
     lost = job(7, "film", "14 02:30", "14 04:30", name="lost", uses=[], taken=at("14 02:30"))
     total = hourssum.count(dict(example(), uses=[lost], running=None), None, None, None)["total"]
-    assert (total["busy"], total["idle"]) == (HOUR, 32 * HOUR)
+    assert (total["busy"], total["idle"]) == (0, 33 * HOUR)
 
 
 def test_a_job_of_no_length_is_a_job_all_the_same():
@@ -161,13 +163,15 @@ def test_the_figures_are_in_the_order_they_are_read():
     assert list(report["services"][0]) == ["service", "jobs", "busy", "loading", "cost", "share"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_end_is_not_known_is_named_and_none_of_its_time_is_counted():
     left = {"id": 5, "who": "voices", "from": at("15 07:00")}
     report = hourssum.count(dict(example(), running=None, unended=left), None, None, 2.0)
-    assert (report["running"], report["unended"]) == (None, {"id": 5, "who": "voices"})
+    assert (report["running"], report["unended"]) == (None, [{"id": 5, "who": "voices"}])
     assert report["days"][-1] == {"day": "2027-01-15", **figures(8, 0, 0)}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_end_is_not_known_is_named_only_if_it_began_before_the_period_s_end():
     left = {"id": 5, "who": "voices", "from": at("15 07:00")}
-    assert hourssum.count(dict(example(), running=None, unended=left), None, at("15 00:00"), 2.0)["unended"] is None
+    assert hourssum.count(dict(example(), running=None, unended=left), None, at("15 00:00"), 2.0)["unended"] == []

@@ -161,6 +161,11 @@ def _run_info(running, begin, end):
     return None
 
 
+def _is_lost(use, boots):
+    """Whether the end of a job is not known: card marked its line, or the machine started again while it ran."""
+    raise NotImplementedError
+
+
 def _unended_info(unended, begin, end):
     if unended is not None and unended["from"] < end:
         return {"id": unended["id"], "who": unended["who"]}

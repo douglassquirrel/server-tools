@@ -44,7 +44,7 @@ def test_a_gone_job_is_logged_with_its_facts(clock, folder, stand_in_process):
     end(stand_in_process)
     card_main(clock, "--dir", str(folder), "release")
     assert usage_lines(folder) == [{"kind": "job", "who": "film", "id": 1, "from": START - 30, "to": START, "name": "shot 3",
-                                    "uses": ["alpha"], "taken": START - 90}]
+                                    "uses": ["alpha"], "taken": START - 90, "lost": True}]
 
 
 # cardjobs: taken is set when the job's turn comes, and put_back's line has the facts too

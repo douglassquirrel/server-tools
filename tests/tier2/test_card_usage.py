@@ -53,12 +53,13 @@ def test_the_holder_reserving_again_keeps_when_it_began(clock, folder):
         {"kind": "reservation", "who": "film", "from": START, "to": START + 1200}]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_gone_job_that_had_started_is_logged(clock, folder, stand_in_process):
     write_state(folder, [other_job(1, stand_in_process)])
     end(stand_in_process)
     card_main(clock, "--dir", str(folder), "release")
     assert usage_lines(folder) == [
-        {"kind": "job", "who": "film", "id": 1, "from": START - 30, "to": START}]
+        {"kind": "job", "who": "film", "id": 1, "from": START - 30, "to": START, "lost": True}]
 
 
 def test_usage_sums_jobs_and_reservations_by_name(clock, folder, capsys):
@@ -84,11 +85,12 @@ def test_usage_since_a_date_counts_only_the_time_after_it(clock, folder, capsys)
         "  film: jobs 8h30m (1), reserved 0s (0)\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_usage_as_json(clock, folder, capsys):
     write_usage(folder, {"kind": "reservation", "who": "film", "from": START, "to": START + 60})
     card_main(clock, "--dir", str(folder), "usage", "--json")
     assert json.loads(capsys.readouterr().out) == {
-        "since": None,
+        "since": None, "lost": [],
         "by": {"film": {"jobs": 0, "job_count": 0, "reserved": 60, "reservation_count": 1}}}
 
 
