@@ -10,7 +10,6 @@ import sys
 import pytest
 from conftest import STUBS
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NETAC, SSK = "NX55Q0AB12", "SK77Z9CD34"
 LIST = f"{NETAC} | NETAC | the recordings | no\n{SSK} | SSK | nothing that is needed | yes, Ana, 2026-12-24\n"
 GB = 1_000_000_000
@@ -22,7 +21,7 @@ def usb(disk, size, serial, vendor="SSK", product="Storage", keys=("USB Vendor N
     device = {"IOObjectClass": "IOUSBHostDevice", "idVendor": 1256}
     device.update({key: value for key, value in zip(keys, (vendor, product, serial)) if value is not None})
     media = {"IOObjectClass": "IOMedia", "BSD Name": disk, "Whole": True, "Size": size, "IORegistryEntryChildren": [{"IOObjectClass": "IOMedia", "BSD Name": f"{disk}s1", "Whole": False, "Size": size - 1}]}
-    return {**device, "IORegistryEntryChildren": [{"IOObjectClass": "IOUSBHostInterface", "IORegistryEntryChildren": [{"IOObjectClass": "IOBlockStorageDriver", "IORegistryEntryChildren": [media]}]}]}
+    return {**device, "IORegistryEntryChildren": [{"IOObjectClass": "IOUSBHostInterface", "idVendor": 1256, "bInterfaceNumber": 0, "IORegistryEntryChildren": [{"IOObjectClass": "IOBlockStorageDriver", "IORegistryEntryChildren": [media]}]}]}
 
 
 class Mac:
@@ -322,9 +321,9 @@ class Linux:
                 if value is not None:
                     (port / name).write_text(f"{value}\n", encoding="utf-8")
         os.symlink(place, self.sys / "block" / disk)
-        row = answer or {"path": f"/dev/{disk}", "pttype": "gpt", "fstype": None, "label": None, "children": [
-            {"path": f"/dev/{disk}1", "pttype": "gpt", "fstype": "exfat", "label": "STICK"}, {"path": f"/dev/{disk}2", "pttype": "gpt", "fstype": "crypto_LUKS", "label": "c07"}]}
-        (self.folder / f"lsblk_-J_-o_PATH,PTTYPE,FSTYPE,LABEL_{disk}").write_text(json.dumps({"blockdevices": [row]}), encoding="utf-8")
+        rows = answer or [{"path": f"/dev/{disk}", "pttype": "gpt", "fstype": None, "label": None}, {"path": f"/dev/{disk}1", "pttype": "gpt", "fstype": "exfat", "label": "STICK"},
+                          {"path": f"/dev/{disk}2", "pttype": "gpt", "fstype": "crypto_LUKS", "label": "c07"}]        # one after another, as util-linux 2.41.3 prints them
+        (self.folder / f"lsblk_-J_-o_PATH,PTTYPE,FSTYPE,LABEL_{disk}").write_text(json.dumps({"blockdevices": rows}), encoding="utf-8")
 
 
 @pytest.fixture
@@ -347,8 +346,8 @@ def test_on_linux_the_usb_devices_own_number_counts(linux, capfd):
 
 
 def test_on_linux_a_drive_encrypted_whole_and_one_with_nothing_on_it(linux, capfd):
-    linux.plug("sda", 256 * GB, SSK, answer={"path": "/dev/sda", "pttype": None, "fstype": "crypto_LUKS", "label": "b01"})
-    linux.plug("sdb", 256 * GB, NETAC, answer={"path": "/dev/sdb", "pttype": "dos", "fstype": None, "label": None})
+    linux.plug("sda", 256 * GB, SSK, answer=[{"path": "/dev/sda", "pttype": None, "fstype": "crypto_LUKS", "label": "b01"}])
+    linux.plug("sdb", 256 * GB, NETAC, answer=[{"path": "/dev/sdb", "pttype": "dos", "fstype": None, "label": None}])
     which(linux)
     said = lines(capfd)
     assert "  partitions: none; volumes: b01 (encrypted)" in said and "  partitions: MBR; volumes: none that can be read here" in said
@@ -373,6 +372,37 @@ def test_on_linux_a_failing_lsblk_is_said(linux, capfd):
     (linux.folder / "lsblk.err").write_text("lsblk: /dev/sda: not a block device\n", encoding="utf-8")
     which(linux, code=3)
     assert capfd.readouterr().err == "which-drive: the drives cannot be read (lsblk: exit 32: lsblk: /dev/sda: not a block device): do not erase anything\n"
+
+
+@pytest.mark.parametrize("answer", ["hello", "{}", '{"blockdevices": []}', '{"blockdevices": [{"path": "/dev/sda"}]}', "[]"])
+def test_on_linux_an_answer_in_another_form_is_said(linux, capfd, answer):
+    linux.plug("sda", 256 * GB, SSK)
+    (linux.folder / "lsblk_-J_-o_PATH,PTTYPE,FSTYPE,LABEL_sda").write_text(answer, encoding="utf-8")
+    which(linux, code=3)
+    assert capfd.readouterr().err == "which-drive: the drives cannot be read (lsblk: its answer is not in the form expected): do not erase anything\n"
+
+
+def test_on_linux_with_no_sys(linux, capfd, monkeypatch):
+    monkeypatch.setattr("servertools.whichdrivelinux.SYS", linux.folder / "nowhere")
+    which(linux, code=3)
+    assert capfd.readouterr().err == f"which-drive: the drives cannot be read ({linux.folder / 'nowhere' / 'block'}: No such file or directory): do not erase anything\n"
+
+
+@pytest.mark.parametrize("raised, words", [(subprocess.TimeoutExpired("diskutil", 60), "no answer in 60 seconds"), (PermissionError(13, "Permission denied"), "Permission denied")])
+def test_a_program_that_does_not_answer_or_cannot_be_started(mac, capfd, monkeypatch, raised, words):
+    def run(*_args, **_more):
+        raise raised
+    monkeypatch.setattr("servertools.whichdrivebase.subprocess.run", run)
+    which(mac, code=3)
+    assert capfd.readouterr().err == f"which-drive: the drives cannot be read (diskutil: {words}): do not erase anything\n"
+
+
+def test_a_mac_answer_that_lacks_a_part(mac, capfd):
+    mac.plug("disk4", 256 * GB, SSK)
+    del mac.disks[0]["Size"]
+    mac.write()
+    which(mac, code=3)
+    assert capfd.readouterr().err == "which-drive: the drives cannot be read (diskutil or ioreg: its answer is not in the form expected): do not erase anything\n"
 
 
 # The command

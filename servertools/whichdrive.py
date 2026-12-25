@@ -1,0 +1,165 @@
+"""which-drive: what each external drive is, before anything is erased. It only reads. PLAN.md, "which-drive"."""
+import argparse
+import collections
+import dataclasses
+import datetime
+import re
+import sys
+from pathlib import Path
+
+from servertools import whichdrivelinux, whichdrivemac
+from servertools.whichdrivebase import CannotRead, plain
+
+LIST = "~/.which-drive.list"
+YES = re.compile(r"yes, *([^,]*[^, ]) *, *(\d{4}-\d{2}-\d{2})")
+SHORTEST = 6             # letters and digits of a serial number that can be one drive's own
+COUNTED = ("0123456789" * 3, "0123456789abcdef")
+DESCRIPTION = """Say what each external drive that is plugged in is, by its serial number and a list of your drives, before anything is erased. It only reads: it writes, mounts and unmounts nothing.
+
+"may be erased" is said only of a drive whose serial number is in the list with a yes; its size, its maker and the names of its volumes never count.
+
+The list is a plain file with a line for each drive, four parts with | between them; a line that begins with # is a remark:
+  SERIAL NUMBER | SHORT NAME | WHAT IT HOLDS | no
+  SERIAL NUMBER | SHORT NAME | WHAT IT HOLDS | yes, WHO, YYYY-MM-DD
+A list with one faulty line is not used at all."""
+EXIT_CODES = """exit codes:
+  0  every drive is known, or none is plugged in
+  1  a drive is not known, or the list cannot be used
+  2  bad arguments
+  3  the drives cannot be read"""
+
+
+class BadList(Exception):
+    """Why the list of drives cannot be used, in words."""
+
+
+@dataclasses.dataclass
+class Listed:
+    name: str
+    holds: str
+    erase: tuple         # (who, date) of the yes, or None: not to be erased
+
+
+def today():
+    return datetime.date.today()
+
+
+def _erase(word, now):
+    """What the last part of a line says: None for no, (who, date) for yes."""
+    if word == "no":
+        return None
+    yes = YES.fullmatch(word)
+    if not yes:
+        raise BadList("its last part is neither `no` nor `yes, WHO, YYYY-MM-DD`")
+    who, date = yes.groups()
+    try:
+        given = datetime.date.fromisoformat(date)
+    except ValueError:
+        raise BadList(f"{date} is no date") from None
+    if given > now:
+        raise BadList(f"{date} is still to come")
+    return who, date
+
+
+def _one_line(line, now):
+    parts = [part.strip() for part in line.split("|")]
+    if len(parts) != 4:
+        raise BadList(f"it has {len(parts)} parts, not 4")
+    if not all(parts):
+        raise BadList("a part of it is empty")
+    return parts[0], Listed(plain(parts[1]), plain(parts[2]), _erase(parts[3], now))
+
+
+def read_list(text, now):
+    """The drives of a list, by serial number; a BadList for the first line that is not as it should be."""
+    listed, lines = {}, {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        try:
+            serial, drive = _one_line(line, now)
+            if serial in listed:
+                raise BadList(f"its serial number is on line {lines[serial]} too")
+        except BadList as bad:
+            raise BadList(f"line {number}: {bad}") from None
+        listed[serial], lines[serial] = drive, number
+    return listed
+
+
+def open_list(path):
+    """(the drives of the list in this file, None), or (nothing, why it cannot be used)."""
+    try:
+        return read_list(path.read_text(encoding="utf-8"), today()), None
+    except OSError as error:
+        return {}, f"the list {path} cannot be read: {error.strerror}"
+    except UnicodeDecodeError:
+        return {}, f"the list {path} cannot be used: it is not plain text"
+    except BadList as bad:
+        return {}, f"the list {path} cannot be used: {bad}"
+
+
+def is_its_own(serial):
+    """Whether a serial number can be one drive's own: cheap cases all give the same one, such as 000000000000 or 0123456789."""
+    return len(serial) >= SHORTEST and len(set(serial.lower())) > 2 and not any(serial.lower() in counted for counted in COUNTED)
+
+
+def why_not_known(drive, times, listed, no_list):
+    """Why nothing can be said of what this drive holds; None if it is in the list."""
+    if no_list:
+        return no_list
+    if not drive.serial:
+        return "it gives no serial number"
+    if not is_its_own(drive.serial):
+        return "its serial number is one that many drives give"
+    if times[drive.serial] > 1:
+        return "another drive that is plugged in gives the same serial number"
+    return None if drive.serial in listed else "its serial number is not in the list"
+
+
+def verdict(drive, why, listed, alone):
+    """The one line that says whether this drive may be erased."""
+    if why:
+        return f"not known: do not erase ({why})"
+    known = listed[drive.serial]
+    if known.erase is None:
+        return f"{known.name}: holds {known.holds}: do not erase"
+    who, date = known.erase
+    return f"{known.name}: may be erased ({who}, {date})" + ("" if alone else ", once it is the only one plugged in")
+
+
+def _heading(count):
+    if count == 0:
+        return "which-drive: no external drive is plugged in"
+    if count == 1:
+        return "which-drive: 1 external drive is plugged in"
+    return f"which-drive: {count} external drives are plugged in: before anything is erased, take out all but the one that is meant"
+
+
+def report(drives, listed, no_list):
+    """Say what each drive is; whether every one of them is known."""
+    print(_heading(len(drives)))
+    times = collections.Counter(drive.serial for drive in drives)
+    all_known = True
+    for drive in drives:
+        why = why_not_known(drive, times, listed, no_list)
+        all_known = all_known and not why
+        print(f"\n{drive.disk}: {drive.maker or 'maker not known'}, {drive.size / 1e9:.1f} GB")
+        print(f"  serial number: {drive.serial or 'none'}")
+        print(f"  partitions: {drive.scheme}; volumes: {', '.join(drive.volumes) or 'none that can be read here'}")
+        print(f"  {verdict(drive, why, listed, len(drives) == 1)}")
+    if no_list and not drives:
+        print(f"which-drive: {no_list}")
+    return all_known and not no_list
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="which-drive", allow_abbrev=False, description=DESCRIPTION, epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--list", metavar="FILE", default=LIST, help=f"the list of your drives (default: {LIST})")
+    args = parser.parse_args(argv)
+    try:
+        drives = (whichdrivemac if sys.platform == "darwin" else whichdrivelinux).drives()
+    except CannotRead as failed:
+        print(f"which-drive: the drives cannot be read ({failed}): do not erase anything", file=sys.stderr)
+        return 3
+    listed, no_list = open_list(Path(args.list).expanduser())
+    return 0 if report(drives, listed, no_list) else 1

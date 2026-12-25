@@ -75,6 +75,9 @@ loading, idle), and what each cost, by day, by project and by service. It asks t
 
 The seventeenth is **`work-backup`**, run on the machine itself, once a month: it copies the machine's ordinary work onto an encrypted drive, reads back what it wrote, and never copies anything private.
 
+The eighteenth is **`which-drive`**, run on the Mac or on Linux before a drive is erased: what each external drive that is plugged in is, by its serial number and a list of your drives, and whether it
+may be erased. It only reads.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -1468,6 +1471,58 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 `sudo ./work-backup --drive CODE [--new-drive] [--allow-deletions] [--dry-run]`, at the machine itself: once a month, what each project names in `backup.list` goes onto one encrypted drive, is read back and compared, and the drive is locked again. How
 the drive is made, what is copied and what never is, reading the drive when the machine is dead, and the exit codes: [docs/work-backup.md](docs/work-backup.md).
 
+## which-drive
+
+`./which-drive [--list FILE]` says what each external drive that is plugged in is, **before anything is erased**. Two drives of one size look the same, a volume may have been given another's name, and Disk
+Utility may still show the last drive's; the serial number that a drive gives over USB is its own. The command only reads: it writes, mounts and unmounts nothing, and needs no `sudo`.
+
+```
+$ ./which-drive --list drives.list
+which-drive: 2 external drives are plugged in: before anything is erased, take out all but the one that is meant
+
+sda: Samsung PSSD T7, 0.2 GB
+  serial number: S5TXNS0T00000A
+  partitions: GUID; volumes: SSK
+  NETAC: holds the recordings: do not erase
+
+sdb: Samsung PSSD T7, 0.2 GB
+  serial number: S5TXNS0T22222B
+  partitions: none; volumes: none that can be read here
+  SSK: may be erased (Ana, 2026-12-24), once it is the only one plugged in
+```
+
+(Two pretend drives on a test machine. On a Mac the disks are named as Disk Utility names them, `disk4`.)
+
+**The list** is a plain file of yours, `~/.which-drive.list` or the one that `--list` names. A line for each drive, four parts with `|` between them; a line that begins with `#` is a remark:
+
+```
+# serial number | short name | what it holds | may it be erased
+S5TXNS0T00000A | NETAC | the recordings | no
+S5TXNS0T22222B | SSK | nothing that is needed | yes, Ana, 2026-12-24
+```
+
+To put a drive in the list, plug it in alone, run `which-drive`, and copy the serial number that it shows. Once a drive has been erased and filled again, set its line back to `no`: a yes stays a yes until
+somebody changes it.
+
+**The last line for each drive is one of three:**
+
+- `NAME: holds WHAT: do not erase`: it is in the list with `no`.
+- `NAME: may be erased (WHO, DATE)`: its serial number is in the list with a yes. Nothing else ever leads to this line: not its size, its maker or the names of its volumes.
+- `not known: do not erase (WHY)`: it is not in the list; it gives no serial number, or one that many cheap drives give (`000000000000`, `0123456789`); two drives give the same one; or the list is not there or
+  has a faulty line, and then no line of it is used.
+
+| Code | Means |
+|---|---|
+| 0 | every drive is known, or none is plugged in |
+| 1 | a drive is not known, or the list cannot be used |
+| 2 | bad arguments |
+| 3 | the drives cannot be read (a program failed, or answered in another form): nothing is said of any drive |
+
+**Limits.** On a Mac it looks at every external disk, but only USB gives a serial number here: a drive on Thunderbolt, or a card in a reader of the Mac's own, is "not known". On Linux it looks at USB drives only. A
+disk image is no external drive. What it says was so when it looked: run it again after a drive has been changed. Tried for real on Linux with pretend USB drives (25 December 2026: each byte of the drive the same
+before and after); **on a Mac the form of the answers was checked, but no real USB drive has been looked at yet.** If macOS names the serial number otherwise, every drive is "not known". It is not in the
+release that `server-card install` puts on a server yet.
+
 ## server-boot
 
 ```
@@ -2315,6 +2370,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **new command `which-drive`**: before a drive is erased, it says which one it is, by its serial number and a list of your drives (`~/.which-drive.list`). It only reads. On the Mac, and on Linux from a checkout.
 - 25 December 2026: **`server-copy home` says what came more plainly:** the size as `20.0 MB`, not `20000011 B`; `1 file`; and a server path that is not there is said so, exit **155** (it was 161, with the advice to run it again, which could not help). New: `--verbose` names each file that came, a line each. `after-job --copy` says a missing path so too.
 - 25 December 2026: **`server-boot add --not-if-exists PATH`, and `PAGE=` in `/etc/cleanroom.conf`:** while a private drive is open, the everyday page is left stopped, and the drive is not opened while the voice page runs. **To do on each machine with private drives: add the everyday page again, once, with `--not-if-exists /run/miao/open`,** and put the voice page's `PAGE=` line in, after this release (an older one refuses the file).
 - 25 December 2026: **`cleanroom open` says what of the machine's a private drive hides,** such as a newer release of a tool, and then ends with the new exit code **5**: the drive is open (found by model-manager-tools: a session quietly ran an older release). **`card install-release` is refused while a private drive is open** (132), but with `--onto-the-open-pretend-drive`, for tests.

@@ -3,7 +3,6 @@ import datetime
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 TODAY = datetime.date(2027, 1, 15)
 GOOD = """# our drives
 NX55Q0AB12 | NETAC | the recordings | no
