@@ -80,9 +80,12 @@ leak-check: watch NOT passed: the command wrote 1 path that is not in /mnt/clien
 - **Not every path named is a leak:** a program's own lock or mark may be harmless. Read the list, and look at what is in the file.
 - **What it cannot see:** what a service does for the command (`card`, a page, the journal), and what is written through a file that was open before. Look with `search` as well.
 - **A sandbox** (bubblewrap) has folders of its own under any name. What is written in one outside the folders given is `NOT KNOWN`, exit 3; a path inside them is taken at its word.
+- **A name with no folder** (`mkdir clips`) is taken from the folder that the program was in. Where that cannot be told, the name is `NOT KNOWN`, exit 3.
+- **`io_uring`** is a way to write files that `strace` does not see. A command that used it is never said to have passed: exit 3.
+- **In `/dev`,** a plain file lies in memory and what is written to a whole disk stays there: both are named. The other devices (`/dev/null`, the card's) are passed over.
 - `strace`'s record goes through a pipe in memory and is kept nowhere.
 
-**What `search` cannot see:** a word split in two (a terminal recording may break a line anywhere), packed inside a packed file, or written in another way (a picture, base64); files under a folder
+**What `search` cannot see:** a file made in `/dev` itself (`/dev/shm` is looked at); a word split in two (a terminal recording may break a line anywhere), packed inside a packed file, or written in another way (a picture, base64); files under a folder
 that something else is mounted over; other machines' disks (said as `not looked at`).
 
 | Code | Meaning |
@@ -90,5 +93,5 @@ that something else is mounted over; other machines' disks (said as `not looked 
 | 0 | `search`: the word is nowhere; `written`: nothing was written; `watch`: the command wrote only in the folders given |
 | 1 | `search`: a word was found; `written`: something was written; `watch`: the command wrote elsewhere |
 | 2 | bad arguments |
-| 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand; `watch`: the command failed, wrote in a sandbox, or left no record |
+| 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand; `watch`: the command failed, wrote in a sandbox, used `io_uring`, or left no record |
 | 4 | refused: nothing was looked at |

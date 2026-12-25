@@ -28,6 +28,7 @@ NO_FILES = ("proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securit
 OWN_PLACES = ("/data/work", "/var/log", "/var/tmp", "/tmp", "/dev/shm")
 SMALL = "/run/credentials"   # where systemd mounts a small folder in memory for each service
 NOTED = 5                    # how many files that could not be unpacked are named
+USED_A_RING = "used io_uring, through which it can write files that strace does not see"
 
 DESCRIPTION = """\
 leak-check search [--not-in FOLDER]... [--raw DEVICE]...
@@ -47,7 +48,7 @@ exit codes:
   0  search: the word is nowhere; written: nothing was written; watch: the command wrote only in the folders given
   1  search: a word was found; written: something was written; watch: the command wrote elsewhere
   2  bad arguments
-  3  search: not complete: something could not be looked at, or the check did not find its own word; watch: not complete: the command failed, or wrote in a sandbox, or left no record
+  3  search: not complete: something could not be looked at, or the check did not find its own word; watch: not complete: the command failed, wrote in a sandbox, used io_uring, or left no record
   4  refused: nothing was looked at"""
 
 Mount = namedtuple("Mount", "place device kind number root")
@@ -387,11 +388,23 @@ def do_written(left_out):
     return 1 if found or unread else 0
 
 
+def _where_in_dev(path):
+    """Where what was written under /dev lies: a file there is in memory, and a disk keeps what is written to it; None for the other devices."""
+    if is_disk(path):
+        return "the disk itself"
+    try:
+        return None if stat.S_ISCHR(os.stat(ROOT + path).st_mode) else "in memory"
+    except OSError:
+        return "in memory"                   # gone again, as a device seldom is
+
+
 def _where(path, mounts):
     """Where a path lies, in words; None for what the kernel shows as files and keeps nowhere."""
     kind = mounts[max((place for place in mounts if is_in(path, [place])), key=len)].kind
     if kind == "overlay":
         return "on a disk or in the layer over it"
+    if kind == "devtmpfs":
+        return _where_in_dev(path)
     if kind in NO_FILES:
         return None
     return "in memory" if kind in IN_MEMORY else "on a disk"
@@ -405,28 +418,43 @@ def _really(path):
     return os.path.join(real[len(top):] if real.startswith(top + "/") else above, name)
 
 
-def _report_watch(written, code, only):
-    """Say what a command wrote outside the folders given; the exit code."""
+def _start_folder():
+    """The folder that the command is started in, with the links on the way to it followed."""
+    try:
+        here, top = os.getcwd(), os.path.realpath(ROOT) if ROOT else ""
+    except FileNotFoundError:
+        raise Refused("the folder you are in is not there any more: go to another one") from None
+    return here[len(top):] if here.startswith(top + "/") else here
+
+
+def _report_watch(written, code, only, unseen):
+    """Say what a command wrote outside the folders given; the exit code. unseen: whether it may have written what strace does not see."""
     mounts, folders = read_mounts(), " or ".join(only)
-    real = [(_really(path), often) for path, own, often in written if not own]
+    written = [(os.path.normpath(path) if own else _really(path), own, often) for path, own, often in written]
+    real = [(path, often) for path, own, often in written if not own]
     placed = [(path, _where(path, mounts), often) for path, often in real]
     kept = [one for one in placed if one[1]]
     elsewhere = [one for one in kept if not is_in(one[0], only)]
-    unknown = [path for path, own, _ in written if own and not is_in(path, only) and _where(path, mounts)]
+    unknown = [path for path, own, _ in written if own and not (path.startswith("/") and (is_in(path, only) or not _where(path, mounts)))]
     for path, where, often in elsewhere:
         say(f"NOT OK: {shown(path, [])}: {where}" + (f", {often} times" if often > 1 else ""))
     for path in unknown:
-        say(f"NOT KNOWN: {shown(path, [])}: written in a sandbox, whose folders are its own")
+        say(f"NOT KNOWN: {shown(path, [])}: written in " + ("a sandbox, whose folders are its own" if path.startswith("/") else "a folder that is not known"))
     if elsewhere:
         if code:
             say(f"to note: the command ended with {code}")
+        if unseen:
+            say(f"to note: the command {USED_A_RING}")
         say(f"watch NOT passed: the command wrote {counted(len(elsewhere), 'path')} that {'is' if len(elsewhere) == 1 else 'are'} not in {folders}")
         return 1
     if code:
         say(f"watch NOT complete: the command ended with {code}, so it may not have done all its work; it wrote no file elsewhere")
         return 3
+    if unseen:
+        say(f"watch NOT complete: the command {USED_A_RING}")
+        return 3
     if unknown:
-        say(f"watch NOT complete: {counted(len(unknown), 'path')} of a sandbox may lie anywhere on this machine; the others are in {folders}")
+        say(f"watch NOT complete: {counted(len(unknown), 'path')} may lie anywhere on this machine; the others are in {folders}")
         return 3
     say(f"watch passed: all {len(kept)} paths that the command wrote are in {folders}" if kept else "watch passed: the command wrote no file")
     return 0
@@ -434,14 +462,15 @@ def _report_watch(written, code, only):
 
 def do_watch(command, only):
     """Run a command and say what it wrote outside the folders given; the exit code."""
+    start = _start_folder()
     try:
-        record, code = leakwatch.follow(command, ROOT + "/run")
+        record, code = leakwatch.follow(command, ROOT + "/run", start)
     except FileNotFoundError:
         raise Refused("strace is not on this machine: it is in Ubuntu's package strace") from None
     if not record.count:
         say("watch NOT complete: strace gave no record, so nothing is known of what the command wrote")
         return 3
-    return _report_watch(record.written(), code, only)
+    return _report_watch(record.written(), code, only, record.unseen)
 
 
 def _check_only(only):

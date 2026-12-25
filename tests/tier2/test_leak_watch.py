@@ -7,9 +7,8 @@ from test_leak_check import LAYER, OTHERS, ROOT, machine  # noqa: F401
 
 from servertools import leakcheck
 
-DRIVE = "80 49 252:9 / /mnt/client/c07 rw shared:95 - ext4 /dev/mapper/c07 rw\n"
+DRIVE = "80 49 252:9 / /mnt/client/c07 rw shared:95 - ext4 /dev/mapper/c07 rw\n44 42 0:29 / /dev/pts rw shared:4 - devpts devpts rw\n"
 READ = '9 openat(AT_FDCWD</>, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3</etc/ld.so.cache>\n'        # how every real record begins
-WAIT = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WROTE = '9 openat(AT_FDCWD</>, "{0}", O_WRONLY|O_CREAT, 0666) = 3<{0}>\n'
 
 
@@ -79,7 +78,6 @@ def test_a_folder_made_through_a_link_counts_where_it_really_is(watched, capfd):
     assert said(capfd)[0][0] == "leak-check: NOT OK: /tmp/d: in memory"
 
 
-@WAIT
 def test_what_a_sandbox_wrote_is_not_known_to_be_on_the_drive(watched, capfd):
     watched.trace("/mnt/client/c07/a", more="9 unshare(CLONE_NEWNS) = 0\n" + WROTE.format("/work/b") + WROTE.format("/mnt/client/c07/c"))
     assert watch() == 3
@@ -163,23 +161,20 @@ def test_the_help_names_it(capfd):
 URING = "used io_uring, through which it can write files that strace does not see"
 
 
-@WAIT
 def test_a_name_with_no_folder_is_on_the_drive_when_the_command_was_started_there(watched, capfd, monkeypatch):
     monkeypatch.chdir(watched.root / "mnt/client/c07")
-    watched.trace(more='9 mkdir("clips", 0777) = 0\n9 rename("clips", "films") = 0\n')
+    (watched.folder / "trace").write_text('9 mkdir("clips", 0777) = 0\n9 rename("clips", "films") = 0\n', encoding="utf-8")
     assert watch() == 0
     assert said(capfd)[0] == ["leak-check: watch passed: all 2 paths that the command wrote are in /mnt/client/c07"]
 
 
-@WAIT
 def test_a_name_with_no_folder_is_elsewhere_when_the_command_was_started_elsewhere(watched, capfd, monkeypatch):
     monkeypatch.chdir(watched.root / "tmp")
-    watched.trace(more='9 mkdir("mnt/client/c07/clips", 0777) = 0\n')
+    (watched.folder / "trace").write_text('9 mkdir("mnt/client/c07/clips", 0777) = 0\n', encoding="utf-8")
     assert watch() == 1
     assert said(capfd)[0][0] == "leak-check: NOT OK: /tmp/mnt/client/c07/clips: in memory"
 
 
-@WAIT
 @pytest.mark.parametrize("calls", ['9 chdir("/mnt/client/c07/way") = 0\n9 mkdir("../x", 0777) = 0\n', '9 chdir("/mnt/client/c07/way/..") = 0\n9 mkdir("x", 0777) = 0\n', '9 mkdir("/mnt/client/c07/way/../x", 0777) = 0\n'])
 def test_the_way_up_from_a_link_on_the_drive_is_where_it_really_leads(watched, capfd, calls):
     (watched.root / "data/work/deep").mkdir()
@@ -195,7 +190,6 @@ def test_the_way_up_in_a_sandbox_is_not_taken_for_the_drive(watched, capfd):
     assert said(capfd)[0][0] == "leak-check: NOT KNOWN: /mnt/client/x: written in a sandbox, whose folders are its own"
 
 
-@WAIT
 def test_a_name_whose_folder_is_not_known_is_never_a_pass(watched, capfd):
     watched.trace(more='9 fchdir(5) = 0\n9 mkdir("clips", 0777) = 0\n')
     assert watch() == 3
@@ -203,7 +197,6 @@ def test_a_name_whose_folder_is_not_known_is_never_a_pass(watched, capfd):
                               "leak-check: watch NOT complete: 1 path may lie anywhere on this machine; the others are in /mnt/client/c07"]
 
 
-@WAIT
 def test_a_folder_that_is_gone_is_refused_to_start_in(watched, capfd, monkeypatch):
     def gone():
         raise FileNotFoundError(2, "No such file or directory")
@@ -211,7 +204,6 @@ def test_a_folder_that_is_gone_is_refused_to_start_in(watched, capfd, monkeypatc
     refused(capfd, watch(), "the folder you are in is not there any more: go to another one")
 
 
-@WAIT
 def test_strace_is_asked_for_the_numbers_as_it_sees_them_itself(watched, capfd):
     watch()
     args = (watched.folder / "strace.args").read_text(encoding="utf-8").splitlines()
@@ -219,7 +211,6 @@ def test_strace_is_asked_for_the_numbers_as_it_sees_them_itself(watched, capfd):
     assert "--pidns-translation" in args[:args.index("--")] and {"chdir", "fchdir", "io_uring_setup"} <= set(followed)
 
 
-@WAIT
 def test_a_command_that_used_io_uring_is_never_a_pass(watched, capfd):
     ring = "9 io_uring_setup(8, {flags=0, sq_entries=8}) = 5<anon_inode:[io_uring]>\n"
     watched.trace("/mnt/client/c07/a", more=ring)
@@ -230,7 +221,6 @@ def test_a_command_that_used_io_uring_is_never_a_pass(watched, capfd):
     assert said(capfd)[0][:2] == ["leak-check: NOT OK: /tmp/x: in memory", f"leak-check: to note: the command {URING}"]
 
 
-@WAIT
 @pytest.mark.parametrize("path, where", [("/dev/words", "in memory"), ("/dev/gone", "in memory"), ("/dev/sda", "the disk itself")])
 def test_what_is_written_in_dev_and_is_no_character_device_is_named(watched, capfd, monkeypatch, path, where):
     watched.write("dev/words", "x")
