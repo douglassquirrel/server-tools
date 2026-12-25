@@ -1124,8 +1124,8 @@ where it must be (as `log` is). Nothing here is kept on the server past a reboot
   judge: the tool only records. `--dry-run` is refused for `memlog`.
 - **`freeze --out FOLDER [--models PATH]... [--checksums]`** reads only and writes **on the Mac**, in FOLDER (made if
   missing), two new files: `freeze-YYYY-MM-DDTHHMMZ.txt`, the system and kernel, the card and driver, every Debian
-  package with its version, and every Python environment under the server's `projects` folder with its packages (read by
-  its own Python, so no pip is needed); and `models-YYYY-MM-DDTHHMMZ.tsv`, each file under each `--models PATH` with its
+  package with its version, and every Python environment under the server's `projects` folder with its packages (read from its files by the system's Python, as the account that could change them: no program
+  of the environment is run, and no pip is needed); and `models-YYYY-MM-DDTHHMMZ.tsv`, each file under each `--models PATH` with its
   size and time, and with `--checksums` its SHA-256 (slow: up to 6 hours is allowed; run it in the background). If
   either name is taken, both take `-2`, `-3` and on. A `--models` path not on the server is said, the rest written, and
   the exit is 230. `--models` must be given from `/`.

@@ -36,13 +36,11 @@ def frozen(tmp_path, **more):
     return serverfreeze.read_freeze(done.stdout)["envs"], (tmp_path / "log").read_text(encoding="utf-8").splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_packages_are_read_and_no_program_of_the_environment_is_run(tmp_path, env):
     envs, _ = frozen(tmp_path)
     assert envs == [(str(env), ["numpy==2.3.1"], True)] and not (tmp_path / "it was run").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_they_are_read_as_the_account_that_could_change_them(tmp_path, env):
     _, calls = frozen(tmp_path)
     assert f"runuser -u miao -- /usr/bin/python3 -I - {env}" in calls
@@ -50,40 +48,34 @@ def test_they_are_read_as_the_account_that_could_change_them(tmp_path, env):
     assert f"runuser -u film -- /usr/bin/python3 -I - {env}" in calls
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_only_root_could_change_is_read_as_root(tmp_path, env):
     (tmp_path / "log").unlink(missing_ok=True)
     envs, calls = frozen(tmp_path, JOBOWNER_TOP="root")
     assert envs[0][1] == ["numpy==2.3.1"] and not [call for call in calls if call.startswith("runuser")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_packages_of_its_base_count_where_it_uses_them(tmp_path, env):
     cfg = env / "pyvenv.cfg"
     cfg.write_text(cfg.read_text(encoding="utf-8").replace("packages = false", "packages = True"), encoding="utf-8")
     assert frozen(tmp_path)[0][0][1] == ["numpy==2.3.1", "wheel==0.45"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_a_pth_file_names_counts_and_its_code_is_not_run(tmp_path, env):
     package(tmp_path / "work/lab/src", "ours", "0.1")
     (env / "lib/python3.12/site-packages/ours.pth").write_text(f"# ours\nimport os; os.mkdir('{tmp_path}/it was run')\n{tmp_path}/work/lab/src\n{tmp_path}/not there\n", encoding="utf-8")
     assert frozen(tmp_path)[0][0][1] == ["numpy==2.3.1", "ours==0.1"] and not (tmp_path / "it was run").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_environment_with_no_folder_of_packages_could_not_be_read(tmp_path, env):
     (env / "lib/python3.12").rename(env / "lib/other")
     assert frozen(tmp_path)[0] == [(str(env), [], False)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_the_account_may_not_read_could_not_be_read_and_is_not_empty(tmp_path, env):
     envs, _ = frozen(tmp_path, JOBOWNER_ACCOUNT_FAILS="1")
     assert envs == [(str(env), [], False)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_of_several_lines_makes_no_line_of_its_own(tmp_path, env):
     folder = env / "lib/python3.12/site-packages/odd-1.dist-info"
     folder.mkdir()

@@ -12,9 +12,47 @@ from servertools import servers
 TIME_LIMIT = 600
 SUMS_TIME_LIMIT = 6 * 3600
 
+# Prints a Python environment's packages, NAME==VERSION a line, from its files alone: those in its own folder of packages, in the folders that a .pth file there names, and in its base's where it uses them. It is run by the system's own Python: nothing of the environment is.
+PACKAGES = r"""
+import glob, os, sys
+from importlib import metadata
+
+env = sys.argv[1]
+found = sorted(glob.glob(os.path.join(glob.escape(env), "lib", "python*", "site-packages")))
+if not found:
+    sys.exit(1)
+pythons = [os.path.basename(os.path.dirname(folder)) for folder in found]
+for folder in list(found):
+    for name in sorted(glob.glob(os.path.join(glob.escape(folder), "*.pth"))):
+        with open(name, encoding="utf-8", errors="replace") as lines:
+            named = [os.path.join(folder, line.strip()) for line in lines if line.strip() and not line.startswith(("#", "import ", "import\t"))]
+        found += [path for path in named if os.path.isdir(path) and path not in found]
+with open(os.path.join(env, "pyvenv.cfg"), encoding="utf-8") as lines:
+    said = {key.strip().lower(): value.strip() for key, _, value in (line.partition("=") for line in lines)}
+if said.get("include-system-site-packages", "").lower() == "true":
+    base = os.path.dirname(said.get("home", ""))
+    for python in pythons:
+        found.append(f"{base}/lib/{python}/site-packages")
+        if base == "/usr":          # as Debian and Ubuntu have it
+            found += [f"/usr/local/lib/{python}/dist-packages", "/usr/lib/python3/dist-packages"]
+for line in sorted("==".join(" ".join(str(word).split()) for word in (one.metadata.get("Name") or "?", one.version)) for one in metadata.distributions(path=found)):
+    print(line)
+"""
+
+# Run as root, for the models' and the packages' folders that only root may read. The environments are often an account's: who could change one is the owner of the highest folder on the way to it that is not root's, and it is read as that account, since root would follow its links.
 FREEZE = r"""projects=$1
 sums=$2
 shift 2
+who_could_change() {
+  path=$1 who=root
+  while :; do
+    theirs=$(stat -L -c %U "$path"); [ "$theirs" = root ] || who=$theirs
+    case $path in "$projects"|/|.) break ;; esac
+    path=$(dirname "$path")
+  done
+  echo "$who"
+}
+read_packages() { if [ "$1" = root ]; then /usr/bin/python3 -I - "$2"; else runuser -u "$1" -- /usr/bin/python3 -I - "$2"; fi; }
 echo "@@system@@"
 grep '^PRETTY_NAME=' /etc/os-release | cut -d= -f2- | tr -d '"'
 uname -r
@@ -25,11 +63,8 @@ dpkg-query -W -f '${Package}\t${Version}\n'
 find "$projects" -maxdepth 6 -name pyvenv.cfg 2>/dev/null | sort | while read -r cfg; do
   env=$(dirname "$cfg")
   echo "@@env@@ $env"
-  "$env/bin/python" -I - <<'PY' 2>/dev/null || echo "@@unreadable@@"
-import importlib.metadata as metadata
-names = sorted((d.metadata.get("Name") or "?", d.version) for d in metadata.distributions())
-for name, version in names:
-    print(f"{name}=={version}")
+  read_packages "$(who_could_change "$env")" "$env" <<'PY' 2>/dev/null || echo "@@unreadable@@"
+""" + PACKAGES + r"""
 PY
 done
 echo "@@models@@"
