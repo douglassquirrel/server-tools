@@ -16,6 +16,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from conftest import STUBS
 
 from servertools import serverreadonly
 
@@ -96,10 +97,12 @@ def test_whether_the_lock_is_free(machine, apart):
     assert apart.lock_is_free(QUEUE)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_conf_is_read_with_its_rights(machine, apart):
     (machine.folder / "card.conf").write_bytes(b"OWNER=\xff\n")
     (machine.folder / "card.conf").chmod(0o640)
-    assert apart.conf_of(QUEUE) == (b"OWNER=\xff\n", 0o640)
+    text, rights, held = apart.conf_of(QUEUE)
+    assert (text, rights) == (b"OWNER=\xff\n", 0o640) and held.st_ino == machine.folder.stat().st_ino
 
 
 @pytest.mark.parametrize("what", ["a link", "a pipe", "a folder"])
@@ -116,11 +119,21 @@ def test_a_card_conf_that_is_no_plain_file_is_not_read(machine, apart, tmp_path,
         apart.conf_of(QUEUE)
 
 
-def test_a_state_that_is_not_cards_is_told_with_the_machines_own_path(machine, apart):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("ask", ["jobs_of", "holds_of"])
+def test_a_state_that_is_not_cards_means_that_card_cannot_be_asked_and_is_told_with_the_machines_own_path(machine, apart, ask):
+    """It is a file of the account's: one character in it must not keep a private drive open (gardener's answer to our doubt (c))."""
     machine.write("state.json", "7")
-    with pytest.raises(serverreadonly.Failed, match=f"^{QUEUE}/state.json cannot be read: move it aside") as told:
-        apart.jobs_of(QUEUE)
-    assert not isinstance(told.value, apart.CardUnusable)
+    with pytest.raises(apart.CardUnusable, match=f"^{QUEUE}/state.json cannot be read: move it aside"):
+        getattr(apart, ask)(QUEUE)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_state_that_is_not_cards_when_its_services_are_to_be_stopped_means_the_same(machine, apart):
+    service(machine, "talk", "true")
+    machine.write("state.json", "7")
+    with pytest.raises(apart.CardUnusable, match=f"^{QUEUE}/state.json cannot be read: move it aside"):
+        apart.stop_services(QUEUE, [])
 
 
 # A state of the wrong kinds inside: not known is not "none", and no fault of cleanroom's own
@@ -172,21 +185,48 @@ def test_a_services_folder_that_is_not_there_is_told(machine, apart):
         apart.stop_services(QUEUE, [])
 
 
-def test_after_a_stop_by_hand_it_is_known_which_services_were_stopped_and_nothing_is_left_running(machine, apart, tmp_path):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_that_does_not_end_in_time_is_named_as_it_may_end_later(machine, apart, monkeypatch):
+    """gardener's I1: a STOP has a session of its own and runs on; nobody was told whose."""
+    monkeypatch.setattr(apart, "SERVICES_WITHIN", 1.5)
     service(machine, "talk", "true")
-    service(machine, "voice", f"touch {tmp_path}/begun; exec sleep 20")
-    stopped, began = [], time.monotonic()
+    service(machine, "voice", "exec sleep 5")
+    stopped, stopping = [], []
+    with pytest.raises(apart.CardUnusable, match="no answer within 1.5 seconds"):
+        apart.stop_services(QUEUE, stopped, stopping)
+    assert (stopped, stopping) == (["talk"], ["voice"])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("stop", ["true", "exit 4"])
+def test_a_stop_that_has_ended_is_under_way_no_more(machine, apart, stop):
+    service(machine, "talk", stop)
+    stopping = []
+    with contextlib.suppress(serverreadonly.Failed):
+        apart.stop_services(QUEUE, [], stopping)
+    assert stopping == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_after_a_stop_by_hand_it_is_known_which_services_were_stopped_and_which_may_be(machine, apart, tmp_path):
+    service(machine, "talk", "true")
+    service(machine, "voice", f"touch {tmp_path}/begun; exec sleep 5")
+    stopped, stopping, began = [], [], time.monotonic()
 
     def by_hand():
         while not (tmp_path / "begun").exists() and time.monotonic() < began + 15:
             time.sleep(0.02)
-        os.kill(os.getpid(), signal.SIGINT)
-    hand = threading.Thread(target=by_hand)
+        if not over.is_set():
+            os.kill(os.getpid(), signal.SIGINT)
+    hand, over = threading.Thread(target=by_hand, daemon=True), threading.Event()
     hand.start()
-    with pytest.raises(KeyboardInterrupt):
-        apart.stop_services(QUEUE, stopped)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            apart.stop_services(QUEUE, stopped, stopping)
+    finally:
+        over.set()                   # a Ctrl-C after the end would stop all the tests that are left
     hand.join()
-    assert stopped == ["talk"] and time.monotonic() < began + 15
+    assert (stopped, stopping) == (["talk"], ["voice"]) and time.monotonic() < began + 15
 
 
 # The time that it has
@@ -208,6 +248,47 @@ def test_each_sign_of_life_gives_the_services_their_time_again(machine, apart, m
     assert stopped == ["s0", "s1", "s2", "s3"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_line_gives_no_other_question_its_time_again(machine, apart, monkeypatch):
+    """gardener's M2: a line that says nothing, now and then, made half an hour of the 90 seconds, for each question."""
+    monkeypatch.setattr(apart, "ANSWERS_WITHIN", 1.5)
+    monkeypatch.setattr(apart, "AT_MOST", 8)
+    monkeypatch.setattr(apart, "START", "import time\nwhile True: time.sleep(0.2); print('{\"at\": 1}', flush=True)")
+    began = time.monotonic()
+    with pytest.raises(apart.CardUnusable, match="no answer within 1.5 seconds"):
+        apart.jobs_of(QUEUE)
+    assert time.monotonic() < began + 6
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_lock_that_is_let_go_soon_is_waited_for_by_one_process(started, machine, apart):
+    """card itself holds it for a moment. Before, each look was a process of its own, with 90 seconds of its own."""
+    with open(machine.folder / "lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        letting_go = threading.Timer(0.5, lambda: fcntl.flock(lock, fcntl.LOCK_UN))
+        letting_go.start()
+        assert apart.lock_is_free(QUEUE, 5)
+        letting_go.join()
+    assert len(started.calls) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_it_left_behind_at_the_pipe_is_ended_with_it(machine, apart, monkeypatch, tmp_path):
+    """gardener's I1: once its first process had ended, the rest of its group was left running."""
+    monkeypatch.setattr(apart, "ANSWERS_WITHIN", 1)
+    monkeypatch.setattr(apart, "START", f"import os, time\nif os.fork() == 0:\n    open('{tmp_path}/left', 'w').write(str(os.getpid())); time.sleep(20)")
+    with pytest.raises(apart.CardUnusable, match="no answer within 1 seconds"):
+        apart.jobs_of(QUEUE)
+    left, began = int((tmp_path / "left").read_text(encoding="utf-8")), time.monotonic()
+    while runs(left) and time.monotonic() < began + 5:
+        time.sleep(0.05)
+    assert not runs(left)
+
+
+def runs(number):
+    return subprocess.run(["ps", "-o", "stat=", "-p", str(number)], capture_output=True, text=True, check=False).stdout.strip()[:1] not in ("", "Z")
+
+
 def test_signs_of_life_for_ever_are_no_answer_either(machine, apart, monkeypatch):
     monkeypatch.setattr(apart, "AT_MOST", 1)
     monkeypatch.setattr(apart, "START", "import time\nwhile True: time.sleep(0.1); print('{\"at\": \"s\"}', flush=True)")
@@ -227,6 +308,25 @@ def test_an_answer_that_is_none_means_that_card_cannot_be_asked(machine, apart, 
         apart.jobs_of(QUEUE)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_process_that_was_killed_is_told_so_and_nothing_is_asked_of_the_release(machine, apart, monkeypatch):
+    monkeypatch.setattr(apart, "START", "import os; os.kill(os.getpid(), 9)")
+    with pytest.raises(apart.CardUnusable, match="^card cannot be asked: its process was ended by signal 9$"):
+        apart.jobs_of(QUEUE)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("moment", ["Infinity", "-Infinity", "NaN", "1e300", "-1", "1" + "0" * 400])
+@pytest.mark.parametrize("which", ["since", "until"])
+def test_a_hold_with_a_moment_that_no_clock_shows_is_no_answer(machine, apart, monkeypatch, moment, which):
+    """JSON as Python reads it has them; whoever makes a time of one ends in a traceback."""
+    times = {"since": "1", "until": "2", which: moment}
+    answer = f'{{"done": [{{"id": 1, "who": "a", "what": "b", "since": {times["since"]}, "until": {times["until"]}}}]}}'
+    monkeypatch.setattr(apart, "START", f"print({answer!r})")
+    with pytest.raises(apart.CardUnusable, match="^card cannot be asked: what it answered is no answer$"):
+        apart.holds_of(QUEUE)
+
+
 def test_the_words_of_an_account_write_nothing_else_on_the_screen(machine, apart, monkeypatch):
     monkeypatch.setattr(apart, "START", "import json; print(json.dumps({'told': ['fault', 'a\\x1b[2Jb\\nc\\u202ed' + 'e' * 5000]}))")
     with pytest.raises(serverreadonly.Failed) as told:
@@ -244,16 +344,18 @@ def test_a_name_that_an_account_gave_a_job_writes_nothing_else_on_the_screen(mac
 
 @pytest.fixture
 def started(machine, apart, monkeypatch):
-    """As root, with card's folder another's: how the process is started. It is the account's from its first instruction: what root's own process says or does is nothing that the account can stop."""
+    """As root, with card's folder another's: how the process is started. A program of root's becomes the account, and then card begins: what root's own process says or does is nothing that the account can stop."""
     found = SimpleNamespace(calls=[], owner=1001, changeable=None)
     real = subprocess.Popen
+    monkeypatch.setattr(apart.cardowner, "PATH", f"{STUBS}/setpriv:/usr/bin:/bin")
 
     def popen(argv, **how):
         found.calls.append((argv, how))
         return real(argv, **{key: value for key, value in how.items() if key not in ("user", "group", "extra_groups")})
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(apart.subprocess, "Popen", popen)
-    monkeypatch.setattr(apart, "owner_of", lambda _folder: found.owner)
+    monkeypatch.setattr(apart, "owner_of", lambda _folder: found.owner, raising=False)
+    monkeypatch.setattr(apart, "facts_of", lambda _folder: SimpleNamespace(st_uid=found.owner, st_gid=1002, st_mode=0o40755), raising=False)
     monkeypatch.setattr(apart.cardowner.pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name="miao", pw_uid=uid, pw_gid=1002, pw_dir="/home/miao"))
     monkeypatch.setattr(os, "getgrouplist", lambda name, gid: [gid, 44])
     monkeypatch.setattr(apart.cardowner, "not_roots", lambda _paths: found.changeable)
@@ -262,10 +364,45 @@ def started(machine, apart, monkeypatch):
     return found
 
 
-def test_root_starts_it_as_the_account_with_its_groups_and_in_a_session_of_its_own(started, apart):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_roots_own_program_becomes_the_account_with_its_groups_before_card_begins(started, apart):
+    """gardener's M1: a copy of cleanroom that was the account's before the program began could be frozen there, and Popen waits for it without any limit, as root, with cleanroom's lock in the copy."""
     apart.jobs_of(QUEUE)
     [(argv, how)] = started.calls
-    assert (how["user"], how["group"], how["extra_groups"]) == (1001, 1002, [1002, 44])
+    assert argv[:8] == ["setpriv", "--reuid", "1001", "--regid", "1002", "--groups", "1002,44", "--"]
+    assert not {"user", "group", "extra_groups", "preexec_fn"} & set(how)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_process_that_is_frozen_before_it_begins_is_ended_when_its_time_is_over(started, apart, monkeypatch):
+    monkeypatch.setattr(apart.cardowner, "PATH", f"{STUBS}/setpriv-still:/usr/bin:/bin")
+    monkeypatch.setattr(apart, "ANSWERS_WITHIN", 1)
+    began = time.monotonic()
+    with pytest.raises(apart.CardUnusable, match="^card cannot be asked: it gave no answer within 1 seconds, and was ended$"):
+        apart.jobs_of(QUEUE)
+    assert time.monotonic() < began + 10
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_machine_with_no_setpriv_is_told(started, apart, monkeypatch):
+    monkeypatch.setattr(apart.cardowner, "PATH", "/nowhere")
+    with pytest.raises(apart.CardUnusable, match="^card cannot be asked: no process of miao's could be started \\(No such file or directory\\)$"):
+        apart.jobs_of(QUEUE)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_whose_the_queue_is_is_looked_at_once_and_told_with_card_conf(started, apart, monkeypatch):
+    """gardener's M4: the file is given to whom the process was, not to whoever has the folder at a second look."""
+    looks, real = [], apart.facts_of
+    monkeypatch.setattr(apart, "facts_of", lambda folder: (looks.append(folder), real(folder))[1])
+    text, _rights, held = apart.conf_of(QUEUE)
+    assert text == b"OWNER=ana\n" and held.st_uid == 1001 and len(looks) == 1
+
+
+def test_it_has_a_session_and_an_environment_of_its_own(started, apart):
+    apart.jobs_of(QUEUE)
+    [(argv, how)] = started.calls
+    argv = argv[argv.index("--") + 1:] if "--" in argv else argv
     assert how["start_new_session"] is True and how["cwd"] == "/" and how["umask"] == 0o022 and how["stdin"] == subprocess.DEVNULL
     assert (how["env"]["HOME"], how["env"]["USER"], how["env"]["LOGNAME"]) == ("/home/miao", "miao", "miao") and "SECRET_OF_ROOTS" not in how["env"]
     assert argv[1] == "-I"                                       # nothing of the account's is imported from where it stands, or from its home
@@ -286,11 +423,12 @@ def test_a_queue_of_roots_that_another_could_change_is_not_asked(started, apart)
     assert started.calls == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_queue_whose_owner_cannot_be_told_is_not_asked_as_root(started, apart, monkeypatch):
     """as_owner went on as root there."""
     def gone(_folder):
         raise OSError(5, "Input/output error")
-    monkeypatch.setattr(apart, "owner_of", gone)
+    monkeypatch.setattr(apart, "facts_of", gone, raising=False)
     with pytest.raises(apart.CardUnusable, match=f"^card cannot be asked: whose {QUEUE} is cannot be told \\(Input/output error\\)$"):
         apart.jobs_of(QUEUE)
     assert started.calls == []

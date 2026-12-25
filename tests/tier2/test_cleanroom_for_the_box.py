@@ -11,7 +11,15 @@ import threading
 import pytest
 from test_cleanroom_backup import MARK, REAL, backed_up, pair  # noqa: F401
 from test_cleanroom_checks import box, cleanroom, job  # noqa: F401
-from test_cleanroom_close import AGAIN, CLOSED, STATE, close, private, queue  # noqa: F401
+from test_cleanroom_close import (  # noqa: F401
+    AGAIN,
+    CLOSED,
+    STATE,
+    UNASKED,
+    close,
+    private,
+    queue,
+)
 from test_cleanroom_open import PLACE, calls, opened, ready  # noqa: F401
 from test_cleanroom_second_reading import EARLIER, NOT_ALL, ODD, fault
 from test_cleanroom_stops import stop, unlocked
@@ -55,14 +63,23 @@ def test_whoever_finds_no_other_window_is_told_what_locks_the_drives():
 
 # A2: what lies in card's folder
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("text", ["[]", "{}", "7", '{"jobs": 3}', '{"jobs": [1]}', '{"jobs": [{"id": 1}]}'])
-def test_a_state_that_is_not_cards_is_told_with_the_way_on(private, capfd, text, way):  # noqa: F811
+def test_a_state_that_is_not_cards_keeps_no_drive_open(private, capfd, text, way):  # noqa: F811
+    """It is an account's file: one character in it kept the drive unlocked. Whoever has a file of the drive open is found by itself (gardener, 25 December 2026, 22:41Z, to our doubt (c))."""
     private.write(STATE, text)
-    _, err = close(capfd, *way, left=3)
-    assert err == f"cleanroom: c07 stays open: {QUEUE}/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost); if it says the same again, {OFF}\n"
-    (private.root / STATE).rename(private.root / f"{STATE}.aside")
-    assert close(capfd, *way)[0][-1] == CLOSED[-1]
+    lines, err = close(capfd, *way, left=1)
+    assert err == "" and lines.count(f"{QUEUE}/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost): {NOT_ASKED}") == 1
+    assert lines[-1] == UNASKED and unlocked(private) == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_program_on_the_drive_keeps_it_open_as_ever_when_the_state_is_not_cards(private, capfd):  # noqa: F811
+    private.write(STATE, "7")
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+    _, err = close(capfd, "--stop-now", left=3)
+    assert "in use by less (812)" in err and unlocked(private) == ["c07"]
 
 
 @pytest.mark.parametrize("look", ["open", "is_file", "is_symlink"])
@@ -214,26 +231,28 @@ def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, mo
     assert err == f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: {AGAIN}\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(private, capfd, monkeypatch):  # noqa: F811
     with lock_held(private) as (freed, held):
         slept = []
 
         def wait(_seconds):
             slept.append(1)
-            if len(slept) == cleanroomclose.LOCK_TRIES + 1:
+            if len(slept) == 1:
                 (private.root / "proc/812/fd/3").unlink()
                 fcntl.flock(held, fcntl.LOCK_UN)
         monkeypatch.setattr(cleanroomclose, "sleep", wait)
         lines, err = close(capfd, "--when-done", left=1)
-    assert not freed and err == "" and KEEPS in lines and f"waiting for flock (812): {QUEUE}/lock to end; Ctrl-C leaves the drive open" in lines and lines[-1] == CLOSED[-1]
+    assert not freed and err == "" and KEEPS in lines and f"waiting for flock (812): {QUEUE}/lock to end; Ctrl-C leaves the drive open" in lines and lines[-1] == UNASKED
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_holder_that_is_not_found_is_said_so_and_the_closing_is_not_called_well(private, capfd):  # noqa: F811
     """Card's services may run on, with what they read in memory."""
     with lock_held(private) as (freed, _):
         (private.root / "proc/812/fd/3").unlink()
         lines, _ = close(capfd, left=1)
-    assert not freed and f"card cannot be asked, as another program keeps its lock: {NOT_ASKED}" in lines and lines[-1] == CLOSED[-1]
+    assert not freed and f"card cannot be asked, as another program keeps its lock: {NOT_ASKED}" in lines and lines[-1] == UNASKED
 
 
 @pytest.fixture(autouse=True)

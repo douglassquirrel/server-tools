@@ -6,7 +6,7 @@ import stat
 import pytest
 from test_cleanroom_backup import COPY, backed_up, pair  # noqa: F401
 from test_cleanroom_checks import box, cleanroom, job  # noqa: F401
-from test_cleanroom_close import close, private, queue  # noqa: F401
+from test_cleanroom_close import UNASKED, close, private, queue  # noqa: F401
 from test_cleanroom_open import (  # noqa: F401
     HELD,
     calls,
@@ -98,6 +98,23 @@ def test_a_card_conf_that_becomes_a_link_after_the_look_is_not_followed(ready, e
     assert not (ready.root / ON_DRIVE / "card.conf").exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_swapped_once_its_card_conf_was_read_gives_the_layer_nobody_elses_owner(ready, elsewhere, monkeypatch):  # noqa: F811
+    """gardener's M4: the text was read as one folder's, and the owner asked of the path once more: with a link to a folder of root's put there between the two, the account's words were root's in the layer. Whose it is cannot differ in a
+    test, so the folder's rights tell which one was looked at."""
+    folder, real = ready.root / "data/work/card-queue", cardapart.converse
+    folder.chmod(0o750)
+    elsewhere.chmod(0o711)
+
+    def then_the_link(*args):
+        real(*args)
+        folder.rename(folder.with_name("moved"))
+        folder.symlink_to(elsewhere)
+    monkeypatch.setattr(cardapart, "converse", then_the_link)
+    cleanroomsteps.bring_card_conf("/data/work/card-queue", "/mnt/client/c07")
+    assert (ready.root / ON_DRIVE).stat().st_mode & 0o7777 == 0o750 and ready.read(f"{ON_DRIVE}/card.conf") == "OWNER=ana\n"
+
+
 # 4. The drive's own folder
 
 @pytest.mark.parametrize("what, why", [("a link", "it is a link"), ("a file", "it is no folder"), ("open to others", "others can reach it, mode 755")])
@@ -138,6 +155,7 @@ CLOSED = "c07 is closed and locked: you can unplug it. Restart the machine befor
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("what, why", [(b"OWNER\n", "card.conf line 1: not KEY=value: 'OWNER'"), (b"\xff\xfe", "/data/work/card-queue/card.conf cannot be read: it is not text"),
                                        (None, "there is no card.conf in /data/work/card-queue: write one with a line OWNER=NAME"), ("a link", "/data/work/card-queue/card.conf is a link: put the file itself in its place")])
@@ -149,7 +167,7 @@ def test_a_card_conf_that_cannot_be_used_does_not_keep_the_drive_open(private, c
     elif what is not None:
         path.write_bytes(what)
     lines, err = close(capfd, *way, left=1)          # the drive is closed, but a service of card's may run on, with what it read in memory
-    assert err == "" and lines.count(f"{why}: {NOT_ASKED}") == 1 and lines[-1] == CLOSED and unlocked(private) == []
+    assert err == "" and lines.count(f"{why}: {NOT_ASKED}") == 1 and lines[-1] == UNASKED and unlocked(private) == []
 
 
 def test_a_program_on_the_drive_keeps_it_open_as_ever_when_card_conf_cannot_be_used(private, capfd):  # noqa: F811

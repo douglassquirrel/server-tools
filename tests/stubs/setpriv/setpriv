@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stand-in for util-linux's setpriv, for the tests of card's process (tests/tier2/test_cleanroom_card_apart.py), on PATH only there. It takes the options as the real one does, refuses what that refuses (a group without a word on the
+# other groups; a word that it does not know), and runs the program as the user that it is run by.
+uid= gid= groups=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --reuid) uid=$2; shift 2 ;;
+    --regid) gid=$2; shift 2 ;;
+    --groups) groups=$2; shift 2 ;;
+    --) shift; break ;;
+    *) echo "setpriv: unrecognized option '$1'" >&2; exit 1 ;;
+  esac
+done
+case $uid$gid in ''|*[!0-9]*) echo "setpriv: no number" >&2; exit 1 ;; esac
+[ -n "$groups" ] || { echo "setpriv: --[re]gid requires --keep-groups, --init-groups, --clear-groups, or --groups" >&2; exit 1; }
+exec "$@"

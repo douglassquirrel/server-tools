@@ -21,6 +21,8 @@ STATE = "data/work/card-queue/state.json"
 CLOSING = [f"syncfs {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", f"syncfs {PLACE}", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
           "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"]
+# the last word where card was not asked, or not to the end: nothing else says after it that its services may still run
+UNASKED = "c07 is closed and locked: you can unplug it. Card's services may still run with what they read: restart the machine now, before anybody uses it: sudo reboot"
 AGAIN = "end it, and close again, or shut the machine down: once it is off, the drive is locked"
 
 
