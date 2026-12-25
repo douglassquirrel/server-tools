@@ -97,6 +97,26 @@ def test_the_service_whose_stop_was_under_way_is_named_at_the_closing(private, c
     assert f"{SILENT}: not every service of card's may be stopped; voice {MAY_BE}" in lines
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(("first", "words"), [
+    (('{"stopping": "voice"}',), f"(voice {MAY_BE})"),
+    (('{"stopped": "talk"}', '{"stopping": "voice"}'), f"(the card's service talk was stopped; card starts it when a job needs it) (voice {MAY_BE})")])
+def test_the_service_whose_stop_was_under_way_is_named_when_a_closing_is_stopped_by_hand(private, capfd, monkeypatch, first, words):  # noqa: F811
+    """Seen with a real STOP of a minute (cr-box, 25 December 2026): the drive stayed open, and nobody was told that the service was going."""
+    from servertools import cardapart
+    real = cardapart.converse
+
+    def converse(queue, asked, within, hear):
+        if asked[0] != "services":
+            return real(queue, asked, within, hear)
+        for line in first:
+            hear(line)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(cardapart, "converse", converse)
+    _, err = close(capfd, left=3)
+    assert err == f"cleanroom: c07 stays open: stopped by hand {words}\n"
+
+
 @pytest.mark.parametrize(("first", "words"), [
     (('{"stopping": "voice"}',), f", but for the card's service voice, which {MAY_BE}"),
     (('{"stopped": "talk"}', '{"stopping": "voice"}'), f", but for the card's services talk, which is stopped, and voice, which {MAY_BE}"),
