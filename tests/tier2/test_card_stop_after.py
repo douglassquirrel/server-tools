@@ -11,7 +11,7 @@ import pytest
 from conftest import CARD, START, STUBS, card_main, end, other_job, read_state, write_state
 
 from servertools import card as card_module
-from servertools import cardstopafter
+from servertools import cardstate, cardstopafter
 
 REAL_HELPER = cardstopafter.start_helper             # before the stand-in that every test has
 
@@ -44,13 +44,14 @@ def plan_after(clock, folder, number, *more):
     return card(clock, folder, "stop-after", str(number), "--who", "local-llm-trial", *more)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_plans_a_stop_after_a_running_job(clock, folder, shutdown, stand_in_process, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     assert plan_after(clock, folder, 5) == 0
     assert capsys.readouterr().out == (
         "card: the server will stop after job 5 (film) ends and the card is empty, until 20:00Z.\n")
     assert read_state(folder)["stop_after"] == {
-        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 12 * 3600, "shutdown_at": None, "looker": os.getpid()}
+        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 12 * 3600, "shutdown_at": None, "looker": os.getpid(), "boot": cardstate.boot_id()}
     assert calls(shutdown) == []
 
 
@@ -142,16 +143,20 @@ def test_lapses_unused_past_its_time(clock, folder, shutdown, stand_in_process, 
     assert state["stops"][-1]["how"] == "lapsed"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_says_when_shutdown_fails(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
     end(stand_in_process)
     card(clock, folder, "release")
-    assert "card: the planned server stop after job 5 failed: SHUTDOWN exit 1\n" in capsys.readouterr().err
-    state = read_state(folder)
-    assert state["stop_after"] is None
-    assert state["stops"][-1]["how"] == "failed: SHUTDOWN exit 1"
+    assert "card: the planned server stop after job 5 failed: SHUTDOWN exit 1. The server is still running" in capsys.readouterr().err
+    assert (failed(folder), read_state(folder).get("stops", [])) == ("SHUTDOWN exit 1", [])
+
+
+def failed(folder):
+    """Why the stop that is still planned has failed so far."""
+    return read_state(folder)["stop_after"].get("failed", {}).get("why")
 
 
 def test_cancel_before_the_job_ends_ends_the_plan(clock, folder, shutdown, stand_in_process, capsys):
@@ -228,13 +233,14 @@ def test_a_dry_run_says_what_it_would_plan_and_changes_nothing(clock, folder, sh
     assert "stop_after" not in read_state(folder)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_the_plan_and_gives_it_as_json(clock, folder, shutdown, stand_in_process, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
     capsys.readouterr()
     card(clock, folder, "status", "--json")
     assert json.loads(capsys.readouterr().out)["stop_after"] == {
-        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 43200, "shutdown_at": None, "looker": os.getpid()}
+        "job": 5, "who": "local-llm-trial", "given": START, "until": START + 43200, "shutdown_at": None, "looker": os.getpid(), "boot": cardstate.boot_id()}
     end(stand_in_process)
     clock.sleep(120)
     card(clock, folder, "release")
@@ -249,6 +255,7 @@ def test_status_says_nothing_of_a_stop_when_none_is_planned(clock, folder, capsy
     assert os.path.exists(folder / "card.conf")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_taken_out_of_card_conf_after_planning_fails_the_plan(clock, folder, shutdown, stand_in_process,
                                                                           capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
@@ -256,19 +263,21 @@ def test_a_shutdown_taken_out_of_card_conf_after_planning_fails_the_plan(clock, 
     (folder / "card.conf").write_text("OWNER=ana\n", encoding="utf-8")
     end(stand_in_process)
     any_change(clock, folder)
-    assert "card: the planned server stop after job 5 failed: card.conf has no SHUTDOWN\n" in capsys.readouterr().err
-    assert read_state(folder)["stops"][-1]["how"] == "failed: card.conf has no SHUTDOWN"
+    assert "card: the planned server stop after job 5 failed: card.conf has no SHUTDOWN. The server is still running" in capsys.readouterr().err
+    assert failed(folder) == "card.conf has no SHUTDOWN"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_shutdown_that_cannot_start_fails_the_plan(clock, folder, stopped, stand_in_process, capsys):
     (folder / "card.conf").write_text("OWNER=ana\nSHUTDOWN=/no/such/shutdown -h +10\n", encoding="utf-8")
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
     end(stand_in_process)
     any_change(clock, folder)
-    assert read_state(folder)["stops"][-1]["how"] == "failed: SHUTDOWN could not start"
+    assert failed(folder) == "SHUTDOWN could not start"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_after_shutdown_ran_without_shutdown_cancel_says_to_do_it_by_hand(clock, folder, stopped,
                                                                                  stand_in_process, capsys):
     (folder / "card.conf").write_text(f"OWNER=ana\nSHUTDOWN={STOP_SERVER} shutdown\n", encoding="utf-8")
@@ -277,11 +286,10 @@ def test_cancel_after_shutdown_ran_without_shutdown_cancel_says_to_do_it_by_hand
     end(stand_in_process)
     any_change(clock, folder)
     assert card(clock, folder, "cancel-stop") == 126
-    assert capsys.readouterr().err.endswith(
-        "card: the server's shutdown has already been asked for, and card.conf has no SHUTDOWN_CANCEL: call it off on "
-        "the server by hand (shutdown -c)\n")
+    assert "card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand (shutdown -c)" in capsys.readouterr().err
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_whose_shutdown_cancel_fails_says_the_server_may_still_stop(clock, folder, shutdown, stand_in_process,
                                                                            capsys, monkeypatch):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
@@ -290,7 +298,7 @@ def test_cancel_whose_shutdown_cancel_fails_says_the_server_may_still_stop(clock
     any_change(clock, folder)
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     assert card(clock, folder, "cancel-stop") == 126
-    assert capsys.readouterr().err.endswith("card: SHUTDOWN_CANCEL failed (exit 1): the server may still stop\n")
+    assert "card: SHUTDOWN_CANCEL failed (exit 1): the server may still stop, and the plan stays" in capsys.readouterr().err
 
 
 # The server looks by itself while a plan stands (the reviewer's Request 54, point 9): a reservation that runs out by the clock, or a job whose own card was killed, changes nothing in card's state, and the rented server ran on
