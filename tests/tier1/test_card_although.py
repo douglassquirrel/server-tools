@@ -5,23 +5,19 @@ import pytest
 
 from servertools import cardalthough
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for Miao")
 ODD = "it's \"Zoë's\" $(touch bad) `touch bad` \\n %s 100%"
 WHEN = "2026-12-25T15:00:00Z"
 
 
-@waiting
 def test_the_file_lies_in_the_projects_folder():
     assert cardalthough.path_in("/data/work") == "/data/work/server-tools/although-held.log"
 
 
-@waiting
 def test_the_line_says_when_what_who_and_why():
     assert cardalthough.line(WHEN, "film-director 1a2b", "film", "hold 1, film, since 08:00Z until 16:00Z: the third film") == (
         "2026-12-25T15:00:00Z film-director 1a2b: film said yes: hold 1, film, since 08:00Z until 16:00Z: the third film")
 
 
-@waiting
 def test_it_is_one_line_whatever_is_in_it():
     assert cardalthough.line(WHEN, "a\nb", "film\tcrew", "x\r\n2026-12-25T15:00:01Z y: lab said yes") == "2026-12-25T15:00:00Z a b: film crew said yes: x 2026-12-25T15:00:01Z y: lab said yes"
 
@@ -34,7 +30,6 @@ def by_shell(projects, words):
     subprocess.run(["sh", "-c", cardalthough.script(str(projects), words)], cwd=projects.parent, check=True)
 
 
-@waiting
 @pytest.mark.parametrize("write", [by_python, by_shell])
 def test_lines_are_added_whole_and_the_folder_is_made(tmp_path, write):
     projects = tmp_path / "work it's $HOME é"
@@ -45,7 +40,6 @@ def test_lines_are_added_whole_and_the_folder_is_made(tmp_path, write):
     assert sorted(path.name for path in tmp_path.rglob("*")) == ["although-held.log", "server-tools", projects.name]
 
 
-@waiting
 @pytest.mark.parametrize("write, error", [(by_python, OSError), (by_shell, subprocess.CalledProcessError)])
 @pytest.mark.parametrize("in_the_way", ["server-tools", "server-tools/although-held.log/x"])
 def test_what_cannot_be_written_is_an_error(tmp_path, write, error, in_the_way):
