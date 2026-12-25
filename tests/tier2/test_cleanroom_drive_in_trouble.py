@@ -39,8 +39,8 @@ from servertools import (
 )
 
 NOTES = "card's notes on c07 could not be written (Is a directory)"
-SYNC = f"sync -f {PLACE}"
-SYNC_COPY = f"sync -f /{COPY}"
+SYNC = f"syncfs {PLACE}"
+SYNC_COPY = f"syncfs /{COPY}"
 
 
 @pytest.fixture(autouse=True)
@@ -173,14 +173,14 @@ def test_pulled_out_while_it_is_unmounted_it_is_not_called_closed(private, capfd
 
 def test_close_writes_out_what_is_left_before_it_unmounts(private, capfd):  # noqa: F811
     assert close(capfd) == (CLOSED, "")
-    assert calls(private).index(SYNC) == calls(private).index("umount /data/work") - 1
+    assert calls(private)[calls(private).index("umount /data/work") - 1] == SYNC
 
 
 def test_what_did_not_reach_the_drive_is_said_and_it_is_locked_all_the_same(private, capfd):  # noqa: F811
     (private.folder / "fails-once").write_text(SYNC, encoding="utf-8")
     lines, err = close(capfd, left=1)
     assert err == "" and unlocked(private) == [] and lines[-1] == CLOSED[-1]
-    assert "NOT all that was written reached c07 (sync: for the test): look at its files when it is open again" in lines
+    assert "NOT all that was written reached c07 (Input/output error): look at its files when it is open again" in lines
 
 
 def test_a_backup_is_written_out_before_it_is_compared_and_once_more_before_it_is_unmounted(pair, capfd):  # noqa: F811
@@ -196,13 +196,12 @@ def test_a_copy_that_did_not_reach_the_backup_is_not_called_the_same_and_leaves_
     pair.answers = ["c07 c08"]
     (pair.folder / "fails-once").write_text(SYNC_COPY, encoding="utf-8")
     lines, err = backed_up(capfd, "--adopt", left=4)
-    assert err.startswith("cleanroom: what was copied did not reach c08 (sync: for the test); the copy stopped half way: the main drive is unharmed, and c08 holds some of it")
+    assert err.startswith("cleanroom: what was copied did not reach c08 (Input/output error); the copy stopped half way: the main drive is unharmed, and c08 holds some of it")
     assert unlocked(pair) == [] and not (pair.root / MARK).exists() and not any("the same" in line for line in lines)
 
 
 def test_a_backup_pulled_out_while_it_is_written_out_is_not_called_the_same(pair, capfd, monkeypatch):  # noqa: F811
-    real = cleanroomsteps.run
-    monkeypatch.setattr(cleanroomsteps, "run", lambda *argv: (real(*argv), pair.drives({**DRIVE, "path": "/dev/sda"}) if argv[0] == "sync" else None))
+    monkeypatch.setattr(cleanroomsteps, "syncfs", lambda _place: pair.drives({**DRIVE, "path": "/dev/sda"}))
     lines, err = backed_up(capfd, left=4)
     assert err.startswith("cleanroom: c08 was pulled out; the copy stopped half way") and unlocked(pair) == [] and not any("the same" in line for line in lines)
 

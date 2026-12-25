@@ -7,6 +7,7 @@ from servertools.serverreadonly import Failed
 
 MARK = ".cleanroom-pair"
 Pair = namedtuple("Pair", "main backup")
+CUT_OFF = Pair("", "")          # what an empty mark says: a first backup onto this drive was cut off as its mark was written (by a release before 25 December 2026: since then a mark is whole or not there)
 
 
 def mark_text(main, backup):
@@ -29,14 +30,14 @@ def parse_mark(text):
 
 
 def read_mark(place):
-    """The pair that the mark of the drive at this place names; None if it has no mark; a Failed if the mark cannot be read."""
+    """The pair that the mark of the drive at this place names; None if it has no mark, CUT_OFF if the mark is empty; a Failed if it cannot be read."""
     try:
         text = at(f"{place}/{MARK}").read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as error:
         raise Failed(f"the mark cannot be read: {getattr(error, 'strerror', None) or 'it is not text'}") from None
-    return parse_mark(text)
+    return parse_mark(text) if text.strip() else CUT_OFF
 
 
 # The pair
@@ -46,10 +47,12 @@ def check_pair(main, backup, main_mark, backup_mark, adopt):
     if main == backup:
         raise Failed(f"the main drive and its backup must be two drives: {main} was given twice")
     if main_mark is not None:
+        if main_mark == CUT_OFF:
+            raise Failed(f"{main} carries an empty backup mark: a first backup onto it was cut off, so it cannot be copied from")
         if main_mark.main == backup:
             raise Failed(f"{main} is the backup of {backup}, so it cannot be copied from: the main drive goes first: cleanroom backup {backup} {main}")
         raise Failed(f"{main} is the backup of {main_mark.main}, so it cannot be copied from")
-    if backup_mark is None:
+    if backup_mark in (None, CUT_OFF):
         if adopt:
             return "adopt"
         raise Failed(f"{backup} has no backup mark, so it is not known to be the backup of {main}: if it is, give --adopt")

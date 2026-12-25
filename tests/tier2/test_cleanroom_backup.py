@@ -13,10 +13,10 @@ MARK = f"{COPY}/.cleanroom-pair"
 SOURCE, TARGET = f"/{MAIN}/", f"/{COPY}/"
 EXCLUDES = "--exclude=/.cleanroom-pair --exclude=/.cleanroom-backup-log/"
 DRY = f"rsync -aHAXnci --delete {EXCLUDES} {SOURCE} {TARGET}"
-REAL = f"rsync -aHAX --delete {EXCLUDES} {SOURCE} {TARGET}"
+REAL = f"rsync -aHAXc --delete {EXCLUDES} {SOURCE} {TARGET}"
 LISTED = ">f+++++++++ new.txt\n>fc.t...... changed.txt\n*deleting   gone.txt\n.d..t...... ./\n.f..t...... kept.txt\n"
 STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o ro,nosuid,nodev /dev/mapper/c08 /{COPY}", DRY, f"mount -o remount,rw /{COPY}",
-         "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, f"sync -f /{COPY}", DRY, "systemctl restart auditd", f"sync -f /{COPY}",
+         "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, f"syncfs /{COPY}", DRY, "systemctl restart auditd", f"syncfs /{COPY}",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
 
@@ -236,7 +236,7 @@ def test_adopt_asks_for_the_two_codes_and_yes_is_not_enough(pair, capfd):
 def test_a_failed_first_copy_leaves_the_drive_without_a_mark(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]
-    (pair.folder / "fails").write_text("rsync -aHAX --delete\n", encoding="utf-8")
+    (pair.folder / "fails").write_text("rsync -aHAXc --delete\n", encoding="utf-8")
     assert cleanroom("backup", "c07", "c08", "--adopt") == 4
     assert not (pair.root / MARK).exists()
 
@@ -244,7 +244,7 @@ def test_a_failed_first_copy_leaves_the_drive_without_a_mark(pair, capfd):
 # When it goes wrong half way
 
 def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair, capfd):
-    (pair.folder / "fails").write_text("rsync -aHAX --delete\n", encoding="utf-8")
+    (pair.folder / "fails").write_text("rsync -aHAXc --delete\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
     assert err == ("cleanroom: rsync: for the test; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run cleanroom backup c07 c08 again\n")
     assert calls(pair)[-6:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]

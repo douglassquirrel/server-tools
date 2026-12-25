@@ -53,7 +53,7 @@ class Machine:
 
     def __init__(self):
         try:
-            text = (ROOT / "proc/mounts").read_text(encoding="utf-8")
+            text = (ROOT / "proc/mounts").read_text(encoding="utf-8", errors="surrogateescape")      # the kernel gives a name's bytes as they are
         except OSError as error:
             raise Failed(f"/proc/mounts cannot be read: {error.strerror}; nothing was changed") from None
         rows = [line.split() for line in text.splitlines()]

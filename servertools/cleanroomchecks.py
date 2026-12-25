@@ -163,15 +163,15 @@ def _listed():
     """What lsblk lists: every disk, part of a disk and mapping, each as a dict with the disk below it as pkname. A Failed if it cannot be asked."""
     argv = ["lsblk", "-J", "-l", "-p", "-o", "PATH,TYPE,PKNAME,FSTYPE,LABEL,MODEL,SERIAL"]
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
-        rows = json.loads(done.stdout)["blockdevices"] if done.returncode == 0 else None
+        done = subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, check=False)      # a stick's label may be no text
     except OSError as error:
         raise Failed(f"lsblk: {error.strerror}") from None
+    if done.returncode != 0:
+        raise Failed(f"lsblk: {last_line(done.stderr).removeprefix('lsblk: ')}")
+    try:
+        return json.loads(done.stdout)["blockdevices"]
     except (ValueError, KeyError):
-        rows = None
-    if rows is None:
-        raise Failed(f"lsblk: {last_line(done.stderr)}")
-    return rows
+        raise Failed("lsblk: its answer cannot be read") from None
 
 
 def find_drives(code):
@@ -277,12 +277,11 @@ def _drive(code):
 
 
 def jobs_of(card):
-    """The jobs that run or wait in card's folder; a Failed if it cannot be read."""
+    """The jobs that run or wait in card's folder; a Failed if it cannot be read, in card's own words, which say the way out."""
     try:
         return looking(Folder(at(card)), time.time())["jobs"]
     except CardError as error:
-        words = error.message[len("card: "):].replace(str(at("/")).rstrip("/"), "")
-        raise Failed(words.partition(":")[0]) from None
+        raise Failed(error.message[len("card: "):].replace(str(at("/")).rstrip("/"), "")) from None
 
 
 def _jobs(card):

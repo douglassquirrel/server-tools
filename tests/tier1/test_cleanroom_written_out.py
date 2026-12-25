@@ -6,8 +6,6 @@ import pytest
 
 from servertools import cleanroomsteps
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 class Libc:
     """The C library, whose syncfs answers as it is told; it keeps which folder it was asked for."""
@@ -40,14 +38,12 @@ def is_closed(fd):
     return False
 
 
-@waiting
 def test_the_kernel_is_asked_for_the_filesystem_at_this_place(tmp_path, libc):
     asked = libc(0)
     cleanroomsteps.syncfs(tmp_path)
     assert asked.asked == [tmp_path.stat().st_ino] and is_closed(asked.fd)
 
 
-@waiting
 def test_what_the_kernel_says_did_not_get_there_is_an_error(tmp_path, libc):
     asked = libc(-1, 5)
     with pytest.raises(OSError) as failed:
@@ -55,7 +51,6 @@ def test_what_the_kernel_says_did_not_get_there_is_an_error(tmp_path, libc):
     assert (failed.value.errno, failed.value.strerror) == (5, "Input/output error") and is_closed(asked.fd)
 
 
-@waiting
 def test_a_file_is_on_the_drive_itself_before_it_has_its_name(tmp_path, monkeypatch):
     (tmp_path / "log").mkdir()
     new, path = tmp_path / "log/pair.new", tmp_path / "pair"

@@ -18,7 +18,7 @@ from test_cleanroom_open import (  # noqa: F401
 )
 
 STATE = "data/work/card-queue/state.json"
-CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", f"sync -f {PLACE}", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
+CLOSING = [f"syncfs {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", f"syncfs {PLACE}", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
           "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"]
 
@@ -221,7 +221,7 @@ def test_what_was_written_to_the_machines_disks_is_listed(private, capfd):
 
 # Not closed
 
-@pytest.mark.parametrize("call, where", [(CLOSING[0], "open"), (CLOSING[1], "open"), (CLOSING[5], "open"), (CLOSING[6], "unlocked")])
+@pytest.mark.parametrize("call, where", [(CLOSING[1], "open"), (CLOSING[2], "open"), (CLOSING[6], "open"), (CLOSING[7], "unlocked")])
 def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(private, capfd, call, where):
     (private.folder / "fails-once").write_text(call, encoding="utf-8")
     _, err = close(capfd, left=4)
@@ -237,7 +237,7 @@ def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, 
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
     (private.folder / "fails").write_text("cryptsetup close\n", encoding="utf-8")
     lines, err = close(capfd, left=1)
-    assert calls(private) == [CLOSING[0], CLOSING[1], "umount -l /data/work", f"umount -l {LOWER}", f"umount -l {PLACE}", "cryptsetup close c07", "cryptsetup status c07"]
+    assert calls(private) == [CLOSING[1], CLOSING[2], "umount -l /data/work", f"umount -l {LOWER}", f"umount -l {PLACE}", "cryptsetup close c07", "cryptsetup status c07"]
     assert lines[0] == "c07 was pulled out while it was open: what was written in its last moments may be lost"
     assert lines[-1] == "c07 is let go, but it is still unlocked until the restart. Restart the machine now, before anything else: sudo reboot; then open c07 again and look at its files" and err == ""
 
@@ -335,7 +335,7 @@ def test_one_that_is_mounted_and_another_that_is_only_unlocked_are_both_closed(p
 def test_closed_again_after_a_failed_lock_the_leak_check_is_made(private, capfd):
     private.write("data/work/stray.txt", "x")
     os.utime(private.root / "run/miao/opened", (5, 5))
-    (private.folder / "fails-once").write_text(CLOSING[6], encoding="utf-8")
+    (private.folder / "fails-once").write_text(CLOSING[7], encoding="utf-8")
     close(capfd, left=4)
     lines, _ = close(capfd, left=1)
     assert "leak check: NOT OK: written to the machine's own disks while c07 was open:" in lines and lines[-1] == CLOSED[-1]

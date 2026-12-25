@@ -23,8 +23,9 @@ class Quiet:
     def __init__(self, code, more="", after=None):
         """after: what may be done once the machine was switched off and on again."""
         self.code = code
-        self.words = ("cleanroom: this has taken over a minute: the drive may not be answering. I go on waiting. If nothing comes for some minutes, switch the machine off and on again: "
+        self.usual = ("cleanroom: this has taken over a minute: the drive may not be answering. I go on waiting. If nothing comes for some minutes, switch the machine off and on again: "
                       f"nothing of the session stays on it, and {after or f'{code} opens again as before'}{more}")
+        self.words = self.usual
         self.screen = sys.stdout            # kept from the beginning: close hides card's own words by putting another in its place
         self.done, self.ended = threading.Event(), False
         self.watcher = threading.Thread(target=self._watch, daemon=True)
@@ -43,18 +44,27 @@ class Quiet:
         """A step was done: the next has its own minute."""
         self.done.set()
 
+    def _say_from_now(self, words):
+        self.words = words
+        self.heard()
+
+    def until_written_out(self):
+        """From now on, until a `writing` has ended: what was written may still wait in memory. Writing it out may take minutes and be well, and whoever switched off before would lose it."""
+        self._say_from_now(f"cleanroom: this has taken over a minute: not all that was written may be on {self.code} yet, and a slow drive takes long: do not switch the machine off, and do not unplug it. "
+                           "If nothing comes for an hour, it does not answer: switch the machine off then, and look at its files when it is open again")
+
     @contextlib.contextmanager
     def writing(self):
-        """Around a step that writes out what waits in memory. It may take minutes and be well, and whoever switched off then would lose it."""
-        before = self.words
-        self.words = (f"cleanroom: this has taken over a minute: {self.code} is still being written out, which takes long on a slow drive: do not switch the machine off, and do not unplug it. "
-                      "If nothing comes for an hour, it does not answer: switch the machine off then, and look at its files when it is open again")
-        self.heard()
+        """Around the step that writes out what waits in memory."""
+        self.until_written_out()
         try:
             yield
         finally:
-            self.words = before
-            self.heard()
+            self._say_from_now(self.usual)
+
+    def is_gone(self):
+        """From now on: the drive was pulled out, so nothing is to be waited for on it."""
+        self._say_from_now(f"cleanroom: this has taken over a minute: {self.code} is there no more, and what is left to do goes on: wait for the last line")
 
     def _watch(self):
         said = False

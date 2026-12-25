@@ -39,7 +39,8 @@ exit codes:
   2  bad arguments
   3  refused, not opened, or not closed: all is as it was; status: a drive is only half open, was pulled out, or somebody opened it by hand under another name
   4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again
-  5  open: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says"""
+  5  open: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says
+  6  a fault in cleanroom itself: do not unplug anything, and ask cleanroom status what is open"""
 
 
 def say(line):
@@ -233,3 +234,5 @@ def main(argv):
             return args.work(args)
     except Failed as failed:
         return fail(f"{str(failed).partition('; nothing was changed')[0]}; nothing was changed", 3)
+    except Exception as error:  # noqa: BLE001 (a traceback ends with 1, which says that the drive is closed, or open)
+        return fail(f"{cleanroomsteps.in_plain_words(error)}: do not unplug anything: sudo ./cleanroom status says what is open; if that fails too, shut the machine down: once it is off, every drive is locked", 6)

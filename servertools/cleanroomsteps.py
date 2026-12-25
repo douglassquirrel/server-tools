@@ -1,5 +1,6 @@
 """The steps by which cleanroom opens and closes a private drive: the programs, the logs, the disks and the marks. PLAN.md, Settled 183."""
 import contextlib
+import ctypes
 import json
 import os
 import shutil
@@ -103,9 +104,28 @@ def mount(code, place, options="nosuid,nodev"):
     run("mount", "-o", options, f"/dev/mapper/{code}", str(at(place)))
 
 
+def c_library():
+    return ctypes.CDLL(None, use_errno=True)
+
+
+def syncfs(place):
+    """Have the kernel write out all that waits for the filesystem mounted at place; an OSError if some of it did not get there. Asked of the kernel itself: a program such as sync may not pass its answer on."""
+    fd = os.open(place, os.O_RDONLY)
+    try:
+        if c_library().syncfs(fd) != 0:
+            number = ctypes.get_errno()
+            raise OSError(number, os.strerror(number))
+    finally:
+        os.close(fd)
+
+
 def write_out(place):
     """Wait until all that was written is on the drive itself; a Failed if some of it did not get there. Unmounting says nothing of that: the kernel lets go of a drive that failed, or is gone, without a word."""
-    run("sync", "-f", str(at(place)))
+    try:
+        with holding_stops():
+            syncfs(at(place))
+    except OSError as error:
+        raise Failed(error.strerror) from None
 
 
 def umount(place):
@@ -144,14 +164,18 @@ def flush(path):
         os.close(fd)
 
 
+def keep_whole(path, text, new):
+    """Write a file of a drive, whole or not at all, and on the drive itself before we go on: a drive may be pulled out the next moment. new: where it is written first, on the same drive. An OSError if it cannot be."""
+    new.write_text(text, encoding="utf-8")
+    flush(new)
+    os.replace(new, path)
+    flush(path.parent)
+
+
 def keep_name(code, folder):
-    """Write the drive's name in cleanroom's folder, whole or not at all, and on the drive itself before we go on: a drive pulled out soon after was refused from then on."""
-    new = folder / "code.new"
+    """Write the drive's name in cleanroom's folder. One that was not kept whole had its drive refused from then on."""
     try:
-        new.write_text(f"{code}\n", encoding="utf-8")
-        flush(new)
-        os.replace(new, folder / "code")
-        flush(folder)
+        keep_whole(folder / "code", f"{code}\n", folder / "code.new")
         flush(folder.parent)
     except OSError as error:
         raise Failed(f"the drive's name cannot be written on it: {error.strerror}") from None

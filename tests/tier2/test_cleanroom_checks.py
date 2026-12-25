@@ -229,7 +229,7 @@ def test_a_job_that_a_power_cut_ended_is_no_hindrance(box, capfd):
 
 def test_a_queue_that_cannot_be_read_is_not_taken_for_empty(box, capfd):
     box.write("data/work/card-queue/state.json", "{")
-    refused_for(capfd, "the card's jobs: /data/work/card-queue/state.json cannot be read (expected none)")
+    refused_for(capfd, "the card's jobs: /data/work/card-queue/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost) (expected none)")
 
 
 def test_a_program_that_writes_on_the_work_disk_is_named(box, capfd):

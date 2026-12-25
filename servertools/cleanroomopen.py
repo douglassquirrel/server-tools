@@ -94,9 +94,13 @@ class _Opening:
             raise Failed(f"{code} carries a mark that cannot be read ({failed}): a drive that may be a backup is not opened; ask whoever made it") from None
         if pair is None:
             return
-        if pair.backup != code:
+        if pair == cleanroombackup.CUT_OFF:
+            if not self.lost:
+                raise Failed(f"{code} carries an empty backup mark: a first backup onto it was cut off: open its main drive instead, and run that backup again with --adopt "
+                             f"(if the main drive is lost or broken: cleanroom open {code} --the-main-drive-is-lost)")
+        elif pair.backup != code:
             raise Failed(f"{code} carries the backup mark of another pair, {pair.main} and {pair.backup}: it is not opened; ask whoever made it")
-        if not self.lost:
+        elif not self.lost:
             raise Failed(f"{code} is the backup of {pair.main}: open {pair.main}, the main drive, instead (if the main drive is lost or broken: cleanroom open {code} --the-main-drive-is-lost)")
         self.was_backup = pair
 
@@ -105,7 +109,7 @@ class _Opening:
         pair = self.was_backup
         cleanroomsteps.write(f"{self.held}/was-a-backup", cleanroombackup.mark_text(*pair))
         cleanroomsteps.at(f"{self.place}/{cleanroombackup.MARK}").unlink()
-        self.say(f"{self.code} was the backup of {pair.main} and is the main drive now: it needs a backup of its own (cleanroom backup {self.code} NEWCODE --adopt)")
+        self.say(f"{self.code} was the backup of {pair.main or 'another drive'} and is the main drive now: it needs a backup of its own (cleanroom backup {self.code} NEWCODE --adopt)")
 
     def _stop(self):
         running = cleanroomsteps.running_programs()

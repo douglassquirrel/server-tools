@@ -9,6 +9,7 @@ from test_cleanroom_open import calls, ready  # noqa: F401
 from servertools import card, cleanroomclose, cleanroomsteps
 
 WAITS = "this has taken over a minute: the drive may not be answering."
+NOT_YET = "this has taken over a minute: not all that was written may be on c07 yet"          # until all is written out
 
 
 @pytest.fixture
@@ -18,10 +19,10 @@ def slow(private, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomquiet, "LIMIT", 0.01)
     said = threading.Event()
     put = cleanroomquiet.put
-    monkeypatch.setattr(cleanroomquiet, "put", lambda words, screen: (put(words, screen), said.set() if WAITS in words else None))
+    monkeypatch.setattr(cleanroomquiet, "put", lambda words, screen: (put(words, screen), said.set() if private.said_in in words else None))
 
-    def stand_still(module, name):
-        work = getattr(module, name)
+    def stand_still(module, name, words=WAITS):
+        private.said_in, work = words, getattr(module, name)
         monkeypatch.setattr(module, name, lambda *args, **more: (said.wait(10), work(*args, **more))[-1])   # it says so once: a later call finds it said
     private.stand_still = stand_still
     return private
@@ -31,14 +32,14 @@ def test_a_step_that_stands_still_is_said_and_the_drive_is_closed_all_the_same(s
     slow.stand_still(cleanroomsteps, "log_to")
     lines, err = close(capfd)
     assert any(line.startswith(WAITS) for line in lines)
-    assert (err, calls(slow), [line for line in lines if not line.startswith(WAITS)]) == ("", CLOSING, CLOSED)
+    assert (err, calls(slow), [line for line in lines if not line.startswith((WAITS, NOT_YET))]) == ("", CLOSING, CLOSED)
 
 
 def test_it_is_said_too_while_card_is_asked_whose_own_words_are_hidden(slow, capfd):
     queue(slow, job(8, "waiting"))
-    slow.stand_still(card, "main")
+    slow.stand_still(card, "main", NOT_YET)
     lines, err = close(capfd, "--stop-now")
-    assert lines[0].startswith(WAITS) and err == "" and calls(slow) == CLOSING
+    assert lines[0].startswith(NOT_YET) and err == "" and calls(slow) == CLOSING
     assert "job 8 (film) was waiting, and is taken off the queue" in lines
 
 

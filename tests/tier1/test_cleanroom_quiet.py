@@ -121,5 +121,5 @@ def test_while_the_drive_is_written_out_nobody_is_told_to_switch_off_at_once(qui
             assert screen.shown.acquire(timeout=10)
         assert screen.shown.acquire(timeout=10)
     assert screen.getvalue().splitlines()[-1] + "\n" == LINE
-    assert ("cleanroom: this has taken over a minute: c07 is still being written out, which takes long on a slow drive: do not switch the machine off, and do not unplug it. "
+    assert ("cleanroom: this has taken over a minute: not all that was written may be on c07 yet, and a slow drive takes long: do not switch the machine off, and do not unplug it. "
             "If nothing comes for an hour, it does not answer: switch the machine off then, and look at its files when it is open again\n") in screen.getvalue()

@@ -1,6 +1,7 @@
 """cleanroom close: a private drive closed in one of three ways, so that nothing runs on it, its logs are whole, and it is locked before anyone is told to unplug it. What is mounted from the
 drive is read from the machine, never from notes of ours, so a session that went badly can be closed too. PLAN.md, Settled 183."""
 import contextlib
+import fcntl
 import io
 from time import sleep, time
 
@@ -22,6 +23,7 @@ CLOSING = f"{cleanroomsteps.MARKS}/closing"     # programs that know of cleanroo
 MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
 LISTED = 20                                     # files of the machine's that are named when the session changed them
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
+LOCK_TRIES = 10                                 # seconds for which card's lock is waited for where no stop is heard; card itself holds it for a moment
 WELL, UNSURE, GONE = "closed", "closed, but not all is known to be well", "pulled out"      # how the closing of one drive ended
 
 
@@ -109,6 +111,19 @@ class _Closing:
             self._not_written(error)
             return None
 
+    def _card_can_be_asked(self):
+        """Whether card's lock is free within some seconds. A card process that stands still (paused by hand, say) may hold it for good, and card waits for it without end: where stops are ignored nothing would end that wait."""
+        for _ in range(LOCK_TRIES):
+            try:
+                with open(at(self.card) / "lock", "rb") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                sleep(1)
+            except OSError:
+                return True              # not the lock that is in the way: card says itself what is wrong
+        return False
+
     def _ask_to_stop(self, job):
         """Have card stop a job, or take it off its queue, without waiting for that; whether it could be asked."""
         try:
@@ -130,7 +145,7 @@ class _Closing:
         """The reservation is kept on the drive: the next session must not begin with it."""
         if self.held_card:
             self.held_card = False
-            if self._ask_card("release") != 0:
+            if not self._card_can_be_asked() or self._ask_card("release") != 0:
                 self.say(f"the card is still reserved on {self.code}, for 24 hours at most: card release frees it")
 
     def drop_waiting(self):
@@ -211,13 +226,15 @@ class _Closing:
     # Closed
 
     def shut(self):
-        """Stop our own programs, move the log off the drive, write all out, unmount and lock it; a _PulledOut if it is gone by then."""
+        """Write all out, stop our own programs, move the log off the drive, write out what came since, unmount and lock it; a _PulledOut if it is gone by then."""
+        self._write_out()                # first: the steps after it may take minutes, and whoever switched the machine off meanwhile would lose the work
         self.let_card_go()
         self._stop_our_own()
         self._changed()
         self._write_out()
-        for where in reversed(self.mounted[1:]):
-            cleanroomsteps.umount(where)
+        while len(self.mounted) > 1:
+            cleanroomsteps.umount(self.mounted[-1])
+            self.mounted.pop()           # at once: under the overlay is the machine's own /data/work, which `let_go` must not take away
             self.heard()
         cleanroomsteps.umount(self.place)
         self.mounted = []
@@ -233,6 +250,8 @@ class _Closing:
         except Failed as failed:
             if self.gone():
                 raise _PulledOut from None
+            if self.unwritten:
+                return
             self.unwritten = True
             self.say(f"NOT all that was written reached {self.code} ({failed}): look at its files when it is open again")
 
@@ -296,6 +315,7 @@ def marks_away():
 
 def _pulled_out(closing):
     ignore_stops()                       # it is locked as far as it can be, whatever comes
+    closing.quiet.is_gone()
     code = closing.code
     if cleanroomchecks.find_drives(code):
         closing.say(f"{code} was pulled out while it was open, and put back in: nothing that was written after that is on it, and what was written just before may be lost")
@@ -329,11 +349,13 @@ def _close_one(code, place, way, say):
         _lock_only(code)
         return WELL
     with cleanroomquiet.Quiet(code) as quiet:
+        quiet.until_written_out()
         closing = _Closing(code, place, say, quiet)
         try:
             there = cleanroomchecks.is_there(code)
         except Failed as failed:
-            raise StaysOpen(f"{code} stays open: {failed}") from None
+            there = True
+            closing.say(f"whether {code} is still plugged in cannot be told ({failed}): it is closed as if it were")
         try:
             if not there:
                 raise _PulledOut

@@ -163,9 +163,10 @@ class _Run:
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
 
     def copy(self):
-        """Copy, write all of it out to the backup, compare; the names that still differ afterwards. Written out first: rsync does not wait for the drive, and what is compared just after it is read from memory."""
+        """Copy, write all of it out to the backup, compare; the names that still differ afterwards. By content (-c), as it is compared: a file that a failed write left wrong at the right size and time would never be mended.
+        Written out first: rsync does not wait for the drive, and what is compared just after it is read from memory."""
         self.say(f"copying {self.main} onto {self.backup} ...")
-        _rsync("-aHAX", source=MAIN_AT, target=COPY_AT)
+        _rsync("-aHAXc", source=MAIN_AT, target=COPY_AT)
         self.say(f"writing it out to {self.backup}: this may take some minutes")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
@@ -173,8 +174,19 @@ class _Run:
         left = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
         names = [*left.new, *left.changed, *left.deleted, *left.touched]
         if self.how == "adopt" and not names:
-            cleanroomsteps.write(f"{COPY_AT}/{MARK}", cleanroombackup.mark_text(self.main, self.backup))
+            self._mark()
         return names
+
+    def _mark(self):
+        """Mark the drive as the backup, on the drive itself before the two are called the same. It is written first in the log's folder, which is not copied, compared or counted."""
+        try:
+            cleanroomsteps.keep_whole(at(f"{COPY_AT}/{MARK}"), cleanroombackup.mark_text(self.main, self.backup), at(f"{COPY_AT}/{LOG}/pair.new"))
+        except OSError as error:
+            raise Failed(f"the mark cannot be written on {self.backup}: {error.strerror}") from None
+
+    def again(self):
+        """How this run is asked for once more."""
+        return f"run cleanroom backup {self.main} {self.backup}{' --adopt' if self.adopt else ''} again"
 
     def write_record(self, result):
         """Keep the record of the run on the backup; it is not copied, and never over another."""
@@ -251,7 +263,7 @@ def _backed_up(main, backup, adopt, allow, say, settings):
         why = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
         if not copying:
             raise _not_done(run, why) from error
-        raise Stopped(f"{why}{_end_anyway(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and run cleanroom backup {main} {backup} again", 4) from error
+        raise Stopped(f"{why}{_end_anyway(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
     return _ended(run, names, after)
 
 
@@ -263,7 +275,7 @@ def _ended(run, names, after):
     if same:
         say("copied, and compared: the two are the same")
     else:
-        say(f"NOT the same after the copy: {', '.join(names)}: run cleanroom backup {main} {backup} again after the restart")
+        say(f"NOT the same after the copy: {', '.join(names)}: {run.again()} after the restart")
     try:
         with cleanroomquiet.Quiet(backup, after=after) as quiet:
             run.write_record(result)

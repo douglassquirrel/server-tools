@@ -30,7 +30,6 @@ from test_cleanroom_stops import stop, unlocked
 
 from servertools import cleanroomclose, cleanroomquiet, cleanroomsteps
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 SYNCFS = f"syncfs {PLACE}"
 OVER_A_MINUTE = "this has taken over a minute: "
 NOT_OFF = (f"{OVER_A_MINUTE}not all that was written may be on c07 yet, and a slow drive takes long: do not switch the machine off, and do not unplug it. "
@@ -69,14 +68,12 @@ def waits(lines):
     return [line for line in lines if line.startswith(OVER_A_MINUTE)]
 
 
-@waiting
 def test_all_is_written_out_before_anything_else_is_done_and_once_more_before_the_unmounting(private, capfd):  # noqa: F811
     close(capfd)
     did = calls(private)
     assert did[0] == SYNCFS and did.count(SYNCFS) == 2 and did[did.index("umount /data/work") - 1] == SYNCFS
 
 
-@waiting
 @pytest.mark.parametrize("step", ["stop_services", "write_out"])
 def test_until_all_is_written_out_a_long_step_says_not_to_switch_off(slow, capfd, step):
     slow.stand_still(cleanroomsteps, step)
@@ -84,14 +81,12 @@ def test_until_all_is_written_out_a_long_step_says_not_to_switch_off(slow, capfd
     assert err == "" and waits(lines) == [NOT_OFF]
 
 
-@waiting
 def test_once_all_is_written_out_a_long_look_at_the_files_may_be_ended_by_switching_off(slow, capfd):
     slow.stand_still(cleanroomsteps, "changed_in_session")
     lines, _ = close(capfd)
     assert [line.startswith(OFF) for line in waits(lines)] == [True] and calls(slow)[0] == SYNCFS
 
 
-@waiting
 def test_what_did_not_reach_the_drive_is_said_once(private, capfd):  # noqa: F811
     (private.folder / "fails").write_text(f"{SYNCFS}\n", encoding="utf-8")
     lines, err = close(capfd, left=1)
@@ -99,7 +94,6 @@ def test_what_did_not_reach_the_drive_is_said_once(private, capfd):  # noqa: F81
     assert [line for line in lines if line.startswith("NOT all")] == ["NOT all that was written reached c07 (Input/output error): look at its files when it is open again"]
 
 
-@waiting
 def test_of_a_drive_that_was_pulled_out_a_long_look_says_nothing_of_unplugging_or_of_opening_it_as_before(slow, capfd):
     slow.drives()
     slow.stand_still(cleanroomclose.leakcheck, "written_since")
@@ -109,7 +103,6 @@ def test_of_a_drive_that_was_pulled_out_a_long_look_says_nothing_of_unplugging_o
 
 # 2. The copy goes by content, as the comparing does
 
-@waiting
 def test_a_file_that_differs_only_in_its_content_is_copied_too(pair, capfd):  # noqa: F811
     """rsync passes over a file of the same size and time unless it is told to look at the content (-c): a block that a failed write left wrong was found by the comparing each time, and never mended."""
     backed_up(capfd)
@@ -127,7 +120,6 @@ def new_backup(pair, mark=None):  # noqa: F811
     pair.answers = ["c07 c08"]
 
 
-@waiting
 def test_the_mark_is_on_the_drive_itself_before_the_two_are_called_the_same(pair, capfd, monkeypatch):  # noqa: F811
     new_backup(pair)
     flushed, real = [], cleanroomsteps.flush
@@ -136,7 +128,6 @@ def test_the_mark_is_on_the_drive_itself_before_the_two_are_called_the_same(pair
     assert flushed == [(f"/{COPY}/.cleanroom-backup-log/pair.new", False), (f"/{COPY}", False)] and pair.read(MARK) == "MAIN=c07 BACKUP=c08\n"
 
 
-@waiting
 def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, monkeypatch):  # noqa: F811
     new_backup(pair)
 
@@ -148,7 +139,6 @@ def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, mo
     assert err.startswith("cleanroom: the mark cannot be written on c08: No space left on device; the copy stopped half way")
 
 
-@waiting
 @pytest.mark.parametrize("mark", ["", "\n"])
 def test_an_empty_mark_counts_as_none_for_adopt(pair, capfd, mark):  # noqa: F811
     new_backup(pair, mark)
@@ -156,13 +146,11 @@ def test_an_empty_mark_counts_as_none_for_adopt(pair, capfd, mark):  # noqa: F81
     assert err == "" and "copied, and compared: the two are the same" in lines and pair.read(MARK) == "MAIN=c07 BACKUP=c08\n"
 
 
-@waiting
 def test_an_empty_mark_without_adopt_is_refused_as_no_mark_is(pair, capfd):  # noqa: F811
     pair.write(MARK, "")
     refused(pair, capfd, "c08 has no backup mark, so it is not known to be the backup of c07: if it is, give --adopt")
 
 
-@waiting
 def test_a_drive_with_an_empty_mark_is_never_copied_from(pair, capfd):  # noqa: F811
     """It is a backup whose first run was cut off: copied onto its main drive, it could put older files over newer ones."""
     new_backup(pair)
@@ -170,14 +158,12 @@ def test_a_drive_with_an_empty_mark_is_never_copied_from(pair, capfd):  # noqa: 
     refused(pair, capfd, "c07 carries an empty backup mark: a first backup onto it was cut off, so it cannot be copied from", args=("--adopt",))
 
 
-@waiting
 def test_open_refuses_a_drive_with_an_empty_mark_and_says_the_ways_on(ready, capfd):  # noqa: F811
     a_drive_with(ready, "c08", "")
     refused_backup(ready, capfd, "c08", "c08 carries an empty backup mark: a first backup onto it was cut off: open its main drive instead, and run that backup again with --adopt "
                                         "(if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost)")
 
 
-@waiting
 def test_a_drive_with_an_empty_mark_can_be_opened_when_the_main_drive_is_lost(ready, capfd):  # noqa: F811
     a_drive_with(ready, "c08", "")
     capfd.readouterr()
@@ -186,7 +172,6 @@ def test_a_drive_with_an_empty_mark_can_be_opened_when_the_main_drive_is_lost(re
     assert not (ready.root / "mnt/client/c08/.cleanroom-pair").exists() and (ready.root / "mnt/client/c08/cleanroom/was-a-backup").exists()
 
 
-@waiting
 def test_run_it_again_says_adopt_where_it_was_given(pair, capfd):  # noqa: F811
     new_backup(pair)
     (pair.folder / "rsync-dry-2").write_text(">fc.t...... changed.txt\n", encoding="utf-8")
@@ -194,7 +179,6 @@ def test_run_it_again_says_adopt_where_it_was_given(pair, capfd):  # noqa: F811
     assert f"NOT the same after the copy: changed.txt: {AGAIN} after the restart" in lines
 
 
-@waiting
 def test_run_it_again_says_adopt_also_after_a_copy_that_stopped_half_way(pair, capfd):  # noqa: F811
     new_backup(pair)
     (pair.folder / "fails").write_text("rsync -aHAXc --delete\nrsync -aHAX --delete\n", encoding="utf-8")
@@ -204,7 +188,6 @@ def test_run_it_again_says_adopt_also_after_a_copy_that_stopped_half_way(pair, c
 
 # 4. What lsblk says keeps no drive open
 
-@waiting
 def test_a_stick_whose_label_is_no_text_keeps_no_drive_open(private, capfd):  # noqa: F811
     private.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "M@ller", "fstype": "vfat"})
     path = private.folder / "lsblk.json"
@@ -212,7 +195,6 @@ def test_a_stick_whose_label_is_no_text_keeps_no_drive_open(private, capfd):  # 
     assert close(capfd) == (CLOSED, "")
 
 
-@waiting
 def test_an_lsblk_that_fails_each_time_does_not_refuse_the_closing_and_forbids_the_unplugging(private, capfd):  # noqa: F811
     (private.folder / "lsblk-fails").touch()
     lines, err = close(capfd, left=3)
@@ -223,7 +205,6 @@ def test_an_lsblk_that_fails_each_time_does_not_refuse_the_closing_and_forbids_t
 
 # 5. A queue of card's that cannot be read: the way out is said
 
-@waiting
 @pytest.mark.parametrize("way", [(), ("--when-done",), ("--stop-now",)])
 def test_a_queue_that_cannot_be_read_says_the_way_out_and_the_drive_can_then_be_closed(private, capfd, way):  # noqa: F811
     private.write(STATE, "{")
@@ -239,7 +220,6 @@ def test_a_queue_that_cannot_be_read_says_the_way_out_and_the_drive_can_then_be_
 FAULT = "a fault in cleanroom itself (ValueError: odd): do not unplug anything: sudo ./cleanroom status says what is open; if that fails too, shut the machine down: once it is off, every drive is locked"
 
 
-@waiting
 @pytest.mark.parametrize("args, name", [(("close",), "servertools.cleanroomclose._close_all"), (("status",), "servertools.cleanroomchecks.all_open"), (("open", "c07", "--dry-run"), "servertools.cleanroom._look")])
 def test_a_fault_that_nobody_expected_has_an_exit_code_of_its_own_and_no_traceback(box, capfd, monkeypatch, args, name):  # noqa: F811
     monkeypatch.setattr(name, odd)
@@ -248,13 +228,11 @@ def test_a_fault_that_nobody_expected_has_an_exit_code_of_its_own_and_no_traceba
     assert capfd.readouterr() == ("", f"cleanroom: {FAULT}\n")
 
 
-@waiting
 def test_the_help_names_the_exit_code_for_it(capfd):
     assert cleanroom("--help") == 0
     assert "\n  6  a fault in cleanroom itself: do not unplug anything, and ask cleanroom status what is open\n" in capfd.readouterr().out
 
 
-@waiting
 def test_a_mount_point_whose_name_is_no_text_is_in_nobodys_way(private, capfd):  # noqa: F811
     path = private.root / "proc/mounts"
     path.write_bytes(path.read_bytes() + b"/dev/sdz1 /media/M\xfcller vfat rw 0 0\n")
@@ -264,7 +242,6 @@ def test_a_mount_point_whose_name_is_no_text_is_in_nobodys_way(private, capfd): 
 
 # Two to improve: a wait that no stop ended, and the machine's own disk
 
-@waiting
 def test_a_card_process_that_stands_still_with_cards_lock_does_not_hold_cleanroom_for_ever(private, capfd, monkeypatch):  # noqa: F811
     """Paused with Ctrl-Z just then, say. The timer ends the old code's endless wait; it must not be what ends this one."""
     queue(private, job(7, "running"))
@@ -290,7 +267,6 @@ def test_a_card_process_that_stands_still_with_cards_lock_does_not_hold_cleanroo
     assert json.loads(private.read(STATE))["reservation"] is not None
 
 
-@waiting
 def test_a_drive_that_is_pulled_out_as_the_last_place_is_unmounted_leaves_the_machines_own_disk_alone(private, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.umount
 
