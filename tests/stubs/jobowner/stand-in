@@ -1,7 +1,7 @@
 #!/bin/sh
 # Stand-in for chown, systemd-run, systemctl, runuser, id and stat (each a link to this file, on PATH only in test_server_job_owner.py and test_server_job_root.py): what it was called with goes to $JOBOWNER_LOG, a line each. It changes nothing.
 # systemctl says that the unit runs if $JOBOWNER_RUNS is set (in an account's own manager alone if it is "own"; another word than 1 is the state that it says), else that none does; it fails at a stop if $JOBOWNER_STOP_FAILS is set, and at a show it gives
-# the file $JOBOWNER_SHOWN. id says root, or the number $JOBOWNER_UID, and knows no account called UNKNOWN. stat says whose a folder is: $JOBOWNER_JOBS for the folder of the runs, $JOBOWNER_TOP for the project's (miao for both if not said).
+# the file $JOBOWNER_SHOWN. id says root, or the number $JOBOWNER_UID, and knows no account called UNKNOWN. stat says whose a folder is: $JOBOWNER_JOBS for the folder of the runs, $JOBOWNER_TOP for the project's (miao for both if not said), $JOBOWNER_WORK for the one that holds the projects (root).
 # runuser -u USER -- COMMAND runs the command, or does nothing if $JOBOWNER_NO_ACCOUNT is set.
 name=${0##*/}; echo "$name $*" >> "$JOBOWNER_LOG"
 runs=${JOBOWNER_RUNS:-}
@@ -20,7 +20,7 @@ case $name in
       *stop*) if [ -n "${JOBOWNER_STOP_FAILS:-}" ]; then echo "Job canceled." >&2; exit 1; fi ;;
     esac ;;
   id) case "$*" in -u) echo "${JOBOWNER_UID:-0}" ;; *UNKNOWN*) echo "id: 'UNKNOWN': no such user" >&2; exit 1 ;; *) echo root ;; esac ;;
-  stat) for last in "$@"; do :; done; case $last in */jobs) echo "${JOBOWNER_JOBS:-miao}" ;; *) echo "${JOBOWNER_TOP:-miao}" ;; esac ;;
+  stat) for last in "$@"; do :; done; case $last in */jobs) echo "${JOBOWNER_JOBS:-miao}" ;; */work) echo "${JOBOWNER_WORK:-root}" ;; *) echo "${JOBOWNER_TOP:-miao}" ;; esac ;;
   runuser) [ -n "${JOBOWNER_NO_ACCOUNT:-}" ] && exit 0; shift 3; exec "$@" ;;
 esac
 exit 0
