@@ -66,7 +66,7 @@ def _look(args, settings):
     now = cleanroomchecks.open_now(machine)
     if now:
         raise Failed(f"{now[0]} is open at {now[1]}: close it first: sudo cleanroom close")
-    checks = cleanroomchecks.look(args.code, settings, machine, args.network_open)
+    checks = cleanroomchecks.look(args.code, settings, machine, args.network_open, args.pages_stopped)
     words, well = serverreport.total(f"open {args.code}", checks)
     for line in (*map(serverreport.line, checks), words):
         say(line)

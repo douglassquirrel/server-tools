@@ -142,6 +142,3 @@ def test_what_came_into_it_after_the_look_is_found_before_the_overlay_and_all_is
     monkeypatch.setattr(cleanroomsteps, "make_work", late)
     not_opened(ready_named, capfd, f"a folder that must be empty on the machine's own disk is not: {PRIVATE} holds something")
     assert not any("overlay" in call for call in calls(ready_named)) and calls(ready_named)[-1] == "cryptsetup close c07"
-
-
-pytestmark = pytest.mark.xfail(reason="waiting for the code")

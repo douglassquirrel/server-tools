@@ -133,7 +133,7 @@ def why_no_yes(drive, known):
     if _another_number(drive):
         return "the disk itself gives another serial number than the USB device: it is in a dock or a case"
     private = [name for name in (volume.removesuffix(ENCRYPTED) for volume in drive.volumes) if PRIVATE.fullmatch(name)]
-    return f"a volume on it is named {private[0]}, as a private drive or a backup is" if private else None
+    return f"a volume on it is named {private[0]}, as a private drive or a backup is" if private else drive.unread
 
 
 def why_not_known(drive, times, listed, no_list):
@@ -150,7 +150,7 @@ def why_not_known(drive, times, listed, no_list):
     if known is None:
         return "its serial number is not in the list"
     if known.size not in (None, size_words(drive)):
-        return f"the list says {known.size}: another disk is in it"
+        return f"this one has {size_words(drive)}, the list says {known.size}: another disk is in it, or the list is wrong"
     return why_no_yes(drive, known) if known.erase else None
 
 
@@ -173,6 +173,11 @@ def _heading(count):
     return f"which-drive: {count} external drives are plugged in: before anything is erased, take out all but the one that is meant"
 
 
+def _not_known():
+    """Why the disk's own serial number is not known on this machine."""
+    return f"not known: {'a Mac does not show it' if sys.platform == 'darwin' else 'Linux did not read it'}"
+
+
 def report(drives, listed, no_list):
     """Say what each drive is; whether every one of them is known."""
     print(_heading(len(drives)))
@@ -183,7 +188,7 @@ def report(drives, listed, no_list):
         all_known = all_known and not why
         print(f"\n{drive.disk}: {drive.maker or 'maker not known'}, {size_words(drive)}")
         print(f"  serial number of the USB device: {drive.serial or 'none'}")
-        print(f"  serial number of the disk itself: {'a Mac does not show it' if drive.own is None else drive.own or 'it gives none'}")
+        print(f"  serial number of the disk itself: {_not_known() if drive.own is None else drive.own or 'it gives none'}")
         print(f"  partitions: {drive.scheme}; volumes: {', '.join(drive.volumes) or 'none that can be read here'}")
         print(f"  {verdict(drive, why, listed, len(drives) == 1)}")
     if no_list and not drives:

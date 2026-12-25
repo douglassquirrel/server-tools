@@ -5,6 +5,7 @@ import xml.parsers.expat
 from servertools.whichdrivebase import Drive, ask, not_expected, plain
 
 SCHEMES = {"GUID_partition_scheme": "GUID", "FDisk_partition_scheme": "MBR", "": "none"}
+UNREAD = "something on it cannot be read here, or nothing is on it: on a Mac a private drive looks like that"
 MAKER, PRODUCT = ("USB Vendor Name", "kUSBVendorString"), ("USB Product Name", "kUSBProductString")
 SERIAL = ("USB Serial Number", "kUSBSerialNumberString")
 
@@ -48,6 +49,13 @@ def _volumes(disk, others):
     return [plain(name) for name in names if plain(name)]
 
 
+def _all_read(disk, others):
+    """Whether each partition has a name here, or holds an APFS container, and there is one at all: a private drive, encrypted as a whole, shows as a disk with nothing on it."""
+    held = {store["DeviceIdentifier"] for other in others for store in other.get("APFSPhysicalStores", ())}
+    parts = disk.get("Partitions", ())
+    return bool(parts or plain(disk.get("VolumeName"))) and all(plain(part.get("VolumeName")) or part["DeviceIdentifier"] in held for part in parts)
+
+
 def drives():
     """The external drives, disk images not among them."""
     try:
@@ -59,7 +67,7 @@ def drives():
             device = held.get((disk["DeviceIdentifier"], disk["Size"]), {})      # by its size too: a drive may have been changed for another since diskutil looked
             maker = " ".join(word for word in (_first(device, MAKER), _first(device, PRODUCT)) if word)
             scheme = plain(disk.get("Content"))
-            found.append(Drive(disk["DeviceIdentifier"], disk["Size"], maker, _first(device, SERIAL), SCHEMES.get(scheme, scheme), _volumes(disk, others)))
+            found.append(Drive(disk["DeviceIdentifier"], disk["Size"], maker, _first(device, SERIAL), SCHEMES.get(scheme, scheme), _volumes(disk, others), unread=None if _all_read(disk, others) else UNREAD))
         return found
     except (KeyError, TypeError, AttributeError):
         raise not_expected("diskutil or ioreg") from None

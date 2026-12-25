@@ -18,7 +18,8 @@ class Drive:
     serial: str          # the USB device's, which may be a dock's or a case's; "" if there is none
     scheme: str
     volumes: list
-    own: str = None      # the serial number of the disk itself; "" if it gives none, None where the machine does not show it
+    own: str = None      # the serial number of the disk itself; "" if it gives none, None where that is not known
+    unread: str = None   # why something may be on it that is not among the volumes; None if all is read
 
 
 def plain(text):

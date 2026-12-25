@@ -1330,6 +1330,7 @@ the system disk can be written, names the card's folder (a file with only `CARD=
 ```
 CARD=/data/work/card-queue
 EMPTY=/data/work/model-manager-tools/run/private
+PAGE=model-manager-tools/casual-page
 PAGE=/run/casual/run/webui.pid open-webui serve
 PAGE=/run/casual/run/webui-run.pid webui
 PAGE=/run/casual/voice/run/webui.pid open-webui serve
@@ -1340,7 +1341,9 @@ PAGE=/run/casual/voice/run/webui-run.pid webui
 
 `EMPTY` names a folder that a program uses only while a private drive is open, such as the data folder of a private chat page. Nothing should ever be in it on the machine's own disk: if something is, the overlay (below) would show it in the private session, and a write would copy it onto the drive. `open` refuses then, and names the folder, **never what is in it**. A folder that is not there, or is empty, is right; one that holds anything (a hidden file or an empty folder too), a link or a file in its place, and one that cannot be read are not. It must be a whole path under `/data/work`, and need not be there. Look yourself, take away what is there, and open again.
 
-`PAGE` names the file that holds the process number of a page that must not run while a private drive is open, because it keeps what is said in memory until the restart (model-manager-tools' everyday page and voice page, above). The words after the file must all stand in the process's command line, so that a file left over by a page that has ended is not taken for one that runs when its number was given to another program (for `webui-run.pid` the one word `webui`: `webui run` writes its number while its command line is still its own, and only then becomes Open WebUI). `open` stops the programs of `server-boot` itself, and leaves such a page stopped only if it was added with `--not-if-exists /run/miao/open`; one that was not, it would start again, so it **refuses before the passphrase is asked** and names the `server-boot add` that is missing. A page started by hand it **never stops, since somebody may be talking**: it refuses, and names it. It looks with the other checks, and once more when `/run/miao/open` is there: from then on such a page refuses to start by itself. A file that is not there, or whose process has ended, is right; one that holds no number, or cannot be read, is not.
+`PAGE=WHO/NAME` names a page that runs as a program of `server-boot`'s, and is the line to use for one: it is judged by its unit, whether it runs just now or not, and needs to leave no file. `open` **refuses before the passphrase is asked** if that unit was added without `--not-if-exists /run/miao/open`, since it would start it again beside the drive. What works at once: `open CODE --pages-stopped`, which starts none of `server-boot`'s programs again. For good: `server-setup read-only off`, restart, `server-boot remove`, `add` as it was and with the condition, `read-only on`, restart (while the system disk is read-only, `add` refuses). A unit that is not there is right, and said, as the name may be mistyped.
+
+`PAGE=FILE WORDS` is for a page started by hand: it names the file that holds the process number of a page that must not run while a private drive is open, because it keeps what is said in memory until the restart (model-manager-tools' everyday page and voice page, above). The words after the file must all stand in the process's command line; a process that is there and lacks one of them is refused too, and said, as it may be the page and the word wrong (for `webui-run.pid` the one word `webui`: `webui run` writes its number while its command line is still its own, and only then becomes Open WebUI). `open` stops the programs of `server-boot` itself, and leaves such a page stopped only if it was added with `--not-if-exists /run/miao/open`; one that was not, it refuses, as above. A page started by hand it **never stops, since somebody may be talking**: it refuses, and names it. It looks with the other checks, and once more when `/run/miao/open` is there: from then on such a page refuses to start by itself. A file that is not there, or whose process has ended, is right; one that holds no number, or cannot be read, is not. With no `PAGE` line at all, a line says that no page was looked for (`to note`).
 
 **No other line is needed:** everything that programs write anywhere under `/data/work` lands on the drive (below). `FOLDER=` lines, which older files hold (the first design swapped one folder at a time), are still read and are not used: `open` says so, and they can be taken out when `read-only off` is next on.
 
@@ -1512,13 +1515,13 @@ which-drive: 2 external drives are plugged in: before anything is erased, take o
 
 sda: Samsung PSSD T7, 0.2 GB
   serial number of the USB device: S5TXNS0T00000A
-  serial number of the disk itself: it gives none
+  serial number of the disk itself: not known: Linux did not read it
   partitions: GUID; volumes: SSK
   NETAC: holds the recordings: do not erase
 
 sdb: Samsung PSSD T7, 0.2 GB
   serial number of the USB device: S5TXNS0T22222B
-  serial number of the disk itself: it gives none
+  serial number of the disk itself: not known: Linux did not read it
   partitions: none; volumes: none that can be read here
   SSK: may be erased (the list says: one piece, 0.2 GB; Ana, 2026-12-24), once it is the only one plugged in
 ```
@@ -1541,7 +1544,7 @@ somebody changes it.
 - `NAME: holds WHAT: do not erase`: it is in the list with `no`.
 - `NAME: may be erased (the list says: one piece, SIZE; WHO, DATE)`: its serial number is in the list with a yes, this size and `one piece`. Nothing else ever leads to this line.
 - `not known: do not erase (WHY)`: the list's yes lacks the size and `one piece`; the size is another; the drive calls itself a reader, a card, a dock, an enclosure, an adapter or a bridge; a volume on it has the name of a private drive
-  or a backup (`c07`, `b01`); on Linux, the disk gives a serial number of its own that is not the USB device's; it is not in the list; it gives no serial number, or one that many cheap drives give (`000000000000`, `0123456789`); two drives give the same one; or the list is not there or
+  or a backup (`c07`, `b01`); on Linux, the disk gives a serial number of its own that is not the USB device's, or anything on it is encrypted; on a Mac, a partition has no name that can be read there, or nothing is on it, as a private drive, encrypted as a whole, looks just like that; it is not in the list; it gives no serial number, or one that many cheap drives give (`000000000000`, `0123456789`); two drives give the same one; or the list is not there or
   has a faulty line, and then no line of it is used.
 
 | Code | Means |
@@ -1553,8 +1556,8 @@ somebody changes it.
 
 **Limits.** On a Mac it looks at every external disk, but only USB gives a serial number here: a drive on Thunderbolt, or a card in a reader of the Mac's own, is "not known". On Linux it looks at USB drives only. A
 disk image is no external drive. What it says was so when it looked: run it again after a drive has been changed. Tried for real on Linux with pretend USB drives (25 December 2026: each byte of the drive the same
-before and after); **on a Mac the form of the answers was checked, but no real USB drive has been looked at yet.** If macOS names the serial number otherwise, every drive is "not known". **What it cannot find out:** a dock that somebody has listed as `one piece`, with another disk of the same size in it. It is not in the
-release that `server-card install` puts on a server yet.
+before and after); **on a Mac the form of the answers was checked, but no real USB drive has been looked at yet.** If macOS names the serial number otherwise, every drive is "not known". **What it cannot find out:** a dock that somebody has listed as `one piece`, with another disk of the same size in it. On Linux the disk's own number
+is known only where the kernel reads that page of the disk; for many cases and docks it does not, and the line says so. "None that can be read here" is also said of a volume that has no name.
 
 ## server-boot
 
@@ -2410,7 +2413,7 @@ The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-f
 - 25 December 2026: **mended for jobs that share the card (`card run --shares`):** an idle job (`--idle-check`) is no longer ended for a job that can start beside it; `after-job` finds and waits for any of the jobs that run, not only the first, and says that the server may not be stopped while another runs; `vmiao-server` and `ning-server` name every running job before a stop. Until this release is on a server, use neither `--idle-check` nor `after-job` with a job that shares.
 - 25 December 2026: **`server-card install` and `bundle` with `--commit` take an older commit as it was,** with the commands that it has, and name those that it is from before (`commit 78e623a92904 is from before which-drive: it goes out without it.`). Before, every command newly added to a release stopped the way back to an older one. And **`which-drive` goes into a release** from now on.
 - 25 December 2026: **`cleanroom open`, when it fails, starts the everyday page again.** Before, a page added with `--not-if-exists /run/miao/open` stayed stopped after an opening that was undone, although `open` said `all is as it was`: until this release is on the machine, look with `server-boot --here status` after a refusal, and start the page by hand. **To do on a machine whose `/etc/cleanroom.conf` names a `webui-run.pid`:** write `webui` after it, in place of `open-webui serve`.
-- 25 December 2026: **`cleanroom open` refuses when a page that a `PAGE=` line names runs as a program of `server-boot`'s that was not added with `--not-if-exists /run/miao/open`:** before, it stopped the page, started it again beside the private drive, and ended with 0. It names the `server-boot add` that is missing. And a program that it started again and that does not run three seconds later is named, with exit code 1.
+- 25 December 2026: **`cleanroom open` refuses when a page that a `PAGE=` line names runs as a program of `server-boot`'s that was not added with `--not-if-exists /run/miao/open`:** before, it stopped the page, started it again beside the private drive, and ended with 0. **To do on each machine with private drives: a line `PAGE=WHO/NAME` for such a page**, which finds it whether or not it leaves a file with its number. A process whose words do not match is refused now too, and with no `PAGE` line that is said. And a program that it started again and that does not run three seconds later is named, with exit code 1.
 - 25 December 2026: **`server-boot add --not-if-exists PATH`, and `PAGE=` in `/etc/cleanroom.conf`:** while a private drive is open, the everyday page is left stopped, and the drive is not opened while the voice page runs. **To do on each machine with private drives: add the everyday page again, once, with `--not-if-exists /run/miao/open`,** and put the voice page's `PAGE=` line in, after this release (an older one refuses the file).
 - 25 December 2026: **`cleanroom open` says what of the machine's a private drive hides,** such as a newer release of a tool, and then ends with the new exit code **5**: the drive is open (found by model-manager-tools: a session quietly ran an older release). **`card install-release` is refused while a private drive is open** (132), but with `--onto-the-open-pretend-drive`, for tests.
 - 25 December 2026: **`cleanroom close` says so once when a step has taken over a minute,** since the drive may not be answering, and goes on waiting as before. See "If the drive stops answering".

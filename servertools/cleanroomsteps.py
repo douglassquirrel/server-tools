@@ -151,9 +151,18 @@ def start_programs(units):
     return {unit: why.get(unit, "") for unit in units if not is_active(unit)}
 
 
+def _runs_or_will(unit):
+    """Whether a program runs, or systemd is about to start it again: for some seconds after its end it does not run, and then it does."""
+    try:
+        said = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False).stdout.strip()
+    except OSError as error:
+        raise Failed(f"systemctl: {error.strerror}") from None
+    return said in ("active", "activating", "reloading")
+
+
 def running_programs():
-    """The units of server-boot's programs that run."""
-    return [unit for unit in sorted(path.name for path in at(UNITS).glob("server-boot-*.service")) if is_active(unit)]
+    """The units of server-boot's programs that run, or will in a moment."""
+    return [unit for unit in sorted(path.name for path in at(UNITS).glob("server-boot-*.service")) if _runs_or_will(unit)]
 
 
 def programs_before():

@@ -145,7 +145,7 @@ class _Opening:
 
     def _no_page(self):
         """Once more, now that the mark is there: from this moment the pages' own commands refuse to start them."""
-        running = cleanroomchecks.running_pages(self.settings.pages)
+        running = cleanroomchecks.running_pages(self.settings.pages, cleanroomchecks.LAST)
         if running:
             raise Failed(f"a page that must not run while a private drive is open runs: {running}")
 

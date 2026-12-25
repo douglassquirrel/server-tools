@@ -126,7 +126,7 @@ def test_two_drives_that_give_the_same_serial_number_are_both_not_known(mac, cap
     mac.plug("disk4", 256 * GB, SSK)
     mac.plug("disk5", 500 * GB, SSK)
     which(mac, code=1)
-    assert [line for line in lines(capfd) if "known" in line] == ["  not known: do not erase (another drive that is plugged in gives the same serial number)"] * 2
+    assert [line for line in lines(capfd) if "erase" in line][1:] == ["  not known: do not erase (another drive that is plugged in gives the same serial number)"] * 2
 
 
 def test_one_usb_device_with_two_disks_is_two_drives_with_one_number(mac, capfd):
@@ -533,6 +533,3 @@ def test_on_linux_anything_encrypted_takes_the_yes_away(linux, capfd, label):
     linux.plug("sda", 256 * GB, SSK, answer=[{"path": "/dev/sda", "pttype": None, "fstype": "crypto_LUKS", "label": label}])
     which(linux, code=1)
     assert lines(capfd)[-1] == NOT + "(something on it is encrypted)"
-
-
-pytestmark = pytest.mark.xfail(reason="waiting for the code")

@@ -18,11 +18,11 @@ def _word(place, name):
 
 
 def _own_number(place):
-    """The disk's own serial number, as the kernel read it from the disk (page 80 of its product data: a head of four bytes, then the number); "" if it gives none. Not lsblk's, which is the USB device's where the disk gives none."""
+    """The disk's own serial number, as the kernel read it from the disk (page 80 of its product data: a head of four bytes, then the number); "" if it gives none, None if the kernel did not read that page, as with many cases. Not lsblk's, which is the USB device's then."""
     try:
         page = (place / "device" / "vpd_pg80").read_bytes()
     except FileNotFoundError:
-        return ""
+        return None
     return plain(page[4:4 + int.from_bytes(page[2:4], "big")].decode("ascii", "replace"))
 
 
@@ -32,12 +32,15 @@ def _label(row):
 
 def _drive(disk, size, device, own):
     try:
-        rows = json.loads(ask("lsblk", "-J", "-o", "PATH,PTTYPE,FSTYPE,LABEL", f"/dev/{disk}"))["blockdevices"]      # the disk, then each thing on it
+        rows = json.loads(ask("lsblk", "-J", "-l", "-o", "PATH,PTTYPE,FSTYPE,LABEL", f"/dev/{disk}"))["blockdevices"]      # the disk, then each thing on it
         scheme, volumes = rows[0]["pttype"], [_label(row) for row in rows if row["label"]]
+        encrypted = any(row["fstype"] == "crypto_LUKS" for row in rows)
+        if any("children" in row for row in rows):
+            raise LookupError
     except (ValueError, LookupError, TypeError):
         raise not_expected("lsblk") from None
     maker = " ".join(word for word in (_word(device, "manufacturer"), _word(device, "product")) if word)
-    return Drive(disk, size, maker, _word(device, "serial"), SCHEMES.get(scheme, plain(scheme)), volumes, own)
+    return Drive(disk, size, maker, _word(device, "serial"), SCHEMES.get(scheme, plain(scheme)), volumes, own, "something on it is encrypted" if encrypted else None)
 
 
 def drives():

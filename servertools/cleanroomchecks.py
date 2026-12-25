@@ -26,7 +26,9 @@ OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.se
 
 # card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk; the pages that must not run
 Settings = namedtuple("Settings", "card folders empty pages", defaults=((), ()))
-Page = namedtuple("Page", "file words")            # the file with its process number, and words that its command line holds
+Page = namedtuple("Page", "file words unit", defaults=(None,))      # the file with its process number, and words that its command line holds; or the unit of a program of server-boot's
+UNIT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9][A-Za-z0-9_-]*")          # WHO/NAME
+FIRST, NONE_STARTED, LAST = "before anything is stopped", "before, and open will start nothing again", "after all was stopped"      # when it is looked whether a page runs
 Drive = namedtuple("Drive", "device kind words")
 
 
@@ -41,7 +43,9 @@ def place_of(code):
 
 
 def _page(value):
-    """A page as the settings name it: a file's whole path, there or not, then words; a Failed if it is no whole path."""
+    """A page as the settings name it: WHO/NAME, a program of server-boot's, or a file's whole path, there or not, then words; a Failed if it is neither."""
+    if UNIT_NAME.fullmatch(value):
+        return Page(None, [], f"server-boot-{value.replace('/', '.')}.service")
     file, *words = value.split() or [""]
     if not file.startswith("/") or file == "/" or posixpath.normpath(file) != file:
         raise Failed(f"{file} is not a whole path")
@@ -291,14 +295,28 @@ def not_empty(folders):
     return "; ".join(f"{folder} {wrong}" for folder, wrong in ((folder, _held_in(folder)) for folder in folders) if wrong)
 
 
-def _runs(page):
-    """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's that open stops and leaves stopped."""
-    from servertools.cleanroomsteps import (  # cleanroomsteps imports this module
-        OPEN,
-        program_name,
-        programs_to_leave,
-    )
+def _would_start(unit):
+    from servertools.cleanroomsteps import OPEN, program_name  # cleanroomsteps imports this module
 
+    return (f"{program_name(unit)} was added without --not-if-exists {OPEN}, so open would start it again beside the drive. For now: open with --pages-stopped, which starts no program of server-boot's again. "
+            f"For good: server-setup read-only off, restart, server-boot remove, server-boot add as it was and with --not-if-exists {OPEN}, read-only on, restart")
+
+
+def _unit_is_wrong(unit, when):
+    """Why a program of server-boot's that must not run beside the drive is wrong, in words; None if it is right. It is judged by its unit, whether it runs just now or not."""
+    from servertools import cleanroomsteps  # it imports this module
+
+    if when == LAST:
+        return cleanroomsteps.program_name(unit) if is_active(unit) else None
+    if when == NONE_STARTED or not at(f"{cleanroomsteps.UNITS}/{unit}").exists() or unit in cleanroomsteps.programs_to_leave():
+        return None
+    return _would_start(unit)
+
+
+def _runs(page, when):
+    """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's that open stops and leaves stopped."""
+    if page.unit:
+        return _unit_is_wrong(page.unit, when)
     file = page.file
     try:
         number = at(file).read_text(encoding="ascii").strip()
@@ -313,30 +331,31 @@ def _runs(page):
     program = at("/proc") / number
     if not program.exists():
         return None
-    if not all(word in _read_proc(program, "cmdline") for word in page.words):
-        return None                          # the number of a page that has ended, given to another program since
+    name = f"{_read_proc(program, 'comm').strip()} ({number})"
+    lacks = [word for word in page.words if word not in _read_proc(program, "cmdline")]
+    if lacks:
+        return f"{file} names {name}, whose command line lacks {' and '.join(lacks)}: end it if it is the page, and correct the line; if it is not, remove the file"
     group = _read_proc(program, "cgroup").strip().rpartition("::")[2]
-    if not group.startswith(BOOT_GROUPS):
-        return f"{_read_proc(program, 'comm').strip()} ({number}), of {file}: end it first"
-    unit = group.split("/")[2]
-    if unit in programs_to_leave():
-        return None
-    who, _, name = program_name(unit).partition("/")
-    return (f"{who}/{name} ({number}), of {file}: open stops it, but would start it again: add it again, once, as it was and with the condition: "
-            f"sudo ./server-boot --here add --who {who} --name {name} ... --not-if-exists {OPEN}")
+    if when != LAST and group.startswith(BOOT_GROUPS):
+        return _unit_is_wrong(group.split("/")[2], when)
+    return f"{name}, of {file}: end it first"
 
 
-def running_pages(pages):
+def running_pages(pages, when):
     """The pages that must not run while a drive is open and do, or may, in words; "" if none does."""
-    return "; ".join(filter(None, map(_runs, pages)))
+    return "; ".join(filter(None, (_runs(page, when) for page in pages)))
 
 
-def _must_not_run(pages):
-    """The look at the pages that the settings name with PAGE; none if they name none."""
+def _must_not_run(pages, when):
+    """The look at the pages that the settings name with PAGE; a note if they name none."""
+    looked = "pages that must not run"
     if not pages:
-        return []
-    wrong = running_pages(pages)
-    return [_check("pages that must not run", "none", wrong or "none", not wrong)]
+        return Check(looked, "", f"no PAGE line of {SETTINGS} names one, so none was looked for", "to note")
+    from servertools.cleanroomsteps import UNITS, program_name  # cleanroomsteps imports this module
+
+    wrong = running_pages(pages, when)
+    away = [program_name(page.unit) for page in pages if page.unit and not at(f"{UNITS}/{page.unit}").exists()]
+    return _check(looked, "none", wrong or "; ".join(["none", *(f"there is no program {name} here" for name in away)]), not wrong)
 
 
 def _must_be_empty(folders):
@@ -347,10 +366,10 @@ def _must_be_empty(folders):
     return [_check("folders that must be empty", "empty, or not there", wrong or "empty, or not there", not wrong)]
 
 
-def look(code, settings, machine, network_may_be_open):
-    """All that must be so before this drive is opened."""
+def look(code, settings, machine, network_may_be_open, none_started=False):
+    """All that must be so before this drive is opened. none_started: open will start no program of server-boot's again."""
     return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers(),
-            *_must_be_empty(settings.empty), *_must_not_run(settings.pages)]
+            *_must_be_empty(settings.empty), _must_not_run(settings.pages, NONE_STARTED if none_started else FIRST)]
 
 
 def _no_drive_before():

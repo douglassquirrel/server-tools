@@ -99,7 +99,7 @@ def refused_for(capfd, line, *args, code="c07"):
     """The look is refused for this one line alone."""
     left, lines = look(capfd, *args, code=code)
     assert (left, [said for said in lines if said.startswith("NOT OK")]) == (3, [f"NOT OK: {line}"])
-    assert lines[-2:] == [f"open {code} NOT passed: 1 not ok, 8 ok, 0 to note", UNCHANGED]
+    assert lines[-2:] == [f"open {code} NOT passed: 1 not ok, 8 ok, 1 to note", UNCHANGED]
 
 
 def refused(capfd, words, *args):
@@ -348,6 +348,3 @@ def test_a_whole_path_outside_the_card_folder_is_no_hindrance(box, capfd, value)
 
 def test_a_card_conf_with_no_services_line_is_no_hindrance(box, capfd):
     assert look(capfd)[0] == 0
-
-
-pytestmark = pytest.mark.xfail(reason="waiting for the code")

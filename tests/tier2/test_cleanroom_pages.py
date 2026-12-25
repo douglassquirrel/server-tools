@@ -298,6 +298,3 @@ def test_a_page_of_server_boots_that_runs_after_all_was_stopped_keeps_the_drive_
     monkeypatch.setattr(cleanroomsteps, "stop_programs", lambda units: None)
     assert cleanroom("open", "c07") == 3
     assert "a page that must not run while a private drive is open runs: in-house-tools/page" in capfd.readouterr().err
-
-
-pytestmark = pytest.mark.xfail(reason="waiting for the code")
