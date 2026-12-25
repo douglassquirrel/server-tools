@@ -206,6 +206,24 @@ def test_a_program_that_ends_at_once_is_named_and_the_drive_stays_open(everyday,
     assert not any("started again" in line for line in lines) and lines[-1].startswith("c07 is open at ")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("kept", [None, "only_if"])
+def test_a_program_that_systemd_is_about_to_try_again_is_said_to_come_beside_the_drive(everyday, capfd, monkeypatch, kept):
+    """Its first try beside the drive failed, and the next one, five seconds later, may stay up: tried on a real machine, 25 December 2026."""
+    if kept:
+        everyday.write(f"etc/systemd/system/{OTHER}", EVERYDAY.format("/run/miao/open").replace("not_if", kept).replace("Exists=!", "Exists="))
+
+    def ends(_seconds):
+        left = [unit for unit in active(everyday) if unit != OTHER]
+        (everyday.folder / "active").write_text("".join(f"{unit}\n" for unit in left), encoding="utf-8")
+        (everyday.folder / "activating").write_text(f"{OTHER}\n", encoding="utf-8")
+    monkeypatch.setattr(cleanroomsteps, "sleep", ends, raising=False)
+    lines, err = opened(capfd, left=1)
+    assert err == "cleanroom: in-house-tools/other ended, and is started again in a few seconds\n"
+    beside = "beside the drive, as added with no condition on one (--only-if-exists or --not-if-exists /run/miao/open): in-house-tools/other"
+    assert (beside in lines) is (kept is None)
+
+
 def test_a_program_that_systemd_passes_over_is_named_too(everyday, capfd):
     everyday.write(f"etc/systemd/system/{OTHER}", "[Unit]\nConditionPathExists=!/run/other\n")
     everyday.write("run/other", "")
