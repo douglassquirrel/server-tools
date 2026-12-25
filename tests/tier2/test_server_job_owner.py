@@ -7,7 +7,7 @@ import time
 import pytest
 from conftest import STUBS
 
-from servertools import serverjob
+from servertools import serverjob, serverjobscripts
 
 
 @pytest.fixture
@@ -97,7 +97,7 @@ def test_the_log_is_opened_by_the_run_itself_and_not_by_systemd_which_opens_it_a
 def test_the_run_writes_its_output_and_its_errors_in_the_log_and_gets_its_words_as_given(tmp_path, jobs):
     """The unit's own command, run here without systemd."""
     words = ["sh", "-c", 'echo "$1"; echo wrong >&2; exit 7', "sh", "it's $HOME `x` é"]
-    ended = subprocess.run(["/bin/sh", "-c", serverjob.IN_THE_LOG, "sh", str(jobs / "train.log"), *words], check=False)
+    ended = subprocess.run(["/bin/sh", "-c", serverjobscripts.IN_THE_LOG, "sh", str(jobs / "train.log"), *words], check=False)
     assert ended.returncode == 7 and (jobs / "train.log").read_text(encoding="utf-8") == "it's $HOME `x` é\nwrong\n"
 
 

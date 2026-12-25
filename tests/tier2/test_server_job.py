@@ -1,8 +1,5 @@
 """Tier 2: serverjob, server-job's verbs against an invented server (Miao task 77a; Settled 115; PLAN.md "server-job").
-The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent. The five
-scripts below are the server's side, proved on a test machine (13 December 2026) before they were written here (the run in
-its own user manager, START_USER and unit_state, added 23 December 2026 for open question 131, then tried on Ning); the
-answers are invented in the shape they gave there."""
+The stand-in ssh answers each call in turn from a folder (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent. The answers are invented, in the shape that the scripts gave on a test machine; the scripts themselves run in test_server_job_owner.py."""
 import json
 import shlex
 
@@ -10,134 +7,6 @@ import pytest
 from test_server_log import NOT_ANSWERING, Answers, as_user
 
 from servertools import serverjob, servers
-
-# Where a run's unit is (open question 131, 23 December 2026): a run of an account with linger is in its own user
-# manager, marked by NAME.user-unit; every script that asks systemd asks through unit_state.
-UNIT_STATE = r"""
-unit_state() {
-  if [ -f "$1/$2.user-unit" ]; then
-    u=$(cat "$1/$2.user-unit")
-    if [ "$(id -un)" = "$u" ]; then
-      XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$3" 2>/dev/null
-    elif [ "$(id -u)" = 0 ]; then
-      systemctl --user --machine="$u@" is-active "$3" 2>/dev/null
-    elif [ -f "$1/$2.end" ]; then
-      echo inactive
-    elif [ "$(expr "$(cat "$1/$2.started" 2>/dev/null)" \< \
-        "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; then
-      echo inactive
-    else
-      echo active
-    fi
-  else
-    systemctl is-active "$3" 2>/dev/null
-  fi
-}
-"""
-
-# What a unit made by root runs: it opens the log itself, as the account, and becomes the program. systemd would open a log named in the unit as root.
-IN_THE_LOG = 'exec >> "$1" 2>&1 || exit 1; shift; exec "$@"'
-
-START = r"""set -u
-who=$1 name=$2 limit=$3 grace=$4 user=$5
-shift 5
-dir=/data/work/$who/jobs
-unit=server-job-$who-$name
-""" + UNIT_STATE + r"""
-if [ "$(unit_state "$dir" "$name" "$unit")" = active ]; then
-  echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
-  exit 0
-fi
-# The folder of the runs is the account's own, and this runs as root, who would follow any link that lies in it: root makes the folder and the unit, and all that is written in the folder is written as the account.
-[ ! -L "$dir" ] || { echo "$dir is a link: no run is started through one" >&2; exit 3; }
-mkdir -p "$dir" || exit 3
-chown -h "$user" "$dir" || exit 3
-# Whoever owns a folder with a release in it can put another in its place: there the account gets only the folder of its runs.
-if [ ! -e "/data/work/$who/releases" ] && [ ! -L "/data/work/$who/current" ]; then chown -h "$user" "/data/work/$who" || exit 3; fi
-now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-runuser -u "$user" -- sh -s "$dir" "$name" "$now" <<'FILES' || exit 3
-dir=$1 name=$2 now=$3
-if [ -f "$dir/$name.started" ]; then
-  was=$(tr -d ':' < "$dir/$name.started")
-  for part in log end stopped started user-unit; do
-    [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
-  done
-fi
-rm -f "$dir/$name.started" "$dir/$name.end.sh"
-cat > "$dir/$name.end.sh" <<HOOK || exit 1
-#!/bin/sh
-printf '@@result@@ %s\n@@code@@ %s\n@@status@@ %s\n@@ended@@ %s\n' "\$SERVICE_RESULT" "\$EXIT_CODE" "\$EXIT_STATUS" "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/$name.end"
-HOOK
-echo "$now" > "$dir/$name.started"
-FILES
-systemd-run --quiet --unit "$unit" --collect --expand-environment=no --uid "$user" \
-  --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
-  --property=WorkingDirectory="/data/work/$who" \
-  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" \
-  -- /bin/sh -c '""" + IN_THE_LOG + r"""' sh "$dir/$name.log" "$@" || { rm -f "$dir/$name.started"; exit 4; }
-echo "@@started@@ $now"
-"""
-
-STATUS = r"""set -u
-who=$1 name=$2
-dir=/data/work/$who/jobs
-""" + UNIT_STATE + r"""
-echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$who-$name")"
-echo "@@started@@ $(cat "$dir/$name.started" 2>/dev/null)"
-echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
-echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
-[ -f "$dir/$name.end" ] && cat "$dir/$name.end"
-echo "@@end@@"
-"""
-
-STOP = r"""set -u
-who=$1 name=$2
-dir=/data/work/$who/jobs
-unit=server-job-$who-$name
-""" + UNIT_STATE + r"""
-if [ "$(unit_state "$dir" "$name" "$unit")" != active ]; then echo "@@not-running@@"; exit 0; fi
-if [ -f "$dir/$name.user-unit" ]; then
-  u=$(cat "$dir/$name.user-unit")
-  if [ "$(id -un)" = "$u" ]; then
-    set -- env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user
-  elif [ "$(id -u)" = 0 ]; then
-    set -- systemctl --user --machine="$u@"
-  else
-    echo "the run is in $u's own systemd manager: stop it as $u or as root" >&2; exit 5
-  fi
-else
-  set -- systemctl
-fi
-note='rm -f "$1"; date -u +%Y-%m-%dT%H:%M:%SZ > "$1"'          # as the folder's owner: root would follow a link that lies there
-if [ "$(id -u)" = 0 ]; then sudo="sudo "; runuser -u "$(stat -c %U "$dir")" -- sh -c "$note" sh "$dir/$name.stopped" & else sudo=; sh -c "$note" sh "$dir/$name.stopped" & fi
-noting=$!          # written beside the stop, which waits for no disk
-"$@" stop "$unit" || { echo "@@by-hand@@ $sudo$* stop $unit"; exit 4; }
-wait "$noting" || echo "@@unnoted@@"
-echo "@@stopped@@"
-"""
-
-OUTPUT = r"""set -u
-log=/data/work/$1/jobs/$2.log
-[ -f "$log" ] || { echo "@@no-log@@"; exit 0; }
-if [ "$3" = all ]; then cat "$log"; else tail -n "$3" "$log"; fi
-"""
-
-LIST = r"""set -u
-dir=/data/work/$1/jobs
-""" + UNIT_STATE + r"""
-echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
-for f in "$dir"/*.started; do
-  [ -e "$f" ] || continue
-  name=$(basename "$f" .started)
-  case $name in *-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) continue ;; esac
-  echo "@@run@@ $name"
-  echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$1-$name")"
-  echo "@@started@@ $(cat "$f")"
-  echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
-  [ -f "$dir/$name.end" ] && cat "$dir/$name.end"
-done
-echo "@@end@@"
-"""
 
 BOOT = "2026-12-13T09:00:00Z"
 T0 = "2026-12-13T18:00:35Z"
@@ -199,9 +68,7 @@ def verb(site, function, *args, **flags):
 
 # ---- the scripts and the reading ----
 
-def test_the_scripts_are_the_ones_proved_on_the_test_machine():
-    assert (serverjob.START, serverjob.STATUS, serverjob.STOP, serverjob.OUTPUT, serverjob.LIST) == (
-        START, STATUS, STOP, OUTPUT, LIST)
+def test_the_limits_of_a_read_and_of_a_stop():
     assert (serverjob.TIME_LIMIT, serverjob.STOP_TIME_LIMIT) == (60, 900)
 
 
@@ -253,7 +120,7 @@ def test_start_sends_the_program_and_its_arguments_each_as_given_and_says_it_sta
     assert capfd.readouterr() == (said(f"in-house-tools/ctl: started {T0}, limit 3600s: "
                                        "/usr/bin/python3 -u ctl.py --film 'a b'"), "")
     assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools", "ctl", "3600", "30", "root", *ARGV]
-    assert answers.sent(1) == START
+    assert answers.sent(1) == serverjob.START
 
 
 def test_start_as_another_user_goes_through_sudo_and_runs_as_that_user(site, answers):
@@ -325,7 +192,7 @@ def test_status_says_the_runs_state(site, answers, capfd, text, line):
     assert verb(site, serverjob.status) == 0
     assert capfd.readouterr() == (said(f"in-house-tools/ctl: {line}"), "")
     assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools", "ctl"]
-    assert answers.sent(1) == STATUS
+    assert answers.sent(1) == serverjob.STATUS
 
 
 def test_status_of_no_run_is_242(site, answers, capfd):
@@ -368,7 +235,7 @@ def test_output_passes_on_the_log_as_it_comes(site, answers, capfd, lines, wante
     assert verb(site, serverjob.output, lines) == 0
     assert capfd.readouterr() == ("line 1\nline 2\nto stderr\n", "")
     assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools", "ctl", wanted]
-    assert answers.sent(1) == OUTPUT
+    assert answers.sent(1) == serverjob.OUTPUT
 
 
 def test_output_of_no_run_is_242(site, answers, capfd):
@@ -386,7 +253,7 @@ def test_list_says_each_run_in_a_line(site, answers, capfd):
     assert capfd.readouterr() == (said(f"in-house-tools/done-1: ended {T1} with exit 1 (started {T0})",
                                        f"in-house-tools/going: running since {T0}"), "")
     assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools"]
-    assert answers.sent(1) == LIST
+    assert answers.sent(1) == serverjob.LIST
 
 
 def test_list_with_no_runs_says_so(site, answers, capfd):
@@ -403,7 +270,7 @@ def test_stop_stops_a_running_run_as_root(site, answers, capfd):
     assert verb(site, serverjob.stop) == 0
     assert capfd.readouterr() == (said("in-house-tools/ctl: stopped"), "")
     assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools", "ctl"]
-    assert answers.sent(1) == STOP
+    assert answers.sent(1) == serverjob.STOP
 
 
 def test_stop_as_another_user_goes_through_sudo(site, answers):
@@ -457,7 +324,7 @@ def test_stop_with_dry_run_reads_the_status_only(site, answers, capfd, text, lin
     answers.call(1, text)
     assert verb(site, serverjob.stop, dry_run=True) == 0
     assert capfd.readouterr() == (said(f"in-house-tools/ctl: {line}"), "")
-    assert answers.sent(1) == STATUS
+    assert answers.sent(1) == serverjob.STATUS
 
 
 # ---- for wait ----
