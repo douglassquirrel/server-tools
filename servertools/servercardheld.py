@@ -49,29 +49,33 @@ def _well_formed(holds):
     return True
 
 
-def look(settings, server, name, although_held, dry_run):
-    """Say on stderr what is going on on the server; the words to refuse the install with, or None when it may go on."""
+def _say_going_on(base, said_yes, dry_run, keep, why):
+    """Say on stderr that the install would be refused (dry_run), or that it goes on as somebody said yes, once the server has kept that."""
+    if dry_run:
+        print(f"{base} An install would be refused without --although-held NAME.", file=sys.stderr)
+        return
+    path = keep(why)
+    print(f"{base} Going on all the same: {said_yes} said yes (kept in {path} there).", file=sys.stderr)
+    return
+
+
+def look(settings, server, name, said_yes, dry_run, keep):
+    """Say on stderr what is going on on the server; the words to refuse the install with, or None when it may go on. keep(why): has the server keep who said yes, and gives the record's file there; what it raises goes to the caller."""
     holds, why = ask(settings, server)
     if holds is None:
         base = f"server-card: whether work is going on on {name} cannot be told ({why})."
-        if dry_run:
-            print(f"{base} An install would be refused without --although-held.", file=sys.stderr)
-            return None
-        if although_held:
-            print(f"{base} Going on all the same, as told.", file=sys.stderr)
-            return None
-        return f"{base} Ask whoever works there, and look with server-card status; to install all the same: --although-held. Nothing was installed"
+        if dry_run or said_yes is not None:
+            reason = f"it could not be told ({why})"
+            return _say_going_on(base, said_yes, dry_run, keep, reason)
+        return f"{base} Ask whoever works there, and look with server-card status; {cardhold.WITH_A_YES}. Nothing was installed"
     if why is not None:
-        print(f"server-card: whether work is going on on {name} cannot be told ({why}): ask before you go on.", file=sys.stderr)
+        msg = f"server-card: whether work is going on on {name} cannot be told ({why}): ask before you go on."
+        print(msg, file=sys.stderr)
         return None
     if not holds:
         return None
-    going_on = cardhold.going_on(holds)
-    if dry_run:
-        print(f"server-card: work is going on on {name}: {going_on}. An install would be refused without --although-held.", file=sys.stderr)
-        return None
-    if although_held:
-        print(f"server-card: work is going on on {name}: {going_on}. Going on all the same, as told.", file=sys.stderr)
-        return None
-    what_to_do = cardhold.what_to_do(holds)
-    return f"server-card: work is going on on {name}: {going_on}. {what_to_do}. Nothing was installed"
+    base = f"server-card: work is going on on {name}: {cardhold.going_on(holds)}."
+    if dry_run or said_yes is not None:
+        reason = cardhold.going_on(holds)
+        return _say_going_on(base, said_yes, dry_run, keep, reason)
+    return f"{base} {cardhold.what_to_do(holds)}. Nothing was installed"

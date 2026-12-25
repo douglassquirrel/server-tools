@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from servertools import (
-    cardalthough,  # noqa: F401
+    cardalthough,
     servercardbundle,
     servercarddelta,
     servercardheld,
@@ -20,6 +20,7 @@ from servertools import (
     servers,
 )
 from servertools.cardbase import format_name_list
+from servertools.serverplace import last_line
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
@@ -89,11 +90,10 @@ def server_for(args):
 
 
 def parse_install_args(arguments):
-    """Parse install arguments; return (dry_run, ref, who, checkout, sudo, although_held). Raise Refused on error."""
+    """Parse install arguments; return (dry_run, ref, who, checkout, sudo, said_yes). Raise Refused on error."""
     dry_run = False
     sudo = False
-    although_held = False
-    values = {"--commit": None, "--who": None, "--checkout": None}
+    values = {"--commit": None, "--who": None, "--checkout": None, "--although-held": None}
     i = 0
     while i < len(arguments):
         arg = arguments[i]
@@ -107,13 +107,6 @@ def parse_install_args(arguments):
                 raise Refused(INSTALL_USAGE, 2)
             sudo = True
             i += 1
-        elif arg == "--although-held":
-            if although_held:
-                raise Refused(INSTALL_USAGE, 2)
-            although_held = True
-            i += 1
-        elif "=" in arg and arg.split("=", 1)[0] == "--although-held":
-            raise Refused(INSTALL_USAGE, 2)
         elif arg in values:
             if values[arg] is not None:
                 raise Refused(INSTALL_USAGE, 2)
@@ -131,7 +124,10 @@ def parse_install_args(arguments):
     who, checkout = values["--who"], values["--checkout"]
     if (who is None) != (checkout is None):
         raise Refused(INSTALL_USAGE, 2)
-    return dry_run, values["--commit"], who, checkout, sudo, although_held
+    said_yes = values["--although-held"]
+    if said_yes is not None and PROJECT_NAME.fullmatch(said_yes) is None:
+        raise Refused(INSTALL_USAGE, 2)
+    return dry_run, values["--commit"], who, checkout, sudo, said_yes
 
 
 def get_commit(checkout, ref=None, own=False):
@@ -363,12 +359,22 @@ def setup_project(name, server, who, checkout_arg):
 
 def keep_yes(settings, server, name, release, said_yes, sudo, why):
     """Have the server keep who said yes to an install beside a piece of work, and why it was asked (cardalthough); the record's file there. A Refused if it cannot be kept. release: 'PROJECT ID'."""
-    raise NotImplementedError
+    projects = get_projects_folder(name, server)
+    path = cardalthough.path_in(projects)
+    when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    script = cardalthough.script(projects, cardalthough.line(when, release, said_yes, why))
+    cmd = servers.ssh_argv(settings, server, remote_command(script, sudo))
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.returncode == 255:
+        raise cannot_reach(name)
+    if proc.returncode != 0:
+        raise Refused(f"server-card: that {said_yes} said yes could not be written in {path} on {name} ({last_line(proc.stderr)}). Nothing was installed", 144)
+    return path
 
 
 def install(settings, name, server, args):
     """Install this checkout onto the server, or raise Refused."""
-    dry_run, ref, who, checkout_arg, sudo, although_held = parse_install_args(args.arguments)
+    dry_run, ref, who, checkout_arg, sudo, said_yes = parse_install_args(args.arguments)
     if who is None:
         projects = get_projects_folder(name, server)
         base = projects + "/server-tools"
@@ -383,7 +389,7 @@ def install(settings, name, server, args):
         paths = paths_at(checkout, commit, paths)
     id_ = commit[:12]
     try:
-        words = servercardheld.look(settings, server, name, although_held, dry_run)
+        words = servercardheld.look(settings, server, name, said_yes, dry_run, lambda why: keep_yes(settings, server, name, f"{project} {id_}", said_yes, sudo, why))
     except servercardheld.CannotReach:
         raise cannot_reach(name) from None
     if words:

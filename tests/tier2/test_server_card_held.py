@@ -11,7 +11,6 @@ from servertools import servercard
 
 ID = FIRST[:12]
 LOG = "although-held.log"          # in the folder of server-tools' own install
-waiting = pytest.mark.xfail(strict=True, reason="waiting for Miao")
 
 
 def server_card(*args):
@@ -57,7 +56,6 @@ def kept(install):
     return [line.partition(" ")[2] for line in lines]
 
 
-@waiting
 def test_with_a_yes_it_installs_says_the_hold_and_the_server_keeps_who_said_it(site, install, held, capfd):
     assert server_card("install", "--although-held", "film") == 0
     assert capfd.readouterr().err == f"{held}. Going on all the same: film said yes (kept in {install / LOG} there).\n"
@@ -65,7 +63,6 @@ def test_with_a_yes_it_installs_says_the_hold_and_the_server_keeps_who_said_it(s
     assert kept(install) == [f"server-tools {ID}: film said yes: {held.partition('gex: ')[2]}"]
 
 
-@waiting
 def test_each_yes_is_a_line_more_and_another_project_is_named_as_itself(site, claw, capfd):
     checkout, projects = claw
     stand(site, ("lab", "a $(measurement) of \"Zoë's\""))
@@ -75,16 +72,14 @@ def test_each_yes_is_a_line_more_and_another_project_is_named_as_itself(site, cl
     assert first.startswith(f"bench {ID}: lab said yes: hold 1, lab, since ") and first.endswith(": a $(measurement) of \"Zoë's\"") and second.startswith(f"bench {ID}: Ana said yes: hold 1")
 
 
-@waiting
 def test_a_yes_that_cannot_be_kept_installs_nothing(site, install, held, capfd):
     (install / LOG).mkdir(parents=True)
     assert server_card("install", "--although-held", "film") == 144
     err = capfd.readouterr().err
     assert f"server-card: that film said yes could not be written in {install / LOG} on gex (" in err and err.endswith("). Nothing was installed\n") and "Going on" not in err
-    assert nothing_sent(site, install)
+    assert not (install / "releases").exists() and len(site.ssh_calls()) == 2         # the question, and the yes that could not be kept
 
 
-@waiting
 def test_with_sudo_the_yes_is_kept_through_sudo_too(site, install, held, tmp_path, monkeypatch):
     monkeypatch.setenv("INSTALL_TEST_SUDO_LOG", str(tmp_path / "sudo calls"))
     monkeypatch.setenv("PATH", f"{STUBS / 'sudo'}:{os.environ['PATH']}")
@@ -92,7 +87,6 @@ def test_with_sudo_the_yes_is_kept_through_sudo_too(site, install, held, tmp_pat
     assert len(kept(install)) == 1 and all(call[-1].startswith("sudo -n ") for call in site.ssh_calls()[1:])
 
 
-@waiting
 @pytest.mark.parametrize("hold, more", [(True, ("--dry-run",)), (False, ())])
 def test_nothing_is_kept_in_a_dry_run_or_where_no_hold_stands(site, install, capfd, hold, more):
     if hold:
@@ -101,7 +95,6 @@ def test_nothing_is_kept_in_a_dry_run_or_where_no_hold_stands(site, install, cap
     assert not (install / LOG).exists() and "said yes" not in capfd.readouterr().err
 
 
-@waiting
 def test_a_dry_run_says_the_hold_too(site, install, held, capfd):
     assert server_card("install", "--dry-run") == 0
     heard = capfd.readouterr()
@@ -144,7 +137,6 @@ NOT_TOLD = [("echo 'card: no folder' >&2; exit 120", "card status there ended wi
             ('echo \'{"holds": 7}\'', "card status there gave no answer that can be read")]
 
 
-@waiting
 @pytest.mark.parametrize("answer, why", NOT_TOLD)
 def test_where_it_cannot_be_told_nothing_is_installed(site, install, tmp_path, capfd, answer, why):
     """What cannot be read is not known, and never "no hold"."""
@@ -155,7 +147,6 @@ def test_where_it_cannot_be_told_nothing_is_installed(site, install, tmp_path, c
     assert nothing_sent(site, install)
 
 
-@waiting
 @pytest.mark.parametrize("answer, why", NOT_TOLD[:1])
 def test_with_a_yes_or_in_a_dry_run_it_goes_on_and_says_that_it_cannot_be_told(site, install, tmp_path, capfd, answer, why):
     answers(site, tmp_path, answer)
@@ -167,14 +158,13 @@ def test_with_a_yes_or_in_a_dry_run_it_goes_on_and_says_that_it_cannot_be_told(s
     assert os.readlink(install / "current") == f"releases/{ID}" and kept(install) == [f"server-tools {ID}: Ana said yes: it could not be told ({why})"]
 
 
-@waiting
 def test_a_server_that_cannot_be_reached_is_said_as_before(site, install, capfd):
     site.ssh_fails.write_text("255\n", encoding="utf-8")
     assert server_card("install", "--although-held", "film") == 143
     assert "cannot be told" not in capfd.readouterr().err
 
 
-@pytest.mark.parametrize("words", [pytest.param(("--although-held",), marks=waiting), pytest.param(("--although-held", "--dry-run"), marks=waiting),
+@pytest.mark.parametrize("words", [("--although-held",), ("--although-held", "--dry-run"),
                                    ("--although-held", "film", "--although-held", "film"), ("--although-held=film",), ("--although-held", "fi lm")])
 def test_the_flag_is_given_once_and_takes_a_name(site, install, capfd, words):
     assert server_card("install", *words) == 2
