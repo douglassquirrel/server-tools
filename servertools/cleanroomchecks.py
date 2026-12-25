@@ -9,7 +9,7 @@ import subprocess
 from collections import namedtuple
 
 from servertools import (
-    cleanroomcard,
+    cardapart,
     servernetwork,
     servernotraces,
     serverreadonly,
@@ -110,7 +110,7 @@ def check_card_services(settings):
     if not settings.card:
         return
     try:
-        text = cleanroomcard.conf_of(settings.card)[0].decode("utf-8")
+        text = cardapart.conf_of(settings.card)[0].decode("utf-8")
     except (Failed, UnicodeDecodeError):
         return                               # the look at card's jobs says it
     for line in map(str.strip, text.splitlines()):
@@ -280,7 +280,7 @@ def _drive(code):
 
 def _jobs(card):
     try:
-        number = len(cleanroomcard.jobs_of(card)) if card else 0
+        number = len(cardapart.jobs_of(card)) if card else 0
     except Failed as failed:
         return _check("the card's jobs", "none", str(failed), False)
     found = f"{number} {'runs or waits' if number == 1 else 'run or wait'}: card status says which" if number else "none"

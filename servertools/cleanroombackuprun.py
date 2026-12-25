@@ -4,8 +4,8 @@ import subprocess
 import time
 
 from servertools import (
+    cardapart,
     cleanroombackup,
-    cleanroomcard,
     cleanroomchecks,
     cleanroomquiet,
     cleanroomsteps,
@@ -173,7 +173,7 @@ class _Run:
             self.back.append(lambda: cleanroomsteps.run("systemctl", "start", *running))
             cleanroomsteps.stop_programs(running)
         if self.settings.card:
-            cleanroomcard.stop_services(self.settings.card, self.services)
+            cardapart.stop_services(self.settings.card, self.services)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")

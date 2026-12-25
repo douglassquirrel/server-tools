@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from time import sleep
 
-from servertools import cleanroomcard, serverbootlog, serverreadonly
+from servertools import cardapart, serverbootlog, serverreadonly
 from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
 from servertools.serverreadonly import Failed, Machine
@@ -446,7 +446,7 @@ def bring_card_conf(card, place):
     Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read by a process of that account, through no link, and is
     written new, as the folder's owner's, whatever that process says. While the drive is being opened nobody but root reaches the layer."""
     try:
-        text, rights = cleanroomcard.conf_of(card)
+        text, rights = cardapart.conf_of(card)
     except Failed as failed:
         raise Failed(f"card.conf cannot be brought to the drive: {failed}") from None
     try:

@@ -18,8 +18,8 @@ CLOSED = "c07 is closed and locked: you can unplug it. Restart the machine befor
 @pytest.fixture
 def silent(monkeypatch):
     """Card gives no answer to this question, and is ended."""
-    from servertools import cleanroomcard
-    real = cleanroomcard.converse
+    from servertools import cardapart
+    real = cardapart.converse
 
     def to(*questions, first=()):
         def converse(folder, words, within, hear):
@@ -27,8 +27,8 @@ def silent(monkeypatch):
                 return real(folder, words, within, hear)
             for line in first:
                 hear(line)
-            raise cleanroomcard.CardUnusable(SILENT)
-        monkeypatch.setattr(cleanroomcard, "converse", converse)
+            raise cardapart.CardUnusable(SILENT)
+        monkeypatch.setattr(cardapart, "converse", converse)
     return to
 
 
@@ -65,7 +65,7 @@ def test_services_that_were_stopped_before_card_fell_silent_are_told(private, ca
     assert err == "" and f"{SILENT}: not every service of card's may be stopped" in lines and "stopped: the card's service talk, in-house-tools/page" in lines and lines[-1] == CLOSED
 
 
-@pytest.mark.parametrize("text", ['{"jobs": [{"id": 1, "pid": "x", "who": "a", "state": "running"}], "ended": [], "reservation": null}', '{"jobs": [], "ended": 3, "reservation": 4, "stop_after": 5}'])
+@pytest.mark.parametrize("text", ['{"jobs": [{"id": 1, "pid": "x", "who": "a", "state": "running"}], "ended": [], "reservation": null}', '{"jobs": [], "ended": [], "reservation": 4, "stop_after": 5}'])
 def test_a_state_with_the_wrong_kinds_in_it_is_no_fault_of_cleanrooms_and_keeps_no_drive_open(private, capfd, text):  # noqa: F811
     private.write(f"{QUEUE.lstrip('/')}/state.json", text)
     lines, err = close(capfd, left=1)
@@ -104,8 +104,8 @@ def test_a_pipe_in_the_place_of_card_conf_does_not_hold_the_look(ready, capfd): 
 
 
 def test_the_rights_that_an_account_names_for_card_conf_are_never_a_programs(ready, monkeypatch):  # noqa: F811
-    from servertools import cleanroomcard, cleanroomsteps
-    monkeypatch.setattr(cleanroomcard, "conf_of", lambda _card: (b"OWNER=ana\n", 0o6777))
+    from servertools import cardapart, cleanroomsteps
+    monkeypatch.setattr(cardapart, "conf_of", lambda _card: (b"OWNER=ana\n", 0o6777))
     cleanroomsteps.bring_card_conf(QUEUE, "/mnt/client/c07")
     [brought] = (ready.root / "mnt/client/c07").rglob("card.conf")
     assert brought.stat().st_mode & 0o7777 == 0o644

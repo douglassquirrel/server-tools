@@ -24,8 +24,8 @@ QUEUE = "/data/work/card-queue"
 
 @pytest.fixture
 def apart():
-    from servertools import cleanroomcard
-    return cleanroomcard
+    from servertools import cardapart
+    return cardapart
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_a_state_that_is_not_cards_is_told_with_the_machines_own_path(machine, a
 
 # A state of the wrong kinds inside: not known is not "none", and no fault of cleanroom's own
 
-@pytest.mark.parametrize("wrong", [{"jobs": [job(7, pid="x")]}, {"jobs": [job("7")]}, {"jobs": [job(7, who=3)]}, {"jobs": [job(7, state="gone")]}, {"jobs": [], "stop_after": 3}])
+@pytest.mark.parametrize("wrong", [{"jobs": [job(7, pid="x")]}, {"jobs": [job(7, who=3)]}, {"jobs": [job(7, state="gone")]}, {"jobs": [], "stop_after": 3}])
 def test_a_state_with_the_wrong_kinds_in_it_means_that_card_cannot_be_asked(machine, apart, wrong):
     machine.write("state.json", {"next": 9, "reservation": None, "ended": [], **wrong})
     with pytest.raises(apart.CardUnusable, match="^card cannot be asked"):

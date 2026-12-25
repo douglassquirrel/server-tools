@@ -1,4 +1,4 @@
-"""What cleanroom asks of card, done by a process of its own (cleanroomcard.py starts it, as the account whose queue it is). It answers in lines of JSON, one thing each:
+"""What root asks of card where it must stay root (cleanroom, install-release), done by a process of its own (cardapart.py starts it, as the account whose queue it is). It answers in lines of JSON, one thing each:
 {"at": NAME} a service is looked at now; {"stopped": NAME} it was stopped; {"told": [KIND, WORDS]} it could not be done, and why; {"done": ANSWER} the end."""
 import base64
 import contextlib

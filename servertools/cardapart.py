@@ -1,4 +1,4 @@
-"""How cleanroom asks card. Card's folder is an account's, and cleanroom is root with a private drive open: so it reads nothing there itself, and never takes the account's place, in which every process of the account could stop it or
+"""How root asks card, where it must stay root. Card's folder is an account's, and cleanroom, say, is root with a private drive open: so it reads nothing there itself, and never takes the account's place, in which every process of the account could stop it or
 freeze it. It starts a process that is the account from its first instruction (cardasked.py), gives it a limit of time, and ends it when that is over. What it answers is an account's word: it is looked at as data, whatever is in it.
 Every end but a good one means that card cannot be asked: a CardUnusable. PLAN.md, Settled 279."""
 import base64

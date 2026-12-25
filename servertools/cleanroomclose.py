@@ -3,7 +3,7 @@ drive is read from the machine, never from notes of ours, so a session that went
 from time import sleep
 
 from servertools import (
-    cleanroomcard,
+    cardapart,
     cleanroomchecks,
     cleanroomquiet,
     cleanroomsteps,
@@ -89,8 +89,8 @@ class _Closing:
 
     def jobs(self):
         try:
-            return [job for job in cleanroomcard.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
-        except cleanroomcard.CardUnusable as failed:
+            return [job for job in cardapart.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
+        except cardapart.CardUnusable as failed:
             self._without_card(failed)
             return []
 
@@ -117,7 +117,7 @@ class _Closing:
     def _card_can_be_asked(self):
         """Whether card's lock is free within some seconds. A card process that stands still (paused by hand, say) may hold it for good: it is said then who does, instead of waiting until card's time is over."""
         for _ in range(LOCK_TRIES):
-            if cleanroomcard.lock_is_free(self.card):
+            if cardapart.lock_is_free(self.card):
                 return True
             sleep(1)
         return False
@@ -129,7 +129,7 @@ class _Closing:
                 held = [f"{name} ({number})" for number, name, _, _ in cleanroomchecks.holders(f"{self.card}/lock", writing=False)]
                 who = "another program" if not held else held[0] if len(held) == 1 else f"one of {format_name_list(held)}"
                 self._without_card(f"card cannot be asked, as {who} keeps its lock")
-        except cleanroomcard.CardUnusable as failed:
+        except cardapart.CardUnusable as failed:
             self._without_card(failed)
         return self.card is not None
 
@@ -138,11 +138,11 @@ class _Closing:
         if not self._card_answers():
             return False
         try:
-            cleanroomcard.ask_stop(self.card, job["id"])
-        except cleanroomcard.CardUnusable as failed:
+            cardapart.ask_stop(self.card, job["id"])
+        except cardapart.CardUnusable as failed:
             self._without_card(failed)
             return False
-        except cleanroomcard.Unwritten as error:
+        except cardapart.Unwritten as error:
             if not self.card or any(other["id"] == job["id"] for other in self.jobs()):           # else it has ended by itself meanwhile
                 self._not_written(error)
                 return False
@@ -154,11 +154,11 @@ class _Closing:
             return
         self.held_card = "is still"          # before it is asked: a stop may come when it is done and nobody has said so
         try:
-            self.held_card = "is still" if cleanroomcard.reserve(self.card, HOLD) else None
-        except cleanroomcard.Unwritten as error:
+            self.held_card = "is still" if cardapart.reserve(self.card, HOLD) else None
+        except cardapart.Unwritten as error:
             self.held_card = None
             self._not_written(error)
-        except cleanroomcard.CardUnusable as failed:
+        except cardapart.CardUnusable as failed:
             self.held_card = "may still be"
             self._without_card(failed)
 
@@ -168,11 +168,11 @@ class _Closing:
             return
         held, self.held_card = self.held_card, None
         try:
-            if self.card and self._card_can_be_asked() and cleanroomcard.release(self.card):
+            if self.card and self._card_can_be_asked() and cardapart.release(self.card):
                 return
-        except cleanroomcard.Unwritten as error:
+        except cardapart.Unwritten as error:
             self._not_written(error)
-        except cleanroomcard.CardUnusable as failed:         # where nothing is heard any more: it is not waited for longer than its time
+        except cardapart.CardUnusable as failed:         # where nothing is heard any more: it is not waited for longer than its time
             self.say(str(failed))
             held = "may still be"
         self.say(f"the card {held} reserved on {self.code}, for 24 hours at most: card release frees it")
@@ -199,12 +199,12 @@ class _Closing:
     def stop_services(self):
         if self._card_answers():
             try:
-                cleanroomcard.stop_services(self.card, self.services)
-            except cleanroomcard.ServicesLeft as left:
+                cardapart.stop_services(self.card, self.services)
+            except cardapart.ServicesLeft as left:
                 self.say(str(left))
-            except cleanroomcard.ServicesUnlistable as failed:
+            except cardapart.ServicesUnlistable as failed:
                 self.say(f"the card's services could not be listed, so none was stopped by cleanroom: {failed}")
-            except cleanroomcard.CardUnusable as failed:
+            except cardapart.CardUnusable as failed:
                 self._without_card(failed)
 
     # The three ways to an empty drive

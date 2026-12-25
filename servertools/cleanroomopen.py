@@ -3,8 +3,8 @@ done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
 import contextlib
 
 from servertools import (
+    cardapart,
     cleanroombackup,
-    cleanroomcard,
     cleanroomchecks,
     cleanroomlayer,
     cleanroomquiet,
@@ -119,7 +119,7 @@ class _Opening:
             self.back.append(lambda: self._run_again(running))
             self.step(self._take_marks_away, cleanroomsteps.stop_programs, running)      # undone last first: the marks go before a program starts
         if self.settings.card:
-            cleanroomcard.stop_services(self.settings.card, self.services)
+            cardapart.stop_services(self.settings.card, self.services)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
