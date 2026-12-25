@@ -5,7 +5,6 @@ handling, and a user who could not write the folder got a Python traceback. Each
 
 The tests run as root on the server too, where file modes stop nothing: so the denial is made by patching the file
 operations to raise PermissionError for the one file, not by changing its mode."""
-import builtins
 import pathlib
 
 from conftest import card_main, read_state, write_state
@@ -20,15 +19,15 @@ def denied(path):
 
 
 def deny_open(monkeypatch, name):
-    """Opening the file called name in the queue folder is refused."""
-    real = builtins.open
+    """Opening the file called name, one of card's own, in the queue folder is refused."""
+    real = cardstate.open_plain
 
-    def fake(file, *args, **kwargs):
-        if pathlib.Path(file).name == name:
-            raise denied(file)
-        return real(file, *args, **kwargs)
+    def fake(path, flags):
+        if path.name == name:
+            raise denied(path)
+        return real(path, flags)
 
-    monkeypatch.setattr(cardstate, "open", fake, raising=False)
+    monkeypatch.setattr(cardstate, "open_plain", fake)
 
 
 def deny_path(monkeypatch, method, name):
@@ -52,7 +51,7 @@ def test_a_lock_it_may_not_open_is_131_with_a_message_and_no_traceback(clock, fo
 def test_a_state_it_may_not_write_is_131_and_the_old_state_stays(clock, folder, capsys, monkeypatch):
     write_state(folder, next_number=7)
     before = read_state(folder)
-    deny_path(monkeypatch, "write_text", "state.json.new")
+    deny_open(monkeypatch, "state.json.new")
     assert card_main(clock, "--dir", str(folder), "release") == 131
     assert capsys.readouterr().err == f"card: cannot write the queue in {folder} (permission denied): {HOW}\n"
     assert read_state(folder) == before
@@ -60,7 +59,7 @@ def test_a_state_it_may_not_write_is_131_and_the_old_state_stays(clock, folder, 
 
 def test_a_state_it_may_not_read_is_131_and_never_advice_to_move_it_aside(clock, folder, capsys, monkeypatch):
     write_state(folder, next_number=7)
-    deny_path(monkeypatch, "read_text", "state.json")
+    deny_open(monkeypatch, "state.json")
     assert card_main(clock, "--dir", str(folder), "status") == 131
     err = capsys.readouterr().err
     assert err == f"card: cannot read the queue in {folder} (permission denied): {HOW}\n"

@@ -276,12 +276,32 @@ def _drive(code):
     return _check(f"the drive {code}", "one, encrypted", words, well)
 
 
+class CardUnusable(Failed):
+    """Card cannot be asked anything in its folder: its card.conf is not there, or cannot be used."""
+
+
+def card_folder(card):
+    """Card's folder, as card reads it; a CardUnusable, in card's own words, if it cannot. A link in the place of card.conf is not followed: root would read out what it points to."""
+    if (at(card) / "card.conf").is_symlink():
+        raise CardUnusable(f"{card}/card.conf is a link: put the file itself in its place")
+    try:
+        return Folder(at(card))
+    except CardError as error:
+        raise CardUnusable(_cards_words(error)) from None
+
+
 def jobs_of(card):
     """The jobs that run or wait in card's folder; a Failed if it cannot be read, in card's own words, which say the way out."""
+    folder = card_folder(card)
     try:
-        return looking(Folder(at(card)), time.time())["jobs"]
+        return looking(folder, time.time())["jobs"]
     except CardError as error:
-        raise Failed(error.message[len("card: "):].replace(str(at("/")).rstrip("/"), "")) from None
+        raise Failed(_cards_words(error)) from None
+
+
+def _cards_words(error):
+    """What card says of a fault, without its name before it, and with the machine's own paths."""
+    return error.message[len("card: "):].replace(str(at("/")).rstrip("/"), "")
 
 
 def _jobs(card):

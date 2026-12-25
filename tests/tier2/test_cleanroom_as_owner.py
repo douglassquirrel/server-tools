@@ -86,7 +86,7 @@ def test_the_services_are_stopped_as_the_owner_of_the_folder(monkeypatch):
     order = _recording(monkeypatch)
     monkeypatch.setattr(cleanroomsteps, "get_services_list", lambda folder: order.append("services") or ([], [], None))
     monkeypatch.setattr(cleanroomsteps, "looking", lambda folder, now: {})
-    monkeypatch.setattr(cleanroomsteps, "Folder", lambda path: path)
+    monkeypatch.setattr(cleanroomsteps, "card_folder", lambda path: path)
     stopped = []
     cleanroomsteps.stop_services("/data/card-queue", stopped)
     assert order[1:] == ["enter", "services", "exit"] and stopped == []
@@ -106,7 +106,6 @@ def test_a_stop_half_way_into_the_owner_leaves_root_behind(calls, monkeypatch):
     assert calls[-3:] == [("setresuid", 0, 0, 0), ("setresgid", 0, 0, 0), ("setgroups", [0, 4])]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cards_lock_is_looked_at_as_the_owner_of_its_folder(monkeypatch, tmp_path):
     order = _recording(monkeypatch)
     (tmp_path / "lock").write_text("", encoding="utf-8")
@@ -117,7 +116,6 @@ def test_cards_lock_is_looked_at_as_the_owner_of_its_folder(monkeypatch, tmp_pat
     assert closing._card_can_be_asked() and order == [f"for {tmp_path}", "enter", "lock", "exit"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_machines_card_conf_is_read_as_the_owner_of_its_folder(monkeypatch, tmp_path):
     order = _recording(monkeypatch)
     (tmp_path / "data/work/q").mkdir(parents=True)

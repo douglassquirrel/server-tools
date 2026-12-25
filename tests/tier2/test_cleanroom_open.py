@@ -19,7 +19,7 @@ TAKES = "/data/work/film-director-tools/takes"
 LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, under the overlay
 OPENING = ["cryptsetup open /dev/sda c07", f"mount -o ro,nosuid,nodev /dev/mapper/c07 {PLACE}", f"mount -o remount,rw {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", "systemctl restart systemd-journald",
            "mount -o remount,ro /data/work", f"mount --bind /data/work {LOWER}", f"mount --make-private {LOWER}", f"mount -o remount,bind,ro {LOWER}",
-           f"mount -t overlay overlay -o lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on /data/work",
+           f"mount -t overlay overlay -o nosuid,nodev,lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on /data/work",
            "systemctl daemon-reload", f"systemctl start {PAGE}"]
 
 
@@ -117,7 +117,7 @@ def test_the_overlay_has_its_layers_on_the_drive_and_the_machines_disk_below_it_
     held = ready.root / HELD.lstrip("/")
     assert (held / "work-upper").is_dir() and (held / "work-wd").is_dir()
     mounts = ready.read("proc/mounts")
-    assert f"overlay /data/work overlay rw,lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on 0 0" in mounts
+    assert f"overlay /data/work overlay rw,nosuid,nodev,lowerdir={LOWER},upperdir={HELD}/work-upper,workdir={HELD}/work-wd,metacopy=on 0 0" in mounts
     assert f"/dev/work {LOWER} ext4" in mounts
 
 
@@ -150,7 +150,8 @@ def test_the_top_folder_of_the_layer_has_the_owner_of_the_machines_work_folder(r
 
 def test_the_second_time_the_top_folder_takes_the_rights_the_machines_work_folder_has_now(ready, capfd):
     held = ready.root / HELD.lstrip("/")
-    (held / "work-upper").mkdir(parents=True)
+    held.mkdir(mode=0o700)
+    (held / "work-upper").mkdir()
     (held / "work-upper").chmod(0o700)
     (ready.root / "data/work").chmod(0o755)
     opened(capfd)
@@ -161,8 +162,7 @@ def metacopy_in_the_layer(ready, monkeypatch, rel, size=3):
     """A file in the drive's layer that holds only the machine's data (as the overlay marks it): the layer's entry, and the look at the marks."""
     layer = ready.root / HELD.lstrip("/") / "work-upper"
     file = layer / rel
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_bytes(b"x" * size)
+    kept_on_the_drive(ready, f"work-upper/{rel}", "x" * size)
 
     def marks(path, name, follow_symlinks=True):
         if str(path) == str(file) and name == "trusted.overlay.metacopy":

@@ -3,6 +3,7 @@ drive is read from the machine, never from notes of ours, so a session that went
 import contextlib
 import fcntl
 import io
+import os
 from time import sleep, time
 
 from servertools import (
@@ -14,7 +15,7 @@ from servertools import (
     leakcheck,
 )
 from servertools.cardbase import CardError, format_name_list
-from servertools.cardstate import Folder, label
+from servertools.cardstate import Folder, label, open_plain
 from servertools.cleanroomchecks import OPENED, at
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import hear_stops, ignore_stops, stopping_once
@@ -24,7 +25,8 @@ MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
 LISTED = 20                                     # files of the machine's that are named when the session changed them
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
 LOCK_TRIES = 10                                 # seconds for which card's lock is waited for where no stop is heard; card itself holds it for a moment
-WELL, UNSURE, GONE = "closed", "closed, but not all is known to be well", "pulled out"      # how the closing of one drive ended
+NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
+WELL, UNSURE, GONE ="closed", "closed, but not all is known to be well", "pulled out"      # how the closing of one drive ended
 
 
 class StaysOpen(Exception):
@@ -64,7 +66,7 @@ class _Closing:
             settings = cleanroomchecks.read_settings()
         except Failed as failed:
             settings = cleanroomchecks.Settings(None, [])
-            say(f"{failed}: so card's jobs were not looked at, and none of its services was stopped")
+            say(f"{failed}: {NOT_ASKED}")
         self.card_path = settings.card
         self.card = settings.card if over else None
         self.held_card, self.services = False, []
@@ -85,7 +87,16 @@ class _Closing:
     # What still runs
 
     def jobs(self):
-        return [job for job in cleanroomchecks.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
+        try:
+            return [job for job in cleanroomchecks.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
+        except cleanroomchecks.CardUnusable as failed:
+            self._without_card(failed)
+            return []
+
+    def _without_card(self, why):
+        """Card is not asked any more: a card.conf that cannot be used keeps no drive open. Whatever still uses the drive does, whoever started it."""
+        self.card = None
+        self.say(f"{why}: {NOT_ASKED}")
 
     def others(self):
         """The programs, but for our own, that have anything of the drive open, or stand in it."""
@@ -115,12 +126,12 @@ class _Closing:
         """Whether card's lock is free within some seconds. A card process that stands still (paused by hand, say) may hold it for good, and card waits for it without end: where stops are ignored nothing would end that wait."""
         for _ in range(LOCK_TRIES):
             try:
-                with open(at(self.card) / "lock", "rb") as lock:
+                with cleanroomsteps.as_owner(at(self.card)), open(open_plain(at(self.card) / "lock", os.O_RDONLY), "rb") as lock:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return True
             except BlockingIOError:
                 sleep(1)
-            except OSError:
+            except (OSError, CardError):
                 return True              # not the lock that is in the way: card says itself what is wrong
         return False
 
@@ -145,7 +156,7 @@ class _Closing:
         """The reservation is kept on the drive: the next session must not begin with it."""
         if self.held_card:
             self.held_card = False
-            if not self._card_can_be_asked() or self._ask_card("release") != 0:
+            if not self.card or not self._card_can_be_asked() or self._ask_card("release") != 0:
                 self.say(f"the card is still reserved on {self.code}, for 24 hours at most: card release frees it")
 
     def drop_waiting(self):
@@ -175,6 +186,8 @@ class _Closing:
                 self.say(str(left))
             except cleanroomsteps.ServicesUnlistable as failed:
                 self.say(f"the card's services could not be listed, so none was stopped by cleanroom: {failed}")
+            except cleanroomchecks.CardUnusable as failed:
+                self._without_card(failed)
 
     # The three ways to an empty drive
 

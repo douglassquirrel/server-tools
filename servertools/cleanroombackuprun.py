@@ -81,6 +81,8 @@ class _Run:
         self._mark_opened()
         for code in (self.main, self.backup):
             self._unlock(code)
+        at(PLACES).mkdir(parents=True, exist_ok=True)
+        at(PLACES).chmod(0o700)              # root's alone: the top of a drive may let other accounts through, and no page is stopped yet
         for code, place in ((self.main, MAIN_AT), (self.backup, COPY_AT)):
             self.back.append(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place))      # before the mount: a stop may come when it is made and nobody has said so
             cleanroomsteps.mount(code, place, "ro,nosuid,nodev")

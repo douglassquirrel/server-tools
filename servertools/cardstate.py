@@ -1,11 +1,13 @@
 """card's folder and state.json: the lock, the queue's order, reservations as kept, a job's end, and how card
 speaks of a job."""
 import contextlib
+import errno
 import fcntl
 import json
 import math
 import os
 import shlex
+import stat
 from pathlib import Path
 
 from servertools import cardshare
@@ -100,6 +102,28 @@ def turn_key(job, conf):
     return (not job["requeued"], rank, job["id"])
 
 
+APPEND = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+NOT_PLAIN = (errno.ELOOP, errno.ENXIO)          # what open says of a link, and of a pipe that nobody reads
+
+
+def open_plain(path, flags):
+    """Open one of card's own files, a plain one or none: a descriptor. Never through a link, and never waiting at a pipe: whoever may write in card's folder could put either in its place."""
+    try:
+        found = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666)
+    except OSError as error:
+        if error.errno in NOT_PLAIN:
+            raise _not_plain(path) from None
+        raise
+    if not stat.S_ISREG(os.fstat(found).st_mode):
+        os.close(found)
+        raise _not_plain(path)
+    return found
+
+
+def _not_plain(path):
+    return CardError(f"card: {path} is not a plain file: a link, a pipe or a folder is in its place: take it away, and card makes its own")
+
+
 class Folder:
     """The state folder: card.conf, which the user writes, and state.json, which card keeps."""
 
@@ -121,6 +145,8 @@ class Folder:
                 f"card: cannot read {conf_path} (permission denied): {PERMISSION_HOW}",
                 131,
             ) from None
+        except UnicodeDecodeError:
+            raise CardError(f"card: {conf_path} cannot be read: it is not text") from None
         self.conf = parse_conf(conf_text)
         self.conf_path, self.conf_fault = conf_path, None
         self.state_path = self.path / "state.json"
@@ -149,8 +175,8 @@ class Folder:
         if not self.state_path.exists():
             return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
         try:
-            text = self.state_path.read_text(encoding="utf-8")
-            state = json.loads(text)
+            with open(open_plain(self.state_path, os.O_RDONLY), encoding="utf-8") as kept:
+                state = json.load(kept)
             state.setdefault("reserve_queue", [])
             return state
         except PermissionError:
@@ -169,7 +195,9 @@ class Folder:
         """The state, locked against every other card process, written back when the block ends."""
         with contextlib.ExitStack() as stack:
             try:
-                lock_file = stack.enter_context(open(self.path / "lock", "a", encoding="utf-8"))
+                lock_file = stack.enter_context(open(open_plain(self.path / "lock", APPEND), "a", encoding="utf-8"))
+            except IsADirectoryError:
+                raise _not_plain(self.path / "lock") from None
             except PermissionError:
                 raise CardError(
                     f"card: cannot write the queue in {self.path} (permission denied): {PERMISSION_HOW}",
@@ -186,7 +214,7 @@ class Folder:
             forgotten = state.pop("_forgotten", [])
             self._write_state(state)
             if uses:
-                with open(self.path / "usage.log", "a", encoding="utf-8") as log:
+                with open(open_plain(self.path / "usage.log", APPEND), "a", encoding="utf-8") as log:
                     log.write("".join(json.dumps(use) + "\n" for use in uses))
             for number in forgotten:
                 with contextlib.suppress(FileNotFoundError):
@@ -196,7 +224,8 @@ class Folder:
         """Write the new state to state.json atomically."""
         temporary = self.state_path.with_name("state.json.new")
         try:
-            temporary.write_text(json.dumps(state, indent=1), encoding="utf-8")
+            with open(open_plain(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "w", encoding="utf-8") as new:
+                new.write(json.dumps(state, indent=1))
             os.replace(temporary, self.state_path)
         except PermissionError:
             raise CardError(

@@ -47,7 +47,6 @@ def brought(box):  # noqa: F811
 
 # 1. card.conf, brought to a folder that a session before could write in
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_that_a_session_left_in_the_place_of_card_conf_is_not_written_through(ready, elsewhere, capfd):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/card-queue/state.json", "{}")
     (ready.root / ON_DRIVE / "card.conf").symlink_to(elsewhere / "file")
@@ -55,7 +54,6 @@ def test_a_link_that_a_session_left_in_the_place_of_card_conf_is_not_written_thr
     assert untouched(elsewhere) and brought(ready) == "OWNER=ana\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a pipe", "a folder"])
 def test_whatever_a_session_left_in_the_place_of_card_conf_is_taken_away(ready, capfd, what):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/card-queue/state.json", "{}")
@@ -68,7 +66,6 @@ def test_whatever_a_session_left_in_the_place_of_card_conf_is_taken_away(ready, 
     assert brought(ready) == "OWNER=ana\n" and ready.read(f"{ON_DRIVE}/state.json") == "{}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a link", "a file"])
 def test_whatever_a_session_left_in_the_place_of_cards_folder_is_taken_away(ready, elsewhere, capfd, what):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/film.txt", "words\n")
@@ -86,7 +83,6 @@ def test_card_conf_on_the_drive_has_the_rights_of_the_machines(ready, capfd):  #
     assert (ready.root / ON_DRIVE / "card.conf").stat().st_mode & 0o7777 == 0o640
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_conf_that_is_a_link_is_refused_before_anything_is_done(ready, elsewhere, capfd):  # noqa: F811
     (ready.root / CONF).unlink()
     (ready.root / CONF).symlink_to(elsewhere / "file")
@@ -94,7 +90,6 @@ def test_a_card_conf_that_is_a_link_is_refused_before_anything_is_done(ready, el
     assert "NOT OK: the card's jobs: /data/work/card-queue/card.conf is a link: put the file itself in its place" in capfd.readouterr().out and calls(ready) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_conf_that_becomes_a_link_after_the_look_is_not_followed(ready, elsewhere):  # noqa: F811
     (ready.root / CONF).unlink()
     (ready.root / CONF).symlink_to(elsewhere / "file")
@@ -105,7 +100,6 @@ def test_a_card_conf_that_becomes_a_link_after_the_look_is_not_followed(ready, e
 
 # 4. The drive's own folder
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what, why", [("a link", "it is a link"), ("a file", "it is no folder"), ("open to others", "others can reach it, mode 755")])
 def test_a_drive_whose_folder_is_not_one_that_cleanroom_made_is_refused_and_nothing_is_written_in_it(ready, elsewhere, capfd, what, why):  # noqa: F811
     held = ready.root / HELD.lstrip("/")
@@ -122,7 +116,6 @@ def test_a_drive_whose_folder_is_not_one_that_cleanroom_made_is_refused_and_noth
 
 # 3. The two drives of a backup
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_folder_that_holds_a_backups_two_drives_is_shut_to_other_accounts_before_they_are_mounted(pair, capfd, monkeypatch):  # noqa: F811
     places, seen, real = (pair.root / COPY).parent, [], cleanroomsteps.mount
     places.chmod(0o755)
@@ -133,7 +126,6 @@ def test_the_folder_that_holds_a_backups_two_drives_is_shut_to_other_accounts_be
 
 # 6. The layer over /data/work gives nobody a program of root's, or a device, as the drive below it does not
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_layer_is_mounted_as_the_drive_is_with_no_suid_programs_and_no_devices(ready, capfd):  # noqa: F811
     opened(capfd)
     [line] = [line for line in ready.read("proc/mounts").splitlines() if line.startswith("overlay /data/work ")]
@@ -146,7 +138,6 @@ CLOSED = "c07 is closed and locked: you can unplug it. Restart the machine befor
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("what, why", [(b"OWNER\n", "card.conf line 1: not KEY=value: 'OWNER'"), (b"\xff\xfe", "/data/work/card-queue/card.conf cannot be read: it is not text"),
                                        (None, "there is no card.conf in /data/work/card-queue: write one with a line OWNER=NAME"), ("a link", "/data/work/card-queue/card.conf is a link: put the file itself in its place")])
@@ -161,7 +152,6 @@ def test_a_card_conf_that_cannot_be_used_does_not_keep_the_drive_open(private, c
     assert err == "" and lines.count(f"{why}: {NOT_ASKED}") == 1 and lines[-1] == CLOSED and unlocked(private) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_on_the_drive_keeps_it_open_as_ever_when_card_conf_cannot_be_used(private, capfd):  # noqa: F811
     private.write(CONF, "OWNER\n")
     private.program(812, "less", f"{HELD}/film.txt", "0100000")
@@ -176,7 +166,6 @@ def test_a_link_in_the_place_of_cards_lock_does_not_hold_the_closing(private, el
     assert lines[-1] == CLOSED and untouched(elsewhere)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pipe_put_in_the_place_of_the_lock_once_the_card_is_held_does_not_hold_the_closing(private, capfd, monkeypatch):  # noqa: F811
     """From the moment that all is stopped no Ctrl-C is heard: whoever waited at the pipe there would wait for ever."""
     real = cleanroomsteps.stop_services

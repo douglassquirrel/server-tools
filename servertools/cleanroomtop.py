@@ -29,6 +29,17 @@ def reachable(top, entries):
     return found
 
 
+def why_not_ours(mode, owner, ours):
+    """Why the folder in which root writes on a drive is not as cleanroom makes it, in words; "" if it is: a plain folder, ours (the account that we run as: root), shut to others."""
+    if stat.S_ISLNK(mode):
+        return "it is a link"
+    if not stat.S_ISDIR(mode):
+        return "it is no folder"
+    if owner != ours:
+        return f"it is account {owner}'s"
+    return f"others can reach it, mode {stat.S_IMODE(mode):o}" if mode & 0o077 else ""
+
+
 def _facts(held):
     return held.st_mode, held.st_uid, held.st_gid
 

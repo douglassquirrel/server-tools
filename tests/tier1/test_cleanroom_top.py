@@ -51,7 +51,6 @@ def test_the_names_come_in_order():
 
 # The drive's own folder, cleanroom, in which root writes (our own reading, 25 December 2026)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("kind, rights, owner, ours, why", [
     (FOLDER, 0o700, ROOT, ROOT, ""),
     (FOLDER, 0o700, HIS, HIS, ""),                       # not run as root: a test, or a try on one's own drive

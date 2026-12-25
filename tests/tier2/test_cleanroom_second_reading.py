@@ -42,6 +42,7 @@ def test_a_backup_that_carries_its_main_drives_name_opens_when_the_main_drive_is
 def test_a_backup_that_names_a_third_drive_is_still_refused(ready, capfd):  # noqa: F811
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
     ready.write(f"{C08}/cleanroom/code", "c05\n")
+    (ready.root / C08 / "cleanroom").chmod(0o700)          # as rsync copied it
     capfd.readouterr()
     assert cleanroom("open", "c08", LOST) == 3
     assert "this drive says that it is c05, not c08" in capfd.readouterr().err

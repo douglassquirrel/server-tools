@@ -42,7 +42,6 @@ def card(clock, folder, *words):
     return card_main(clock, "--dir", str(folder), *words)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name", ["lock", "usage.log", "state.json.new"])
 def test_a_link_in_the_place_of_a_file_that_card_writes_is_refused_and_not_written_through(clock, folder, capsys, name):
     other = folder.parent / "another-file"
@@ -55,7 +54,6 @@ def test_a_link_in_the_place_of_a_file_that_card_writes_is_refused_and_not_writt
     assert capsys.readouterr().err == not_plain(folder / name) and other.read_text(encoding="utf-8") == "as it was\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_in_the_place_of_the_queue_is_refused(clock, folder, capsys):
     other = folder.parent / "another-file"
     other.write_text('{"next": 1, "jobs": [], "reservation": null, "ended": []}', encoding="utf-8")
@@ -64,7 +62,6 @@ def test_a_link_in_the_place_of_the_queue_is_refused(clock, folder, capsys):
     assert capsys.readouterr().err == not_plain(folder / "state.json")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name", ["lock", "usage.log", "state.json", "state.json.new"])
 def test_card_does_not_wait_at_a_pipe_in_the_place_of_one_of_its_files(clock, folder, capsys, pipe, name):
     assert card(clock, folder, "reserve", "1h", "--who", "ana") == 0
@@ -74,14 +71,12 @@ def test_card_does_not_wait_at_a_pipe_in_the_place_of_one_of_its_files(clock, fo
     assert not pipe.stood and code == 120 and capsys.readouterr().err == not_plain(folder / name)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_in_the_place_of_the_lock_is_refused(clock, folder, capsys):
     (folder / "lock").mkdir()
     assert card(clock, folder, "reserve", "1h", "--who", "ana") == 120
     assert capsys.readouterr().err == not_plain(folder / "lock")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_conf_that_is_no_text_is_said_to_be_so(clock, folder, capsys):
     (folder / "card.conf").write_bytes(b"OWNER=\xff\xfe\n")
     assert card(clock, folder, "status") == 120

@@ -13,8 +13,9 @@ from time import sleep
 from servertools import cardload, serverbootlog, serverreadonly
 from servertools.cardbase import CardError
 from servertools.cardservices import get_services_list, loaded_and_faulty
-from servertools.cardstate import Folder, looking
-from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
+from servertools.cardstate import looking, open_plain
+from servertools.cleanroomchecks import AUDIT, WORK, at, card_folder, is_active
+from servertools.cleanroomtop import why_not_ours
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import holding_stops
 
@@ -247,12 +248,16 @@ def own_folder(code, place, was_backup=None):
     """Make cleanroom's own folder on the drive, if this is its first time, and see to its name there. What to say of it: "first", "named again" (its name was never kept: the file is empty),
     or None. was_backup: the pair of a backup that becomes the main drive: copied from its main drive, it says that one's name, and gets its own. A Failed if the drive says that it is another."""
     folder = at(place) / "cleanroom"
+    if not os.path.lexists(folder):
+        folder.mkdir(mode=0o700)
+    held = folder.lstat()
+    why = why_not_ours(held.st_mode, held.st_uid, os.getuid())
+    if why:
+        raise Failed(f"its folder cleanroom is not as cleanroom makes it ({why}), so another account may have put it there, and root would write in it: ask whoever prepared {code}")
     try:
         said = (folder / "code").read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         said = None
-        folder.mkdir(exist_ok=True)
-        folder.chmod(0o700)
     except UnicodeDecodeError:
         raise Failed("the drive's name on it cannot be read: it is not text") from None
     if said and said != code:
@@ -355,7 +360,7 @@ def stop_services(card, stopped):
     """Stop every service that card has loaded, and put the name of each in stopped as it stops; as the owner of card's folder. A ServicesLeft if one is loaded that card cannot stop."""
     try:
         with as_owner(at(card)):
-            _stop_loaded(Folder(at(card)), stopped)
+            _stop_loaded(card_folder(card), stopped)
     except CardError as error:
         raise Failed(error.message[len("card: "):]) from None
 
@@ -473,7 +478,7 @@ def mount_overlay(place):
         _as(at(WORK), at(upper))
     except OSError as error:
         raise Failed(f"the drive's layer cannot be made: {error.strerror}") from None
-    run("mount", "-t", "overlay", "overlay", "-o", f"lowerdir={at(LOWER)},upperdir={at(upper)},workdir={at(work)},metacopy=on", str(at(WORK)))
+    run("mount", "-t", "overlay", "overlay", "-o", f"nosuid,nodev,lowerdir={at(LOWER)},upperdir={at(upper)},workdir={at(work)},metacopy=on", str(at(WORK)))
 
 
 def release_overlay():
@@ -483,16 +488,49 @@ def release_overlay():
 
 
 def bring_card_conf(card, place):
-    """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's."""
-    own = at(f"{place}/cleanroom/work-upper/{PurePosixPath(card).relative_to(WORK)}")
+    """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's.
+    Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read as that account, through no link, and is
+    written new. While the drive is being opened nobody but root reaches the layer."""
     try:
-        own.mkdir(parents=True, exist_ok=True)
+        with as_owner(at(card)):
+            text, held = _plain_file(at(card) / "card.conf")
+        own = _folder_in_the_layer(at(f"{place}/cleanroom/work-upper"), PurePosixPath(card).relative_to(WORK))
         _as(at(card), own)
-        shutil.copyfile(at(card) / "card.conf", own / "card.conf")
-        _as(at(card) / "card.conf", own / "card.conf")
+        _take_away(own / "card.conf")
+        with open(os.open(own / "card.conf", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as new:
+            new.write(text)
+            os.fchown(new.fileno(), held.st_uid, held.st_gid)
+            os.fchmod(new.fileno(), stat.S_IMODE(held.st_mode))
         os.setxattr(own, "trusted.overlay.opaque", b"y")
+    except CardError:
+        raise Failed("card.conf cannot be brought to the drive: it is not a plain file") from None
     except OSError as error:
         raise Failed(f"card.conf cannot be brought to the drive: {error.strerror}") from None
+
+
+def _plain_file(path):
+    """What is in a plain file, and its facts; a CardError if a link, a pipe or a folder is in its place."""
+    with open(open_plain(path, os.O_RDONLY), "rb") as file:
+        return file.read(), os.fstat(file.fileno())
+
+
+def _folder_in_the_layer(top, inner):
+    """A folder of the layer, made if it is not there. What is no folder on the way to it (a link, a file, the overlay's own mark of what was deleted) is taken away: it would lead root elsewhere."""
+    top.mkdir(parents=True, exist_ok=True)
+    for name in inner.parts:
+        top = top / name
+        if not (os.path.lexists(top) and stat.S_ISDIR(top.lstat().st_mode)):
+            _take_away(top)
+            top.mkdir()
+    return top
+
+
+def _take_away(path):
+    """Take away whatever is there: a file, a link itself, a folder with all that is in it; nothing if nothing is."""
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        path.unlink()
 
 
 def is_whiteout(path):
