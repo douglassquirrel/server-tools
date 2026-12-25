@@ -288,6 +288,21 @@ def _check_free_reserve(args):
 DISK_FAULTS = (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO)
 
 
+def _folder_named(args):
+    """card's folder, by --dir or CARD_DIR."""
+    where = args.dir or os.environ.get("CARD_DIR")
+    if not where:
+        raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that holds card.conf")
+    return Folder(where)
+
+
+def _not_noted(folder, error):
+    """Say that card's notes could not be written; the exit code."""
+    if 2 not in GONE:
+        print(f"card: the queue in {folder.path} cannot be written ({error.strerror}): what this command did may not be noted: make room on that disk, then run it again", file=sys.stderr)
+    return 120
+
+
 def main(argv, clock=None, own_signals=True):
     """Run card with these arguments; returns the exit code. own_signals: False for a caller that hears Ctrl-C and its like itself, also while card is at work (its state is written whole, or not at all)."""
     clock, folder = clock or Clock(), None
@@ -300,11 +315,7 @@ def main(argv, clock=None, own_signals=True):
         args = parse(argv)
         if args.verb == "install-release":
             return command_install_release(args, clock)
-        where = args.dir or os.environ.get("CARD_DIR")
-        if not where:
-            raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that "
-                            "holds card.conf")
-        folder = Folder(where)
+        folder = _folder_named(args)
         if args.verb in ("reserve", "window") and not args.who:
             args.who = folder.conf["OWNER"]
         return VERBS[args.verb](folder, args, clock)
@@ -315,9 +326,7 @@ def main(argv, clock=None, own_signals=True):
     except OSError as error:
         if folder is None or not own_signals or error.errno not in DISK_FAULTS:         # whoever calls card from inside must know that its notes were not written
             raise
-        if 2 not in GONE:
-            print(f"card: the queue in {folder.path} cannot be written ({error.strerror}): what this command did may not be noted: make room on that disk, then run it again", file=sys.stderr)
-        return 120
+        return _not_noted(folder, error)
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
