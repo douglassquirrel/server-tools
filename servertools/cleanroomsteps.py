@@ -10,7 +10,7 @@ import time
 from pathlib import Path, PurePosixPath
 from time import sleep
 
-from servertools import cardload, serverreadonly
+from servertools import cardload, serverbootlog, serverreadonly
 from servertools.cardbase import CardError
 from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import Folder, looking
@@ -22,7 +22,8 @@ AUDIT_CONF = "/etc/audit/auditd.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/zz-cleanroom.conf"   # read after log-folders' own, so it wins
 JOURNAL_TEXT = "# cleanroom: the journal stays in memory until the next start.\n[Journal]\nStorage=volatile\n"
 UNITS = "/etc/systemd/system"
-OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\n"
+# systemd itself opens this log, as root: its folder on the drive is root's. The empty variable keeps the program from opening its everyday log (serverbootlog.IN_THE_LOG).
+OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\nEnvironment=" + serverbootlog.VARIABLE + "=\n"
 MARKS = "/run/miao"
 CLIENT = f"{MARKS}/client"
 SETTLE = 3                              # seconds: what a program is given to end by itself after its start, as server-boot add gives it

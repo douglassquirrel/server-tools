@@ -100,7 +100,6 @@ def added(machine, capfd):
 
 # add
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_writes_a_unit_with_the_sandbox_and_the_output_in_memory(machine, capfd):
     assert serverboot.add(sandboxed(), False) == 0
     assert capfd.readouterr() == (said(
@@ -122,7 +121,6 @@ def test_a_sandboxed_program_needs_no_folder_of_its_own_on_the_work_disk(machine
     assert not (machine.root / "data/work/newproject").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_a_sandbox_the_unit_is_as_it_was(machine):
     assert serverboot.add(page(), False) == 0
     text = machine.unit().read_text(encoding="utf-8")
@@ -131,7 +129,6 @@ def test_without_a_sandbox_the_unit_is_as_it_was(machine):
     assert (machine.root / "data/work/in-house-tools/boot").is_dir()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_dry_run_shows_the_unit_and_changes_nothing(machine, capfd):
     assert serverboot.add(sandboxed(), True) == 0
     assert capfd.readouterr() == (said("add", f"would write /{UNITS}/{PAGE}:") + UNIT + said("add", "--dry-run: nothing was changed"), "")

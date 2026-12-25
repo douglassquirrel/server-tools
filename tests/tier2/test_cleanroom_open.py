@@ -203,7 +203,6 @@ def test_without_folder_lines_there_is_no_note(ready, capfd):
     assert not any("FOLDER" in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_a_program_says_goes_to_the_drive(ready, capfd):
     opened(capfd)
     assert ready.read(DROP_IN).endswith(f"[Service]\nStandardOutput=append:{HELD}/boot/in-house-tools.page.log\nEnvironment=SERVER_BOOT_LOG=\n")

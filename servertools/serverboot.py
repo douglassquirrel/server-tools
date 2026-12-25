@@ -1,14 +1,12 @@
 """server-boot: one program of a project's kept running from the machine's start, as a systemd unit of ours: added, looked at, stopped, started, and taken
-away. On the machine itself. PLAN.md, Settled 155, says what it does; its groundwork is in serverbootbase.py."""
-import grp
+away. On the machine itself. PLAN.md, Settled 155, says what it does; its groundwork is in serverbootbase.py, the program's log in serverbootlog.py."""
 import json
-import os
 import shlex
 import sys
 from collections import deque, namedtuple
 from time import sleep
 
-from servertools import sandboxset
+from servertools import sandboxset, serverbootlog
 from servertools.serverbootbase import (
     AGAIN,
     NOT_MOUNTED,
@@ -23,7 +21,6 @@ from servertools.serverbootbase import (
     _Failed,
     _how_words,
     _listed,
-    _log_path,
     _memory_not_mounted,
     _mount_failed,
     _output_of,
@@ -41,6 +38,7 @@ from servertools.serverbootbase import (
     _verb,
     _why_not,
 )
+from servertools.serverbootlog import IN_THE_LOG
 
 # What add is given: env is a list of "KEY=VALUE", stop_wait whole seconds, argv the program's whole path and its arguments.
 Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox log_group only_if not_if", defaults=(None, None, None, None))
@@ -82,40 +80,30 @@ def _unit_text(program, sset=None):
         lines.append(f"ConditionPathExists={program.only_if}")
     if program.not_if:
         lines.append(f"ConditionPathExists=!{program.not_if}")
+    env = [*program.env, f"{serverbootlog.VARIABLE}={_shown(_output_path(program, sset))}"]         # ours is last, so it counts
     lines.extend(["StartLimitIntervalSec=60", "StartLimitBurst=5", "", "[Service]", f"User={program.user}",
-                  f"WorkingDirectory={program.folder.replace('%', '%%')}", *(f"Environment={_quote(item)}" for item in program.env),
-                  f"ExecStart={' '.join(_quote(word, dollar=True) for word in program.argv)}", "Restart=always", "RestartSec=5",
+                  f"WorkingDirectory={program.folder.replace('%', '%%')}", *(f"Environment={_quote(item)}" for item in env),
+                  f"ExecStart={' '.join(_quote(word, dollar=True) for word in ['/bin/sh', '-c', IN_THE_LOG, 'sh', *program.argv])}", "Restart=always", "RestartSec=5",
                   f"TimeoutStopSec={program.stop_wait}"])
     if program.log_group:
         lines.append("UMask=0027")
     if sset:
         lines.extend(sandboxset.properties(sset))
-    lines.append(f"StandardOutput=append:{_shown(_output_path(program, sset))}")
-    lines.extend(["StandardError=inherit", "", "[Install]", "WantedBy=multi-user.target", ""])
+    lines.extend(["StandardOutput=journal", "StandardError=inherit", "", "[Install]", "WantedBy=multi-user.target", ""])
     return "\n".join(lines)
 
 
 def _write(program, unit_file, text, sset=None):
-    """Write the unit and the folder of its output, and have systemd start it; the unit is taken back if that fails."""
+    """Write the unit, hand its log over to the program's account, and have systemd start it; the unit is taken back if that fails."""
     try:
         unit_file.write_text(text, encoding="utf-8")
     except OSError as error:
         raise _Failed(f"{_shown(unit_file)} cannot be written: {error.strerror}; nothing was changed") from None
-    if not sset:
-        boot_folder = _log_path(program.who, program.name).parent
-        try:
-            boot_folder.mkdir(parents=True, exist_ok=True)
-        except OSError as error:
-            unit_file.unlink()
-            raise _Failed(f"/data/work/{program.who}/boot cannot be made: {error.strerror}; the unit was taken back, so nothing is changed") from None
-        if program.log_group:
-            try:
-                gid = grp.getgrnam(program.log_group).gr_gid
-                os.chown(boot_folder, -1, gid)
-                os.chmod(boot_folder, 0o2750)
-            except OSError as error:
-                unit_file.unlink()
-                raise _Failed(f"/data/work/{program.who}/boot cannot be given to the group {program.log_group}: {error.strerror}; the unit was taken back, so nothing is changed") from None
+    try:
+        serverbootlog.hand_over(program, _output_path(program, sset), in_memory=bool(sset))
+    except _Failed as failed:
+        unit_file.unlink()
+        raise _Failed(f"{failed.words}; the unit was taken back, so nothing is changed") from None
     unit = _unit_name(program.who, program.name)
     try:
         _called("daemon-reload")
@@ -152,6 +140,7 @@ def add(program, dry_run):
         raise _refused("it is there already: server-boot --here restart starts it anew; to change it, remove it first")
     _why_not(program)
     sset = _check_sandbox(program) if program.sandbox else None
+    serverbootlog.check_folder_of_roots_program(program, _output_path(program, sset), in_memory=bool(sset))
     text = _unit_text(program, sset)
     if dry_run:
         _say("add", program.who, program.name, f"would write {_shown(unit_file)}:")
@@ -213,6 +202,8 @@ def status(who, name):
         _say("status", who, name, f"its output goes to {_shown(out_path)} (memory: gone when the machine stops)")
     else:
         _say("status", who, name, f"its output goes to {_shown(out_path)}")
+    if serverbootlog.is_opened_as_root(_unit_path(who, name)):
+        _say("status", who, name, serverbootlog.AS_ROOT)
     if running and enabled:
         return 0
     if not running and _passed_over(fields):

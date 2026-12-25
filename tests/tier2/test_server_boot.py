@@ -139,7 +139,6 @@ WantedBy=multi-user.target
 """
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_writes_the_unit_starts_it_and_says_so(machine, capfd):
     assert serverboot.add(page(), False) == 0
     assert capfd.readouterr() == (said(
@@ -151,7 +150,6 @@ def test_add_writes_the_unit_starts_it_and_says_so(machine, capfd):
     assert machine.slept == [3]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_puts_every_argument_and_value_in_the_unit_as_data(machine, capfd):
     """systemd reads quotes, backslashes, % and $ in a command line, and a line's end ends it: each is written so that the program is given it as it was."""
     odd = [PROGRAM, "it's $HOME 100% \"q\" \\ é", ";", "", "two\nlines\tand \x1b"]
@@ -171,7 +169,6 @@ def test_add_writes_a_per_cent_sign_in_the_folder_as_data(machine):
     assert "WorkingDirectory=/data/work/film/100%% done" in machine.unit().read_text(encoding="utf-8").splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_dry_run_shows_the_unit_and_changes_nothing(machine, capfd):
     assert serverboot.add(page(stop_wait=90), True) == 0
     assert capfd.readouterr() == (said("add", f"would write /{UNITS}/{PAGE}:") + UNIT.replace("StopSec=30", "StopSec=90")
@@ -546,7 +543,6 @@ def test_only_if_exists_puts_the_condition_in_the_unit_and_the_path_in_the_meta(
     assert unit[unit.index("RequiresMountsFor=/data/work") + 1] == "ConditionPathExists=/run/miao/open"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_only_if_exists_the_unit_is_as_before(machine, capfd):
     assert serverboot.add(page(only_if=None, log_group=None), True) == 0
     assert UNIT in capfd.readouterr().out
@@ -600,7 +596,6 @@ def group_calls(monkeypatch):
     monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242) if name == "miao-logs" else (_ for _ in ()).throw(KeyError(name)))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_group_gives_the_boot_folder_the_group_and_2750_and_the_unit_a_umask(machine, group_calls, capfd):
     assert serverboot.add(page(log_group="miao-logs"), False) == 0
     boot = "data/work/in-house-tools/boot"

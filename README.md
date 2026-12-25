@@ -1627,7 +1627,7 @@ machine itself (Ubuntu with systemd; `python3` 3.9 or later); it reads no settin
 graphics card, a service of `card`'s.
 
 - **`add`** writes a systemd unit, `/etc/systemd/system/server-boot-WHO.NAME.service`, and starts it. PROGRAM is a whole path, and it and its arguments reach the
-  program exactly as given: no shell reads them. It must stay in the foreground. It runs as `--user` (always to be given; give root only if it must be), in `--folder`
+  program exactly as given. It must stay in the foreground. It runs as `--user` (always to be given; give root only if it must be), in `--folder`
   (`/data/work/WHO` if not given), once `/data/work` is mounted. `--env` sets a variable, and may be given again. **No secret belongs there:** everyone on the machine
   can read the unit. `--dry-run` shows the unit and changes nothing. A name that is there already is refused: `remove` it first to change it.
 - **If it ends,** however it ends, it is started again after 5 seconds. If it ends 5 times within a minute it is left stopped, and `status` says so.
@@ -1636,6 +1636,9 @@ graphics card, a service of `card`'s.
   **`remove`** is for good; the output is kept.
 - **Its output** goes to `/data/work/WHO/boot/NAME.log`, which is added to and never emptied: a program that says much fills the disk. `log` gives its last `--lines`
   (20). A Python program holds its output back when it goes to a file: give it `--env PYTHONUNBUFFERED=1`.
+- **The log is opened by the program's own account, not by root.** The unit starts `/bin/sh`, which opens the log as `--user` and becomes the program; `add` gives the folder `boot` (or, on a memory disk, a log that is there already) to that account.
+  A `boot` that is a link is refused (248), and a program that runs as root is refused (247) where the folder of its log is another account's. A program whose log cannot be opened is not started: `journalctl -u server-boot-WHO.NAME` says why. A unit
+  that a release before 25 December 2026 added still has root open its log: `status` says so, and `remove` and `add` mend it.
 - **`status`** is ok (exit 0) when the program runs and starts with the machine. `add`, `start` and `restart` look again after 3 seconds, so a program that ends at
   once is said at once (250; it stays added).
 - `add`, `stop`, `start`, `restart` and `remove` need root (`sudo` in front). `add` and `remove` are refused while the system disk is read-only
@@ -2454,6 +2457,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 20 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`server-boot`: a program's log is no longer opened as root. On each machine, `remove` and `add` every program again once this release is there.** systemd opened the log as root and followed a link: a program could put one in the log's place, end, and have what it said next written as root into any file, also from inside the sandbox. `server-boot --here status` names each unit that is still so. The log is kept, with what is in it.
 - 25 December 2026: **`server-card install` and `card install-release` are refused when they cannot tell whether a `card hold` stands** (a state that cannot be read, a `card status` that failed); before, they said so and went on. A connection lost at that question let the install in unsaid; now it stops it.
 - 25 December 2026: **`card free` keeps jobs off while it stops services.** A job queued during the minutes that a STOP may take started at once, and its service was stopped under it. Now the card is reserved for `card free` itself until it has done (`status` says so), and is looked at once more first. And `card hold` says that a hold stands only once it is written.
 - 25 December 2026: **`server-job` through root no longer writes in the folder of the runs as root.** `start`, `stop` and the log followed a link that lay there: a program running as that account could have had root make or change a file elsewhere on the machine. A program that is not there now ends the run with exit 127 and a line in its log.

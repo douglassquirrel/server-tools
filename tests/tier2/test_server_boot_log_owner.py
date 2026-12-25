@@ -26,27 +26,23 @@ def lines_of(machine):
 
 # The unit
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_unit_names_no_log_for_systemd_to_open(machine):
     assert serverboot.add(page(), False) == 0
     assert "append:" not in machine.unit().read_text(encoding="utf-8") and "StandardOutput=journal" in lines_of(machine)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_logs_path_comes_after_the_programs_own_variables_so_that_none_of_them_can_change_it(machine):
     assert serverboot.add(page(env=["SERVER_BOOT_LOG=/etc/passwd", "A=b"]), False) == 0
     variables = [line for line in lines_of(machine) if line.startswith("Environment=")]
     assert variables == ['Environment="SERVER_BOOT_LOG=/etc/passwd"', 'Environment="A=b"', f'Environment="SERVER_BOOT_LOG=/{LOG}"']
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sandboxed_programs_log_is_opened_by_itself_too(sandbox_machine):
     assert serverboot.add(sandboxed(), False) == 0
     assert "append:" not in sandbox_machine.unit().read_text(encoding="utf-8")
     assert f'Environment="SERVER_BOOT_LOG=/{MEMORY_LOG}"' in lines_of(sandbox_machine)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_shell_words_are_one_argument_in_the_unit_and_the_programs_come_after(machine):
     assert serverboot.add(page(), False) == 0
     [line] = [line for line in lines_of(machine) if line.startswith("ExecStart=")]
@@ -65,7 +61,6 @@ def started(log, *program):
 SAYS = ("/bin/sh", "-c", 'printf "%s|" "$@" "${SERVER_BOOT_LOG-gone}"; echo; echo wrong >&2; exit 7', "sh")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_program_gets_its_words_as_they_were_and_both_its_streams_go_to_the_end_of_the_log(tmp_path):
     log = tmp_path / "it's $HOME.log"
     log.write_text("before\n", encoding="utf-8")
@@ -75,14 +70,12 @@ def test_the_program_gets_its_words_as_they_were_and_both_its_streams_go_to_the_
     assert log.read_text(encoding="utf-8") == "before\n" + "|".join([*odd, "gone"]) + "|\nwrong\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_that_cannot_be_opened_keeps_the_program_from_running_and_says_so(tmp_path):
     done = started(tmp_path / "away/page.log", "/usr/bin/touch", str(tmp_path / "it ran"))
     assert done.returncode != 0 and "away/page.log" in done.stderr
     assert not (tmp_path / "it ran").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("log", ["", None])
 def test_with_no_log_named_it_speaks_where_systemd_put_it(log):
     """As while a private drive is open: cleanroom has systemd open the log on the drive, whose folder is root's."""
@@ -91,20 +84,17 @@ def test_with_no_log_named_it_speaks_where_systemd_put_it(log):
 
 # The log and its folder, handed over by add
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_folder_of_the_log_is_given_to_the_account(machine):
     assert serverboot.add(page(), False) == 0
     assert machine.given_to(BOOT) == [(NOBODY.pw_uid, NOBODY.pw_gid)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_that_an_older_release_left_is_handed_over_with_what_is_in_it(machine):
     machine.write(LOG, "an older line\n")
     assert serverboot.add(page(), False) == 0
     assert machine.given_to(LOG) == [(NOBODY.pw_uid, NOBODY.pw_gid)] and (machine.root / LOG).read_text(encoding="utf-8") == "an older line\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_in_memory_is_handed_over_and_the_memory_disk_itself_is_not(sandbox_machine):
     sandbox_machine.write(MEMORY_LOG, "an older line\n")
     assert serverboot.add(sandboxed(), False) == 0
@@ -128,7 +118,6 @@ def groups(monkeypatch):
     monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("group", [None, "miao-logs"])
 def test_a_folder_boot_that_is_a_link_is_refused_and_what_it_points_to_is_as_it_was(machine, groups, capfd, group):
     other = machine.root / "etc/of the machine"
@@ -141,7 +130,6 @@ def test_a_folder_boot_that_is_a_link_is_refused_and_what_it_points_to_is_as_it_
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_a_log_group_the_folder_and_an_older_log_get_the_group_and_no_others_may_read_them(machine, groups):
     machine.write(LOG, "an older line\n").chmod(0o644)
     assert serverboot.add(page(log_group="miao-logs"), False) == 0
@@ -149,7 +137,6 @@ def test_with_a_log_group_the_folder_and_an_older_log_get_the_group_and_no_other
     assert ((machine.root / BOOT).stat().st_mode & 0o7777, (machine.root / LOG).stat().st_mode & 0o7777) == (0o2750, 0o640)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_cannot_be_given_takes_the_unit_back(machine, capfd, monkeypatch):
     def fails(*_):
         raise PermissionError(1, "Operation not permitted")
@@ -161,7 +148,6 @@ def test_a_folder_that_cannot_be_given_takes_the_unit_back(machine, capfd, monke
 
 # A program that runs as root itself
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.skipif(os.getuid() == 0, reason="the invented machine's folders belong to whoever runs the tests")
 def test_a_program_of_roots_is_refused_where_the_folder_of_its_log_is_anothers(machine, capfd):
     me = pwd.getpwuid(os.getuid()).pw_name
@@ -172,7 +158,6 @@ def test_a_program_of_roots_is_refused_where_the_folder_of_its_log_is_anothers(m
 
 # What an older release added
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_that_a_unit_of_an_older_release_has_its_log_opened_as_root(machine, capfd):
     meta = {"who": "in-house-tools", "name": "page", "user": "nobody", "folder": "/f", "program": ["/p"]}
     machine.write(f"{UNITS}/{PAGE}", f"# server-boot {json.dumps(meta)}\n[Service]\nStandardOutput=append:/{LOG}\n")
@@ -189,7 +174,6 @@ def test_status_of_a_unit_as_it_is_written_now_says_nothing_of_root(machine, cap
 
 # While a private drive is open
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_lines_that_cleanroom_puts_beside_the_unit_send_all_to_the_drive():
     """They are read after the unit's own, so theirs count: systemd opens the log, in a folder of root's on the drive, and the shell words are told of none."""
     from servertools import cleanroomsteps
