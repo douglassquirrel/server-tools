@@ -38,12 +38,13 @@ def test_refuses_a_file_without_one_of_the_four(key):
         129, f"card: service alpha: alpha.conf has no {key}: a service file needs START, STOP, HEALTH and MAINTAINER")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_unknown_key_naming_its_line():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD.replace("NEEDS=56G", "COLOUR=red"), "alpha")
     assert (caught.value.code, caught.value.message) == (
         129, ("card: service alpha: alpha.conf line 6: unknown setting 'COLOUR': a service file has START, STOP, "
-             "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX and ONLY_WHERE"))
+             "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX, ONLY_WHERE and SHARE"))
 
 
 def test_refuses_a_line_that_is_not_key_and_value():

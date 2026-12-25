@@ -290,3 +290,16 @@ def test_with_several_servers_the_default_is_used(site, capfd):
     site.settings.write_text(text.replace("[project]\n", "[project]\ndefault = gex\n", 1), encoding="utf-8")
     assert card_pause() == named
     assert capfd.readouterr().out == named_out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_picture_names_every_job_that_shares_the_card(site, stand_in_process, capfd):
+    jobs = [dict(other_job(number, stand_in_process, who="film"), uses=["flash"], shares="flash", share_most=3) for number in (7, 8)]
+    site.card_state(jobs, reservation={"who": "squirrel", "until": None, "after_job": 7, "after_jobs": [7, 8], "duration": 3600})
+    assert card_pause() == 0
+    since, by = hhmm(START - 30), hhmm(START + 3570)
+    assert capfd.readouterr().out == (
+        "Held: for squirrel for 1h, from when jobs 7 and 8 end.\n"
+        f"Running: job 7 (film) since {since}, ends by {by} at the latest.\n"
+        f"Running: job 8 (film) since {since}, ends by {by} at the latest.\n"
+        "Waiting: nothing.\n")

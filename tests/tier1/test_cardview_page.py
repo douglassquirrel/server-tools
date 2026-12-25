@@ -238,3 +238,12 @@ def test_the_view_shows_each_jobs_name_with_its_number():
     assert "job 7 &quot;voices &lt;pass&gt;&quot; (voices) since 07:55Z" in html
     assert "job 9 &quot;captions&quot; (ana)" in html
     assert "job 5 &quot;edit-video test&quot; (film) ended at 07:46Z" in html
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_every_job_that_shares_the_card_has_a_row():
+    first = job(1, state="running", started=NOW - 60)
+    second = {**job(2, who="voices", state="running", started=NOW - 30), "uses": ["flash"], "shares": "flash", "share_most": 7}
+    html = cardviewpage.queue_html(empty_status(running=first, running_beside=[second]), NOW)
+    assert html.count('<span class="label">Running</span>') == 2
+    assert "job 1 (film) since 07:59Z" in html and "job 2 (voices) since 07:59Z" in html and "shares flash (at most 7 at once)" in html
