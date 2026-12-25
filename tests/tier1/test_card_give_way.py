@@ -67,7 +67,7 @@ def test_a_job_that_the_long_jobs_window_holds_is_not_waited_for():
 def test_why_it_waits_is_said():
     assert why(state_of(marked(1), job(2)), 1) == "it gives way, and job 2 waits"
     assert why(ended(state_of(marked(1)), 60), 1) == "it gives way until 14:00Z, as job 7 ended at 13:45Z"
-    assert why(state_of(marked(1), job(2, state="running")), 1).startswith("job 2 is running")
+    assert why(state_of(marked(1), job(2, state="running")), 1).startswith("job 2 (film) is running, since ")
     assert why(state_of(marked(1), job(2)), 2) is None
 
 
