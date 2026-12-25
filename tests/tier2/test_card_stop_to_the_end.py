@@ -1,12 +1,12 @@
 """Tier 2: where card's notes about a planned stop and the machine no longer agree (gardener's reading of 25 December 2026; PLAN.md, Settled 278): SHUTDOWN ran and the notes do not say so, or it ran and the server stays up; what outlasts
-the plan; a card that is being ended itself. Whom SHUTDOWN runs as: test_card_stop_as_whom.py."""
+the plan; a card that is being ended itself. Whom SHUTDOWN runs as: test_card_becomes_the_owner.py."""
 import json
 import os
 import signal
 
 import pytest
 from conftest import START, other_job, read_state, write_state
-from test_card_stop_as_whom import new_conf
+from test_card_stop_time_limit import new_conf
 from test_card_stop_told import (
     as_json,
     asked,
