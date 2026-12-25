@@ -227,12 +227,14 @@ def note_use(state, use):
     state.setdefault("_uses", []).append(use)
 
 
-def job_use(job, now):
+def job_use(job, now, lost=False):
     """A job's line for the log of use, with the facts it has; `taken` is when card took it off the queue, before its services loaded."""
     line = {"kind": "job", "who": job["who"], "id": job["id"], "from": job["started"], "to": now}
     for key in ("name", "uses", "taken"):
         if key in job:
             line[key] = job[key]
+    if lost:
+        line["lost"] = True
     return line
 
 
@@ -295,7 +297,7 @@ def record_end(state, job, now, how, code):
         entry["user"] = job["user"]
     state["ended"].append(entry)
     if job.get("started") is not None:
-        note_use(state, job_use(job, now))
+        note_use(state, job_use(job, now, lost=(how == "gone")))
     note_end(state, job, now)
     begin_pending_reservation(state, job["id"], now)
     state.setdefault("_forgotten", []).extend(entry["id"] for entry in state["ended"][:-KEEP_ENDED])

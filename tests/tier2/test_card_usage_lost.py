@@ -13,7 +13,6 @@ def usage(clock, folder, *more):
     return card_main(clock, "--dir", str(folder), "usage", *more)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_line_of_a_job_that_went_says_that_it_is_lost(clock, folder, stand_in_process):
     write_state(folder, [other_job(1, stand_in_process)])
     end(stand_in_process)

@@ -40,7 +40,6 @@ def test_job_use_keeps_an_empty_list_of_services_for_a_job_that_uses_none():
     assert cardstate.job_use({"id": 4, "who": "film", "started": 160.0, "uses": []}, 220.0)["uses"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_gone_job_is_logged_with_its_facts(clock, folder, stand_in_process):
     write_state(folder, [dict(other_job(1, stand_in_process), name="shot 3", uses=["alpha"], taken=START - 90)])
     end(stand_in_process)

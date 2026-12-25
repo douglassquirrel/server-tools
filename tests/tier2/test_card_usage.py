@@ -54,7 +54,6 @@ def test_the_holder_reserving_again_keeps_when_it_began(clock, folder):
         {"kind": "reservation", "who": "film", "from": START, "to": START + 1200}]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_gone_job_that_had_started_is_logged(clock, folder, stand_in_process):
     write_state(folder, [other_job(1, stand_in_process)])
     end(stand_in_process)
