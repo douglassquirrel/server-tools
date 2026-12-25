@@ -17,7 +17,7 @@ from test_cleanroom_open import (  # noqa: F401
 
 LAYER = f"{HELD}/work-upper"
 OURS = f"{HELD.lstrip('/')}/work-upper/server-tools"
-BY_HAND = f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/c07 c07; sudo mount /dev/mapper/c07 {PLACE}; "
+BY_HAND = f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/c07 c07; sudo mkdir -p {PLACE}; sudo mount /dev/mapper/c07 {PLACE}; "
 LOCK_IT = f"; sudo umount {PLACE}; sudo cryptsetup close c07"
 
 

@@ -66,7 +66,7 @@ def why_not_roots_alone(code, place):
     """Why a drive is not one on which root writes, and out of which root's commands come: another account could change its top folder, or the server-tools in its layer, which stands in the place of the machine's own while the drive is
     open (`sudo ./cleanroom close` is typed out of it). With the lines to mend it by hand; "" if nothing is wrong. Reads only."""
     def by_hand(*lines):
-        return "; ".join([f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/{code} {code}", f"sudo mount /dev/mapper/{code} {place}", *lines, cleanroomchecks.by_hand(code, [place])])
+        return "; ".join([f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/{code} {code}", f"sudo mkdir -p {place}", f"sudo mount /dev/mapper/{code} {place}", *lines, cleanroomchecks.by_hand(code, [place])])
     top = first_not_ours(at(place))
     if top:
         return (f"its top folder can be changed by another account than root ({top.partition(': ')[2]}), who could put another folder in the place of cleanroom's, where root writes. "
