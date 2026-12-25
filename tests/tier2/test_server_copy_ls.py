@@ -13,7 +13,7 @@ WHEN = datetime(2026, 12, 9, 10, 31, 20, tzinfo=timezone.utc).timestamp()
 
 
 def server_copy(*args):
-    return servercopy.main([str(arg) for arg in args])
+    return servercopy.main([str(arg) for arg in args], clock=lambda: 0.0)   # so that a slow machine adds no line on the progress
 
 
 def made(path, content, seconds_after=0):

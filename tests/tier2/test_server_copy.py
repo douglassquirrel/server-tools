@@ -15,7 +15,7 @@ SERVER_COPY = str(STUBS.parent.parent / "server-copy")
 
 
 def server_copy(*args):
-    return servercopy.main([str(arg) for arg in args])
+    return servercopy.main([str(arg) for arg in args], clock=lambda: 0.0)   # so that a slow machine adds no line on the progress
 
 
 # ---- the command line ----
