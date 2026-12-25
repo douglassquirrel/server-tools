@@ -1,4 +1,5 @@
 """Tier 2: card status and card wait, which only read."""
+import pytest  # noqa: I001  (commit-green: for the marks)
 
 from conftest import START, card_main, end, other_job, read_state, write_state
 
@@ -118,6 +119,7 @@ def test_status_names_a_job_that_could_not_start_or_was_stopped_with_card(clock,
     ]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_in_process, capsys):
     import json
     running = other_job(1, stand_in_process, who="voices", stoppable=True)
@@ -135,18 +137,19 @@ def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_i
         "reservations_waiting": [],
         "memory": None,
         "stop_after": None,
-        "stop_over": None,
+        "stop_over": None, "stop_line": None,
         "holds": [],
         "short": 1800,
     }
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_as_json_of_an_idle_card(clock, folder, capsys):
     import json
     card_main(clock, "--dir", str(folder), "status", "--json")
     assert json.loads(capsys.readouterr().out) == {
         "reservation": None, "running": None, "waiting": [], "ended": [],
-        "reservations_waiting": [], "memory": None, "stop_after": None, "stop_over": None, "holds": [], "short": 1800}
+        "reservations_waiting": [], "memory": None, "stop_after": None, "stop_over": None, "stop_line": None, "holds": [], "short": 1800}
 
 
 def test_status_lists_a_job_that_never_started_and_every_ending_after_it(clock, folder, capsys):
