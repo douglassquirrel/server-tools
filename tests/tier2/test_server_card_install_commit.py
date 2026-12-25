@@ -10,8 +10,8 @@ from conftest import FIRST, SECOND, git_calls
 
 from servertools import servercard
 
-USAGE = ("server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT --checkout FOLDER: server-card "
-         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--dry-run]\n")
+USAGE = ("server-card: install takes only --dry-run, --sudo, --although-held, --commit REF and --who PROJECT --checkout FOLDER: server-card "
+         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--although-held] [--dry-run]\n")
 
 
 def server_card(*args):
@@ -98,4 +98,4 @@ def test_arguments_install_does_not_take_are_refused_before_git_or_ssh(site, ins
 
 def test_help_names_commit(capfd):
     assert server_card("--help") == 0
-    assert "install [--commit REF] [--sudo] [--dry-run]" in capfd.readouterr().out
+    assert "install [--commit REF] [--sudo] [--although-held] [--dry-run]" in capfd.readouterr().out

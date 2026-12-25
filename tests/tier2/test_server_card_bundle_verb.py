@@ -7,7 +7,7 @@ from conftest import FIRST
 
 from servertools import servercard
 
-VERBS = "status, reserve, release, run, wait, log, usage, stop, services, cancel-stop, window, free, install and bundle"
+VERBS = "status, reserve, release, run, wait, log, usage, stop, services, cancel-stop, window, free, hold, install and bundle"
 
 
 def test_the_bundle_verb_makes_a_release_with_no_settings_file(site, install, tmp_path, capfd):
@@ -33,5 +33,5 @@ def test_the_help_lists_the_bundle_verb(capsys):
     with pytest.raises(SystemExit):
         servercard.build_parser().parse_args(["--help"])
     text = " ".join(capsys.readouterr().out.split())
-    assert "window, free, install, bundle) on the server" in text
+    assert "window, free, hold, install, bundle) on the server" in text
     assert "bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]" in text

@@ -140,8 +140,8 @@ def test_a_server_it_cannot_reach_is_143(site, install, capfd):
 def test_install_takes_no_other_argument(site, install, capfd):
     assert server_card("install", "--keep") == 2
     assert capfd.readouterr().err == (
-        "server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT --checkout FOLDER: server-card "
-        "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--dry-run]\n")
+        "server-card: install takes only --dry-run, --sudo, --although-held, --commit REF and --who PROJECT --checkout FOLDER: server-card "
+        "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--although-held] [--dry-run]\n")
     assert site.ssh_calls() == []
 
 

@@ -13,8 +13,8 @@ from conftest import FIRST, SECOND, git_calls, no_line
 
 from servertools import servercard
 
-USAGE = ("server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT --checkout FOLDER: server-card "
-         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--dry-run]\n")
+USAGE = ("server-card: install takes only --dry-run, --sudo, --although-held, --commit REF and --who PROJECT --checkout FOLDER: server-card "
+         "install [--who PROJECT --checkout FOLDER] [--commit REF] [--sudo] [--although-held] [--dry-run]\n")
 WHO = "model-bench-tools"
 ID = FIRST[:12]
 
@@ -291,5 +291,5 @@ def test_a_server_it_cannot_reach_is_143(site, claw, capfd):
 def test_help_names_both_forms_of_install(capfd):
     assert server_card("--help") == 0
     out = capfd.readouterr().out
-    assert "install [--commit REF] [--sudo] [--dry-run]" in out
-    assert "install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--dry-run]" in out
+    assert "install [--commit REF] [--sudo] [--although-held] [--dry-run]" in out
+    assert "install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--although-held] [--dry-run]" in out
