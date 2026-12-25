@@ -35,8 +35,8 @@ if said.get("include-system-site-packages", "").lower() == "true":
         found.append(f"{base}/lib/{python}/site-packages")
         if base == "/usr":          # as Debian and Ubuntu have it
             found += [f"/usr/local/lib/{python}/dist-packages", "/usr/lib/python3/dist-packages"]
-for line in sorted("==".join(" ".join(str(word).split()) for word in (one.metadata.get("Name") or "?", one.version)) for one in metadata.distributions(path=found)):
-    print(line)
+for words in sorted([" ".join(str(word).split()) for word in (one.metadata.get("Name") or "?", one.version)] for one in metadata.distributions(path=found)):
+    print("==".join(words))
 """
 
 # Run as root, for the models' and the packages' folders that only root may read. The environments are often an account's: who could change one is the owner of the highest folder on the way to it that is not root's, and it is read as that account, since root would follow its links.

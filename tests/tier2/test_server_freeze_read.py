@@ -83,7 +83,6 @@ def test_a_name_of_several_lines_makes_no_line_of_its_own(tmp_path, env):
     assert "odd @@end@@==1" in frozen(tmp_path)[0][0][1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_order_is_that_of_the_names_so_that_two_records_can_be_compared(tmp_path, env):
     for name, version in (("distro-info", "1.15"), ("distro", "1.9.0")):
         package(env / "lib/python3.12/site-packages", name, version)
