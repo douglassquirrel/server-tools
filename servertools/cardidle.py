@@ -29,7 +29,10 @@ def parse_check(text, stoppable):
 def waits_behind(state, conf, job, now):
     """The number of the job that could start now if this one were not running; None when none could."""
     others = [other for other in state["jobs"] if other["id"] != job["id"]]
-    return whose_turn({**state, "jobs": others}, conf, now)
+    new_state = {**state, "jobs": others}
+    if "give_way" not in job:
+        new_state["unmarked"] = {"id": job["id"], "ended": now}
+    return whose_turn(new_state, conf, now)
 
 
 def says_idle(job):

@@ -80,7 +80,6 @@ def test_an_end_is_kept_for_the_marked_jobs_only_when_the_job_ran_without_the_ma
         assert state.get("unmarked") == kept
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_idle_job_without_the_mark_is_not_stopped_for_one_that_would_give_way_to_it():
     running = {**job(1, state="running"), "started": NOW - 50, "stoppable": True}
     assert cardidle.waits_behind(state_of(running, marked(2)), CONF, running, NOW) is None
