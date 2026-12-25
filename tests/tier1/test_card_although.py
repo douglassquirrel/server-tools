@@ -51,7 +51,6 @@ def test_what_cannot_be_written_is_an_error(tmp_path, write, error, in_the_way):
         write(tmp_path, "one")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_projects_folder_that_is_not_there_is_an_error_and_is_not_made(tmp_path):
     """A slip in --projects: made here, it would be a folder like any other to the install that comes after, and the release would go into it."""
     with pytest.raises(FileNotFoundError):

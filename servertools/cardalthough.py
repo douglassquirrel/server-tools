@@ -20,9 +20,9 @@ def line(when, what, name, why):
 
 
 def write_here(projects, words):
-    """Add a line to the record on this machine, and make its folder if it is not there; an OSError if it cannot be written."""
+    """Add a line to the record on this machine, and make its folder in the projects folder if it is not there; an OSError if it cannot be written, or if there is no projects folder."""
     p = Path(path_in(projects))
-    p.parent.mkdir(parents=True, exist_ok=True)
+    p.parent.mkdir(exist_ok=True)
     with open(p, "a", encoding="utf-8") as f:
         f.write(words + "\n")
 
