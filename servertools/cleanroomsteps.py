@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from time import sleep
 
 from servertools import cardapart, serverbootlog, serverreadonly
+from servertools.cardbase import format_name_list
 from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
 from servertools.serverreadonly import Failed, Machine
@@ -84,6 +85,16 @@ def may_be_unlocked(code):
 def in_plain_words(error):
     """An error in words. Ours and the machine's say it themselves; any other is a fault in cleanroom, and is said as one, not shown as a traceback."""
     return str(error) if isinstance(error, (Failed, OSError)) else f"a fault in cleanroom itself ({type(error).__name__}: {error})"
+
+
+MAY_BE_STOPPED = "may be stopped, or stop in a moment"          # a service whose STOP had begun when card was not heard any more: a STOP goes on by itself
+
+
+def but_for_services(stopped, stopping):
+    """What is not as it was once all was put back: the card's services that were stopped, and the one whose STOP had begun, if any. Words for the end of a sentence, "" if none was."""
+    said = [f"{format_name_list(stopped)}, which {'is' if len(stopped) == 1 else 'are'} stopped"] if stopped else []
+    said += [f"{name}, which {MAY_BE_STOPPED}" for name in stopping]
+    return f", but for the card's service{'s' if len(stopped) + len(stopping) > 1 else ''} {', and '.join(said)}" if said else ""
 
 
 def undo(ways_back):
@@ -444,18 +455,17 @@ def release_overlay():
 def bring_card_conf(card, place):
     """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's.
     Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read by a process of that account, through no link, and is
-    written new, as the folder's owner's, whatever that process says. While the drive is being opened nobody but root reaches the layer."""
+    written new, whatever that process says, as the owner's by whom that process was chosen: the path is not asked about once more, as another folder may lie there by then. While the drive is being opened nobody but root reaches the layer."""
     try:
-        text, rights = cardapart.conf_of(card)
+        text, rights, held = cardapart.conf_of(card)
     except Failed as failed:
         raise Failed(f"card.conf cannot be brought to the drive: {failed}") from None
     try:
         own = _folder_in_the_layer(at(f"{place}/cleanroom/work-upper"), PurePosixPath(card).relative_to(WORK))
-        _as(at(card), own)
+        _give(held, own)
         _take_away(own / "card.conf")
         with open(os.open(own / "card.conf", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as new:
             new.write(text)
-            held = own.stat()
             os.fchown(new.fileno(), held.st_uid, held.st_gid)
             os.fchmod(new.fileno(), rights & 0o644)          # read by whom it was, written by its owner alone, and no program
         os.setxattr(own, "trusted.overlay.opaque", b"y")
@@ -510,7 +520,11 @@ def changed_in_session(place, card):
 
 def _as(one, other):
     """Give other the owner and the rights of one."""
-    held = one.stat()
+    _give(one.stat(), other)
+
+
+def _give(held, other):
+    """Give a file or a folder this owner, this group and these rights."""
     shutil.chown(other, held.st_uid, held.st_gid)
     other.chmod(held.st_mode & 0o7777)
 

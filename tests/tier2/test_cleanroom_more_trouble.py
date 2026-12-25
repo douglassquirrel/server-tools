@@ -212,7 +212,6 @@ def test_an_lsblk_that_fails_each_time_does_not_refuse_the_closing_and_forbids_t
 
 # 5. A queue of card's that cannot be read: said, and it keeps no drive open (until 25 December 2026, 22:41Z, it did)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--when-done",), ("--stop-now",)])
 def test_a_queue_that_cannot_be_read_is_said_and_the_drive_is_closed(private, capfd, way):  # noqa: F811
     private.write(STATE, "{")

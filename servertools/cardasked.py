@@ -1,5 +1,5 @@
 """What root asks of card where it must stay root (cleanroom, install-release), done by a process of its own (cardapart.py starts it, as the account whose queue it is). It answers in lines of JSON, one thing each:
-{"at": NAME} a service is looked at now; {"stopped": NAME} it was stopped; {"told": [KIND, WORDS]} it could not be done, and why; {"done": ANSWER} the end."""
+{"at": NAME} a service is looked at now; {"stopping": NAME} its STOP begins; {"stopped": NAME} it was stopped; {"told": [KIND, WORDS]} it could not be done, and why; {"done": ANSWER} the end."""
 import base64
 import contextlib
 import fcntl
@@ -9,7 +9,7 @@ import os
 import stat
 import sys
 from pathlib import Path
-from time import time
+from time import sleep, time
 
 from servertools import card, cardjobs, cardload, cardowner
 from servertools.cardbase import CardError
@@ -79,21 +79,12 @@ def _queue(folder):
 
 
 def _jobs(folder, _tell):
-    queue = _queue(folder)
-    try:
-        found = looking(queue, time())["jobs"]
-    except CardError as error:
-        raise Told("fault", words_of(error)) from None
-    return [{key: job.get(key) for key in ("id", "who", "state", "name")} for job in found]
+    return [{key: job.get(key) for key in ("id", "who", "state", "name")} for job in looking(_queue(folder), time())["jobs"]]
 
 
 def _holds(folder, _tell):
     """The holds that stand, with what their words are made of."""
-    try:
-        found = standing(_queue(folder).load(), time())
-    except CardError as error:
-        raise Told("fault", words_of(error)) from None
-    return [{key: hold.get(key) for key in ("id", "who", "what", "since", "until")} for hold in found]
+    return [{key: hold.get(key) for key in ("id", "who", "what", "since", "until")} for hold in standing(_queue(folder).load(), time())]
 
 
 def _conf(folder, _tell):
@@ -110,8 +101,17 @@ def _conf(folder, _tell):
     return [base64.b64encode(text).decode("ascii"), rights]
 
 
-def _lock_is_free(folder, _tell):
-    """Whether nobody keeps card's lock now. Where it is not the lock that is in the way (it is not there, or is no file) card says itself what is wrong."""
+def _lock_is_free(folder, _tell, tries):
+    """Whether nobody keeps card's lock at one of so many looks, a second apart."""
+    for _ in range(int(tries) - 1):
+        if _nobody_keeps_the_lock(folder):
+            return True
+        sleep(1)
+    return _nobody_keeps_the_lock(folder)
+
+
+def _nobody_keeps_the_lock(folder):
+    """Whether card's lock is free now. Where it is not the lock that is in the way (it is not there, or is no file) card says itself what is wrong."""
     try:
         with open(open_plain(folder / "lock", os.O_RDONLY), "rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -153,8 +153,8 @@ def _services(folder, tell):
     usable, unusable, wrong = get_services_list(queue)
     if wrong:
         raise Told("unlistable", words_of(wrong))
+    loaded, unwritten = looking(queue, time()).get("loaded", {}), []
     try:
-        loaded, unwritten = looking(queue, time()).get("loaded", {}), []
         for service in usable:
             tell(at=service["name"])
             if cardload.is_loaded(service["name"], loaded, service):
@@ -169,6 +169,7 @@ def _services(folder, tell):
 def _stop_service(queue, service, tell):
     """Stop one service; in a list what could not be noted of it, in words."""
     name = service["name"]
+    tell(stopping=name)
     cardload.stop_service(service)
     tell(stopped=name)
     try:

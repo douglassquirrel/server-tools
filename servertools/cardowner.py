@@ -1,7 +1,7 @@
 """Whom card works as when root calls it. A queue's folder is its account's to write: card.conf names commands that card runs, state.json files that card deletes, and SERVICES more commands. Root that did what they say would be that account's.
 
 So card called by root on an account's queue becomes that account, for good, before it reads anything of it; and root stays root only on a queue that nobody else could change. (cleanroom, which must stay root, starts a process that is the
-account from the beginning: cardapart.py.)
+account before anything of card's begins: cardapart.py.)
 """
 import os
 import pwd

@@ -612,7 +612,7 @@ def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
     name = request.module.__name__
     if name.startswith("test_cleanroom") and name != "test_cleanroom_card_apart":
         from servertools import cardapart, cardasked, cardowner, cleanroomsteps
-        monkeypatch.setattr(cardapart, "converse", lambda folder, words, within, hear: cardasked.work([str(folder), *words], hear, cardowner.started_as_the_account))
+        monkeypatch.setattr(cardapart, "converse", lambda queue, words, within, hear: cardasked.work([str(queue.folder), *words], hear, cardowner.started_as_the_account))
         monkeypatch.setattr(cardasked, "sleep", lambda _seconds: None, raising=False)           # between two looks at card's lock
         monkeypatch.setattr(cleanroomsteps, "sleep", lambda _seconds: None, raising=False)      # the moment that a program is given to end
         monkeypatch.setattr(cleanroomsteps, "syncfs", _syncfs_of_the_stand_in, raising=False)

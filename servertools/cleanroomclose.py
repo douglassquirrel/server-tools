@@ -1,6 +1,6 @@
 """cleanroom close: a private drive closed in one of three ways, so that nothing runs on it, its logs are whole, and it is locked before anyone is told to unplug it. What is mounted from the
 drive is read from the machine, never from notes of ours, so a session that went badly can be closed too. PLAN.md, Settled 183."""
-from time import sleep
+from time import monotonic, sleep
 
 from servertools import (
     cardapart,
@@ -19,13 +19,17 @@ CLOSING = f"{cleanroomsteps.MARKS}/closing"     # programs that know of cleanroo
 MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
 LISTED = 20                                     # files of the machine's that are named when the session changed them
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
-LOCK_TRIES = 10                                 # seconds for which card's lock is waited for where no stop is heard; card itself holds it for a moment
+LOCK_TRIES = 10                                 # looks at card's lock, a second apart, by the one process that is asked; card itself holds it for a moment
+CARD_IN_ALL = 600                               # seconds that card's answers may take in one closing, the stops of its services apart
+QUICK = 5                                       # seconds within which the look at its jobs, made each second while one runs, is no time that card takes
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 SOME_STOPPED = "not every service of card's may be stopped"
 OFF = "shut the machine down: once it is off, the drive is locked"
 OR_OFF = f"; if it says the same again, {OFF}"          # after a fault that may come back each time
 AGAIN = f"and close again, or {OFF}"                    # after a program that has to be ended: not everybody at the screen can
-WELL, UNSURE, GONE ="closed", "closed, but not all is known to be well", "pulled out"      # how the closing of one drive ended
+# how the closing of one drive ended; UNASKED: card was not asked, or not to the end, so its services may still run
+WELL, UNSURE, UNASKED, GONE = "closed", "closed, but not all is known to be well", "closed, without card", "pulled out"
+RUN_ON = "ard's services may still run with what they read: restart the machine now, before anybody uses it"
 
 
 class StaysOpen(Exception):
@@ -70,7 +74,8 @@ class _Closing:
             say(f"{failed}: {NOT_ASKED}")
         self.card_path = settings.card
         self.card = settings.card if over else None
-        self.held_card, self.services = None, []                      # held_card: how sure it is that the card is reserved, in words; None: it is not
+        self.card_time = CARD_IN_ALL
+        self.held_card, self.services, self.stopping = None, [], []   # held_card: how sure it is that the card is reserved, in words; None: it is not. stopping: the service whose STOP had begun
         self.notes_failed, self.passed = False, set()                # passed: the numbers of jobs that wait, and that card cannot take off its queue
         self.our_own_stopped = self.unwritten = False                # unwritten: not all that was written reached the drive
 
@@ -87,17 +92,29 @@ class _Closing:
 
     # What still runs
 
-    def jobs(self):
+    def _ask(self, question, *more, free=0):
+        """Ask card something, as long as its answers have not taken their time in all: each is a process of the account's, which may be slow on purpose, and at the end nobody can stop us by hand. free: seconds that are not counted."""
+        if self.card_time <= 0:
+            raise cardapart.CardUnusable(f"card is not asked any more, as its answers took over {CARD_IN_ALL // 60} minutes in all")
+        begun = monotonic()
         try:
-            return [job for job in cardapart.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
+            return question(self.card, *more)
+        finally:
+            self.card_time -= max(0, monotonic() - begun - free)
+
+    def jobs(self):
+        """The jobs that run or wait; none where card is not asked any more, which says nothing of them: self.card is None then."""
+        try:
+            return [job for job in self._ask(cardapart.jobs_of, free=QUICK) if job["id"] not in self.passed] if self.card else []
         except cardapart.CardUnusable as failed:
             self._without_card(failed)
             return []
 
     def _without_card(self, why):
-        """Card is not asked any more: a card.conf that cannot be used, or a card that gives no answer, keeps no drive open. Whatever still uses the drive does, whoever started it."""
+        """Card is not asked any more: a card.conf or a state.json that cannot be used, or a card that gives no answer, keeps no drive open. Whatever still uses the drive does, whoever started it."""
         self.card, self.card_unasked = None, True
-        self.say(f"{why}: {SOME_STOPPED if self.services else NOT_ASKED}")
+        under_way = "".join(f"; {name} {cleanroomsteps.MAY_BE_STOPPED}" for name in self.stopping)
+        self.say(f"{why}: {SOME_STOPPED if self.services or self.stopping else NOT_ASKED}{under_way}")
 
     def others(self):
         """The programs, but for our own, that have anything of the drive open, or stand in it."""
@@ -116,11 +133,7 @@ class _Closing:
 
     def _card_can_be_asked(self):
         """Whether card's lock is free within some seconds. A card process that stands still (paused by hand, say) may hold it for good: it is said then who does, instead of waiting until card's time is over."""
-        for _ in range(LOCK_TRIES):
-            if cardapart.lock_is_free(self.card):
-                return True
-            sleep(1)
-        return False
+        return self._ask(cardapart.lock_is_free, LOCK_TRIES)
 
     def _card_answers(self):
         """Whether card can be asked now. Where another keeps its lock it is not asked any more, as where its card.conf cannot be used. Whoever keeps the lock has a file of the drive open, so `others` finds it."""
@@ -138,7 +151,7 @@ class _Closing:
         if not self._card_answers():
             return False
         try:
-            cardapart.ask_stop(self.card, job["id"])
+            self._ask(cardapart.ask_stop, job["id"])
         except cardapart.CardUnusable as failed:
             self._without_card(failed)
             return False
@@ -154,7 +167,7 @@ class _Closing:
             return
         self.held_card = "is still"          # before it is asked: a stop may come when it is done and nobody has said so
         try:
-            self.held_card = "is still" if cardapart.reserve(self.card, HOLD) else None
+            self.held_card = "is still" if self._ask(cardapart.reserve, HOLD) else None
         except cardapart.Unwritten as error:
             self.held_card = None
             self._not_written(error)
@@ -168,7 +181,7 @@ class _Closing:
             return
         held, self.held_card = self.held_card, None
         try:
-            if self.card and self._card_can_be_asked() and cardapart.release(self.card):
+            if self.card and self._card_can_be_asked() and self._ask(cardapart.release):
                 return
         except cardapart.Unwritten as error:
             self._not_written(error)
@@ -182,6 +195,8 @@ class _Closing:
         for job in self.jobs():
             if job["state"] == "waiting" and self._ask_to_stop(job):
                 self.say(f"{label(job)} was waiting, and is taken off the queue")
+            elif not self.card:
+                return                   # it is not asked any more, which is said: there may be thousands of these
             elif job["state"] == "waiting":
                 self.passed.add(job["id"])
                 self.say(f"{label(job)} was waiting, and card cannot take it off its queue: it is passed over")
@@ -193,13 +208,13 @@ class _Closing:
             if not self._ask_to_stop(job):
                 raise StaysOpen(f"{label(job)} runs, and card cannot ask it to stop: end it by hand, {AGAIN}")
         self._wait(self.jobs, lambda left: ", ".join(map(label, left)), f"; if it does not end within some minutes, {OFF}")
-        for job in jobs:
-            self.say(f"{label(job)} is stopped")
+        for job in jobs:                 # no answer is not the answer that none runs
+            self.say(f"{label(job)} is stopped" if self.card else f"whether {label(job)} has ended is not known")
 
     def stop_services(self):
         if self._card_answers():
             try:
-                cardapart.stop_services(self.card, self.services)
+                cardapart.stop_services(self.card, self.services, self.stopping)
             except cardapart.ServicesLeft as left:
                 self.say(str(left))
             except cardapart.ServicesUnlistable as failed:
@@ -405,7 +420,7 @@ def _close_one(code, place, way, say):
         except _PulledOut:
             _pulled_out(closing)
             return GONE
-    return UNSURE if closing.unwritten or closing.card_unasked else WELL
+    return UNASKED if closing.card_unasked else UNSURE if closing.unwritten else WELL
 
 
 def _close_whatever_comes(code, place, way, say):
@@ -476,14 +491,15 @@ def _the_end(ended, say):
     marks_away()
     by_hand = _opened_by_hand()
     if closed:
-        say(_closed_words(closed, by_hand))
+        say(_closed_words(closed, by_hand, UNASKED in ended.values()))
     if by_hand:
         raise StaysOpen(by_hand)
     return 0 if clean and all(how == WELL for how in ended.values()) else 1
 
 
-def _closed_words(closed, by_hand):
-    """The last word on the drives that were closed, and what to do now. Where not all reached a drive it is no word that all is well: after the restart nothing else tells of it, and a backup would copy half a file over a good one."""
+def _closed_words(closed, by_hand, unasked):
+    """The last word on the drives that were closed, and what to do now. Where not all reached a drive it is no word that all is well: after the restart nothing else tells of it, and a backup would copy half a file over a good one.
+    unasked: card was not asked, or not to the end: what its services hold in memory is there until the restart."""
     one, lost = len(closed) == 1, [code for code in closed if cleanroomsteps.was_unwritten(code)]
     locked = f"{format_name_list(closed)} {'is' if one else 'are'} closed and locked"
     if lost:
@@ -491,8 +507,9 @@ def _closed_words(closed, by_hand):
     if by_hand:
         return locked
     if lost:
-        return f"{locked}: restart the machine before any other work (sudo reboot), then look at {'its' if len(lost) == 1 else 'their'} files again, before any backup"
-    return f"{locked}: you can unplug {'it' if one else 'them'}. Restart the machine before any other work: sudo reboot"
+        restart = f"c{RUN_ON}" if unasked else "restart the machine before any other work"
+        return f"{locked}: {restart} (sudo reboot), then look at {'its' if len(lost) == 1 else 'their'} files again, before any backup"
+    return f"{locked}: you can unplug {'it' if one else 'them'}. {f'C{RUN_ON}' if unasked else 'Restart the machine before any other work'}: sudo reboot"
 
 
 def _opened_by_hand():

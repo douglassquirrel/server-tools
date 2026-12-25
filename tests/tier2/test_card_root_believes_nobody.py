@@ -40,7 +40,7 @@ def test_the_folder_that_the_accounts_process_is_given_is_the_real_one(folder, t
     asked, link = [], tmp_path / "named-so"
     link.symlink_to(folder)
     monkeypatch.setattr(serverreadonly, "ROOT", tmp_path)
-    monkeypatch.setattr(cardapart, "converse", lambda real, words, within, hear: (asked.append(os.fspath(real)), hear('{"done": []}')))
+    monkeypatch.setattr(cardapart, "converse", lambda queue, words, within, hear: (asked.append(os.fspath(queue.folder)), hear('{"done": []}')))
     cardapart.jobs_of("/named-so")
     assert asked == [os.path.realpath(folder)]
 

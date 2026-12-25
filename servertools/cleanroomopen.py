@@ -31,7 +31,7 @@ class _Opening:
         self.code, self.settings, self.say, self.lost, self.pages_stopped = code, settings, say, lost, pages_stopped
         self.place = cleanroomchecks.place_of(code)
         self.held = f"{self.place}/cleanroom"
-        self.back, self.services, self.units = [], [], []
+        self.back, self.services, self.stopping, self.units = [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
         self.was_backup, self.hides = None, False
         self.asked = self.unlocked = self.locked = False       # asked: cryptsetup was started, and how it ended is not known
 
@@ -122,7 +122,7 @@ class _Opening:
             self.back.append(lambda: self._run_again(running))
             self.step(self._take_marks_away, cleanroomsteps.stop_programs, running)      # undone last first: the marks go before a program starts
         if self.settings.card:
-            cardapart.stop_services(self.settings.card, self.services)
+            cardapart.stop_services(self.settings.card, self.services, self.stopping)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
@@ -236,9 +236,7 @@ def _not_opened(opening, why):
         return NotOpened(f"{why}; {open_still}and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
     if not opening.unlocked:
         return NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
-    services = ", ".join(opening.services)
-    but = f", but for the card's service{'s' if len(opening.services) > 1 else ''} {services}, which {'are' if len(opening.services) > 1 else 'is'} stopped" if services else ""
-    return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{but}", 3)
+    return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{cleanroomsteps.but_for_services(opening.services, opening.stopping)}", 3)
 
 
 def open_drive(code, settings, say, lost=False, pages_stopped=False):

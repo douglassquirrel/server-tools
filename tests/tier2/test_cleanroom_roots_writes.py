@@ -98,7 +98,6 @@ def test_a_card_conf_that_becomes_a_link_after_the_look_is_not_followed(ready, e
     assert not (ready.root / ON_DRIVE / "card.conf").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_swapped_once_its_card_conf_was_read_gives_the_layer_nobody_elses_owner(ready, elsewhere, monkeypatch):  # noqa: F811
     """gardener's M4: the text was read as one folder's, and the owner asked of the path once more: with a link to a folder of root's put there between the two, the account's words were root's in the layer. Whose it is cannot differ in a
     test, so the folder's rights tell which one was looked at."""
@@ -155,7 +154,6 @@ CLOSED = "c07 is closed and locked: you can unplug it. Restart the machine befor
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("what, why", [(b"OWNER\n", "card.conf line 1: not KEY=value: 'OWNER'"), (b"\xff\xfe", "/data/work/card-queue/card.conf cannot be read: it is not text"),
                                        (None, "there is no card.conf in /data/work/card-queue: write one with a line OWNER=NAME"), ("a link", "/data/work/card-queue/card.conf is a link: put the file itself in its place")])

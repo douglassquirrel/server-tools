@@ -63,7 +63,6 @@ def test_whoever_finds_no_other_window_is_told_what_locks_the_drives():
 
 # A2: what lies in card's folder
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("text", ["[]", "{}", "7", '{"jobs": 3}', '{"jobs": [1]}', '{"jobs": [{"id": 1}]}'])
 def test_a_state_that_is_not_cards_keeps_no_drive_open(private, capfd, text, way):  # noqa: F811
@@ -74,7 +73,6 @@ def test_a_state_that_is_not_cards_keeps_no_drive_open(private, capfd, text, way
     assert lines[-1] == UNASKED and unlocked(private) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_on_the_drive_keeps_it_open_as_ever_when_the_state_is_not_cards(private, capfd):  # noqa: F811
     private.write(STATE, "7")
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
@@ -92,7 +90,7 @@ def test_a_card_conf_that_the_drive_cannot_read_keeps_no_drive_open(private, cap
         return real(path, *args, **more)
     monkeypatch.setattr(pathlib.Path, look, failing)
     lines, err = close(capfd, left=1)
-    assert err == "" and lines.count(f"{QUEUE}/card.conf cannot be read (Input/output error): {NOT_ASKED}") == 1 and lines[-1] == CLOSED[-1]
+    assert err == "" and lines.count(f"{QUEUE}/card.conf cannot be read (Input/output error): {NOT_ASKED}") == 1 and lines[-1] == UNASKED
 
 
 def test_a_job_that_never_ends_leaves_a_way_on(private, capfd, monkeypatch):  # noqa: F811
@@ -231,7 +229,6 @@ def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, mo
     assert err == f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: {AGAIN}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(private, capfd, monkeypatch):  # noqa: F811
     with lock_held(private) as (freed, held):
         slept = []
@@ -246,7 +243,6 @@ def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(priv
     assert not freed and err == "" and KEEPS in lines and f"waiting for flock (812): {QUEUE}/lock to end; Ctrl-C leaves the drive open" in lines and lines[-1] == UNASKED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_holder_that_is_not_found_is_said_so_and_the_closing_is_not_called_well(private, capfd):  # noqa: F811
     """Card's services may run on, with what they read in memory."""
     with lock_held(private) as (freed, _):

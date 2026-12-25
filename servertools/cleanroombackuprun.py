@@ -66,7 +66,7 @@ class _Run:
 
     def __init__(self, main, backup, adopt, allow, right, say, settings):
         self.main, self.backup, self.adopt, self.allow, self.right, self.say, self.settings = main, backup, adopt, allow, right, say, settings
-        self.back, self.unlocked, self.mounted, self.services = [], [], [], []
+        self.back, self.unlocked, self.mounted, self.services, self.stopping = [], [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
         self.changes, self.how, self.record = None, None, []
         self.asked = None                # the drive that cryptsetup is asked to unlock, while how that ended is not known
 
@@ -173,7 +173,7 @@ class _Run:
             self.back.append(lambda: cleanroomsteps.run("systemctl", "start", *running))
             cleanroomsteps.stop_programs(running)
         if self.settings.card:
-            cardapart.stop_services(self.settings.card, self.services)
+            cardapart.stop_services(self.settings.card, self.services, self.stopping)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
@@ -272,10 +272,7 @@ def _not_done(run, why):
     left = cleanroomsteps.undo(run.back)
     if left:
         return Stopped(f"{why}{_still_unlocked(run)}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
-    ended = _locked(run)
-    many = len(run.services) > 1
-    but = f", but for the card's service{'s' if many else ''} {', '.join(run.services)}, which {'are' if many else 'is'} stopped" if run.services else ""
-    return Stopped(f"{why}; {ended}{but}", 3)
+    return Stopped(f"{why}; {_locked(run)}{cleanroomsteps.but_for_services(run.services, run.stopping)}", 3)
 
 
 def backup_drives(main, backup, adopt, allow, right, say, settings):

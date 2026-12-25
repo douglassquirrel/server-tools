@@ -47,7 +47,6 @@ def silent(monkeypatch):
     return to
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 def test_card_that_does_not_name_its_jobs_keeps_no_drive_open(private, capfd, silent, way):  # noqa: F811
     silent("jobs")
@@ -75,7 +74,6 @@ def test_a_running_job_that_card_does_not_answer_for_keeps_the_drive_open_with_a
     assert f"{SILENT}: {NOT_ASKED}" in lines and "job 7 (film) runs, and card cannot ask it to stop: end it by hand" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_that_was_asked_to_stop_is_not_called_stopped_when_card_falls_silent(private, capfd, silent):  # noqa: F811
     """gardener's M3: no answer is not the answer that no job runs. The first two looks are those before it is asked to stop."""
     queue(private, job(7, "running"))
@@ -86,14 +84,12 @@ def test_a_job_that_was_asked_to_stop_is_not_called_stopped_when_card_falls_sile
 
 # The services
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_services_that_were_stopped_before_card_fell_silent_are_told(private, capfd, silent):  # noqa: F811
     silent("services", first=['{"stopped": "talk"}'])
     lines, err = close(capfd, left=1)
     assert err == "" and f"{SILENT}: not every service of card's may be stopped" in lines and "stopped: the card's service talk, in-house-tools/page" in lines and lines[-1] == UNASKED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_service_whose_stop_was_under_way_is_named_at_the_closing(private, capfd, silent):  # noqa: F811
     """gardener's I1: its STOP runs on by itself, now without a limit."""
     silent("services", first=['{"stopped": "talk"}', '{"stopping": "voice"}'])
@@ -101,7 +97,6 @@ def test_the_service_whose_stop_was_under_way_is_named_at_the_closing(private, c
     assert f"{SILENT}: not every service of card's may be stopped; voice {MAY_BE}" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("first", "words"), [
     (('{"stopping": "voice"}',), f", but for the card's service voice, which {MAY_BE}"),
     (('{"stopped": "talk"}', '{"stopping": "voice"}'), f", but for the card's services talk, which is stopped, and voice, which {MAY_BE}"),
@@ -112,7 +107,6 @@ def test_the_service_whose_stop_was_under_way_is_named_when_an_opening_is_undone
     assert capfd.readouterr().err == f"cleanroom: {SILENT}; c07 is locked, and all is as it was{words}\n" and unlocked(ready) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_service_whose_stop_was_under_way_is_named_when_a_backup_is_refused(pair, capfd, silent):  # noqa: F811
     silent("services", first=['{"stopping": "voice"}'])
     assert cleanroom("backup", "c07", "c08") == 3
@@ -136,7 +130,6 @@ def slow(monkeypatch):
     return found
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_all_that_one_closing_asks_of_card_has_an_end(private, capfd, slow):  # noqa: F811
     """gardener's M2: each question had its own 90 seconds, and an account may name some forty thousand jobs that wait."""
     queue(private, *(job(number, "waiting") for number in range(1, 41)))
@@ -156,7 +149,6 @@ def test_a_card_that_answers_a_little_slowly_is_asked_for_as_long_as_its_job_run
     assert err == "" and lines[-1] == CLOSED and slow.now > 5000
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cards_lock_is_asked_for_once_not_ten_times(private, capfd, slow, monkeypatch):  # noqa: F811
     """The one process looks at it for some seconds itself."""
     from servertools import cardapart
@@ -165,7 +157,6 @@ def test_cards_lock_is_asked_for_once_not_ten_times(private, capfd, slow, monkey
     assert slow.asked.count("look") == 1 and f"card cannot be asked, as another program keeps its lock: {NOT_ASKED}" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("text", ['{"jobs": [{"id": 1, "pid": "x", "who": "a", "state": "running"}], "ended": [], "reservation": null}', '{"jobs": [], "ended": [], "reservation": 4, "stop_after": 5}'])
 def test_a_state_with_the_wrong_kinds_in_it_is_no_fault_of_cleanrooms_and_keeps_no_drive_open(private, capfd, text):  # noqa: F811
     private.write(f"{QUEUE.lstrip('/')}/state.json", text)
@@ -204,7 +195,6 @@ def test_a_pipe_in_the_place_of_card_conf_does_not_hold_the_look(ready, capfd): 
     assert left == 3 and held == [] and "NOT OK: the card's jobs: " in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_rights_that_an_account_names_for_card_conf_are_never_a_programs(ready, monkeypatch):  # noqa: F811
     from servertools import cardapart, cleanroomsteps
     monkeypatch.setattr(cardapart, "conf_of", lambda _card: (b"OWNER=ana\n", 0o6777, ready.root.stat()))
