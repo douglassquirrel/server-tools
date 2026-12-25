@@ -1,4 +1,5 @@
 """Tier 2 helpers: a state folder of the test's own, a fake clock, and card's main called in-process."""
+import errno
 import json
 import os
 import shlex
@@ -596,6 +597,13 @@ def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
         from servertools import cleanroomsteps
         monkeypatch.setattr(cleanroomsteps, "as_owner", lambda folder: contextlib.nullcontext())
         monkeypatch.setattr(cleanroomsteps, "sleep", lambda _seconds: None, raising=False)      # the moment that a program is given to end
+        monkeypatch.setattr(cleanroomsteps, "syncfs", _syncfs_of_the_stand_in, raising=False)
+
+
+def _syncfs_of_the_stand_in(place):
+    """The kernel's syncfs as the stand-in has it, so that it stands in its place among the calls; one that fails is a drive that did not take all."""
+    if subprocess.run(["syncfs", str(place)], capture_output=True, check=False).returncode:
+        raise OSError(errno.EIO, os.strerror(errno.EIO))
 
 
 @pytest.fixture(autouse=True)

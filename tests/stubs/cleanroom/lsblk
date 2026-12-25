@@ -1,7 +1,9 @@
 #!/bin/bash --posix
 # Stand-in for lsblk, on PATH only in cleanroom's tests: it says what $CLEANROOM_TEST_DIR/lsblk.json holds, whatever it is asked, and after it a row for each unlocked drive in root/dev/mapper, whose file holds the
 # disk below it. As the real one (2.41.3, asked on 25 December 2026): only while that disk is there; of a drive that was pulled out, put back in or not, the mapping is not listed at all.
+# With $CLEANROOM_TEST_DIR/lsblk-fails there, it fails each time.
 d=$CLEANROOM_TEST_DIR
+if [ -e "$d/lsblk-fails" ]; then echo "lsblk: for the test" >&2; exit 1; fi
 IFS= read -r all < "$d/lsblk.json" || :
 rows=
 for one in "$d"/root/dev/mapper/*; do
