@@ -198,3 +198,17 @@ def test_a_full_disk_is_said_in_words(clock, folder, shutdown, stand_in_process,
     assert card(clock, folder, "cancel-stop") == 120
     assert capsys.readouterr().err == (f"card: the queue in {folder} cannot be written (No space left on device): what this command did may not be noted: make room on that disk, "
                                        "then run it again\n")
+
+
+# For the Mac, which cannot tell by itself whether a helper on the server lives
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_json_has_the_line_that_status_prints(clock, folder, shutdown, stand_in_process, boot, capsys):  # noqa: F811
+    assert as_json(clock, folder, capsys)["stop_line"] is None
+    planned(clock, folder, stand_in_process)
+    with_hold(folder, START + 5 * HOUR)
+    [line] = told(clock, folder, capsys)
+    assert "hold 1" in line and as_json(clock, folder, capsys)["stop_line"] == line
+    clock.sleep(13 * HOUR)
+    [line] = told(clock, folder, capsys)
+    assert "LAPSED" in line and as_json(clock, folder, capsys)["stop_line"] == line
