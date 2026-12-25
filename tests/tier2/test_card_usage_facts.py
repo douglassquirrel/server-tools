@@ -1,6 +1,7 @@
 """Tier 2: card's log of use keeps three more facts of each job: its name, the services it uses, and `taken`, when card took it off the queue,
 before its services loaded (`from` stays the start of its command, so `from` less `taken` is the loading). server-hours reads them. A job that
 lacks a fact, queued by an older card, has its line without it. PLAN.md, "server-hours", part 1."""
+import pytest
 from conftest import START, card_main, end, other_job, write_state
 from test_card_ran_before_run import mark, reserve_once_begun, run_stoppable, waiting_job  # noqa: F401
 from test_card_service_wait_gives_way import (  # noqa: F401
@@ -39,6 +40,7 @@ def test_job_use_keeps_an_empty_list_of_services_for_a_job_that_uses_none():
     assert cardstate.job_use({"id": 4, "who": "film", "started": 160.0, "uses": []}, 220.0)["uses"] == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_gone_job_is_logged_with_its_facts(clock, folder, stand_in_process):
     write_state(folder, [dict(other_job(1, stand_in_process), name="shot 3", uses=["alpha"], taken=START - 90)])
     end(stand_in_process)

@@ -1,6 +1,7 @@
 """Tier 2: card keeps a log of who used the card and for how long, and card usage sums it."""
 import json
 
+import pytest
 from conftest import START, STUBS, card_main, end, other_job, write_state
 
 RECORD = str(STUBS / "record-args")
