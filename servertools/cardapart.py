@@ -176,24 +176,25 @@ def _whose(folder):
 
 
 def _started(folder, words):
-    """Card's process: the account's in all things, in a session of its own, with nothing of ours but the pipe for its answer."""
+    """Card's process, and the name of its account: the account's in all things, in a session of its own, with nothing of ours but the pipe for its answer."""
     account, how = _whose(folder), {}
     if account:
         how = {"user": account.pw_uid, "group": account.pw_gid, "extra_groups": os.getgrouplist(account.pw_name, account.pw_gid)}
     ours = account or cardowner.pwd.getpwuid(os.getuid())
     try:
-        return subprocess.Popen([sys.executable, "-I", "-c", START, str(RELEASE), str(folder), *words], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                start_new_session=True, cwd="/", umask=0o022, env=cardowner.environment(ours), **how)
+        child = subprocess.Popen([sys.executable, "-I", "-c", START, str(RELEASE), str(folder), *words], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 start_new_session=True, cwd="/", umask=0o022, env=cardowner.environment(ours), **how)
     except (OSError, subprocess.SubprocessError) as error:
         raise CardUnusable(f"card cannot be asked: no process of {ours.pw_name}'s could be started ({getattr(error, 'strerror', None) or error})") from None
+    return child, ours.pw_name
 
 
 def converse(folder, words, within, hear):
     """Ask card's process something, and hear each line of its answer as it comes; a CardUnusable if it says nothing for so many seconds. It is ended then, and when we are stopped by hand."""
-    child = _started(folder, words)
+    child, name = _started(folder, words)
     with child.stdout:
         try:
-            _hear_all(child.stdout.fileno(), within, hear)
+            said = _hear_all(child.stdout.fileno(), within, hear)
         except BaseException:
             _end(child)
             _hear_the_rest(child.stdout.fileno(), hear)
@@ -204,10 +205,14 @@ def converse(folder, words, within, hear):
             code = None
         if code != 0:
             _end(child)
-            raise CardUnusable(f"card cannot be asked: its process ended with {code}" if code is not None else "card cannot be asked: its process did not end")
+            if code is None:
+                raise CardUnusable("card cannot be asked: its process did not end")
+            begun = "" if said else f" before it said anything: may {name} read {RELEASE}?"
+            raise CardUnusable(f"card cannot be asked: its process ended with {code}{begun}")
 
 
 def _hear_all(pipe, within, hear):
+    """Hear each line until the pipe is closed; how many bytes it said."""
     begun = monotonic()
     until, said, rest = begun + within, 0, b""
     while True:
@@ -225,6 +230,7 @@ def _hear_all(pipe, within, hear):
             until = monotonic() + within
     if rest:
         hear(rest)
+    return said
 
 
 def _hear_the_rest(pipe, hear):
