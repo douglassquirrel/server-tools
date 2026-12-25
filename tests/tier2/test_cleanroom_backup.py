@@ -291,7 +291,7 @@ def test_something_written_to_the_machines_own_disks_is_said_and_the_run_is_not_
 def test_a_drive_that_will_not_unmount_at_the_end_is_said_and_locking_is_tried_all_the_same(pair, capfd):
     (pair.folder / "fails").write_text(f"umount /{COPY}\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
-    assert err.endswith("cleanroom: umount: for the test; both drives are locked; restart the machine\n")
+    assert err.endswith("cleanroom: umount: for the test; c08 is NOT locked: do not unplug it: run sudo ./cleanroom close; restart the machine\n")
     assert calls(pair)[-4:] == ["cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]
 
 

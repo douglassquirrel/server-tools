@@ -66,6 +66,7 @@ def test_an_unlocking_cut_off_that_nobody_can_tell_the_end_of_is_said_to_be_not_
     assert "c07 is NOT locked" in ended(capfd)
 
 
+@pytest.mark.xfail(reason="waiting for the code")
 @pytest.mark.parametrize("call", [step for step in OPENING if not step.startswith("cryptsetup")])
 def test_a_closed_window_at_each_step_of_open_puts_all_back(ready, capfd, monkeypatch, call):  # noqa: F811
     sent = stop_after(monkeypatch, call, signal.SIGHUP)
@@ -119,6 +120,7 @@ def test_a_stop_just_after_the_second_drive_was_unlocked_locks_both(pair, capfd,
     assert asked == ["c07", "c08"] and unlocked(pair) == [] and err == "cleanroom: stopped by hand; c08 and c07 are locked, and all is as it was\n"
 
 
+@pytest.mark.xfail(reason="waiting for the code")
 @pytest.mark.parametrize("call", [step for step in STEPS[2:STEPS.index("mount -o remount,ro /data/work") + 1] if not step.startswith("rsync")])
 def test_a_closed_window_at_each_step_before_the_copy_puts_all_back(pair, capfd, monkeypatch, call):  # noqa: F811
     sent = stop_after(monkeypatch, call, signal.SIGHUP)

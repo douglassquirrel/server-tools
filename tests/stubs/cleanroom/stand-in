@@ -2,7 +2,7 @@
 # Stand-in for cryptsetup, mount, umount and systemctl (each a link to this file, on PATH only in cleanroom's tests). The machine is the folder $CLEANROOM_TEST_DIR/root. Each call goes
 # to $CLEANROOM_TEST_DIR/calls, a line each, with the machine's folder left out of it. A call that begins as a line of $CLEANROOM_TEST_DIR/fails does nothing, says "for the test" and exits 1;
 # as the line in $CLEANROOM_TEST_DIR/fails-once, only the first time.
-#   umount takes away the last line of the mount point (the top one).   cryptsetup open D C, close C: root/dev/mapper/C is there, or not.   cryptsetup status C: 0 if it is there, else 4, as the real one's (2.8.4).        mount, umount: root/proc/mounts is as the kernel would have it (a drive mounted shows the fstype in $CLEANROOM_TEST_DIR/fstype, ext4 if none; a bind of /data/work shows /dev/work; mount -t overlay is a line of its own).
+#   umount takes away the last line of the mount point (the top one).   cryptsetup open D C, close C: root/dev/mapper/C is there, or not; close refuses one that is mounted, as the real one's.   cryptsetup status C: 0 if it is there, else 4, as the real one's (2.8.4).        mount, umount: root/proc/mounts is as the kernel would have it (a drive mounted shows the fstype in $CLEANROOM_TEST_DIR/fstype, ext4 if none; a bind of /data/work shows /dev/work; mount -t overlay is a line of its own).
 #   systemctl is-active U, stop U, start U, restart U: by the names in $CLEANROOM_TEST_DIR/active (is-active says activating of the one in $CLEANROOM_TEST_DIR/activating); a start is passed over, exit 0, while the PATH of the unit's ConditionPathExists=!PATH is there, as the real one's.
 #   rsync -aHAXnci ...: says the file root/../rsync-dry-N, N counting these calls (nothing if there is none); any other rsync does nothing.
 d=$CLEANROOM_TEST_DIR; root=$d/root; name=${0##*/}; mounts=$root/proc/mounts
@@ -42,7 +42,7 @@ unmounted() {   # unmounted PLACE: the last line that names it goes
 without_root "$*"; set -- $said
 case "$name $1" in
   "cryptsetup open") [ -d "$root/dev/mapper" ] || mkdir -p "$root/dev/mapper"; : > "$root/dev/mapper/$3" ;;
-  "cryptsetup close") rm "$root/dev/mapper/$2" ;;
+  "cryptsetup close") while read -r dev _; do if [ "$dev" = "/dev/mapper/$2" ]; then echo "Device $2 is still in use." >&2; exit 5; fi; done < "$mounts"; rm "$root/dev/mapper/$2" ;;
   "cryptsetup status") [ -e "$root/dev/mapper/$2" ] || exit 4 ;;
   "mount --bind") if [ "$2" = /data/work ]; then dev=/dev/work; else dev=/dev/mapper/$(ls "$root/dev/mapper"); fi; echo "$dev $3 ext4 rw,nosuid,nodev 0 0" >> "$mounts" ;;
   "mount -t") echo "overlay $6 overlay rw,$5 0 0" >> "$mounts" ;;
