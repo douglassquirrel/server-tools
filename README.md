@@ -1501,41 +1501,47 @@ the drive is made, what is copied and what never is, reading the drive when the 
 ## which-drive
 
 `./which-drive [--list FILE]` says what each external drive that is plugged in is, **before anything is erased**. Two drives of one size look the same, a volume may have been given another's name, and Disk
-Utility may still show the last drive's; the serial number that a drive gives over USB is its own. The command only reads: it writes, mounts and unmounts nothing, and needs no `sudo`.
+Utility may still show the last drive's; a serial number does not change with what is on the drive. The command only reads: it writes, mounts and unmounts nothing, and needs no `sudo`.
+
+**Whose number it is.** The serial number is the **USB device's**. For a stick or a portable SSD in one piece that is the drive's own; for a dock, a card reader or a case that opens it is the case's, and another disk may be in it each time.
+No machine can tell the two apart for certain, a Mac least of all. So somebody who has looked at the drive says it in the list, and the machine can only say no.
 
 ```
 $ ./which-drive --list drives.list
 which-drive: 2 external drives are plugged in: before anything is erased, take out all but the one that is meant
 
 sda: Samsung PSSD T7, 0.2 GB
-  serial number: S5TXNS0T00000A
+  serial number of the USB device: S5TXNS0T00000A
+  serial number of the disk itself: it gives none
   partitions: GUID; volumes: SSK
   NETAC: holds the recordings: do not erase
 
 sdb: Samsung PSSD T7, 0.2 GB
-  serial number: S5TXNS0T22222B
+  serial number of the USB device: S5TXNS0T22222B
+  serial number of the disk itself: it gives none
   partitions: none; volumes: none that can be read here
-  SSK: may be erased (Ana, 2026-12-24), once it is the only one plugged in
+  SSK: may be erased (the list says: one piece, 0.2 GB; Ana, 2026-12-24), once it is the only one plugged in
 ```
 
-(Two pretend drives on a test machine. On a Mac the disks are named as Disk Utility names them, `disk4`.)
+(Two pretend drives on a test machine. On a Mac the disks are named as Disk Utility names them, `disk4`, and the second number is not shown.)
 
-**The list** is a plain file of yours, `~/.which-drive.list` or the one that `--list` names. A line for each drive, four parts with `|` between them; a line that begins with `#` is a remark:
+**The list** is a plain file of yours, `~/.which-drive.list` or the one that `--list` names. A line for each drive, four parts with `|` between them, and two more for a drive that may be erased; a line that begins with `#` is a remark:
 
 ```
-# serial number | short name | what it holds | may it be erased
+# serial number | short name | what it holds | may it be erased | size | one piece
 S5TXNS0T00000A | NETAC | the recordings | no
-S5TXNS0T22222B | SSK | nothing that is needed | yes, Ana, 2026-12-24
+S5TXNS0T22222B | SSK | nothing that is needed | yes, Ana, 2026-12-24 | 0.2 GB | one piece
 ```
 
-To put a drive in the list, plug it in alone, run `which-drive`, and copy the serial number that it shows. Once a drive has been erased and filled again, set its line back to `no`: a yes stays a yes until
+To put a drive in the list, plug it in alone, run `which-drive`, and copy the serial number that it shows. **`one piece` means: not a dock, a card reader or a case that opens, however seldom it is opened**; look at the drive before you write it. The size is copied as the command shows it (`256.0 GB`). Once a drive has been erased and filled again, set its line back to `no`: a yes stays a yes until
 somebody changes it.
 
 **The last line for each drive is one of three:**
 
 - `NAME: holds WHAT: do not erase`: it is in the list with `no`.
-- `NAME: may be erased (WHO, DATE)`: its serial number is in the list with a yes. Nothing else ever leads to this line: not its size, its maker or the names of its volumes.
-- `not known: do not erase (WHY)`: it is not in the list; it gives no serial number, or one that many cheap drives give (`000000000000`, `0123456789`); two drives give the same one; or the list is not there or
+- `NAME: may be erased (the list says: one piece, SIZE; WHO, DATE)`: its serial number is in the list with a yes, this size and `one piece`. Nothing else ever leads to this line.
+- `not known: do not erase (WHY)`: the list's yes lacks the size and `one piece`; the size is another; the drive calls itself a reader, a card, a dock, an enclosure, an adapter or a bridge; a volume on it has the name of a private drive
+  or a backup (`c07`, `b01`); on Linux, the disk gives a serial number of its own that is not the USB device's; it is not in the list; it gives no serial number, or one that many cheap drives give (`000000000000`, `0123456789`); two drives give the same one; or the list is not there or
   has a faulty line, and then no line of it is used.
 
 | Code | Means |
@@ -1547,7 +1553,7 @@ somebody changes it.
 
 **Limits.** On a Mac it looks at every external disk, but only USB gives a serial number here: a drive on Thunderbolt, or a card in a reader of the Mac's own, is "not known". On Linux it looks at USB drives only. A
 disk image is no external drive. What it says was so when it looked: run it again after a drive has been changed. Tried for real on Linux with pretend USB drives (25 December 2026: each byte of the drive the same
-before and after); **on a Mac the form of the answers was checked, but no real USB drive has been looked at yet.** If macOS names the serial number otherwise, every drive is "not known". It is not in the
+before and after); **on a Mac the form of the answers was checked, but no real USB drive has been looked at yet.** If macOS names the serial number otherwise, every drive is "not known". **What it cannot find out:** a dock that somebody has listed as `one piece`, with another disk of the same size in it. It is not in the
 release that `server-card install` puts on a server yet.
 
 ## server-boot
@@ -2397,6 +2403,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`which-drive`: a yes in the list now needs the drive's size and the words `one piece`** (`... | yes, Ana, 2026-12-24 | 256.0 GB | one piece`); without them it is "not known: do not erase". The serial number is the USB device's: until now a dock or a card reader listed with a yes got "may be erased" whatever disk was in it. A size that is not the listed one, a name such as `Card Reader`, a volume named as a private drive is, or a disk with another number of its own takes the yes away.
 - 25 December 2026: **new command `which-drive`**: before a drive is erased, it says which one it is, by its serial number and a list of your drives (`~/.which-drive.list`). It only reads. On the Mac, and on Linux from a checkout.
 - 25 December 2026: **`server-copy home` says what came more plainly:** the size as `20.0 MB`, not `20000011 B`; `1 file`; and a server path that is not there is said so, exit **155** (it was 161, with the advice to run it again, which could not help). New: `--verbose` names each file that came, a line each. `after-job --copy` says a missing path so too.
 - 25 December 2026: **`card run --shares SERVICE` is new, with `SHARE=N` in a service file: several jobs at once on one model, by consent.** Nothing changes for a job without the flag. For whoever reads `card status`: when several jobs run there is a `Running:` line for each, and in `--json` `running` is the first of them and `running_beside` (there only then) holds the others. `SHARE=` goes into a service file only when this release is on that server: an older card cannot read such a file. See "Several jobs at once on one service".

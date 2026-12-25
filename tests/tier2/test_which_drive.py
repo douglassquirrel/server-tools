@@ -10,7 +10,6 @@ import sys
 import pytest
 from conftest import STUBS
 
-pytestmark = pytest.mark.xfail(reason="waiting for the code")
 NETAC, SSK = "NX55Q0AB12", "SK77Z9CD34"
 LIST = f"{NETAC} | NETAC | the recordings | no\n{SSK} | SSK | nothing that is needed | yes, Ana, 2026-12-24 | 256.0 GB | one piece\n"
 GB = 1_000_000_000

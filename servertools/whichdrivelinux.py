@@ -1,8 +1,8 @@
-"""which-drive on Linux: the disks that hang on a USB device, by /sys, with that device's own serial number: lsblk may give the one of the disk inside the case, which a Mac does not show. PLAN.md, "which-drive"."""
+"""which-drive on Linux: the disks that hang on a USB device, by /sys, with that device's serial number and, where the disk gives one, the disk's own. PLAN.md, "which-drive"."""
 import json
 from pathlib import Path
 
-from servertools.whichdrivebase import CannotRead, Drive, ask, not_expected, plain
+from servertools.whichdrivebase import ENCRYPTED, CannotRead, Drive, ask, not_expected, plain
 
 SYS = Path("/sys")
 SCHEMES = {"gpt": "GUID", "dos": "MBR", None: "none"}
@@ -17,18 +17,27 @@ def _word(place, name):
         return ""
 
 
+def _own_number(place):
+    """The disk's own serial number, as the kernel read it from the disk (page 80 of its product data: a head of four bytes, then the number); "" if it gives none. Not lsblk's, which is the USB device's where the disk gives none."""
+    try:
+        page = (place / "device" / "vpd_pg80").read_bytes()
+    except FileNotFoundError:
+        return ""
+    return plain(page[4:4 + int.from_bytes(page[2:4], "big")].decode("ascii", "replace"))
+
+
 def _label(row):
-    return plain(row["label"]) + (" (encrypted)" if row["fstype"] == "crypto_LUKS" else "")
+    return plain(row["label"]) + (ENCRYPTED if row["fstype"] == "crypto_LUKS" else "")
 
 
-def _drive(disk, size, device):
+def _drive(disk, size, device, own):
     try:
         rows = json.loads(ask("lsblk", "-J", "-o", "PATH,PTTYPE,FSTYPE,LABEL", f"/dev/{disk}"))["blockdevices"]      # the disk, then each thing on it
         scheme, volumes = rows[0]["pttype"], [_label(row) for row in rows if row["label"]]
     except (ValueError, LookupError, TypeError):
         raise not_expected("lsblk") from None
     maker = " ".join(word for word in (_word(device, "manufacturer"), _word(device, "product")) if word)
-    return Drive(disk, size, maker, _word(device, "serial"), SCHEMES.get(scheme, plain(scheme)), volumes)
+    return Drive(disk, size, maker, _word(device, "serial"), SCHEMES.get(scheme, plain(scheme)), volumes, own)
 
 
 def drives():
@@ -40,7 +49,7 @@ def drives():
             device = next((above for above in place.parents if (above / "idVendor").exists()), None)
             size = int(_word(place, "size") or 0) * SECTOR if device else 0
             if size:
-                found.append(_drive(block.name, size, device))
+                found.append(_drive(block.name, size, device, _own_number(place)))
     except OSError as error:
         raise CannotRead(f"{error.filename}: {error.strerror}") from None
     return found

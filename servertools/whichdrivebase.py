@@ -2,6 +2,7 @@
 import dataclasses
 import subprocess
 
+ENCRYPTED = " (encrypted)"      # what follows the name of a volume that is encrypted
 TIME_LIMIT = 60          # seconds: a drive that is failing can make a program that asks it wait
 
 
@@ -14,9 +15,10 @@ class Drive:
     disk: str            # as the machine names it now: disk4, sda
     size: int            # in bytes
     maker: str           # and product, as USB gives them; "" if not known
-    serial: str          # as USB gives it; "" if there is none
+    serial: str          # the USB device's, which may be a dock's or a case's; "" if there is none
     scheme: str
     volumes: list
+    own: str = None      # the serial number of the disk itself; "" if it gives none, None where the machine does not show it
 
 
 def plain(text):
