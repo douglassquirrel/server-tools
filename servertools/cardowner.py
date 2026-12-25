@@ -9,6 +9,7 @@ from servertools.cardbase import CardError
 from servertools.rootsown import not_roots
 
 REFUSED = 134
+KEPT_THERE = ("card.conf", "state.json", "lock", "usage.log", "output")          # what card itself goes by in a queue's folder
 SETTLED = {"account": None, "root": False}          # whose words this process believes, since root called it; neither: it was not root who called
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
@@ -51,12 +52,12 @@ def leave_roots_things(account):
 
 
 def stay_root(where):
-    """Go on as root: only where nobody else could change the queue, nor any folder on the way to it, and so put another in its place."""
-    real = os.path.realpath(where)
-    changeable = not_roots([*_down_to(real), os.path.join(real, "card.conf")])
+    """Go on as root: only where nobody else could change the queue or what card keeps in it, nor any folder on the way to it, and so put another in its place. `where` is a whole path with no link in it: it is asked about as it is,
+    from / down, so that once a folder is found to be root's alone nobody can change what lies in it."""
+    changeable = not_roots([*_down_to(where), *(os.path.join(where, name) for name in KEPT_THERE)])
     if changeable:
         raise CardError(f"card: the queue in {where} is root's, but another account could change it, or put another in its place ({changeable}): root runs nothing from it: give the queue to "
-                        "the account that uses it (sudo chown -R NAME FOLDER), or make each folder above it root's alone", REFUSED)
+                        f"the account that uses it (sudo chown -R NAME {where}), or make it, all in it and each folder above it root's alone", REFUSED)
     SETTLED["root"] = True
 
 

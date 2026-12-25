@@ -155,14 +155,14 @@ def test_root_stays_root_on_a_queue_that_is_its_own_alone(clock, folder, as_root
     assert card(clock, folder, "status") == 0
     assert as_root.done == [("read", str(folder))]
     real = os.path.realpath(folder)
-    assert asked[0] == "/" and asked[-2:] == [real, f"{real}/card.conf"] and os.path.dirname(real) in asked
+    assert asked[0] == "/" and asked[-6:] == [real, *(f"{real}/{name}" for name in ("card.conf", "state.json", "lock", "usage.log", "output"))] and os.path.dirname(real) in asked
 
 
 def test_a_queue_of_roots_that_another_account_could_change_is_refused(clock, folder, as_root, roots_queue, capsys):
     assert card(clock, folder, "status") == 134                         # the folder is the test user's: not root's alone
     err = capsys.readouterr().err
     assert err.startswith(f"card: the queue in {folder} is root's, but another account could change it, or put another in its place (") and err.endswith(
-        "): root runs nothing from it: give the queue to the account that uses it (sudo chown -R NAME FOLDER), or make each folder above it root's alone\n")
+        f"): root runs nothing from it: give the queue to the account that uses it (sudo chown -R NAME {os.path.realpath(folder)}), or make it, all in it and each folder above it root's alone\n")
     assert as_root.done == []
 
 

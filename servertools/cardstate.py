@@ -127,8 +127,11 @@ def _not_plain(path):
 
 
 def _is_a_state(found):
-    """Whether what state.json holds has the form of card's own: a list of jobs, each with its number and that of its process."""
-    return isinstance(found, dict) and isinstance(found.get("jobs"), list) and all(isinstance(job, dict) and "id" in job and "pid" in job for job in found["jobs"])
+    """Whether what state.json holds has the form of card's own: a list of jobs, each with its number and that of its process, a list of those that ended, and the next number. The numbers name files (output/NUMBER.log), so they are
+    whole numbers and nothing else."""
+    if not isinstance(found, dict) or not isinstance(found.get("jobs"), list) or not isinstance(found.get("ended", []), list):
+        return False
+    return type(found.get("next", 1)) is int and all(isinstance(job, dict) and type(job.get("id")) is int for job in [*found["jobs"], *found.get("ended", [])]) and all("pid" in job for job in found["jobs"])
 
 
 class Folder:

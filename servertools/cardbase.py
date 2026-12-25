@@ -186,7 +186,7 @@ def day_time(moment):
     return f"{clock_time(moment)} on {at.tm_mday} {time.strftime('%B', at)}"
 
 
-STOPPED ={"signal": None}
+STOPPED = {"signal": None}
 SIGNALS = (signal.SIGINT, signal.SIGTERM)
 # Where the job's output is kept while card run runs it, and card's own outputs found gone (Settled 37).
 KEPT = {"file": None, "lock": threading.Lock()}
@@ -253,11 +253,25 @@ def say(message):
 
 
 def run_setting(command, key):
-    """Run a command from card.conf, without a shell; (exit code, its lines of output)."""
+    """Run a command from card.conf, without a shell; (exit code, its lines of output). It has a session of its own: an account's command could write into the terminal of a person who calls card, root's say, and read what they type.
+    It hears no Ctrl-C there, so card ends it when it is stopped itself meanwhile."""
+    before = STOPPED["signal"]
     try:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              check=False)
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
     except OSError as error:
         raise CardError(f"card: the {key} command could not start ({error.strerror}): check it "
                         "in card.conf.", 126) from None
-    return done.returncode, [line for line in done.stdout.splitlines() if line.strip()]
+    while True:
+        try:
+            said, _ = child.communicate(timeout=0.2)
+            break
+        except subprocess.TimeoutExpired:
+            if STOPPED["signal"] != before:
+                _end_session(child)
+    return child.returncode, [line for line in said.splitlines() if line.strip()]
+
+
+def _end_session(child):
+    """End a command of card.conf with all that it started in its session, as far as we may."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(child.pid, signal.SIGKILL)

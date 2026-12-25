@@ -294,12 +294,20 @@ def _folder_named(args, settles):
     where = args.dir or os.environ.get("CARD_DIR")
     if not where:
         raise CardError("card: no folder: give --dir DIR or set CARD_DIR to the folder that holds card.conf")
-    if settles and os.geteuid() == 0 and os.path.isdir(where):
-        where = os.path.abspath(where)               # it may leave the folder that it stands in
-        if args.verb == "run" and not args.dry_run:
-            cardjobs.refuse_root_run(where)
-        cardowner.settle(where, cardjobs.queue_owner(where)[0])
+    if settles and os.geteuid() == 0:
+        return Folder(_real_folder(where, args))
     return Folder(where)
+
+
+def _real_folder(where, args):
+    """As root: the folder that this name leads to, worked out once, asked about and used from then on: whoever can turn a link on the way to it would have root look at one folder and read another."""
+    real = os.path.realpath(where)
+    if not os.path.isdir(real):          # it ends here: an account could put a folder there before the next look
+        raise CardError(f"card: the folder {where} does not exist: make it and put a card.conf in it")
+    if args.verb == "run" and not args.dry_run:
+        cardjobs.refuse_root_run(real)
+    cardowner.settle(real, cardjobs.queue_owner(real)[0])
+    return real
 
 
 def _not_noted(folder, error):
