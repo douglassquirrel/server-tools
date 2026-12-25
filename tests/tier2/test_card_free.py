@@ -319,3 +319,43 @@ def test_a_loaded_service_whose_file_cannot_be_used_is_named_and_the_card_is_not
     out, err = capsys.readouterr()
     assert "the card is free" not in out and stopped(marks) == ["alpha"]
     assert "card: card has beta loaded, and cannot stop it: " in err and ("there is no beta.conf" in err if fault is None else "its service file cannot be used (" in err)
+
+
+# While it stops services, which may take minutes, nobody's job starts on one of them (gardener's second reading, 25 December 2026)
+
+@pytest.fixture
+def seen(folder, monkeypatch):
+    """The reservation as it stands at each STOP, by the name of the service."""
+    from servertools import cardfree
+    found, stop = {}, cardfree.stop_service
+    monkeypatch.setattr(cardfree, "stop_service", lambda service: (found.update({service["name"]: read_state(folder)["reservation"]}), stop(service))[1])
+    return found
+
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("stop_exit, left", [(0, 0), (1, 130)])
+def test_the_card_is_reserved_for_the_freeing_while_services_are_stopped_and_let_go_after(clock, folder, services, marks, seen, stop_exit, left):
+    for name in ("alpha", "beta"):
+        write_service(services, name, service_text(marks, name, stop_exit=stop_exit))
+    load(folder, marks, "alpha", "beta")
+    assert free(clock, folder) == left
+    assert {name: held and held["who"] for name, held in seen.items()} == {"alpha": "card free", "beta": "card free"} and seen["beta"]["until"] > clock.now()
+    assert read_state(folder)["reservation"] is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_that_comes_between_the_look_and_the_first_stop_keeps_its_services(clock, folder, services, marks, stand_in_process, capsys, monkeypatch):
+    from servertools import cardfree
+    load(folder, marks, "alpha", "beta")
+    look = cardfree._loaded_services
+
+    def slowly(*args):
+        found = look(*args)
+        state = read_state(folder)
+        state["jobs"] = [other_job(1, stand_in_process)]
+        (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        return found
+    monkeypatch.setattr(cardfree, "_loaded_services", slowly)
+    assert free(clock, folder) == 121
+    assert stopped(marks) == [] and "job 1" in capsys.readouterr().err and read_state(folder)["reservation"] is None

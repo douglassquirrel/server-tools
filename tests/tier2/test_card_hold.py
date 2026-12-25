@@ -215,3 +215,11 @@ def test_with_no_hold_it_is_installed_and_nothing_is_said_of_it(clock, folder, p
 def test_with_no_folder_of_cards_state_it_says_that_it_cannot_tell_and_goes_on(clock, folder, projects, capsys):
     assert install(clock, projects) == 0
     assert capsys.readouterr().err == f"card: install-release: whether work is going on here cannot be told (no card.conf in {projects / 'card-queue'}): ask before you go on, or give card's folder with --dir.\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_hold_that_could_not_be_written_is_not_said_to_stand(clock, folder, capsys):
+    (folder / "state.json.new").mkdir()              # as on a full disk: the state cannot be written
+    with pytest.raises(OSError):
+        hold(clock, folder)
+    assert capsys.readouterr().out == ""

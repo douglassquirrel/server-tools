@@ -105,3 +105,10 @@ def test_a_hold_is_written_from_the_mac_too(site, install, capfd):
     assert "Zoë's $film" in capfd.readouterr().out
 
 
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_connection_lost_at_the_question_stops_the_install_though_the_next_one_would_work(site, install, held, capfd):
+    site.ssh_fails.write_text("1\n", encoding="utf-8")
+    assert server_card("install") == 143
+    assert "cannot reach server gex" in capfd.readouterr().err and nothing_sent(site, install)
