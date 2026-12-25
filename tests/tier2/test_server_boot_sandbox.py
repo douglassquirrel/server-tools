@@ -36,8 +36,7 @@ NoNewPrivileges=yes
 PrivateDevices=no
 ReadWritePaths=/run/casual /data/work/model-manager-tools/cache /data/card-queue /data/hf/modules
 """
-UNIT = """\
-# server-boot {"who": "in-house-tools", "name": "page", "user": "nobody", "folder": "/data/work/in-house-tools", "program": ["/opt/in-house-tools/current/page", "--port", "8190"], "sandbox": "casual", "memory": "/run/casual"}
+UNIT = r"""# server-boot {"who": "in-house-tools", "name": "page", "user": "nobody", "folder": "/data/work/in-house-tools", "program": ["/opt/in-house-tools/current/page", "--port", "8190"], "sandbox": "casual", "memory": "/run/casual"}
 # Written by server-tools' server-boot add: take it away with server-boot remove.
 [Unit]
 Description=server-boot: in-house-tools/page
@@ -48,12 +47,13 @@ StartLimitBurst=5
 [Service]
 User=nobody
 WorkingDirectory=/data/work/in-house-tools
-ExecStart="/opt/in-house-tools/current/page" "--port" "8190"
+Environment="SERVER_BOOT_LOG=/run/casual/in-house-tools-page.log"
+ExecStart="/bin/sh" "-c" "log=$$SERVER_BOOT_LOG; unset SERVER_BOOT_LOG; if [ -n \"$$log\" ]; then exec >> \"$$log\" 2>&1 || exit 1; fi; exec \"$$@\"" "sh" "/opt/in-house-tools/current/page" "--port" "8190"
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
 """ + SANDBOX_LINES + """\
-StandardOutput=append:/run/casual/in-house-tools-page.log
+StandardOutput=journal
 StandardError=inherit
 
 [Install]
@@ -79,6 +79,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(serverbootbase, "ROOT", found.root)
     monkeypatch.setattr(servernetworkoff, "ROOT", found.root)
+    monkeypatch.setattr(os, "fchown", found.give)
     monkeypatch.setattr(serverboot, "sleep", found.slept.append, raising=False)
     return found
 
@@ -99,6 +100,7 @@ def added(machine, capfd):
 
 # add
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_writes_a_unit_with_the_sandbox_and_the_output_in_memory(machine, capfd):
     assert serverboot.add(sandboxed(), False) == 0
     assert capfd.readouterr() == (said(
@@ -120,14 +122,16 @@ def test_a_sandboxed_program_needs_no_folder_of_its_own_on_the_work_disk(machine
     assert not (machine.root / "data/work/newproject").exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_a_sandbox_the_unit_is_as_it_was(machine):
     assert serverboot.add(page(), False) == 0
     text = machine.unit().read_text(encoding="utf-8")
     assert "ProtectSystem" not in text and "/run/casual" not in text
-    assert "StandardOutput=append:/data/work/in-house-tools/boot/page.log" in text
+    assert 'Environment="SERVER_BOOT_LOG=/data/work/in-house-tools/boot/page.log"' in text
     assert (machine.root / "data/work/in-house-tools/boot").is_dir()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_dry_run_shows_the_unit_and_changes_nothing(machine, capfd):
     assert serverboot.add(sandboxed(), True) == 0
     assert capfd.readouterr() == (said("add", f"would write /{UNITS}/{PAGE}:") + UNIT + said("add", "--dry-run: nothing was changed"), "")

@@ -34,7 +34,7 @@ SINCE = "running since 2027-01-15T08:00:00Z (process 4321)"
 class Machine:
     def __init__(self, folder):
         self.folder, self.root = folder, folder / "root"
-        self.slept = []
+        self.slept, self.given = [], []
         for path in (UNITS, "data/work/in-house-tools", "data/work/film"):
             (self.root / path).mkdir(parents=True)
         self.write("proc/mounts", PLAIN)
@@ -47,6 +47,14 @@ class Machine:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
         return file
+
+    def give(self, handle, uid, gid):
+        """In place of os.fchown: which file or folder was given to whom."""
+        self.given.append((os.fstat(handle).st_ino, uid, gid))
+
+    def given_to(self, path):
+        """Whom this path itself, not what it points to, was given to: (uid, gid) each time."""
+        return [(uid, gid) for number, uid, gid in self.given if number == (self.root / path).lstat().st_ino]
 
     def unit(self, name=PAGE):
         return self.root / UNITS / name
@@ -80,6 +88,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(serverbootbase, "ROOT", found.root)
     monkeypatch.setattr(servernetworkoff, "ROOT", found.root)
+    monkeypatch.setattr(os, "fchown", found.give)
     monkeypatch.setattr(serverboot, "sleep", found.slept.append, raising=False)
     return found
 
@@ -106,8 +115,7 @@ def said(verb, *lines, name="in-house-tools/page"):
 
 # add
 
-UNIT = """\
-# server-boot {"who": "in-house-tools", "name": "page", "user": "nobody", "folder": "/data/work/in-house-tools", "program": ["/opt/in-house-tools/current/page", "--port", "8190"]}
+UNIT = r"""# server-boot {"who": "in-house-tools", "name": "page", "user": "nobody", "folder": "/data/work/in-house-tools", "program": ["/opt/in-house-tools/current/page", "--port", "8190"]}
 # Written by server-tools' server-boot add: take it away with server-boot remove.
 [Unit]
 Description=server-boot: in-house-tools/page
@@ -118,11 +126,12 @@ StartLimitBurst=5
 [Service]
 User=nobody
 WorkingDirectory=/data/work/in-house-tools
-ExecStart="/opt/in-house-tools/current/page" "--port" "8190"
+Environment="SERVER_BOOT_LOG=/data/work/in-house-tools/boot/page.log"
+ExecStart="/bin/sh" "-c" "log=$$SERVER_BOOT_LOG; unset SERVER_BOOT_LOG; if [ -n \"$$log\" ]; then exec >> \"$$log\" 2>&1 || exit 1; fi; exec \"$$@\"" "sh" "/opt/in-house-tools/current/page" "--port" "8190"
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
-StandardOutput=append:/data/work/in-house-tools/boot/page.log
+StandardOutput=journal
 StandardError=inherit
 
 [Install]
@@ -130,6 +139,7 @@ WantedBy=multi-user.target
 """
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_writes_the_unit_starts_it_and_says_so(machine, capfd):
     assert serverboot.add(page(), False) == 0
     assert capfd.readouterr() == (said(
@@ -141,12 +151,13 @@ def test_add_writes_the_unit_starts_it_and_says_so(machine, capfd):
     assert machine.slept == [3]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_puts_every_argument_and_value_in_the_unit_as_data(machine, capfd):
     """systemd reads quotes, backslashes, % and $ in a command line, and a line's end ends it: each is written so that the program is given it as it was."""
     odd = [PROGRAM, "it's $HOME 100% \"q\" \\ é", ";", "", "two\nlines\tand \x1b"]
     assert serverboot.add(page(argv=odd, env=["WORDS=a b% \"q\" \\ $HOME\nx", "EMPTY="], folder="/data/work/film"), False) == 0
     lines = machine.unit().read_text(encoding="utf-8").splitlines()
-    assert r'''ExecStart="/opt/in-house-tools/current/page" "it's $$HOME 100%% \"q\" \\ é" ";" "" "two\nlines\tand \x1b"''' in lines
+    assert r'''ExecStart="/bin/sh" "-c" "log=$$SERVER_BOOT_LOG; unset SERVER_BOOT_LOG; if [ -n \"$$log\" ]; then exec >> \"$$log\" 2>&1 || exit 1; fi; exec \"$$@\"" "sh" "/opt/in-house-tools/current/page" "it's $$HOME 100%% \"q\" \\ é" ";" "" "two\nlines\tand \x1b"''' in lines
     assert r'''Environment="WORDS=a b%% \"q\" \\ $HOME\nx"''' in lines
     assert 'Environment="EMPTY="' in lines
     assert lines.index('Environment="EMPTY="') == lines.index(r'''Environment="WORDS=a b%% \"q\" \\ $HOME\nx"''') + 1
@@ -160,6 +171,7 @@ def test_add_writes_a_per_cent_sign_in_the_folder_as_data(machine):
     assert "WorkingDirectory=/data/work/film/100%% done" in machine.unit().read_text(encoding="utf-8").splitlines()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_dry_run_shows_the_unit_and_changes_nothing(machine, capfd):
     assert serverboot.add(page(stop_wait=90), True) == 0
     assert capfd.readouterr() == (said("add", f"would write /{UNITS}/{PAGE}:") + UNIT.replace("StopSec=30", "StopSec=90")
@@ -512,8 +524,8 @@ def test_remove_whose_unit_cannot_be_taken_away(added, capfd):
 
 def test_remove_then_add_again(added):
     assert serverboot.remove("in-house-tools", "page", False) == 0
-    assert serverboot.add(page(user="root"), False) == 0
-    assert "User=root" in added.unit().read_text(encoding="utf-8")
+    assert serverboot.add(page(user="daemon"), False) == 0
+    assert "User=daemon" in added.unit().read_text(encoding="utf-8")
 
 
 # add --only-if-exists PATH and --log-group GROUP (model-manager's and qiang's asks of 21 December 2026, Settled 191; qiang's Request 22, the survey, fix (d); PLAN.md, "The service
@@ -534,6 +546,7 @@ def test_only_if_exists_puts_the_condition_in_the_unit_and_the_path_in_the_meta(
     assert unit[unit.index("RequiresMountsFor=/data/work") + 1] == "ConditionPathExists=/run/miao/open"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_only_if_exists_the_unit_is_as_before(machine, capfd):
     assert serverboot.add(page(only_if=None, log_group=None), True) == 0
     assert UNIT in capfd.readouterr().out
@@ -584,17 +597,14 @@ def test_start_of_a_program_with_an_unmet_condition_says_not_started_and_is_0(ma
 def group_calls(monkeypatch):
     import grp
     import types
-    found = []
     monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242) if name == "miao-logs" else (_ for _ in ()).throw(KeyError(name)))
-    monkeypatch.setattr(os, "chown", lambda path, uid, gid: found.append(("chown", str(path), uid, gid)))
-    monkeypatch.setattr(os, "chmod", lambda path, mode: found.append(("chmod", str(path), mode)))
-    return found
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_group_gives_the_boot_folder_the_group_and_2750_and_the_unit_a_umask(machine, group_calls, capfd):
     assert serverboot.add(page(log_group="miao-logs"), False) == 0
-    boot = str(machine.root / "data/work/in-house-tools/boot")
-    assert group_calls == [("chown", boot, -1, 4242), ("chmod", boot, 0o2750)]
+    boot = "data/work/in-house-tools/boot"
+    assert [gid for _, gid in machine.given_to(boot)] == [4242] and (machine.root / boot).stat().st_mode & 0o7777 == 0o2750
     text = machine.unit().read_text(encoding="utf-8")
     assert "UMask=0027" in text.splitlines()
     assert text.splitlines()[0].endswith('"log_group": "miao-logs"}')
@@ -603,12 +613,12 @@ def test_a_log_group_gives_the_boot_folder_the_group_and_2750_and_the_unit_a_uma
 def test_a_log_group_that_is_not_there_is_refused_and_nothing_is_written(machine, group_calls, capfd):
     assert serverboot.add(page(log_group="no-such-group"), False) == 247
     assert capfd.readouterr() == ("", said("add", "there is no group no-such-group on this machine; nothing was changed"))
-    assert not machine.unit().exists() and machine.calls() == [] and group_calls == []
+    assert not machine.unit().exists() and machine.calls() == [] and machine.given == []
 
 
 def test_a_dry_run_with_a_log_group_shows_the_umask_and_changes_nothing(machine, group_calls, capfd):
     assert serverboot.add(page(log_group="miao-logs"), True) == 0
-    assert "UMask=0027" in capfd.readouterr().out and group_calls == [] and not machine.unit().exists()
+    assert "UMask=0027" in capfd.readouterr().out and machine.given == [] and not machine.unit().exists()
 
 
 def test_a_unit_file_that_is_not_as_it_was_written_does_not_stop_the_look_at_systemd_s_fields(machine):

@@ -18,6 +18,7 @@ def test_the_condition_is_in_the_unit_and_the_path_in_the_first_line(machine, ca
     assert unit[unit.index("RequiresMountsFor=/data/work") + 1] == f"ConditionPathExists=!{OPEN}"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_it_the_unit_is_as_before(machine, capfd):  # noqa: F811
     assert serverboot.add(page(), True) == 0
     assert UNIT in capfd.readouterr().out
