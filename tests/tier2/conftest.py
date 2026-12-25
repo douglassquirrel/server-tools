@@ -226,6 +226,25 @@ def site(tmp_path, monkeypatch):
     return Site(tmp_path, monkeypatch)
 
 
+SSH_CANNOT = "ssh cannot be started (Resource temporarily unavailable)"
+
+
+@pytest.fixture
+def ssh_starts(monkeypatch):
+    """ssh starts for the first so many calls; the next one (or the next `fails` ones) cannot be started, and after those it starts again."""
+    real, asked = subprocess.run, []
+
+    def only(number, fails=1000):
+        def run(argv, *args, **more):
+            if os.path.basename(argv[0]) == "ssh":
+                asked.append(argv)
+                if number < len(asked) <= number + fails:
+                    raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+            return real(argv, *args, **more)
+        monkeypatch.setattr(subprocess, "run", run)
+    return only
+
+
 # vmiao-server: a site of its own, with stand-ins for aws, osascript and ssh-keyscan (tests/stubs) and nothing else on PATH
 # but /bin, so that neither the real aws (in Homebrew's folder) nor the real osascript (in /usr/bin) can be reached.
 

@@ -2,12 +2,10 @@
 "server-setup log (planned)", "How it is built", 67b). The stand-in ssh answers each call in turn from a folder
 (AFTER_TEST_SSH_ANSWERS) and keeps what each was sent; the OK's dialog is the stand-in osascript, which opens nothing.
 Call 1 is the read, call 2 the change, call 3 (on) the proof over a new ssh call, and the last the read again."""
-import errno
-import os
 import shlex
-import subprocess
 
 import pytest
+from conftest import SSH_CANNOT as CANNOT
 from test_server_log import (  # the invented server's answers, shared with 67a's tests
     COMPLETE,
     COMPLETE_LINES,
@@ -316,25 +314,6 @@ def test_a_proof_in_words_that_are_no_text_says_them(site, answers, dialog, capf
     (answers.folder / "3.err").write_bytes(b"caf\xe9\n")
     assert run(site, "on") == 222
     assert "(exit 5: caf\ufffd)" in capfd.readouterr().err
-
-
-@pytest.fixture
-def ssh_starts(monkeypatch):
-    """ssh starts for the first so many calls, and cannot be started after them."""
-    real, begun = subprocess.run, []
-
-    def only(number):
-        def run(argv, *args, **more):
-            if "ssh" in os.path.basename(argv[0]):
-                if len(begun) == number:
-                    raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
-                begun.append(argv)
-            return real(argv, *args, **more)
-        monkeypatch.setattr(subprocess, "run", run)
-    return only
-
-
-CANNOT = "ssh cannot be started (Resource temporarily unavailable)"
 
 
 def test_a_read_whose_ssh_cannot_be_started_is_203(site, answers, dialog, capfd, ssh_starts):
