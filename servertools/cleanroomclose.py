@@ -280,7 +280,7 @@ class _Closing:
 
     def let_go(self):
         """What can be done for a drive that is no longer there: every step that can be taken, whatever fails."""
-        steps = [self.let_card_go, *([] if self.our_own_stopped else [self._stop_our_own]), *(lambda where=where: cleanroomsteps.run("umount", "-l", str(at(where))) for where in reversed(self.mounted)), lambda: cleanroomsteps.lock(self.code)]
+        steps = [self.let_card_go, *([] if self.our_own_stopped else [self._stop_our_own]), *(lambda where=where: cleanroomsteps.let_go_of(where) for where in reversed(self.mounted)), lambda: cleanroomsteps.lock(self.code)]
         cleanroomsteps.undo(steps[::-1])
 
 
@@ -345,11 +345,16 @@ def _lock_only(code):
         raise _not_locked(failed, code, []) from None
 
 
+def _say_lost(code, say):
+    """Said by each close until the restart: the kernel tells of it only once."""
+    say(f"NOT all that was written reached {code}: cleanroom found that before, since the machine was started: look at its files when it is open again")
+
+
 def _close_one(code, place, way, say):
     """Close one drive, or lock it if it is only unlocked; how that ended: WELL, UNSURE, or GONE for one that was pulled out, which is let go. A StaysOpen or a NotLocked if it is not closed. Once it is locked, stops are ignored."""
-    lost = cleanroomsteps.was_unwritten(code)          # said by each close until the restart: the kernel tells of it only once
+    lost = cleanroomsteps.was_unwritten(code)
     if lost:
-        say(f"NOT all that was written reached {code}: cleanroom found that before, since the machine was started: look at its files when it is open again")
+        _say_lost(code, say)
     if place is None:
         _lock_only(code)
         return UNSURE if lost else WELL
@@ -460,9 +465,12 @@ def _none_was_open(say):
     by_hand = cleanroomchecks.opened_by_hand(Machine())
     if by_hand:
         raise StaysOpen(by_hand)
+    lost = cleanroomsteps.unwritten()
+    for code in lost:
+        _say_lost(code, say)
     if not any(at(mark).exists() for mark in LEFT_BEHIND):
         say("no private drive is open: nothing to do")
-        return 0
+        return 1 if lost else 0
     code = cleanroomchecks.opened_before() or "the drive"
     ignore_stops()
     say(f"no private drive is open, but {code} was not closed to the end: what was left is done now")

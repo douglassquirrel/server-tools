@@ -2,7 +2,7 @@
 import os
 from collections import namedtuple
 
-from servertools.cleanroomchecks import CODE, at
+from servertools.cleanroomchecks import CODE, at, place_of
 from servertools.serverreadonly import Failed
 
 MARK = ".cleanroom-pair"
@@ -90,7 +90,17 @@ def parse_changes(text):
     return Changes(new, changed, deleted, touched, doubtful)
 
 
-def why_stop(changes, total, newer, allow, right, main):
+def lines_to_bring_back(main, backup):
+    """What to type so that a good file of the backup takes the place of a damaged one on the main drive. The main drive is opened by cleanroom, so that the command log, which has the files' names, goes onto it."""
+    at_backup, at_main = f"/run/{backup}", place_of(main)
+    return [f"if {main}'s are the damaged ones, make no backup; bring the good ones back from {backup}, by hand, and then run this again:",
+            f"  sudo ./cleanroom open {main}",
+            f"  sudo cryptsetup open --readonly /dev/disk/by-label/{backup} {backup}; sudo mkdir -p {at_backup}; sudo mount -o ro,nosuid,nodev /dev/mapper/{backup} {at_backup}",
+            f"  sudo cp -p {at_backup}/NAME {at_main}/NAME          (for each NAME above that is damaged on {main})",
+            f"  sudo umount {at_backup}; sudo cryptsetup close {backup}; sudo ./cleanroom close; sudo reboot"]
+
+
+def why_stop(changes, total, newer, allow, right, main, backup):
     """Why nothing is to be copied yet, in words with the way on; "" if nothing stands in the way. allow: --allow-deletions was given; right: --the-main-drive-is-right."""
     words = []
     reasons = judge(changes, total, newer, allow)
@@ -99,7 +109,8 @@ def why_stop(changes, total, newer, allow, right, main):
     if changes.doubtful and not right:
         one = len(changes.doubtful) == 1
         words.append(f"{len(changes.doubtful)} {'file has' if one else 'files have'} the same size and time on both drives, but other content (named above): one of the two is damaged, and it is not known which: "
-                     f"look at {'it' if one else 'them'} on {main} (cleanroom open {main}); if {main}'s {'is' if one else 'are'} right, --the-main-drive-is-right copies {'it' if one else 'them'}")
+                     f"look at {'it' if one else 'them'} on {main} (cleanroom open {main}); if {main}'s {'is' if one else 'are'} right, --the-main-drive-is-right copies {'it' if one else 'them'}; "
+                     f"if {'it is the damaged one' if one else 'they are the damaged ones'}, the lines above bring the good {'one' if one else 'ones'} back from {backup}")
     return "; ".join(words)
 
 

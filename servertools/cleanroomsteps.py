@@ -32,7 +32,7 @@ BACKING = f"{MARKS}/backup"          # from the beginning of a backup until its 
 PROGRAMS = f"{MARKS}/programs"     # the units that ran when a drive was first opened since the start, for the next opening
 WRITABLE = f"{MARKS}/writable"     # where the drive is mounted that cleanroom made writable, while it is: read-only there means that the kernel gave up writing on it
 UNWRITTEN = f"{MARKS}/unwritten"   # the drives that not all reached, a line each, until the restart: the kernel tells of a write that failed only once
-GAVE_UP = {"ro", "emergency_ro", "shutdown"}          # the options of a filesystem that the kernel stopped writing on
+GAVE_UP = {"emergency_ro", "shutdown"}          # options that only the kernel sets, on a filesystem that it stopped writing on
 MEMORY_OF_FILES = "/proc/sys/vm/drop_caches"
 
 
@@ -136,8 +136,9 @@ def write_out(place):
 
 
 def gave_up(place):
-    """Whether the kernel has made read-only a drive that cleanroom had made writable, as it does after a fault: what waited in memory is dropped then, and syncfs says that all is well."""
-    return _made_writable() == place and any(where == place and GAVE_UP & set(options) for _, where, _, options in Machine().mounts)
+    """Whether the kernel stopped writing on a drive, as it does after a fault: what waited in memory is dropped then, and syncfs says that all is well. Plain "ro" is a fault only where cleanroom had made the drive writable."""
+    signs = GAVE_UP | {"ro"} if _made_writable() == place else GAVE_UP
+    return any(where == place and signs & set(options) for _, where, _, options in Machine().mounts)
 
 
 def _made_writable():
@@ -152,14 +153,15 @@ def note_unwritten(code):
     """Keep until the restart that not all reached this drive. If that cannot be kept, it has still been said."""
     with contextlib.suppress(Failed):
         if not was_unwritten(code):
-            write(UNWRITTEN, "".join(f"{one}\n" for one in [*_unwritten(), code]))
+            write(UNWRITTEN, "".join(f"{one}\n" for one in [*unwritten(), code]))
 
 
 def was_unwritten(code):
-    return code in _unwritten()
+    return code in unwritten()
 
 
-def _unwritten():
+def unwritten():
+    """The drives that not all reached, since the machine was started."""
     try:
         return at(UNWRITTEN).read_text(encoding="utf-8").split()
     except OSError:
@@ -177,6 +179,16 @@ def read_anew():
 def umount(place):
     """Unmount, never by force."""
     run("umount", str(at(place)))
+    _writable_no_more(place)
+
+
+def let_go_of(place):
+    """Unmount what was mounted from a drive that is no longer there."""
+    run("umount", "-l", str(at(place)))
+    _writable_no_more(place)
+
+
+def _writable_no_more(place):
     if _made_writable() == place:
         at(WRITABLE).unlink()
 

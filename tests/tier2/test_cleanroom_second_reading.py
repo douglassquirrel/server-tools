@@ -19,7 +19,7 @@ from test_cleanroom_close import close, private  # noqa: F401
 from test_cleanroom_open import PLACE, a_drive_with, opened, ready  # noqa: F401
 from test_cleanroom_stops import unlocked
 
-from servertools import cleanroomsteps
+from servertools import cleanroombackup, cleanroomsteps
 
 C08 = "mnt/client/c08"
 LOST = "--the-main-drive-is-lost"
@@ -149,7 +149,6 @@ NAMED = ["  the same size and time, but other content: voice.wav", "  the same s
 RIGHT = "--the-main-drive-is-right"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_that_differs_in_its_content_alone_stops_the_run_and_is_named(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     lines, err = backed_up(capfd, left=3)
@@ -224,7 +223,6 @@ BACK = ["if c07's are the damaged ones, make no backup; bring the good ones back
         "  sudo umount /run/c08; sudo cryptsetup close c08; sudo ./cleanroom close; sudo reboot"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_how_a_good_file_comes_back_from_the_backup_is_said_where_the_run_stops(pair, capfd):  # noqa: F811
     """At the box there is nobody to ask, and no README."""
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
@@ -238,7 +236,6 @@ def test_it_is_not_said_where_the_main_drive_is_right(pair, capfd):  # noqa: F81
     assert not set(BACK) & set(lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("how", ["emergency_ro", "shutdown"])
 def test_what_only_the_kernel_sets_is_a_fault_whoever_made_the_drive_writable(private, capfd, how):  # noqa: F811
     """A drive opened by an older release, or by hand, has no note that it was made writable."""
@@ -248,7 +245,6 @@ def test_what_only_the_kernel_sets_is_a_fault_whoever_made_the_drive_writable(pr
     assert lines.count(NOT_ALL) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_was_pulled_out_is_noted_as_writable_no_more(private, capfd):  # noqa: F811
     """The same drive opened again without a restart is mounted read-only first, to be looked at: no fault."""
     assert private.read("run/miao/writable") == f"{PLACE}\n"
@@ -257,7 +253,6 @@ def test_a_drive_that_was_pulled_out_is_noted_as_writable_no_more(private, capfd
     assert not (private.root / "run/miao/writable").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("marks", [True, False])
 def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reached_it(private, capfd, marks):  # noqa: F811
     fault(private, PLACE)
@@ -267,3 +262,7 @@ def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reac
     lines, err = close(capfd, left=1)
     assert lines[0] == EARLIER and err == ""
     assert ("no private drive is open: nothing to do" in lines) != marks
+
+
+def test_an_identity_drives_files_are_brought_back_to_where_it_is_opened():
+    assert "  sudo cp -p /run/i02/NAME /mnt/identity/NAME          (for each NAME above that is damaged on i01)" in cleanroombackup.lines_to_bring_back("i01", "i02")

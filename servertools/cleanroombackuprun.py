@@ -129,8 +129,10 @@ class _Run:
                 self.say(f"  {kind}: {name}")
             if len(names) > LISTED:
                 self.say(f"  {kind}: and {len(names) - LISTED} more (the record has them all)")
-        why = cleanroombackup.why_stop(c, total, newer, self.allow, self.right, self.main)
+        why = cleanroombackup.why_stop(c, total, newer, self.allow, self.right, self.main, self.backup)
         if why:
+            for line in cleanroombackup.lines_to_bring_back(self.main, self.backup) if c.doubtful and not self.right else []:
+                self.say(line)
             raise Failed(f"stopped, before anything was copied: {why}")
         want = f"{self.main} {self.backup}" if self.how == "adopt" else "yes"
         question = (f"Copy {self.main} onto {self.backup} now, and take {self.backup} as its backup? Type the two codes, {want}: " if self.how == "adopt"
