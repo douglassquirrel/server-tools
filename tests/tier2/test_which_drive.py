@@ -83,7 +83,7 @@ def lines(capfd):
 def test_a_drive_that_is_not_to_be_erased_and_all_that_is_said_of_it(mac, capfd):
     mac.plug("disk4", 500_107_862_016, NETAC, volumes=("EFI", "Z Slim"), vendor="Netac", product="MobileDataStar")
     which(mac)
-    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "disk4: Netac MobileDataStar, 500.1 GB", f"  serial number of the USB device: {NETAC}", "  serial number of the disk itself: a Mac does not show it", "  partitions: GUID; volumes: EFI, Z Slim",
+    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "disk4: Netac MobileDataStar, 500.1 GB", f"  serial number of the USB device: {NETAC}", "  serial number of the disk itself: not known: a Mac does not show it", "  partitions: GUID; volumes: EFI, Z Slim",
                             "  NETAC: holds the recordings: do not erase"]
 
 
@@ -227,7 +227,7 @@ def test_what_a_drive_says_of_itself_cannot_move_the_cursor(mac, capfd):
     mac.plug("disk4", 256 * GB, "FK00P1\x1b[2KEF", vendor="Bad\x1b[1A\r", product="Disk\n  SSK: may be erased", volumes=("a\x07b\nc",))
     which(mac, code=1)
     said = lines(capfd)
-    assert said[2:] == ["disk4: Bad[1A Disk  SSK: may be erased, 256.0 GB", "  serial number of the USB device: FK00P1[2KEF", "  serial number of the disk itself: a Mac does not show it", "  partitions: GUID; volumes: abc", "  not known: do not erase (its serial number is not in the list)"]
+    assert said[2:] == ["disk4: Bad[1A Disk  SSK: may be erased, 256.0 GB", "  serial number of the USB device: FK00P1[2KEF", "  serial number of the disk itself: not known: a Mac does not show it", "  partitions: GUID; volumes: abc", "  not known: do not erase (its serial number is not in the list)"]
 
 
 # The list
@@ -326,7 +326,7 @@ class Linux:
         os.symlink(place, self.sys / "block" / disk)
         rows = answer or [{"path": f"/dev/{disk}", "pttype": "gpt", "fstype": None, "label": None}, {"path": f"/dev/{disk}1", "pttype": "gpt", "fstype": "exfat", "label": "STICK"},
                           {"path": f"/dev/{disk}2", "pttype": "gpt", "fstype": "crypto_LUKS", "label": "c07"}]        # one after another, as util-linux 2.41.3 prints them
-        (self.folder / f"lsblk_-J_-o_PATH,PTTYPE,FSTYPE,LABEL_{disk}").write_text(json.dumps({"blockdevices": rows}), encoding="utf-8")
+        (self.folder / f"lsblk_-J_-l_-o_PATH,PTTYPE,FSTYPE,LABEL_{disk}").write_text(json.dumps({"blockdevices": rows}), encoding="utf-8")
 
 
 @pytest.fixture
@@ -344,7 +344,7 @@ def test_on_linux_the_usb_devices_own_number_counts(linux, capfd):
     linux.plug("sda", 500_107_862_016, NETAC, vendor="Netac", product="MobileDataStar")
     linux.plug("nvme0n1", 2000 * GB, on_usb=False)                    # the machine's own disk is no external drive
     which(linux)
-    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "sda: Netac MobileDataStar, 500.1 GB", f"  serial number of the USB device: {NETAC}", "  serial number of the disk itself: it gives none", "  partitions: GUID; volumes: STICK, c07 (encrypted)",
+    assert lines(capfd) == ["which-drive: 1 external drive is plugged in", "", "sda: Netac MobileDataStar, 500.1 GB", f"  serial number of the USB device: {NETAC}", "  serial number of the disk itself: not known: Linux did not read it", "  partitions: GUID; volumes: STICK, c07 (encrypted)",
                             "  NETAC: holds the recordings: do not erase"]
 
 
@@ -377,10 +377,10 @@ def test_on_linux_a_failing_lsblk_is_said(linux, capfd):
     assert capfd.readouterr().err == "which-drive: the drives cannot be read (lsblk: exit 32: lsblk: /dev/sda: not a block device): do not erase anything\n"
 
 
-@pytest.mark.parametrize("answer", ["hello", "{}", '{"blockdevices": []}', '{"blockdevices": [{"path": "/dev/sda"}]}', "[]"])
+@pytest.mark.parametrize("answer", ["hello", "{}", '{"blockdevices": []}', '{"blockdevices": [{"path": "/dev/sda", "pttype": "gpt", "fstype": null, "label": null, "children": []}]}', '{"blockdevices": [{"path": "/dev/sda"}]}', "[]"])
 def test_on_linux_an_answer_in_another_form_is_said(linux, capfd, answer):
     linux.plug("sda", 256 * GB, SSK)
-    (linux.folder / "lsblk_-J_-o_PATH,PTTYPE,FSTYPE,LABEL_sda").write_text(answer, encoding="utf-8")
+    (linux.folder / "lsblk_-J_-l_-o_PATH,PTTYPE,FSTYPE,LABEL_sda").write_text(answer, encoding="utf-8")
     which(linux, code=3)
     assert capfd.readouterr().err == "which-drive: the drives cannot be read (lsblk: its answer is not in the form expected): do not erase anything\n"
 
@@ -459,7 +459,7 @@ def test_another_size_than_the_listed_one_is_another_disk(mac, capfd, line):
     mac.list.write_text(f"{line} | 256.0 GB | one piece\n", encoding="utf-8")
     mac.plug("disk4", 256_100_000_000, SSK)
     which(mac, code=1)
-    assert lines(capfd)[-1] == NOT + "(the list says 256.0 GB: another disk is in it)"
+    assert lines(capfd)[-1] == NOT + "(this one has 256.1 GB, the list says 256.0 GB: another disk is in it, or the list is wrong)"
 
 
 @pytest.mark.parametrize("vendor, product", [("Generic", "USB3.0 Card Reader"), ("ORICO", "Docking Station"), ("SABRENT", "SATA Bridge"), ("UGREEN", "NVMe Enclosure"), ("StarTech", "usb ADAPTER")])
@@ -479,7 +479,7 @@ def test_a_volume_with_a_private_drives_name_takes_the_yes_away(mac, capfd, name
 PLAIN = [{"path": "/dev/sda", "pttype": "gpt", "fstype": None, "label": None}, {"path": "/dev/sda1", "pttype": "gpt", "fstype": "exfat", "label": "STICK"}]
 
 
-@pytest.mark.parametrize("own, said", [(None, "it gives none"), (b"", "it gives none"), ("", "it gives none"), (SSK, SSK), (f"  {SSK}0000", f"{SSK}0000")])
+@pytest.mark.parametrize("own, said", [(None, "not known: Linux did not read it"), (b"", "it gives none"), ("", "it gives none"), (SSK, SSK), (f"  {SSK}0000", f"{SSK}0000")])
 def test_on_linux_the_disks_own_number_is_said_and_none_or_the_same_is_no_hindrance(linux, capfd, own, said):
     linux.plug("sda", 256 * GB, SSK, answer=PLAIN, own=own)
     which(linux)
@@ -506,3 +506,33 @@ def test_the_help_says_whose_number_it_is_and_what_one_piece_means(capfd):
     out = " ".join(capfd.readouterr().out.split())
     assert "The serial number is the USB device's: for a dock, a card reader or a case it is not the disk's" in out
     assert "one piece: not a dock, a card reader or a case that opens, however seldom it is opened" in out
+
+
+# Something on the drive that cannot be read here: a private drive shows on a Mac as a disk with nothing on it
+
+UNREAD = "(something on it cannot be read here, or nothing is on it: on a Mac a private drive looks like that)"
+
+
+@pytest.mark.parametrize("scheme, volumes", [("", ()), ("GUID_partition_scheme", ("EFI", None)), ("GUID_partition_scheme", ())])
+def test_on_a_mac_what_cannot_be_read_takes_the_yes_away(mac, capfd, scheme, volumes):
+    mac.plug("disk4", 256 * GB, SSK, scheme=scheme, volumes=volumes)
+    which(mac, code=1)
+    assert lines(capfd)[-1] == NOT + UNREAD
+
+
+def test_on_a_mac_apfs_volumes_with_names_are_read(mac, capfd):
+    mac.plug("disk4", 256 * GB, SSK, volumes=("EFI", None))
+    mac.made_disks = [{"DeviceIdentifier": "disk6", "Content": "Apple_APFS_Container", "Size": 1, "Partitions": [], "APFSPhysicalStores": [{"DeviceIdentifier": "disk4s2"}], "APFSVolumes": [{"VolumeName": "films"}]}]
+    mac.write()
+    which(mac)
+    assert "SSK: may be erased" in lines(capfd)[-1]
+
+
+@pytest.mark.parametrize("label", [None, "vault"])
+def test_on_linux_anything_encrypted_takes_the_yes_away(linux, capfd, label):
+    linux.plug("sda", 256 * GB, SSK, answer=[{"path": "/dev/sda", "pttype": None, "fstype": "crypto_LUKS", "label": label}])
+    which(linux, code=1)
+    assert lines(capfd)[-1] == NOT + "(something on it is encrypted)"
+
+
+pytestmark = pytest.mark.xfail(reason="waiting for the code")

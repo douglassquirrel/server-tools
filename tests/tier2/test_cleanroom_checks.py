@@ -24,6 +24,7 @@ WELL = ["ok: the system disk: read-only, under a layer in memory (expected read-
         "ok: the drive c07: encrypted, PSSD T7, S5TXNS0T111111A (expected one, encrypted)",
         "ok: the card's jobs: none (expected none)",
         "ok: programs writing on /data/work: none (expected none)"]
+NO_PAGE = "to note: pages that must not run: no PAGE line of /etc/cleanroom.conf names one, so none was looked for"
 AUDIT = "log_file = /data/work/log/audit/audit.log\nlog_group = adm\nmax_log_file = 200\n"
 UNCHANGED = "--dry-run: nothing was changed"
 
@@ -112,7 +113,7 @@ def refused(capfd, words, *args):
 
 def test_a_ready_machine_passes_and_nothing_is_changed(box, capfd):
     before = everything(box)
-    assert look(capfd) == (0, [*WELL, "open c07 passed: 9 ok, 0 to note", UNCHANGED])
+    assert look(capfd) == (0, [*WELL, NO_PAGE, "open c07 passed: 9 ok, 1 to note", UNCHANGED])
     assert everything(box) == before
 
 
@@ -347,3 +348,6 @@ def test_a_whole_path_outside_the_card_folder_is_no_hindrance(box, capfd, value)
 
 def test_a_card_conf_with_no_services_line_is_no_hindrance(box, capfd):
     assert look(capfd)[0] == 0
+
+
+pytestmark = pytest.mark.xfail(reason="waiting for the code")

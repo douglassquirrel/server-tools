@@ -3,7 +3,7 @@
 # to $CLEANROOM_TEST_DIR/calls, a line each, with the machine's folder left out of it. A call that begins as a line of $CLEANROOM_TEST_DIR/fails does nothing, says "for the test" and exits 1;
 # as the line in $CLEANROOM_TEST_DIR/fails-once, only the first time.
 #   umount takes away the last line of the mount point (the top one).   cryptsetup open D C, close C: root/dev/mapper/C is there, or not.   cryptsetup status C: 0 if it is there, else 4, as the real one's (2.8.4).        mount, umount: root/proc/mounts is as the kernel would have it (a drive mounted shows the fstype in $CLEANROOM_TEST_DIR/fstype, ext4 if none; a bind of /data/work shows /dev/work; mount -t overlay is a line of its own).
-#   systemctl is-active U, stop U, start U, restart U: by the names in $CLEANROOM_TEST_DIR/active; a start is passed over, exit 0, while the PATH of the unit's ConditionPathExists=!PATH is there, as the real one's.
+#   systemctl is-active U, stop U, start U, restart U: by the names in $CLEANROOM_TEST_DIR/active (is-active says activating of the one in $CLEANROOM_TEST_DIR/activating); a start is passed over, exit 0, while the PATH of the unit's ConditionPathExists=!PATH is there, as the real one's.
 #   rsync -aHAXnci ...: says the file root/../rsync-dry-N, N counting these calls (nothing if there is none); any other rsync does nothing.
 d=$CLEANROOM_TEST_DIR; root=$d/root; name=${0##*/}; mounts=$root/proc/mounts
 # A test may call it fifty times, so it starts as few programs as it can: the shell's own read, case and ${..%%..} where they do.
@@ -52,7 +52,7 @@ case "$name $1" in
     esac ;;
   "rsync "*) case "$1" in -aHAXnci) n=0; if [ -e "$d/rsync-n" ]; then read -r n < "$d/rsync-n"; fi; n=$((n + 1)); echo $n > "$d/rsync-n"; if [ -e "$d/rsync-dry-$n" ]; then cat "$d/rsync-dry-$n"; fi ;; esac ;;
   "umount "*) if [ "$1" = -l ]; then shift; fi; unmounted "$1" ;;
-  "systemctl is-active") if is_active "$2"; then echo active; else echo inactive; exit 3; fi ;;
+  "systemctl is-active") if is_active "$2"; then echo active; elif [ -e "$d/activating" ] && read -r line < "$d/activating" && [ "$line" = "$2" ]; then echo activating; exit 3; else echo inactive; exit 3; fi ;;
   "systemctl stop") shift; for u; do off "$u"; done ;;
   "systemctl start"|"systemctl restart") shift; for u; do passed_over "$u" && continue; off "$u"; echo "$u" >> "$d/active"; done ;;
 esac

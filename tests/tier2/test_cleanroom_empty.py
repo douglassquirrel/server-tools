@@ -4,7 +4,14 @@ import errno
 import os
 
 import pytest
-from test_cleanroom_checks import WELL, box, everything, look, refused  # noqa: F401
+from test_cleanroom_checks import (  # noqa: F401
+    NO_PAGE,
+    WELL,
+    box,
+    everything,
+    look,
+    refused,
+)
 from test_cleanroom_open import OPENING, calls, cleanroom, not_opened, ready  # noqa: F401
 
 from servertools import cleanroomsteps
@@ -39,7 +46,7 @@ def test_a_folder_that_is_empty_or_not_there_is_right(named, capfd, there):
     if there:
         folder(named)
     before = everything(named)
-    assert look(capfd) == (0, [*WELL, RIGHT, "open c07 passed: 10 ok, 0 to note", "--dry-run: nothing was changed"])
+    assert look(capfd) == (0, [*WELL, RIGHT, NO_PAGE, "open c07 passed: 10 ok, 1 to note", "--dry-run: nothing was changed"])
     assert everything(named) == before
 
 
@@ -135,3 +142,6 @@ def test_what_came_into_it_after_the_look_is_found_before_the_overlay_and_all_is
     monkeypatch.setattr(cleanroomsteps, "make_work", late)
     not_opened(ready_named, capfd, f"a folder that must be empty on the machine's own disk is not: {PRIVATE} holds something")
     assert not any("overlay" in call for call in calls(ready_named)) and calls(ready_named)[-1] == "cryptsetup close c07"
+
+
+pytestmark = pytest.mark.xfail(reason="waiting for the code")

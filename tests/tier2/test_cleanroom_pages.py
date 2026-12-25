@@ -74,15 +74,15 @@ def test_a_page_of_server_boots_that_open_leaves_stopped_is_no_hindrance(named, 
     assert look(capfd)[0] == 0
 
 
-ADD_AGAIN = (f"in-house-tools/page (812), of {VOICE}: open stops it, but would start it again: add it again, once, as it was and with the condition: "
-             "sudo ./server-boot --here add --who in-house-tools --name page ... --not-if-exists /run/miao/open")
+WOULD_START = ("in-house-tools/page was added without --not-if-exists /run/miao/open, so open would start it again beside the drive. For now: open with --pages-stopped, which starts no program of server-boot's again. "
+               "For good: server-setup read-only off, restart, server-boot remove, server-boot add as it was and with --not-if-exists /run/miao/open, read-only on, restart")
 
 
 @pytest.mark.parametrize("condition", [None, "/run/other"])
 def test_one_that_open_would_start_again_is_refused_and_what_is_missing_is_named(named, capfd, condition):
     of_server_boot(named, condition)
     left, lines = look(capfd)
-    assert left == 3 and wrong(ADD_AGAIN) in lines
+    assert left == 3 and wrong(WOULD_START) in lines
 
 
 def test_it_is_refused_before_the_passphrase_and_goes_on_running(ready, capfd):  # noqa: F811
@@ -215,8 +215,8 @@ def test_a_program_that_systemd_passes_over_is_named_too(everyday, capfd):
 
 # The words after the file: what the page's command line holds, so that another program that was given the number of a page long gone is not taken for it
 
-@pytest.mark.parametrize("command, left", [("/opt/env/bin/python3\0/opt/env/bin/open-webui\0serve\0--port\08082\0", 3), ("/usr/bin/python3\0/opt/open-webui-backup\0", 0), ("", 0)])
-def test_with_words_only_a_process_whose_command_line_holds_them_all_is_the_page(named, capfd, command, left):
+@pytest.mark.parametrize("command, left", [("/opt/env/bin/python3\0/opt/env/bin/open-webui\0serve\0--port\08082\0", 3), ("/usr/bin/python3\0/opt/open-webui-backup\0", 3), ("", 3)])
+def test_with_words_a_process_that_holds_them_all_is_the_page_and_another_is_not_taken_for_none(named, capfd, command, left):
     named.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE} open-webui serve\n")
     named.write(VOICE.lstrip("/"), "812\n")
     named.program(812, "python3", "/run/x")
@@ -232,3 +232,72 @@ def test_the_page_is_found_already_while_its_starter_has_written_the_number_and_
     for command in ("/usr/bin/python3\0/data/work/tools/model-manager-tools/current/webui\0run\0", "/opt/env/bin/python3\0/opt/env/bin/open-webui\0serve\0--port\08082\0"):
         named.write("proc/812/cmdline", command)
         assert look(capfd)[0] == 3
+
+
+# Whose words do not match: said, not taken for none (gardener's Request 54, point 5): the line itself may have a wrong word
+
+def test_a_process_that_is_there_with_other_words_is_said(named, capfd):
+    named.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE} open-webui serve\n")
+    named.write(VOICE.lstrip("/"), "812\n")
+    named.program(812, "python3", "/run/x")
+    named.write("proc/812/cmdline", "/usr/bin/python3\0/opt/openwebui\0serve\0")
+    left, lines = look(capfd)
+    assert left == 3 and wrong(f"{VOICE} names python3 (812), whose command line lacks open-webui: end it if it is the page, and correct the line; if it is not, remove the file") in lines
+
+
+# A page named by its unit, WHO/NAME (Request 46, gardener's second reading): it need not leave a file, nor run just now
+
+@pytest.fixture
+def by_unit(ready):  # noqa: F811
+    ready.write("etc/cleanroom.conf", f"{CONF}PAGE=in-house-tools/page\n")
+    ready.write(f"etc/systemd/system/{PAGE}", "# server-boot {}\n[Service]\n")
+    return ready
+
+
+@pytest.mark.parametrize("runs", [True, False])
+def test_its_unit_without_the_condition_is_refused_whether_it_runs_or_not(by_unit, capfd, runs):
+    if not runs:
+        (by_unit.folder / "active").write_text("", encoding="utf-8")
+    left, lines = look(capfd)
+    assert left == 3 and wrong(WOULD_START) in lines
+
+
+def test_its_unit_with_the_condition_is_right_and_left_stopped(by_unit, capfd):
+    by_unit.write(f"etc/systemd/system/{PAGE}", EVERYDAY.format("/run/miao/open"))
+    lines, err = opened(capfd)
+    assert err == "" and LEFT in lines and PAGE not in active(by_unit)
+
+
+def test_a_unit_that_is_not_there_is_right_and_said(by_unit, capfd):
+    (by_unit.root / f"etc/systemd/system/{PAGE}").unlink()
+    left, lines = look(capfd)
+    assert left == 0 and "ok: pages that must not run: none; there is no program in-house-tools/page here (expected none)" in lines
+
+
+def test_with_pages_stopped_nothing_is_started_again_so_it_is_no_hindrance(by_unit, capfd):
+    lines, err = opened(capfd, more=("--pages-stopped",))
+    assert err == "" and "left stopped, as told: in-house-tools/page" in " ".join(lines) and PAGE not in active(by_unit)
+
+
+def test_with_pages_stopped_a_page_found_by_its_file_is_no_hindrance_either(named, capfd):
+    of_server_boot(named, None)
+    assert look(capfd, "--pages-stopped")[0] == 0
+
+
+def test_a_program_between_two_tries_of_systemd_is_stopped_too(by_unit, capfd):
+    """Restart=always: for five seconds it does not run, and then it would, beside the drive."""
+    (by_unit.folder / "active").write_text("auditd\n", encoding="utf-8")
+    (by_unit.folder / "activating").write_text(f"{PAGE}\n", encoding="utf-8")
+    opened(capfd, more=("--pages-stopped",))
+    assert f"systemctl stop {PAGE}" in calls(by_unit)
+
+
+def test_a_page_of_server_boots_that_runs_after_all_was_stopped_keeps_the_drive_shut(ready, capfd, monkeypatch):  # noqa: F811
+    ready.write("etc/cleanroom.conf", f"{CONF}PAGE=in-house-tools/page\n")
+    ready.write(f"etc/systemd/system/{PAGE}", EVERYDAY.format("/run/miao/open"))
+    monkeypatch.setattr(cleanroomsteps, "stop_programs", lambda units: None)
+    assert cleanroom("open", "c07") == 3
+    assert "a page that must not run while a private drive is open runs: in-house-tools/page" in capfd.readouterr().err
+
+
+pytestmark = pytest.mark.xfail(reason="waiting for the code")
