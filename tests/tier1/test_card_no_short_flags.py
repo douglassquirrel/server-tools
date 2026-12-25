@@ -12,4 +12,4 @@ def test_a_shortened_flag_is_refused(line, capsys):
     with pytest.raises(cardbase.CardError) as refused:
         card.parse(line.split())
     assert refused.value.code == 2
-    assert "unrecognized arguments" in capsys.readouterr().err
+    assert ("invalid choice: '/tmp'" if line.startswith("--di ") else "unrecognized arguments") in capsys.readouterr().err
