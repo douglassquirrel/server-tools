@@ -533,3 +533,16 @@ def test_on_linux_anything_encrypted_takes_the_yes_away(linux, capfd, label):
     linux.plug("sda", 256 * GB, SSK, answer=[{"path": "/dev/sda", "pttype": None, "fstype": "crypto_LUKS", "label": label}])
     which(linux, code=1)
     assert lines(capfd)[-1] == NOT + "(something on it is encrypted)"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("rows, why", [
+    ([{"path": "/dev/sda", "pttype": "gpt", "fstype": None, "label": None}, {"path": "/dev/sda1", "pttype": "gpt", "fstype": "BitLocker", "label": None}], "something on it is encrypted"),
+    ([{"path": "/dev/sda", "pttype": "gpt", "fstype": None, "label": None}, {"path": "/dev/sda1", "pttype": "gpt", "fstype": None, "label": None}], "Linux cannot tell what is on it, or nothing is"),
+    ([{"path": "/dev/sda", "pttype": "dos", "fstype": None, "label": None}], "Linux cannot tell what is on it, or nothing is"),
+    ([{"path": "/dev/sda", "pttype": None, "fstype": None, "label": None}], "Linux cannot tell what is on it, or nothing is"),
+])
+def test_on_linux_what_is_encrypted_in_another_way_or_has_no_kind_takes_the_yes_away(linux, capfd, rows, why):
+    linux.plug("sda", 256 * GB, SSK, answer=rows)
+    which(linux, code=1)
+    assert lines(capfd)[-1] == NOT + f"({why})"
