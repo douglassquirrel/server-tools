@@ -4,6 +4,7 @@
 #   rev-parse --show-prefix: prints $AFTER_TEST_GIT_PREFIX (empty unless set: the top of a checkout).
 #   rev-parse: prints $AFTER_TEST_GIT_COMMIT (40 hex characters); exit 128 if it is empty.
 #   status:    prints the file $AFTER_TEST_GIT_STATUS, if it is set (the changes not committed).
+#   ls-tree:   prints those of the paths given after "--" that $AFTER_TEST_GIT_TREE holds, a line each, exit 0, as the real one.
 #   archive:   writes to stdout a tar of the paths given after the commit (all of it if none) from the folder
 #              $AFTER_TEST_GIT_TREE, or, if $AFTER_TEST_GIT_GARBAGE is set, a few bytes that are no tar.
 # With $AFTER_TEST_GIT_FAIL naming a verb, that verb says "fatal: ..." on stderr and exits 128.
@@ -22,6 +23,9 @@ case "$verb" in
     echo "$AFTER_TEST_GIT_COMMIT" ;;
   status)
     if [ -n "$AFTER_TEST_GIT_STATUS" ]; then cat "$AFTER_TEST_GIT_STATUS"; fi ;;
+  ls-tree)
+    while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done; shift
+    for a in "$@"; do if [ -e "$AFTER_TEST_GIT_TREE/$a" ]; then echo "$a"; fi; done ;;
   archive)
     if [ -n "$AFTER_TEST_GIT_GARBAGE" ]; then printf 'not a tar at all\n'; exit 0; fi
     shift 5
