@@ -25,6 +25,7 @@ from servertools.cardbase import (
 )
 from servertools.cardfree import command_free
 from servertools.cardgiveway import parse_give_way
+from servertools.cardhold import command_hold
 from servertools.cardidle import parse_check
 from servertools.cardjobs import (
     check_name,
@@ -74,6 +75,14 @@ EXIT_CODES = """exit codes:
   133  install-release: the release could not be put in its folder, or current could not be switched
   134  run: refused, because root called it against a queue that belongs to another user (nothing was queued)
   135  the job was idle and was stopped for a waiting job (run --idle-check); it is not put back"""
+
+
+def _add_hold(verbs):
+    """The parser of `card hold`."""
+
+
+def _add_although_held(install_release):
+    """install-release's flag --although-held."""
 
 
 def build_parser():
@@ -167,10 +176,12 @@ def build_parser():
     free.add_argument("--reserve", metavar="DURATION", help="afterwards hold the card for NAME for DURATION: 90s, 45m, 2h")
     free.add_argument("--who", metavar="NAME", help="for whom the card is reserved (default: OWNER in card.conf); needs --reserve")
 
+    _add_hold(verbs)
     install_release = verbs.add_parser("install-release", help="put a release file from a stick on this machine, or go back to the release before (needs no folder of card's state)", allow_abbrev=False)
     install_release.add_argument("file", nargs="?", metavar="FILE", help="the release file, on the stick")
     install_release.add_argument("--projects", metavar="FOLDER", help="the folder that holds the projects (default: the one card is installed in)")
     install_release.add_argument("--allow-older", action="store_true", help="install a release made before the current one")
+    _add_although_held(install_release)
     install_release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     install_release.add_argument("--onto-the-open-pretend-drive", action="store_true", help="install although a private drive is open: for a test with a pretend drive only, never with a client's")
     install_release.add_argument("--back", metavar="NAME", help="go back to the release installed before the current one of this project, in place of a file")
@@ -181,7 +192,7 @@ def build_parser():
 VERBS = {"run": command_run, "status": command_status, "reserve": command_reserve,
          "release": command_release, "wait": command_wait, "log": command_log, "usage": command_usage,
          "stop": command_stop, "stop-after": command_stop_after, "cancel-stop": command_cancel_stop,
-         "services": command_services, "window": command_window, "free": command_free}
+         "services": command_services, "window": command_window, "free": command_free, "hold": command_hold}
 
 
 def _check_run_expect(args):

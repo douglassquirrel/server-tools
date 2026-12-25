@@ -103,7 +103,7 @@ def test_refuses_a_verb_card_does_not_have(site, capfd):
     assert server_card("start") == 2
     assert capfd.readouterr().err.splitlines()[-1] == (
         "server-card: 'start' is not a verb of card: the verbs are status, reserve, release, run, "
-        "wait, log, usage, stop, services, cancel-stop, window, free, install and bundle")
+        "wait, log, usage, stop, services, cancel-stop, window, free, hold, install and bundle")
     assert site.ssh_calls() == []
 
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from servertools import cardshare
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
+from servertools.cardhold import hold_line, standing  # noqa: F401
 from servertools.cardservices import services_part
 from servertools.cardstate import (
     PERMISSION_HOW,

@@ -11,12 +11,12 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servercardbundle, servercarddelta, servercardlink, servers
+from servertools import servercardbundle, servercarddelta, servercardheld, servercardlink, servers  # noqa: F401
 from servertools.cardbase import format_name_list
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
-VERBS = ("status", "reserve", "release", "run", "wait", "log", "usage", "stop", "services", "cancel-stop", "window", "free", "install", "bundle")
+VERBS = ("status", "reserve", "release", "run", "wait", "log", "usage", "stop", "services", "cancel-stop", "window", "free", "hold", "install", "bundle")
 OWN_CODES = {120: 140, 121: 141, 122: 142}
 EXIT_CODES = """exit codes: card's own (see card --help on the server), and these of server-card's:
   2    bad arguments, or a verb card does not have
@@ -28,9 +28,9 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
        never starts a server
   144  install, bundle: it could not be done (the message says why)"""
 
-INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --commit REF and --who PROJECT "
+INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --although-held, --commit REF and --who PROJECT "
                  "--checkout FOLDER: server-card install [--who PROJECT --checkout FOLDER] [--commit REF] "
-                 "[--sudo] [--dry-run]")
+                 "[--sudo] [--although-held] [--dry-run]")
 PROJECT_NAME = servers.NAME
 
 
@@ -48,7 +48,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="server-card",
         description="Take and release the card on a server from the Mac: runs card's own verbs "
-                    "(status, reserve, release, run, wait, log, usage, stop, services, cancel-stop, window, free, install, bundle) on the server "
+                    "(status, reserve, release, run, wait, log, usage, stop, services, cancel-stop, window, free, hold, install, bundle) on the server "
                     "named in the settings file, over ssh, and passes back what card says.",
         epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--settings", help="the settings file (default: SERVER_TOOLS_SETTINGS, "
@@ -60,8 +60,8 @@ def build_parser():
     parser.add_argument("verb", metavar="VERB", help="one of card's verbs: " + ", ".join(VERBS))
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
-    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--sudo] [--dry-run]\n"
-                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--dry-run]\n"
+    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--sudo] [--although-held] [--dry-run]\n"
+                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--although-held] [--dry-run]\n"
                      "  bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
     return parser
 

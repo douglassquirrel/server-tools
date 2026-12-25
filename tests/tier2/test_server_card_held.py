@@ -101,7 +101,6 @@ def test_a_server_that_cannot_be_reached_is_said_as_before(site, install, capfd)
     assert "cannot be told" not in capfd.readouterr().err
 
 
-@WAITS
 @pytest.mark.parametrize("words", [("--although-held", "--although-held"), ("--although-held=yes",)])
 def test_the_flag_is_given_once_and_takes_nothing(site, install, capfd, words):
     assert server_card("install", *words) == 2

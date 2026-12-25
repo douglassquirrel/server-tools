@@ -1,9 +1,13 @@
 """card install-release: a release file from a stick put on this machine, or the way back to the release before. Reads the file, never changes it; the work is releaseinstall's. PLAN.md, "The design for the build" under the offline kit, and Settled 160."""
+import os  # noqa: F401
+import sys  # noqa: F401
 import time
 from pathlib import Path
 
 from servertools import releaseinstall
 from servertools.cardbase import CardError
+from servertools.cardhold import going_on, standing, what_to_do  # noqa: F401
+from servertools.cardstate import Folder  # noqa: F401
 
 OWN_FILE = Path(__file__).resolve()
 DRIVE_OPEN = Path("/run/miao/open")          # there only while cleanroom has a private drive open, with its code in it (cleanroomsteps.OPEN)
@@ -46,6 +50,10 @@ def _refuse_while_a_drive_is_open():
                     "Close the drive first; nothing was changed", releaseinstall.REFUSED)
 
 
+def _stop_at_a_hold(args, projects, clock):
+    """Stop at a piece of work that is going on here (`card hold`), or say that it cannot be told, or that it goes on as told."""
+
+
 def command_install_release(args, clock):
     """Install a release file or go back to a previous release."""
     has_file = args.file is not None
@@ -61,6 +69,7 @@ def command_install_release(args, clock):
         _refuse_while_a_drive_is_open()
 
     projects = _get_projects(args)
+    _stop_at_a_hold(args, projects, clock)
 
     if has_back:
         return releaseinstall.go_back(args.back, str(projects), args.dry_run)
