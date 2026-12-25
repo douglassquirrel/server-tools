@@ -38,7 +38,7 @@ def release_file(tmp_path, id_=A, made=T1):
 
 
 def args(**given):
-    values = {"file": None, "projects": None, "allow_older": False, "dry_run": False, "back": None, "onto_the_open_pretend_drive": False, "dir": None, "although_held": False}
+    values = {"file": None, "projects": None, "allow_older": False, "dry_run": False, "back": None, "onto_the_open_pretend_drive": False, "dir": None, "although_held": None}
     values.update(given)
     return Namespace(**values)
 

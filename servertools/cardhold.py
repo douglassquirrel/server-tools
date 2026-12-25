@@ -9,6 +9,7 @@ from servertools.cardbase import (
 
 LONGEST = 86400
 MOST_CHARACTERS = 200
+WITH_A_YES = "with a yes from them or from the server's owner: --although-held NAME, the name of who said it"
 USAGE = ('card: hold: card hold --who NAME --for DURATION "WHAT IS BEING DONE"  or  card hold --renew N --for DURATION --who NAME  or  '
          "card hold --end N --who NAME")
 

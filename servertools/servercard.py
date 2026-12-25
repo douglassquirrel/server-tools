@@ -11,7 +11,14 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import servercardbundle, servercarddelta, servercardheld, servercardlink, servers
+from servertools import (
+    cardalthough,  # noqa: F401
+    servercardbundle,
+    servercarddelta,
+    servercardheld,
+    servercardlink,
+    servers,
+)
 from servertools.cardbase import format_name_list
 
 CHECKOUT = Path(__file__).resolve().parent.parent
@@ -28,9 +35,9 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
        never starts a server
   144  install, bundle: it could not be done (the message says why)"""
 
-INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --although-held, --commit REF and --who PROJECT "
+INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --although-held NAME, --commit REF and --who PROJECT "
                  "--checkout FOLDER: server-card install [--who PROJECT --checkout FOLDER] [--commit REF] "
-                 "[--sudo] [--although-held] [--dry-run]")
+                 "[--sudo] [--although-held NAME] [--dry-run]")
 PROJECT_NAME = servers.NAME
 
 
@@ -60,8 +67,8 @@ def build_parser():
     parser.add_argument("verb", metavar="VERB", help="one of card's verbs: " + ", ".join(VERBS))
     parser.add_argument("arguments", nargs=argparse.REMAINDER,
                         help="card's own arguments for the verb, as card takes them")
-    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--sudo] [--although-held] [--dry-run]\n"
-                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--although-held] [--dry-run]\n"
+    parser.epilog = (EXIT_CODES + "\n\nverbs:\n  install [--commit REF] [--sudo] [--although-held NAME] [--dry-run]\n"
+                     "  install --who PROJECT --checkout FOLDER [--commit REF] [--sudo] [--although-held NAME] [--dry-run]\n"
                      "  bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]")
     return parser
 
@@ -352,6 +359,11 @@ def setup_project(name, server, who, checkout_arg):
     checkout = Path(checkout_arg).absolute()
     check_checkout(checkout)
     return base, checkout
+
+
+def keep_yes(settings, server, name, release, said_yes, sudo, why):
+    """Have the server keep who said yes to an install beside a piece of work, and why it was asked (cardalthough); the record's file there. A Refused if it cannot be kept. release: 'PROJECT ID'."""
+    raise NotImplementedError
 
 
 def install(settings, name, server, args):

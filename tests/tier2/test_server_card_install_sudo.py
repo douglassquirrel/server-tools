@@ -81,4 +81,4 @@ def test_sudo_belongs_to_install_only(site, install, sudo_log, capfd):
 
 def test_help_names_the_sudo_flag(capfd):
     assert servercard.main(["--help"]) == 0
-    assert "install [--commit REF] [--sudo] [--although-held] [--dry-run]" in capfd.readouterr().out
+    assert "install [--commit REF] [--sudo] [--although-held NAME] [--dry-run]" in capfd.readouterr().out

@@ -10,6 +10,7 @@ from conftest import START, card_main, read_state
 from servertools import serverrelease
 
 WHAT = "the third film"
+waiting = pytest.mark.xfail(strict=True, reason="waiting for Miao")
 LINE = "Work going on: hold 1, film, since 08:00Z until 16:00Z: the third film"
 
 
@@ -181,6 +182,7 @@ def install(clock, projects, *more, before=()):
 HELD = "hold 1, film, since 08:00Z until 16:00Z: the third film"
 
 
+@waiting
 @pytest.mark.parametrize("where", ["--dir", "CARD_DIR", "card-queue"])
 def test_a_release_is_not_installed_while_work_is_going_on(clock, folder, projects, monkeypatch, capsys, where):
     hold(clock, folder)
@@ -193,17 +195,54 @@ def test_a_release_is_not_installed_while_work_is_going_on(clock, folder, projec
     else:
         folder.rename(projects / "card-queue")
     assert install(clock, projects, before=before) == 132
-    assert capsys.readouterr().err == f"card: install-release: work is going on here: {HELD}. Wait for its end, or ask film; to install all the same: --although-held. Nothing was changed\n"
+    assert capsys.readouterr().err == f"card: install-release: work is going on here: {HELD}. Wait for its end, or ask film; with a yes from them or from the server's owner: --although-held NAME, the name of who said it. Nothing was changed\n"
     assert not (projects / "film-director").exists()
 
 
-def test_although_held_it_is_installed_and_the_hold_is_named(clock, folder, projects, capsys):
+LOG = "server-tools/although-held.log"
+
+
+@waiting
+def test_with_a_yes_it_is_installed_the_hold_is_named_and_who_said_it_is_kept(clock, folder, projects, capsys):
     hold(clock, folder)
     capsys.readouterr()
-    assert install(clock, projects, "--although-held", before=("--dir", str(folder))) == 0
+    assert install(clock, projects, "--although-held", "film", before=("--dir", str(folder))) == 0
     heard = capsys.readouterr()
-    assert heard.err == f"card: install-release: work is going on here: {HELD}. Going on all the same, as told.\n"
+    assert heard.err == f"card: install-release: work is going on here: {HELD}. Going on all the same: film said yes (kept in {projects / LOG}).\n"
     assert os.readlink(projects / "film-director" / "current") == f"releases/{A}" and heard.out.startswith("card: installed film-director")
+    assert (projects / LOG).read_text(encoding="utf-8") == f"2027-01-15T08:00:00Z film.release: film said yes: {HELD}\n"
+
+
+@waiting
+def test_the_way_back_with_a_yes_keeps_whose_release_goes_back(clock, folder, projects, capsys):
+    hold(clock, folder)
+    assert card_main(clock, "--dir", str(folder), "install-release", "--back", "film-director", "--projects", str(projects), "--although-held", "Ana") != 0       # there is none before it
+    assert (projects / LOG).read_text(encoding="utf-8") == f"2027-01-15T08:00:00Z back film-director: Ana said yes: {HELD}\n"
+
+
+@waiting
+def test_a_yes_that_cannot_be_kept_installs_nothing(clock, folder, projects, capsys):
+    hold(clock, folder)
+    (projects / LOG).mkdir(parents=True)
+    capsys.readouterr()
+    assert install(clock, projects, "--although-held", "film", before=("--dir", str(folder))) == 132
+    assert capsys.readouterr().err == f"card: install-release: that film said yes could not be written in {projects / LOG} (Is a directory). Nothing was changed\n"
+    assert not (projects / "film-director").exists()
+
+
+@waiting
+def test_in_a_dry_run_a_yes_is_not_kept(clock, folder, projects, capsys):
+    hold(clock, folder)
+    capsys.readouterr()
+    assert install(clock, projects, "--although-held", "film", "--dry-run", before=("--dir", str(folder))) == 0
+    assert capsys.readouterr().err == f"card: install-release: work is going on here: {HELD}. Going on all the same: film said yes.\n" and not (projects / LOG).exists()
+
+
+@waiting
+def test_the_yes_needs_a_name(clock, projects, capsys):
+    assert install(clock, projects, "--although-held") == 2
+    assert install(clock, projects, "--although-held", "") == 2
+    assert not (projects / "film-director").exists()
 
 
 def test_with_no_hold_it_is_installed_and_nothing_is_said_of_it(clock, folder, projects, capsys):
@@ -237,16 +276,19 @@ def not_told(request, folder, projects):
     return named
 
 
+@waiting
 def test_a_release_is_not_installed_where_a_named_folder_cannot_tell(clock, projects, not_told, capsys):
     assert install(clock, projects, before=("--dir", str(not_told))) == 132
     err = capsys.readouterr().err
     assert err.startswith("card: install-release: whether work is going on here cannot be told (") and err.count("\n") == 1
-    assert err.endswith("). Ask whoever works here, or give card's folder with --dir; to install all the same: --although-held. Nothing was changed\n")
+    assert err.endswith("). Ask whoever works here, or give card's folder with --dir; with a yes from them or from the server's owner: --although-held NAME, the name of who said it. Nothing was changed\n")
     assert not (projects / "film-director").exists()
 
 
-def test_although_held_it_is_installed_there_and_that_is_said(clock, projects, not_told, capsys):
-    assert install(clock, projects, "--although-held", before=("--dir", str(not_told))) == 0
+@waiting
+def test_with_a_yes_it_is_installed_there_and_that_is_said_and_kept(clock, projects, not_told, capsys):
+    assert install(clock, projects, "--although-held", "Ana", before=("--dir", str(not_told))) == 0
     err = capsys.readouterr().err
-    assert err.startswith("card: install-release: whether work is going on here cannot be told (") and err.endswith("). Going on all the same, as told.\n")
+    assert err.startswith("card: install-release: whether work is going on here cannot be told (") and err.endswith(f"). Going on all the same: Ana said yes (kept in {projects / LOG}).\n")
     assert os.readlink(projects / "film-director" / "current") == f"releases/{A}"
+    assert (projects / LOG).read_text(encoding="utf-8").startswith("2027-01-15T08:00:00Z film.release: Ana said yes: it could not be told (")

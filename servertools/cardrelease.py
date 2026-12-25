@@ -4,9 +4,9 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import releaseinstall
+from servertools import cardalthough, releaseinstall  # noqa: F401
 from servertools.cardbase import CardError
-from servertools.cardhold import going_on, standing, what_to_do
+from servertools.cardhold import WITH_A_YES, going_on, standing, what_to_do  # noqa: F401
 from servertools.cardstate import Folder
 
 OWN_FILE = Path(__file__).resolve()
