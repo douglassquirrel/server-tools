@@ -3,9 +3,10 @@
 # Each call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/osascript.N.
 # It prints $AWS_SERVER_TEST_DIR/answers/osascript.out and .err, and exits with osascript.exit (default 0).
 d="$AWS_SERVER_TEST_DIR"
-total=$(cat "$d/calls/osascript.count" 2>/dev/null || echo 0); total=$((total + 1))
+number() { v=$2; if [ -e "$1" ]; then read -r v < "$1"; fi; }   # the number in a file, else the second word: in $v (no program started)
+number "$d/calls/osascript.count" 0; total=$((v + 1))
 echo "$total" > "$d/calls/osascript.count"
 for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/osascript.$total"
 [ -e "$d/answers/osascript.out" ] && cat "$d/answers/osascript.out"
 [ -e "$d/answers/osascript.err" ] && cat "$d/answers/osascript.err" >&2
-exit "$(cat "$d/answers/osascript.exit" 2>/dev/null || echo 0)"
+number "$d/answers/osascript.exit" 0; exit "$v"

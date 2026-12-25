@@ -16,4 +16,5 @@ if [ "$name" = ip ]; then
       echo 0x1002 > "$d/root/sys/class/net/$4/flags"; : > "$d/ip.addr"; : > "$d/ip.route"; : > "$d/ip.route6" ;;
   esac
 fi
-exit "$(cat "$d/$name.code" 2>/dev/null || echo 0)"
+number() { v=$2; if [ -e "$1" ]; then read -r v < "$1"; fi; }   # the number in a file, else the second word: in $v (no program started)
+number "$d/$name.code" 0; exit "$v"

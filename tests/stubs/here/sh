@@ -7,10 +7,11 @@
 for a in "$@"; do printf '%s\0' "$a"; done >> "$HERE_TEST_SH_LOG"
 printf '\036' >> "$HERE_TEST_SH_LOG"
 d=$HERE_TEST_ANSWERS
-n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
+number() { v=$2; if [ -e "$1" ]; then read -r v < "$1"; fi; }   # the number in a file, else the second word: in $v (no program started)
+number "$d/count" 0; n=$((v + 1))
 echo "$n" > "$d/count"
 cat > "$d/$n.in"
 if [ -e "$d/$n.hang" ]; then exec sleep 30; fi
 if [ -e "$d/$n" ]; then cat "$d/$n"; fi
 if [ -e "$d/$n.err" ]; then cat "$d/$n.err" >&2; fi
-exit "$(cat "$d/$n.code" 2>/dev/null || echo 0)"
+number "$d/$n.code" 0; exit "$v"

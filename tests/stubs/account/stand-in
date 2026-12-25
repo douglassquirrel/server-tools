@@ -3,7 +3,7 @@
 # (tests/tier2/test_server_service_account.py), on PATH only there. Records `NAME ARGUMENTS` in $ACCOUNT_TEST_LOG, changes nothing, gives 0;
 # or says "it said no" and gives 1 when $ACCOUNT_TEST_FAIL is its name. visudo also copies the file it is asked to check (the argument after -f)
 # to $ACCOUNT_TEST_LOG.saw, to show what it was shown.
-name=$(basename "$0")
+name=${0##*/}
 echo "$name $*" >> "$ACCOUNT_TEST_LOG"
 if [ "$name" = visudo ]; then
   while [ "$#" -gt 1 ]; do shift; done

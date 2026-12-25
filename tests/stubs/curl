@@ -2,6 +2,7 @@
 # Stand-in for curl, for aws-server's firewall check; it reaches nothing. Writes its arguments, each ended by a NUL,
 # to $AWS_SERVER_TEST_DIR/calls/curl, prints answers/curl.out and exits with answers/curl.exit (default 0).
 d="$AWS_SERVER_TEST_DIR"
+number() { v=$2; if [ -e "$1" ]; then read -r v < "$1"; fi; }   # the number in a file, else the second word: in $v (no program started)
 for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/curl"
 [ -e "$d/answers/curl.out" ] && cat "$d/answers/curl.out"
-exit "$(cat "$d/answers/curl.exit" 2>/dev/null || echo 0)"
+number "$d/answers/curl.exit" 0; exit "$v"

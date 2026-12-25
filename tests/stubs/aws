@@ -4,14 +4,15 @@
 # The answer to the Kth call of a verb (aws ec2 VERB ...) is $AWS_SERVER_TEST_DIR/answers/VERB.K.exit (the exit code),
 # with .out and .err beside it if the test wrote them; past the last K the test wrote, the last one repeats.
 d="$AWS_SERVER_TEST_DIR"
-total=$(cat "$d/calls/aws.count" 2>/dev/null || echo 0); total=$((total + 1)); echo "$total" > "$d/calls/aws.count"
+number() { v=$2; if [ -e "$1" ]; then read -r v < "$1"; fi; }   # the number in a file, else the second word: in $v (no program started)
+number "$d/calls/aws.count" 0; total=$((v + 1)); echo "$total" > "$d/calls/aws.count"
 for a in "$@"; do printf '%s\0' "$a"; done > "$d/calls/aws.$total"
 printf 'AWS_PAGER=%s\n' "${AWS_PAGER-unset}" > "$d/calls/aws.$total.env"
 verb="$2"
-n=$(cat "$d/calls/$verb.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$d/calls/$verb.count"
+number "$d/calls/$verb.count" 0; n=$((v + 1)); echo "$n" > "$d/calls/$verb.count"
 while [ "$n" -gt 1 ] && [ ! -e "$d/answers/$verb.$n.exit" ]; do n=$((n - 1)); done
 a="$d/answers/$verb.$n"
 if [ ! -e "$a.exit" ]; then echo "stand-in aws: no answer written for $verb" >&2; exit 99; fi
 [ -e "$a.out" ] && cat "$a.out"
 [ -e "$a.err" ] && cat "$a.err" >&2
-exit "$(cat "$a.exit")"
+number "$a.exit" 0; exit "$v"
