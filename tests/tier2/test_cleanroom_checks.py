@@ -292,7 +292,9 @@ def test_status_after_a_drive_was_closed(box, capfd):
 
 def test_status_with_a_drive_open(box, capfd):
     box.write("run/miao/opened", "c07\n")
-    box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
+    box.write("run/miao/open", "c07\n")
+    box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n"
+              "overlay /data/work overlay rw,lowerdir=/run/cleanroom-lower,upperdir=/mnt/client/c07/cleanroom/work-upper,workdir=/mnt/client/c07/cleanroom/work-wd,metacopy=on 0 0\n")
     assert status(capfd) == (0, ("cleanroom: c07 is open at /mnt/client/c07\n", ""))
 
 

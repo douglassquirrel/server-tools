@@ -24,7 +24,6 @@ from test_cleanroom_stops import STOPS, stop, stop_after, unlocked
 
 from servertools import cleanroombackuprun, cleanroomclose, cleanroomopen, cleanroomsteps
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 real_ask = cleanroombackuprun.ask
 MARKS = ("open", "client", "closing")
 
@@ -35,7 +34,6 @@ def marks(machine):
 
 # A stop once the last drive is locked: the leak check is made all the same, and the marks go
 
-@WAITS
 @pytest.mark.parametrize("number", STOPS)
 def test_a_stop_during_the_leak_check_does_not_cut_it_off(private, capfd, monkeypatch, number):  # noqa: F811
     real, sent = cleanroomclose.leakcheck.written_since, []
@@ -44,7 +42,6 @@ def test_a_stop_during_the_leak_check_does_not_cut_it_off(private, capfd, monkey
     assert sent and (lines, err, marks(private)) == (CLOSED, "", [])
 
 
-@WAITS
 def test_a_stop_just_after_a_drive_that_was_only_unlocked_is_locked_does_not_cut_the_rest_off(private, capfd, monkeypatch):  # noqa: F811
     private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "/dev/mapper/" not in line))
     sent = stop_after(monkeypatch, "cryptsetup close")
@@ -52,7 +49,6 @@ def test_a_stop_just_after_a_drive_that_was_only_unlocked_is_locked_does_not_cut
     assert sent and err == "" and lines[-1] == CLOSED[-1] and marks(private) == []
 
 
-@WAITS
 def test_letting_go_of_a_drive_that_was_pulled_out_is_not_cut_off(private, capfd, monkeypatch):  # noqa: F811
     private.drives()
     sent = stop_after(monkeypatch, "umount -l")
@@ -60,7 +56,6 @@ def test_letting_go_of_a_drive_that_was_pulled_out_is_not_cut_off(private, capfd
     assert sent and err == "" and lines[-1].startswith("c07 is let go") and unlocked(private) == [] and marks(private) == []
 
 
-@WAITS
 def test_a_close_that_finds_the_marks_of_one_cut_off_makes_the_leak_check_and_takes_them_away(private, capfd):  # noqa: F811
     close(capfd)
     for name in MARKS:
@@ -70,7 +65,6 @@ def test_a_close_that_finds_the_marks_of_one_cut_off_makes_the_leak_check_and_ta
     assert close(capfd) == (["no private drive is open: nothing to do"], "")
 
 
-@WAITS
 @pytest.mark.parametrize("why, words", [(cleanroomclose.leakcheck.Refused("/proc/self/mountinfo cannot be read"), "/proc/self/mountinfo cannot be read"), (ValueError("odd"), "a fault in cleanroom itself (ValueError: odd)")])
 def test_a_leak_check_that_is_refused_or_has_a_fault_is_said_not_to_be_made(private, capfd, monkeypatch, why, words):  # noqa: F811
     def refuse(*_args):
@@ -82,7 +76,6 @@ def test_a_leak_check_that_is_refused_or_has_a_fault_is_said_not_to_be_made(priv
 
 # Two drives are open, and one of them cannot be closed
 
-@WAITS
 def test_when_the_first_cannot_be_unmounted_the_second_is_closed_and_the_first_is_named(cut_off, capfd):  # noqa: F811
     (cut_off.folder / "fails").write_text(f"umount {COPIES}/main\n", encoding="utf-8")
     lines, err = close(capfd, left=4)
@@ -91,7 +84,6 @@ def test_when_the_first_cannot_be_unmounted_the_second_is_closed_and_the_first_i
     assert not any("you can unplug" in line for line in lines) and marks(cut_off)
 
 
-@WAITS
 def test_when_both_are_in_use_both_are_named(cut_off, capfd):  # noqa: F811
     cut_off.program(812, "rsync", f"{COPIES}/main/letter.txt", "0100000")
     os.symlink(f"{COPIES}/copy/letter.txt", cut_off.root / "proc/812/fd/4")
@@ -101,7 +93,6 @@ def test_when_both_are_in_use_both_are_named(cut_off, capfd):  # noqa: F811
                    "do not unplug anything\n")
 
 
-@WAITS
 def test_stopped_by_hand_at_the_first_the_second_is_not_begun_and_is_named(cut_off, capfd, monkeypatch):  # noqa: F811
     cut_off.program(812, "rsync", f"{COPIES}/main/letter.txt", "0100000")
     monkeypatch.setattr(cleanroomclose, "sleep", lambda _seconds: stop())
@@ -111,7 +102,6 @@ def test_stopped_by_hand_at_the_first_the_second_is_not_begun_and_is_named(cut_o
 
 # A fault half way: no traceback, and the drives are locked
 
-@WAITS
 def test_the_end_of_the_input_at_the_question_is_no_yes(pair, capfd, monkeypatch):  # noqa: F811
     def ended(_question):
         raise EOFError
@@ -120,7 +110,6 @@ def test_the_end_of_the_input_at_the_question_is_no_yes(pair, capfd, monkeypatch
     refused(pair, capfd, "not copied: yes was not typed")
 
 
-@WAITS
 def test_a_second_drive_pulled_out_during_the_first_passphrase_is_said(pair, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.unlock
 
@@ -131,14 +120,12 @@ def test_a_second_drive_pulled_out_during_the_first_passphrase_is_said(pair, cap
     refused(pair, capfd, "c08 is not there any more: was it pulled out?", locked=("c07",))
 
 
-@WAITS
 def test_a_drive_pulled_out_between_the_look_and_the_passphrase_is_said(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr("servertools.cleanroom._look", lambda *_args: ready.drives() or True)
     assert cleanroom("open", "c07") == 3
     assert capfd.readouterr().err == "cleanroom: c07 is not there any more: was it pulled out?; nothing was changed\n" and calls(ready) == []
 
 
-@WAITS
 def test_a_name_on_the_drive_that_is_no_text_is_refused_and_the_drive_is_locked(ready, capfd):  # noqa: F811
     ready.write(f"{HELD.lstrip('/')}/code", "")
     (ready.root / HELD.lstrip("/") / "code").write_bytes(b"\xff\xfe")
@@ -152,13 +139,11 @@ def odd(*_args):
     raise ValueError("odd")
 
 
-@WAITS
 def test_a_fault_of_our_own_in_open_locks_the_drive_and_is_said_in_words(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomopen._Opening, "_overlay", odd)
     not_opened(ready, capfd, FAULT)
 
 
-@WAITS
 def test_a_way_back_that_has_a_fault_does_not_keep_the_drive_from_being_locked(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomopen._Opening, "_overlay", odd)
     monkeypatch.setattr(cleanroomsteps, "journal_as_before", odd)
@@ -166,13 +151,11 @@ def test_a_way_back_that_has_a_fault_does_not_keep_the_drive_from_being_locked(r
     assert unlocked(ready) == [] and capfd.readouterr().err == f"cleanroom: {FAULT}; and not all could be put back ({FAULT}): restart the machine before anything else\n"
 
 
-@WAITS
 def test_a_fault_of_our_own_before_the_copy_locks_both(pair, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroombackuprun._Run, "_look", odd)
     refused(pair, capfd, FAULT)
 
 
-@WAITS
 @pytest.mark.parametrize("step", ["copy", "write_record", "shut"])
 def test_a_fault_of_our_own_after_the_word_is_given_locks_both(pair, capfd, monkeypatch, step):  # noqa: F811
     monkeypatch.setattr(cleanroombackuprun._Run, step, odd)
@@ -180,7 +163,6 @@ def test_a_fault_of_our_own_after_the_word_is_given_locks_both(pair, capfd, monk
     assert unlocked(pair) == [] and err.startswith(f"cleanroom: {FAULT}") and err.endswith(("both drives are locked; restart the machine\n", "run cleanroom backup c07 c08 again\n"))
 
 
-@WAITS
 def test_a_backup_whose_leak_check_cannot_be_made_says_so(pair, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.lock
     monkeypatch.setattr(cleanroomsteps, "lock", lambda code: (real(code), (pair.root / "run/miao/opened").unlink(missing_ok=True)))
@@ -200,7 +182,6 @@ def opened_by_hand(box, at=None):  # noqa: F811
         box.write("proc/mounts", box.read("proc/mounts") + f"/dev/mapper/old-c07 {at} ext4 rw 0 0\n")
 
 
-@WAITS
 @pytest.mark.parametrize("place, words", [(None, BY_HAND), ("/mnt/x", BY_HAND_AT)])
 def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, capfd, place, words):  # noqa: F811
     opened_by_hand(box, place)
@@ -211,7 +192,6 @@ def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, c
     assert capfd.readouterr() == ("", f"cleanroom: {words}; nothing was changed\n") and calls(box) == [] and unlocked(box) == ["old-c07"]
 
 
-@WAITS
 def test_the_session_beside_it_is_closed_and_unplug_is_not_said(private, capfd):  # noqa: F811
     private.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
     private.write("dev/mapper/luks-c08", "/dev/sdb\n")
@@ -228,7 +208,6 @@ def test_an_encrypted_disk_that_is_no_private_drive_is_nobodys_business(box, cap
 
 # Whether a drive was pulled out is asked of what lies under its mapping, not of its label
 
-@WAITS
 def test_a_drive_pulled_out_and_put_back_in_is_let_go_and_what_was_lost_is_said(private, capfd):  # noqa: F811
     private.drives({**DRIVE, "path": "/dev/sdc"})
     lines, err = close(capfd, left=1)
@@ -237,7 +216,6 @@ def test_a_drive_pulled_out_and_put_back_in_is_let_go_and_what_was_lost_is_said(
     assert lines[-1].startswith("c07 is let go. Restart the machine now")
 
 
-@WAITS
 def test_a_drive_that_is_there_with_another_label_is_closed_as_any_other_and_never_by_force(private, capfd):  # noqa: F811
     private.drives({**DRIVE, "label": "photos"})
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
@@ -262,7 +240,6 @@ def at_work(box):  # noqa: F811
         os.close(held)
 
 
-@WAITS
 @pytest.mark.parametrize("args", [("open", "c07"), ("close",), ("close", "--stop-now"), ("backup", "c07", "c08")])
 def test_while_one_is_at_work_another_is_refused(pair, capfd, args):  # noqa: F811
     with at_work(pair):
@@ -271,14 +248,12 @@ def test_while_one_is_at_work_another_is_refused(pair, capfd, args):  # noqa: F8
     assert capfd.readouterr() == ("", f"cleanroom: {BUSY}; nothing was changed\n") and calls(pair) == [] and pair.asked == []
 
 
-@WAITS
 def test_a_look_is_not_kept_waiting_and_status_says_that_one_is_at_work(box, capfd):  # noqa: F811
     with at_work(box):
         assert cleanroom("open", "c07", "--dry-run") == 0
         assert status(capfd) == (0, ("cleanroom: no private drive is open, and none has been since the start\ncleanroom: a cleanroom or work-backup is at work just now, in another window\n", ""))
 
 
-@WAITS
 def test_a_second_open_while_the_first_waits_at_its_passphrase_is_refused(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomclose, "leak_check", lambda *_args: True)
     real, second = cleanroomsteps.unlock, []
@@ -297,7 +272,6 @@ def test_a_second_open_while_the_first_waits_at_its_passphrase_is_refused(ready,
 
 # A page that is started again beside the drive
 
-@WAITS
 def test_a_page_known_only_by_its_file_that_starts_again_beside_the_drive_keeps_it_shut(ready, capfd, monkeypatch):  # noqa: F811
     """Between two tries of systemd the file holds the number of a process that has ended, so the first look finds no page."""
     ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
@@ -318,7 +292,6 @@ def test_a_page_known_only_by_its_file_that_starts_again_beside_the_drive_keeps_
     assert capfd.readouterr().err == f"cleanroom: a page that must not run while a private drive is open runs: python3 (812), of {VOICE}: {WOULD_START}; c07 is locked, and all is as it was\n"
 
 
-@WAITS
 def test_a_program_started_again_with_no_condition_is_named_to_be_looked_at(ready, capfd):  # noqa: F811
     other = "server-boot-in-house-tools.other.service"
     ready.write(f"etc/systemd/system/{other}", EVERYDAY.format("/run/miao/open").replace("not_if", "only_if").replace("Exists=!", "Exists="))
@@ -330,7 +303,6 @@ def test_a_program_started_again_with_no_condition_is_named_to_be_looked_at(read
 
 # A stop while /data/work is made read-only
 
-@WAITS
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGHUP])
 def test_a_stop_while_the_work_disk_is_made_read_only_makes_it_writable_again(ready, capfd, monkeypatch, number):  # noqa: F811
     before = ready.read("proc/mounts")
@@ -341,7 +313,6 @@ def test_a_stop_while_the_work_disk_is_made_read_only_makes_it_writable_again(re
 
 # The marks and the folder of the closing, seen by status
 
-@WAITS
 @pytest.mark.parametrize("gone", ["run/miao/open", "overlay"])
 def test_status_does_not_call_a_half_made_opening_open(private, capfd, gone):  # noqa: F811
     if gone == "overlay":

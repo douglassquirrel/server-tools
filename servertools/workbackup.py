@@ -8,6 +8,7 @@ from collections import namedtuple
 
 from servertools import (
     cleanroomchecks,
+    cleanroomlock,
     cleanroomsteps,
     serverreadonly,
     serverreport,
@@ -134,9 +135,12 @@ class Report:
 # What must be so before anything is touched
 
 def _no_private_drive(report, machine):
-    looked, open_now, before = "private drives since the start", cleanroomchecks.open_now(machine), cleanroomchecks.opened_before()
-    if open_now:
-        return report.check(looked, "none", f"{open_now[0]} is open at {open_now[1]}: close it, and restart the machine", False)
+    looked, drives, before = "private drives since the start", cleanroomchecks.all_open(machine), cleanroomchecks.opened_before()
+    if drives:
+        return report.check(looked, "none", f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'}, and restart the machine", False)
+    by_hand = cleanroomchecks.opened_by_hand(machine)
+    if by_hand:
+        return report.check(looked, "none", by_hand, False)
     return report.check(looked, "none", f"{before} was open: restart the machine first" if before else "none", not before)
 
 
@@ -189,7 +193,7 @@ class TheLock:
 
     def open(self):
         """Unlock and mount. Whoever calls this calls let_go, however it ends."""
-        device = cleanroomchecks.find_drives(self.code)[0].device
+        device = cleanroomchecks.device_of(self.code)
         self.report.say(f"type the passphrase of {self.code}: nothing is shown as you type")
         self.asked = True
         try:
@@ -563,5 +567,8 @@ def main(argv):
         return fail("it needs root: run it with sudo in front; nothing was changed", 3)
     if not at_a_terminal():
         return fail("the passphrase must be typed at a terminal, with nothing piped into work-backup or out of it, or it could be seen; nothing was changed", 3)
-    with stopping_once():
-        return work_backup(args)
+    try:
+        with cleanroomlock.only_one(), stopping_once():
+            return work_backup(args)
+    except Failed as failed:             # another is at work: all other failures are said by work_backup
+        return fail(f"{failed}; nothing was changed", 3)

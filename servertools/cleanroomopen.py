@@ -50,16 +50,6 @@ class _Opening:
         self.back.append(back)
         return work(*args)
 
-    def undo(self):
-        """Undo all that was done, last first; what could not be undone, in words."""
-        left = []
-        for back in reversed(self.back):
-            try:
-                back()
-            except (Failed, OSError) as failed:
-                left.append(str(failed))
-        return left
-
     def open(self):
         """Every step, once the drive is unlocked."""
         self._mark_opened()
@@ -145,8 +135,7 @@ class _Opening:
             raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
         if self.settings.card:
             cleanroomsteps.bring_card_conf(self.settings.card, self.place)
-        cleanroomsteps.make_work("ro")
-        self.back.append(lambda: cleanroomsteps.make_work("rw"))
+        self.step(cleanroomsteps.work_as_before, cleanroomsteps.make_work, "ro")
         self.say(f"{WORK} is read-only until the next start")
 
     def _still_empty(self):
@@ -156,7 +145,7 @@ class _Opening:
             raise Failed(f"a folder that must be empty on the machine's own disk is not: {wrong}")
 
     def _no_page(self):
-        """Once more, now that the mark is there: from this moment the pages' own commands refuse to start them."""
+        """Once more, now that the mark is there, from which moment the pages' own commands refuse to start them; and again once the programs were started: one between two tries of systemd left no trace of what it is before."""
         running = cleanroomchecks.running_pages(self.settings.pages, cleanroomchecks.LAST)
         if running:
             raise Failed(f"a page that must not run while a private drive is open runs: {running}")
@@ -217,13 +206,17 @@ class _Opening:
         well = [cleanroomsteps.program_name(unit) for unit in started if unit not in wrong]
         if well:
             self.say(f"started again, with {'its' if len(well) == 1 else 'their'} output on the drive: {', '.join(well)}")
+        self._no_page()
+        free = [cleanroomsteps.program_name(unit) for unit in started if unit not in (*wrong, *cleanroomsteps.conditional_programs())]
+        if free:
+            self.say(f"beside the drive, as added with no condition on one (--only-if-exists or --not-if-exists {cleanroomsteps.OPEN}): {', '.join(free)}")
         return [f"{cleanroomsteps.program_name(unit)} {f'did not start again: {why}' if why else 'does not run again'}" for unit, why in wrong.items()]
 
 
 def _not_opened(opening, why):
     """Undo what was done; the NotOpened that says how it ended."""
     ignore_stops()                       # the way back is not cut off
-    left = opening.undo()
+    left = cleanroomsteps.undo(opening.back)
     if left:
         open_still = "" if opening.locked else f"{opening.code} is NOT locked, "
         return NotOpened(f"{why}; {open_still}and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
@@ -238,7 +231,7 @@ def open_drive(code, settings, say, lost=False, pages_stopped=False):
     """Unlock the drive and take every step; what is wrong though the drive is open, as a list, and whether the drive hides something of the machine's. A NotOpened if it is not open. lost: the main drive is lost, so a backup may be opened.
     pages_stopped: the programs that start with the machine are not started again."""
     say("type the drive's passphrase: nothing is shown as you type")
-    device = cleanroomchecks.find_drives(code)[0].device
+    device = cleanroomchecks.device_of(code)
     opening = _Opening(code, settings, say, lost, pages_stopped)
     with stopping_once():
         return _opened(opening, device)
@@ -251,7 +244,9 @@ def _opened(opening, device):
         opening.open()
         seen = cleanroomtop.look(opening.place)
         return [*([seen] if seen else []), *opening.start_again()], opening.hides
-    except (Failed, OSError) as failed:
-        raise _not_opened(opening, str(failed)) from None
+    except NotOpened:
+        raise
+    except Exception as error:
+        raise _not_opened(opening, cleanroomsteps.in_plain_words(error)) from error
     except KeyboardInterrupt:
         raise _not_opened(opening, "stopped by hand") from None

@@ -69,6 +69,30 @@ def is_unlocked(code):
     return done.returncode == 0
 
 
+def may_be_unlocked(code):
+    """Whether a drive is unlocked, or that cannot be told."""
+    try:
+        return is_unlocked(code)
+    except Failed:
+        return True
+
+
+def in_plain_words(error):
+    """An error in words. Ours and the machine's say it themselves; any other is a fault in cleanroom, and is said as one, not shown as a traceback."""
+    return str(error) if isinstance(error, (Failed, OSError)) else f"a fault in cleanroom itself ({type(error).__name__}: {error})"
+
+
+def undo(ways_back):
+    """Undo what was done, last first, whatever fails on the way; what could not be undone, in words."""
+    left = []
+    for back in reversed(ways_back):
+        try:
+            back()
+        except Exception as error:  # noqa: BLE001 (the drive's lock is the last way back: nothing may keep us from it)
+            left.append(in_plain_words(error))
+    return left
+
+
 def lock(code):
     run("cryptsetup", "close", code)
 
@@ -97,6 +121,12 @@ def remount(place, how):
 def make_work(how):
     """Make /data/work read-only ("ro"), or writable ("rw")."""
     run("mount", "-o", f"remount,{how}", str(at(WORK)))
+
+
+def work_as_before():
+    """The way back of a make_work("ro") that may not have been done."""
+    if WORK not in Machine().writable:
+        make_work("rw")
 
 
 def flush(path):
@@ -131,6 +161,8 @@ def own_folder(code, place):
         said = None
         folder.mkdir(exist_ok=True)
         folder.chmod(0o700)
+    except UnicodeDecodeError:
+        raise Failed("the drive's name on it cannot be read: it is not text") from None
     if said and said != code:
         raise Failed(f"this drive says that it is {said}, not {code}")
     if not said:

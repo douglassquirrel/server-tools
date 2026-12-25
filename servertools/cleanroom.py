@@ -8,7 +8,9 @@ from servertools import (
     cleanroombackuprun,
     cleanroomchecks,
     cleanroomclose,
+    cleanroomlock,
     cleanroomopen,
+    cleanroomsteps,
     serverreport,
 )
 from servertools.serverreadonly import Failed, Machine
@@ -28,14 +30,14 @@ close    Closes the drive that is open: nothing runs on it then, and it is locke
          uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
 status   Says which private drive is open.
 
-At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CARD=) and the folders that must hold nothing on the machine's own disk (EMPTY=, a line each), and the files
-with the process number of a page that must not run while a drive is open (PAGE=, a line each)."""
+At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CARD=) and the folders that must hold nothing on the machine's own disk (EMPTY=, a line each), and the
+pages that must not run while a drive is open, a line each: PAGE=WHO/NAME for a program of server-boot's, and PAGE=FILE WORDS for one started by hand, with the file that holds its process number."""
 EXIT_CODES = """\
 exit codes:
   0  all is well
   1  open: the drive is open, but look at what it says: a program did not start again, or other accounts can reach something on the drive; close: closed, but look at what it says
   2  bad arguments
-  3  refused, not opened, or not closed: all is as it was; status: a drive was opened only half way
+  3  refused, not opened, or not closed: all is as it was; status: a drive is only half open, or somebody opened it by hand under another name
   4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again
   5  open: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says"""
 
@@ -66,9 +68,10 @@ def _code(text):
 
 def _none_open(machine):
     """A Failed that names each private drive that is open, or only unlocked."""
-    drives = cleanroomchecks.all_open(machine)
-    if drives:
-        raise Failed(f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: sudo cleanroom close")
+    drives, by_hand = cleanroomchecks.all_open(machine), cleanroomchecks.opened_by_hand(machine)
+    ours = f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: sudo cleanroom close" if drives else ""
+    if drives or by_hand:
+        raise Failed("; ".join(filter(None, (ours, by_hand))))
 
 
 def _look(args, settings):
@@ -137,9 +140,18 @@ def do_backup(args):
 
 
 def do_status(_args):
-    """Say which private drive is open; the exit code."""
-    machine, before = Machine(), cleanroomchecks.opened_before()
-    drives = cleanroomchecks.all_open(machine)
+    """Say which private drive is open, and whether another cleanroom is at work; the exit code."""
+    code = _status(Machine())
+    if cleanroomlock.at_work():
+        say("a cleanroom or work-backup is at work just now, in another window")
+    return code
+
+
+def _status(machine):
+    before = cleanroomchecks.opened_before()
+    drives, by_hand = cleanroomchecks.all_open(machine), cleanroomchecks.opened_by_hand(machine)
+    if by_hand:
+        return fail("; ".join([*([cleanroomchecks.open_in_words(drives)] if drives else []), by_hand]), 3)
     if len(drives) > 1:
         return fail(f"{cleanroomchecks.open_in_words(drives)}: that is no session, but what a backup leaves that was cut off: do not unplug them: run sudo ./cleanroom close", 3)
     if drives and drives[0][1] is None:
@@ -147,6 +159,8 @@ def do_status(_args):
     now = drives[0] if drives else None
     if now and cleanroomchecks.WORK in machine.writable:
         return fail(f"{now[0]} is at {now[1]}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run sudo ./cleanroom close, and restart", 3)
+    if now and not (cleanroomchecks.has_overlay(machine, now[1]) and cleanroomchecks.at(cleanroomsteps.OPEN).exists()):
+        return fail(f"{now[0]} is at {now[1]}, but it is only half open: an opening or a closing of it was cut off: do no private work; run sudo ./cleanroom close, and restart", 3)
     if now:
         say(f"{now[0]} is open at {now[1]}")
     elif before:
@@ -193,6 +207,9 @@ def main(argv):
     if os.geteuid() != 0:
         return fail(f"{NEEDS_ROOT}; nothing was changed", 3)
     try:
-        return args.work(args)
+        if args.verb == "status" or getattr(args, "dry_run", False):     # these only look
+            return args.work(args)
+        with cleanroomlock.only_one():
+            return args.work(args)
     except Failed as failed:
         return fail(f"{str(failed).partition('; nothing was changed')[0]}; nothing was changed", 3)

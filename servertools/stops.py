@@ -32,11 +32,16 @@ def holding_stops():
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
+def hear_stops():
+    """The next signal ends the run, once; also after ignore_stops, or after a first one. What each signal did before."""
+    return {number: signal.signal(number, _stop) for number in STOPS}
+
+
 @contextlib.contextmanager
 def stopping_once():
     """Ctrl-C, Ctrl-\\, a closed window or a kill ends the run, once, so that the drive is locked. Ctrl-Z does nothing: a paused run would leave the drive open."""
     before = {signal.SIGTSTP: signal.signal(signal.SIGTSTP, signal.SIG_IGN)}
-    before.update((number, signal.signal(number, _stop)) for number in STOPS)
+    before.update(hear_stops())
     try:
         yield
     finally:

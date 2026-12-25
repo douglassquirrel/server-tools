@@ -9,7 +9,7 @@ from servertools.cardbase import format_name_list
 from servertools.cardstate import label
 from servertools.cleanroomchecks import OPENED, at
 from servertools.serverreadonly import Failed, Machine
-from servertools.stops import ignore_stops, stopping_once
+from servertools.stops import hear_stops, ignore_stops, stopping_once
 
 CLOSING = f"{cleanroomsteps.MARKS}/closing"     # programs that know of cleanroom start nothing new while it is there
 MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
@@ -18,7 +18,11 @@ HOLD = "24h"                                    # for how long the card is held 
 
 
 class StaysOpen(Exception):
-    """The drive is as open as it was: why, in words."""
+    """The drive is as open as it was: why, in words, and whether somebody stopped the closing by hand."""
+
+    def __init__(self, words, by_hand=False):
+        super().__init__(words)
+        self.by_hand = by_hand
 
 
 class NotLocked(Exception):
@@ -31,9 +35,10 @@ class _Closing:
     def __init__(self, code, place, say, heard):
         self.code, self.place, self.words, self.heard = code, place, say, heard      # heard: told of each step that is done
         device = f"/dev/mapper/{code}"
-        mounts = Machine().mounts
+        machine = Machine()
+        mounts = machine.mounts
         self.mounted = [where for found, where, _, _ in mounts if found == device]
-        over = any(where == cleanroomchecks.WORK and found == "overlay" and any(option.startswith(f"upperdir={place}/") for option in options) for found, where, _, options in mounts)
+        over = cleanroomchecks.has_overlay(machine, place)
         if over:
             self.mounted += [*(where for _, where, _, _ in mounts if where == cleanroomsteps.LOWER), cleanroomchecks.WORK]
         try:
@@ -176,9 +181,7 @@ class _Closing:
     def let_go(self):
         """What can be done for a drive that is no longer there: every step that can be taken, whatever fails."""
         steps = [self._stop_our_own, *(lambda where=where: cleanroomsteps.run("umount", "-l", str(at(where))) for where in reversed(self.mounted)), lambda: cleanroomsteps.lock(self.code)]
-        for step in steps:
-            with contextlib.suppress(Failed, OSError):
-                step()
+        cleanroomsteps.undo(steps[::-1])
 
 
 def leak_check(codes, say):
@@ -189,7 +192,11 @@ def leak_check(codes, say):
     except OSError as error:
         say(f"leak check: NOT made: {OPENED} cannot be read ({error.strerror}), so it is not known since when to look")
         return False
-    found, unread = leakcheck.written_since(since, [])
+    try:
+        found, unread = leakcheck.written_since(since, [])
+    except Exception as error:  # noqa: BLE001 (the drives are locked already: what is left must still be done and said)
+        say(f"leak check: NOT made: {error if isinstance(error, leakcheck.Refused) else cleanroomsteps.in_plain_words(error)}")
+        return False
     if not found and not unread:
         say(f"leak check: nothing was written to the machine's own disks while {were} open")
         return True
@@ -205,23 +212,40 @@ def _marks_away():
 
 
 def _pulled_out(closing):
-    closing.say(f"{closing.code} was pulled out while it was open: what was written in its last moments may be lost")
+    ignore_stops()                       # it is locked as far as it can be, whatever comes
+    code = closing.code
+    if cleanroomchecks.find_drives(code):
+        closing.say(f"{code} was pulled out while it was open, and put back in: nothing that was written after that is on it, and what was written just before may be lost")
+    else:
+        closing.say(f"{code} was pulled out while it was open: what was written in its last moments may be lost")
     closing.let_go()
+    leak_check([code], closing.say)
     _marks_away()
-    closing.say(f"{closing.code} is let go. Restart the machine now, before anything else: sudo reboot; then open {closing.code} again and look at its files")
+    but = ", but it is still unlocked until the restart" if cleanroomsteps.may_be_unlocked(code) else ""
+    closing.say(f"{code} is let go{but}. Restart the machine now, before anything else: sudo reboot; then open {code} again and look at its files")
+
+
+def _lock_only(code):
+    """Lock a drive that is mounted nowhere."""
+    ignore_stops()
+    try:
+        cleanroomsteps.lock(code)
+    except Failed as failed:
+        raise NotLocked(f"{failed}; {code} is NOT locked yet, it is still unlocked: run cleanroom close again, and do not unplug it") from None
 
 
 def _close_one(code, place, way, say):
-    """Close one drive, or lock it if it is only unlocked; whether it was there to be closed (a drive that was pulled out is let go). A StaysOpen or a NotLocked if it is not closed."""
+    """Close one drive, or lock it if it is only unlocked; whether it was there to be closed (a drive that was pulled out is let go). A StaysOpen or a NotLocked if it is not closed. Once it is locked, stops are ignored."""
     if place is None:
-        try:
-            cleanroomsteps.lock(code)
-        except Failed as failed:
-            raise NotLocked(f"{failed}; {code} is NOT locked yet, it is still unlocked: run cleanroom close again, and do not unplug it") from None
+        _lock_only(code)
         return True
     with cleanroomquiet.Quiet(code) as quiet:
         closing = _Closing(code, place, say, quiet.heard)
-        if not cleanroomchecks.find_drives(code):
+        try:
+            there = cleanroomchecks.is_there(code)
+        except Failed as failed:
+            raise StaysOpen(f"{code} stays open: {failed}") from None
+        if not there:
             _pulled_out(closing)
             return False
         _empty_and_shut(closing, way)
@@ -232,7 +256,8 @@ def close_drive(way, say):
     """Close every private drive that is open, a session's one or the two of a backup that was cut off; the exit code. A StaysOpen or a NotLocked if one is not closed."""
     with stopping_once():
         try:
-            return _close_all(way, say)
+            closed, gone = _close_all(way, say)
+            return _the_end(closed, gone, say)
         except KeyboardInterrupt:        # between two drives, or before the first
             left = cleanroomchecks.all_open(Machine())
             words = f"{cleanroomchecks.open_in_words(left)}: do not unplug anything, and run cleanroom close again" if left else "no private drive is open"
@@ -240,25 +265,76 @@ def close_drive(way, say):
 
 
 def _close_all(way, say):
-    closed, gone = [], []
+    """Close each drive that is open, one after another, also when one before it could not be closed; the codes of those that were closed, and of those that were pulled out. A StaysOpen or a NotLocked that names each that is open still."""
+    closed, gone, failed = [], [], {}
     while True:
-        left = [drive for drive in cleanroomchecks.all_open(Machine()) if drive[0] not in gone]
-        if closed and left:
-            still = [code for code, _ in left]
-            say(f"{closed[-1]} is closed and locked, but {format_name_list(still)} {'is' if len(still) == 1 else 'are'} still open: do not unplug anything yet")
+        left = [drive for drive in cleanroomchecks.all_open(Machine()) if drive[0] not in (*gone, *failed)]
         if not left:
             break
-        with stopping_once():            # what one drive's locking passed over is heard again for the next
-            (closed if _close_one(*left[0], way, say) else gone).append(left[0][0])
-    if not closed:
-        if not gone:
-            say("no private drive is open: nothing to do")
-        return 1 if gone else 0
-    clean = leak_check(closed, say)
+        hear_stops()                     # what the locking of the drive before passed over is heard again for this one
+        code = left[0][0]
+        try:
+            (closed if _close_one(*left[0], way, say) else gone).append(code)
+        except (StaysOpen, NotLocked) as why:
+            failed[code] = why
+            if getattr(why, "by_hand", False):
+                break
+            continue
+        still = [other for other, _ in cleanroomchecks.all_open(Machine()) if other not in gone]
+        if code in closed and still:
+            say(f"{code} is closed and locked, but {format_name_list(still)} {'is' if len(still) == 1 else 'are'} still open: do not unplug anything yet")
+    if failed:
+        raise _not_all(failed, gone)
+    return closed, gone
+
+
+def _not_all(failed, gone):
+    """The error for the drives that could not be closed, {code: why}, with those that were not begun."""
+    rest = [drive for drive in cleanroomchecks.all_open(Machine()) if drive[0] not in (*failed, *gone)]
+    words = "; ".join([*map(str, failed.values()), *([cleanroomchecks.open_in_words(rest)] if rest else [])])
+    if len(failed) + len(rest) > 1:
+        words += ": do not unplug anything"
+    return (NotLocked if any(isinstance(why, NotLocked) for why in failed.values()) else StaysOpen)(words)
+
+
+def _the_end(closed, gone, say):
+    """Once no drive of cleanroom's is open: the leak check, and what may be unplugged; the exit code. A StaysOpen that names a drive which somebody opened by hand."""
+    if not closed and not gone:
+        return _none_was_open(say)
+    clean = not closed or leak_check(closed, say)
     _marks_away()
-    one = len(closed) == 1
-    say(f"{format_name_list(closed)} {'is' if one else 'are'} closed and locked: you can unplug {'it' if one else 'them'}. Restart the machine before any other work: sudo reboot")
+    by_hand = _opened_by_hand()
+    if closed:
+        one = len(closed) == 1
+        locked = f"{format_name_list(closed)} {'is' if one else 'are'} closed and locked"
+        say(locked if by_hand else f"{locked}: you can unplug {'it' if one else 'them'}. Restart the machine before any other work: sudo reboot")
+    if by_hand:
+        raise StaysOpen(by_hand)
     return 0 if clean and not gone else 1
+
+
+def _opened_by_hand():
+    try:
+        return cleanroomchecks.opened_by_hand(Machine())
+    except Failed as failed:
+        return f"whether a private drive is open under another name cannot be told ({failed}): do not unplug anything before the restart"
+
+
+def _none_was_open(say):
+    """No drive is open. If the marks of one are there, its closing was cut off once it was locked, or it was locked by hand: the leak check is made now, and they go."""
+    by_hand = cleanroomchecks.opened_by_hand(Machine())
+    if by_hand:
+        raise StaysOpen(by_hand)
+    if not any(at(mark).exists() for mark in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, CLOSING)):
+        say("no private drive is open: nothing to do")
+        return 0
+    code = cleanroomchecks.opened_before() or "the drive"
+    ignore_stops()
+    say(f"no private drive is open, but {code} was not closed to the end: what was left is done now")
+    leak_check([code], say)
+    _marks_away()
+    say("Restart the machine before any other work: sudo reboot")
+    return 1
 
 
 def _empty_and_shut(closing, way):
@@ -266,15 +342,16 @@ def _empty_and_shut(closing, way):
     try:
         closing.empty(way)
         ignore_stops()                   # from here on nothing cuts the closing off
-    except (StaysOpen, Failed, KeyboardInterrupt) as why:
+    except (Exception, KeyboardInterrupt) as why:
         closing.give_up()
-        words = "stopped by hand" if isinstance(why, KeyboardInterrupt) else str(why)
+        by_hand = isinstance(why, KeyboardInterrupt)
+        words = "stopped by hand" if by_hand else str(why) if isinstance(why, StaysOpen) else cleanroomsteps.in_plain_words(why)
         if closing.services:
             one = len(closing.services) == 1
             words += f" (the card's service{'' if one else 's'} {', '.join(closing.services)} {'was' if one else 'were'} stopped; card starts {'it' if one else 'them'} when a job needs {'it' if one else 'them'})"
-        raise StaysOpen(f"{closing.code} stays open: {words}") from None
+        raise StaysOpen(f"{closing.code} stays open: {words}", by_hand) from why
     try:
         closing.shut()
-    except Failed as failed:
+    except Exception as error:
         where = "open" if closing.mounted else "unlocked"
-        raise NotLocked(f"{failed}; {closing.code} is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it") from None
+        raise NotLocked(f"{cleanroomsteps.in_plain_words(error)}; {closing.code} is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it") from error

@@ -237,9 +237,9 @@ def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, 
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
     (private.folder / "fails").write_text("cryptsetup close\n", encoding="utf-8")
     lines, err = close(capfd, left=1)
-    assert calls(private) == [CLOSING[0], CLOSING[1], "umount -l /data/work", f"umount -l {LOWER}", f"umount -l {PLACE}", "cryptsetup close c07"]
+    assert calls(private) == [CLOSING[0], CLOSING[1], "umount -l /data/work", f"umount -l {LOWER}", f"umount -l {PLACE}", "cryptsetup close c07", "cryptsetup status c07"]
     assert lines[0] == "c07 was pulled out while it was open: what was written in its last moments may be lost"
-    assert lines[-1] == "c07 is let go. Restart the machine now, before anything else: sudo reboot; then open c07 again and look at its files" and err == ""
+    assert lines[-1] == "c07 is let go, but it is still unlocked until the restart. Restart the machine now, before anything else: sudo reboot; then open c07 again and look at its files" and err == ""
 
 
 # Flags

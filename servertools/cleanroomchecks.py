@@ -3,6 +3,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import stat
 import subprocess
 import time
@@ -120,15 +121,6 @@ def check_card_services(settings):
                          "in a session the card's own folder is a new one, so a relative path, or one inside it, points at nothing there")
 
 
-def open_now(machine):
-    """The private drive that is open, as (code, place); None if none is."""
-    for device, place, _, _ in machine.mounts:
-        code = device.rpartition("/")[2]
-        if device.startswith("/dev/mapper/") and CODE.fullmatch(code):
-            return code, place
-    return None
-
-
 def only_unlocked(machine):
     """The codes of the private drives that are unlocked and mounted nowhere: a program that was stopped half way leaves one so."""
     mounted = {device for device, _, _, _ in machine.mounts}
@@ -162,9 +154,14 @@ def opened_before():
         return None
 
 
-def find_drives(code):
-    """The drives, or parts of drives, that have this code as their label."""
-    argv = ["lsblk", "-J", "-l", "-p", "-o", "PATH,FSTYPE,LABEL,MODEL,SERIAL"]
+def has_overlay(machine, place):
+    """Whether the overlay on /data/work is there, with its layer on the drive mounted at place."""
+    return any(where == WORK and found == "overlay" and any(option.startswith(f"upperdir={place}/") for option in options) for found, where, _, options in machine.mounts)
+
+
+def _listed():
+    """What lsblk lists: every disk, part of a disk and mapping, each as a dict with the disk below it as pkname. A Failed if it cannot be asked."""
+    argv = ["lsblk", "-J", "-l", "-p", "-o", "PATH,TYPE,PKNAME,FSTYPE,LABEL,MODEL,SERIAL"]
     try:
         done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
         rows = json.loads(done.stdout)["blockdevices"] if done.returncode == 0 else None
@@ -174,7 +171,39 @@ def find_drives(code):
         rows = None
     if rows is None:
         raise Failed(f"lsblk: {last_line(done.stderr)}")
-    return [Drive(row["path"], row["fstype"], [word for word in (row["model"], row["serial"]) if word]) for row in rows if row["label"] == code]
+    return rows
+
+
+def find_drives(code):
+    """The drives, or parts of drives, that have this code as their label."""
+    return [Drive(row["path"], row["fstype"], [word for word in (row["model"], row["serial"]) if word]) for row in _listed() if row["label"] == code]
+
+
+def device_of(code):
+    """Where the drive with this label is, looked at just before it is used; a Failed if it is there no more."""
+    found = find_drives(code)
+    if not found:
+        raise Failed(f"{code} is not there any more: was it pulled out?")
+    return found[0].device
+
+
+def is_there(code):
+    """Whether the disk below an unlocked drive is still there. Its label says nothing of it: a drive that was pulled out and put back in has its label again, and lsblk lists its old mapping no more."""
+    return any(row["path"] == f"/dev/mapper/{code}" and row["pkname"] for row in _listed())
+
+
+def opened_by_hand(machine):
+    """Each private drive that is unlocked under another name than its code, in words with how to lock it; "" if there is none. cleanroom opens none so, and does not know what else was done with it."""
+    rows, said = _listed(), []
+    labels = {row["path"]: row["label"] or "" for row in rows}
+    for row in rows:
+        code, name = labels.get(row["pkname"], ""), row["path"].rpartition("/")[2]
+        if row["type"] != "crypt" or not CODE.fullmatch(code) or name == code:
+            continue
+        places = [place for device, place, _, _ in machine.mounts if device == row["path"]]
+        steps = "; ".join([*(f"sudo umount {shlex.quote(place)}" for place in reversed(places)), f"sudo cryptsetup close {shlex.quote(name)}"])
+        said.append(f"{code} is open{' at ' if places else ''}{', '.join(places)} under another name, {name}, not by cleanroom: lock it by hand ({steps}), and do not unplug it before")
+    return "; ".join(said)
 
 
 def _check(looked, expected, found, well):
@@ -340,6 +369,8 @@ def _unit_is_wrong(unit, when):
 
 def _runs(page, when):
     """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's that open stops and leaves stopped."""
+    from servertools import cleanroomsteps  # it imports this module
+
     if page.unit:
         return _unit_is_wrong(page.unit, when)
     file = page.file
@@ -361,8 +392,12 @@ def _runs(page, when):
     if lacks:
         return f"{file} names {name}, whose command line lacks {' and '.join(lacks)}: end it if it is the page, and correct the line; if it is not, remove the file"
     group = _read_proc(program, "cgroup").strip().rpartition("::")[2]
-    if when != LAST and group.startswith(BOOT_GROUPS):
-        return _unit_is_wrong(group.split("/")[2], when)
+    if group.startswith(BOOT_GROUPS):
+        unit = group.split("/")[2]
+        if when != LAST:
+            return _unit_is_wrong(unit, when)
+        if unit not in cleanroomsteps.programs_to_leave():
+            return f"{name}, of {file}: {_would_start(unit)}"
     return f"{name}, of {file}: end it first"
 
 

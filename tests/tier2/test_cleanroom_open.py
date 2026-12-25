@@ -76,6 +76,7 @@ def test_the_steps_in_their_order(ready, capfd):
                      "stopped for now: in-house-tools/page", "the command log is on the drive now, and the journal in memory", "/data/work is read-only until the next start",
                      "from now on everything written under /data/work lands on the drive", "the FOLDER lines of /etc/cleanroom.conf are not used any more: they can be taken out",
                      "started again, with its output on the drive: in-house-tools/page",
+                     "beside the drive, as added with no condition on one (--only-if-exists or --not-if-exists /run/miao/open): in-house-tools/page",
                      f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
 
 
