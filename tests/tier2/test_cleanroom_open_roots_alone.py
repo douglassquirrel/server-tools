@@ -17,7 +17,7 @@ from test_cleanroom_open import (  # noqa: F401
 
 LAYER = f"{HELD}/work-upper"
 OURS = f"{HELD.lstrip('/')}/work-upper/server-tools"
-BY_HAND = f"unlock it by hand: sudo cryptsetup open /dev/sda c07; sudo mount /dev/mapper/c07 {PLACE}; "
+BY_HAND = f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/c07 c07; sudo mount /dev/mapper/c07 {PLACE}; "
 LOCK_IT = f"; sudo umount {PLACE}; sudo cryptsetup close c07"
 
 
@@ -36,7 +36,6 @@ def refused(ready, capfd, *words):  # noqa: F811
     return did
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("rights", "mode"), [(0o775, "drwxrwxr-x"), (0o757, "drwxr-xrwx"), (0o1777, "drwxrwxrwt")])
 def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, rights, mode):  # noqa: F811
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -45,10 +44,10 @@ def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, right
     assert f"mount -o remount,rw {PLACE}" not in did and not (ready.root / HELD.lstrip("/")).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_top_is_another_accounts_is_not_opened(ready, capfd, monkeypatch):  # noqa: F811
     from servertools import cleanroomtop
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
+    (ready.root / PLACE.lstrip("/")).chmod(0o755)
     monkeypatch.setattr(cleanroomtop, "ours", lambda: os.getuid() + 1, raising=False)
     refused(ready, capfd, *top_words("drwxr-xr-x"))
 
@@ -67,7 +66,6 @@ def layer_words(first):
             f"Take it out of the layer: {BY_HAND}sudo mv {LAYER}/server-tools {HELD}/server-tools.not-roots{LOCK_IT}"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("which", ["", "/releases/aaa/cleanroom", "/releases"])
 def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_opened(ready, capfd, which):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
@@ -76,7 +74,6 @@ def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_
     refused(ready, capfd, *layer_words(f"{LAYER}/server-tools{which}: "))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a link", "a file"])
 def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, what):  # noqa: F811
     """The commands of this machine would be another's, or there would be none to close the drive with."""
@@ -88,13 +85,12 @@ def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, 
     refused(ready, capfd, *layer_words(f"{LAYER}/server-tools: no folder"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_tools_in_the_layer_that_cannot_be_looked_at_is_refused(ready, capfd, monkeypatch):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
     folder = ready.root / f"{OURS}/releases"
     folder.chmod(0)
     try:
-        refused(ready, capfd, *layer_words("whose it is cannot be read"))
+        refused(ready, capfd, *layer_words(f"{LAYER}/server-tools: whose it is cannot be read (Permission denied)"))
     finally:
         folder.chmod(0o755)
 

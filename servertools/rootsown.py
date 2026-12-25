@@ -73,7 +73,7 @@ def _first_not_roots(folders):
             continue
         others = stat.S_IWOTH if found.st_gid == 0 else stat.S_IWOTH | stat.S_IWGRP
         if found.st_uid != 0 or found.st_mode & others:
-            return folder, f"{_name(pwd.getpwuid, found.st_uid)} {_name(grp.getgrgid, found.st_gid)} {stat.filemode(found.st_mode)}"
+            return folder, in_words(found)
     return None
 
 
@@ -95,7 +95,7 @@ def why_not_release(base, id_):
     if os.geteuid() != 0 or not os.path.lexists(release):
         return ""
     try:
-        first = next(filter(_could_be_changed, _all_in(release)), None)
+        first = next(filter(_could_be_changed, all_in(release)), None)
     except OSError:
         first = NOT_KNOWN
     if not first:
@@ -112,7 +112,7 @@ def _current(base):
         return None
 
 
-def _all_in(folder):
+def all_in(folder):
     """The folder and every path in it; an OSError if a part of it cannot be read."""
     def fail(error):
         raise error
@@ -126,6 +126,11 @@ def _could_be_changed(path):
     """Whether another account than root could change a file or a folder itself."""
     found = os.lstat(path)
     return found.st_uid != 0 or (not stat.S_ISLNK(found.st_mode) and bool(found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)))
+
+
+def in_words(found):
+    """Whose a file or a folder is, from its facts: USER GROUP MODE."""
+    return f"{_name(pwd.getpwuid, found.st_uid)} {_name(grp.getgrgid, found.st_gid)} {stat.filemode(found.st_mode)}"
 
 
 def _name(look, number):

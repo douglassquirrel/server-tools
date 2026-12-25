@@ -72,6 +72,9 @@ class _Opening:
         self.step(lambda: cleanroomsteps.umount_if_mounted(self.code, self.place), cleanroomsteps.mount, self.code, self.place, "ro,nosuid,nodev")
         self._not_a_backup()
         cleanroomsteps.check_filesystem(self.code, self.place)
+        why = cleanroomtop.why_not_roots_alone(self.code, self.place)
+        if why:
+            raise Failed(why)
         cleanroomsteps.remount(self.place, "rw")
         named = cleanroomsteps.own_folder(self.code, self.place, self.was_backup)
         self.say(f"unlocked, and mounted at {self.place}")
