@@ -46,3 +46,91 @@ def test_a_folder_with_no_release_in_it_is_the_accounts_as_before(start, there):
     if there:
         (start.work / "lab").mkdir()
     assert start() == ["lab", *GIVEN]
+
+
+# What root writes in the folder of the runs, which is the account's own: nothing. It would follow a link that the account put there, and make or change a file anywhere on the machine
+
+def script(tmp_path, text, *args, **more):
+    """One of server-job's scripts, run as if by root; how it ended, and what the stand-ins were called with."""
+    env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log"), **more}
+    done = subprocess.run(["sh", "-s", "lab", "train", *args], input=text.replace("/data/work", str(tmp_path / "work")), env=env, capture_output=True, text=True, check=False)
+    return done, (tmp_path / "log").read_text(encoding="utf-8").splitlines()
+
+
+@pytest.fixture
+def jobs(tmp_path):
+    (tmp_path / "work/lab/jobs").mkdir(parents=True)
+    return tmp_path / "work/lab/jobs"
+
+
+AS_MIAO = ("60", "5", "miao", "true")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_all_files_of_a_start_are_written_as_the_account(tmp_path, jobs):
+    done, calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_NO_ACCOUNT="1")
+    assert done.returncode == 0 and any(call.startswith("runuser -u miao -- ") for call in calls)
+    assert list(jobs.iterdir()) == []                # the account's part was left out: root itself wrote nothing
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("part", ["started", "end.sh"])
+@pytest.mark.parametrize("there", [True, False])
+def test_a_start_follows_no_link_that_lies_where_its_files_go(tmp_path, jobs, part, there):
+    other = tmp_path / "a file of the machine's"
+    if there:
+        other.write_text("as it was\n", encoding="utf-8")
+    (jobs / f"train.{part}").symlink_to(other)
+    done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
+    assert done.returncode == 0 and not (jobs / f"train.{part}").is_symlink()
+    assert other.read_text(encoding="utf-8") == "as it was\n" if there else not other.exists()
+    assert not any(call.startswith("chown") and "train" in call for call in calls)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_log_is_opened_by_the_run_itself_and_not_by_systemd_which_opens_it_as_root(tmp_path, jobs):
+    done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
+    [call] = [call for call in calls if call.startswith("systemd-run ")]
+    assert done.returncode == 0 and "append:" not in call and "StandardOutput" not in call
+    program = call.partition(" -- ")[2]
+    assert program.startswith("/bin/sh -c ") and program.endswith(f" {jobs}/train.log true")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_run_writes_its_output_and_its_errors_in_the_log_and_gets_its_words_as_given(tmp_path, jobs):
+    """The unit's own command, run here without systemd."""
+    words = ["sh", "-c", 'echo "$1"; echo wrong >&2; exit 7', "sh", "it's $HOME `x` é"]
+    ended = subprocess.run(["/bin/sh", "-c", serverjob.IN_THE_LOG, "sh", str(jobs / "train.log"), *words], check=False)
+    assert ended.returncode == 7 and (jobs / "train.log").read_text(encoding="utf-8") == "it's $HOME `x` é\nwrong\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_of_the_runs_that_is_a_link_is_refused_and_what_it_points_to_is_given_to_nobody(tmp_path, jobs):
+    jobs.rmdir()
+    other = tmp_path / "a folder of the machine's"
+    other.mkdir()
+    jobs.symlink_to(other)
+    done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
+    assert done.returncode == 3 and "is a link" in done.stderr and list(other.iterdir()) == []
+    assert not any(call.startswith(("chown", "systemd-run")) for call in calls)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_change_of_owner_follows_a_link(tmp_path, jobs):
+    """One put there just after the look would else be followed."""
+    calls = script(tmp_path, serverjob.START, *AS_MIAO)[1]
+    changes = [call for call in calls if call.startswith("chown")]
+    assert changes and all(call.startswith("chown -h miao ") for call in changes)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("there", [True, False])
+def test_a_stop_through_root_follows_no_link_either(tmp_path, jobs, there):
+    other = tmp_path / "a file of the machine's"
+    if there:
+        other.write_text("as it was\n", encoding="utf-8")
+    (jobs / "train.stopped").symlink_to(other)
+    done, calls = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1")
+    assert done.returncode == 0 and done.stdout.endswith("@@stopped@@\n") and any(call.startswith("runuser -u miao -- ") for call in calls)
+    assert not (jobs / "train.stopped").is_symlink() and (jobs / "train.stopped").read_text(encoding="utf-8").endswith("Z\n")
+    assert other.read_text(encoding="utf-8") == "as it was\n" if there else not other.exists()
