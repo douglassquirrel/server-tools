@@ -96,13 +96,14 @@ def test_the_helper_tries_a_failed_shutdown_again_until_it_works(clock, folder, 
     assert plan["shutdown_at"] == START + 240 and "failed" not in plan
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_that_failed_to_the_end_is_told_until_somebody_cancels_it(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     planned(clock, folder, stand_in_process, "--within", "1h")
     clock.sleep(60)
     card(clock, folder, "release")
     clock.sleep(7200)
-    line = "Server stop: FAILED (SHUTDOWN exit 1, last tried at 08:01Z), after job 5 (lab): given up at 09:00Z, and the server runs on."
+    line = "Server stop: FAILED (SHUTDOWN exit 1, last tried at 08:01Z), after job 5 (lab): given up at 09:00Z on 15 January, and the server runs on."
     assert told(clock, folder, capsys) == [line]                      # looked at by status alone: nobody has written it down
     card(clock, folder, "release")
     assert told(clock, folder, capsys) == [line] and len(calls(shutdown)) == 1
@@ -115,11 +116,12 @@ def test_a_plan_that_failed_to_the_end_is_told_until_somebody_cancels_it(clock, 
 
 # A plan whose time has passed
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_that_lapsed_is_told(clock, folder, shutdown, stand_in_process, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     card(clock, folder, "stop-after", "5", "--who", "lab", "--within", "1h")
     clock.sleep(5400)
-    assert told(clock, folder, capsys) == ["Server stop: LAPSED at 09:00Z, planned after job 5 (lab): it did not come in its time, and the server runs on."]
+    assert told(clock, folder, capsys) == ["Server stop: LAPSED at 09:00Z on 15 January, planned after job 5 (lab): it did not come in its time, and the server runs on."]
     answer = as_json(clock, folder, capsys)
     assert answer["stop_after"] is None and (answer["stop_over"]["how"], answer["stop_over"]["ended"]) == ("lapsed", START + 3600)
 
@@ -150,10 +152,11 @@ def test_a_plan_of_another_boot_stops_nobodys_server_and_is_told(clock, folder, 
     assert told(clock, folder, capsys) == ["Server stop: OVER, planned after job 5 (lab): the machine has started again since, so it will not come. Plan it again if it is still wanted."]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_came_does_not_stand_in_the_way_after_the_next_start(clock, folder, shutdown, stand_in_process, boot, capsys):
     asked(clock, folder, stand_in_process)
     boot["id"] = "after the restart"
-    assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z, after job 5 (lab); the machine has started again since."]
+    assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z on 15 January, after job 5 (lab); the machine has started again since."]
     state = read_state(folder)
     state["jobs"] = [{**other_job(6, stand_in_process), "pid": os.getpid()}]
     (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")

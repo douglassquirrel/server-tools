@@ -169,6 +169,7 @@ def test_cancel_before_the_job_ends_ends_the_plan(clock, folder, shutdown, stand
     assert read_state(folder)["stops"][-1]["how"] == "cancelled"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_after_shutdown_ran_calls_it_off(clock, folder, shutdown, stand_in_process, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
@@ -178,8 +179,8 @@ def test_cancel_after_shutdown_ran_calls_it_off(clock, folder, shutdown, stand_i
     assert card(clock, folder, "cancel-stop") == 0
     assert calls(shutdown) == ["stop shutdown -h +10", "stop cancel"]
     assert capsys.readouterr().out == (
-        "card: the planned server stop after job 5 is cancelled; the server's shutdown was called off "
-        "(SHUTDOWN_CANCEL ran).\n")
+        "card: the planned server stop after job 5 is cancelled, and SHUTDOWN_CANCEL ran, as the server had been "
+        "asked to stop: look that it stays up.\n")
 
 
 def test_cancel_with_another_name_is_refused(clock, folder, shutdown, stand_in_process, capsys):
