@@ -13,6 +13,7 @@ import tempfile
 from servertools.copybase import Refused
 
 RSYNC = "/usr/bin/rsync"
+NOT_THERE = re.compile(r'link_stat ".*" failed: No such file or directory')   # the server's rsync, of the path that it was given
 
 
 def ssh_command(folder, server):
@@ -105,6 +106,16 @@ def _judge(proc, name, source):
         raise Refused(msg, 161)
     msg = f"server-copy: rsync failed copying {source} from {name} (exit {code}): {last_err}"
     raise Refused(msg, 162)
+
+
+def _size_words(size):
+    """A size as a person says it, in thousands: 999 B, 61.4 KB, 20.0 MB, 1.5 GB."""
+    raise NotImplementedError
+
+
+def _counted(number, one, many):
+    """A number with its word: 1 file, 2 files."""
+    raise NotImplementedError
 
 
 def _say(name, source, local_folder, found, dry_run):
