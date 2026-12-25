@@ -6,26 +6,33 @@ from servertools.cardservices import get_services_list
 
 
 def forget_gone_services(folder, job, clock):
-    """At a job's end: for each service on the loaded record that the job used or kept, whose HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
+    """At a job's end: for each service on the loaded record that the job used or kept, whose HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order. One that others share now stays: it may be too busy to answer."""
     if not folder.conf.get("SERVICES"):
         return []
-    names = _names_to_check(job, folder.load())
+    record = folder.load()
+    in_use = _shared_by_others(record, job)
+    names = [name for name in _names_to_check(job, record) if name not in in_use]
     return _forget(folder, job, clock, names)
 
 
 def forget_silent_services(folder, job, clock):
-    """When a job is queued: for every service on the loaded record, whether or not the job uses it, but one a running job is still starting, if its HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
+    """When a job is queued: for every service on the loaded record, whether or not the job uses it, but one a running job is still starting or shares, if its HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order."""
     if not folder.conf.get("SERVICES"):
         return []
     record = folder.load()
-    starting = _being_started(record)
-    names = [name for name in record.get("loaded", {}) if name not in starting]
+    in_use = _being_started(record) | _shared_by_others(record, job)
+    names = [name for name in record.get("loaded", {}) if name not in in_use]
     return _forget(folder, job, clock, names)
 
 
 def _being_started(record):
     """The services a job running now is still starting (cardload marks the job): on the record, and not answering yet."""
     return {job["starting"] for job in record.get("jobs", []) if job.get("state") == "running" and job.get("starting")}
+
+
+def _shared_by_others(record, job):
+    """The services that jobs running now, other than this one, share."""
+    return {other["shares"] for other in record.get("jobs", []) if other["id"] != job["id"] and other.get("state") == "running" and other.get("shares")}
 
 
 def _forget(folder, job, clock, names):

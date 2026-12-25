@@ -19,7 +19,7 @@ from servertools.cardbase import (
 )
 
 SERVICE_KEYS = ("START", "STOP", "HEALTH", "MAINTAINER", "NEEDS", "WAIT", "ENDPOINT", "MODEL", "CONTEXT", "SANDBOX",
-                "ONLY_WHERE")
+                "ONLY_WHERE", "SHARE")
 
 
 def service_error(name, message):
@@ -56,6 +56,13 @@ def parse_only_where(value, number, name):
     if not value.startswith("/"):
         raise service_error(name, f"{name}.conf line {number}: ONLY_WHERE: '{value}' is not a whole path: give one beginning /")
     return value
+
+
+def parse_share(value, number, name):
+    """Validate SHARE, how many jobs may use the service at once; raises CardError (code 129) if it is no whole number from 1."""
+    if not (value.isascii() and value.isdigit()) or int(value) == 0:
+        raise service_error(name, f"{name}.conf line {number}: SHARE: '{value}' is not a number of jobs: give how many may use it at once, such as 7")
+    return int(value)
 
 
 def not_offered_why(service):
@@ -100,6 +107,8 @@ def apply_service_setting(data, key, value, number, name):
         data["sandbox"] = parse_sandbox(value, number, name)
     elif key == "ONLY_WHERE":
         data["only_where"] = parse_only_where(value, number, name)
+    elif key == "SHARE":
+        data["share"] = parse_share(value, number, name)
 
 
 def parse_service(text, name):
@@ -155,7 +164,7 @@ def parse_service_line(line, number, name):
     if key not in SERVICE_KEYS:
         raise service_error(
             name,
-            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX and ONLY_WHERE"
+            f"{name}.conf line {number}: unknown setting '{key}': a service file has START, STOP, HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX, ONLY_WHERE and SHARE"
         )
     return key, raw_value
 
@@ -288,6 +297,8 @@ def print_service(service):
         print(f"  sandbox: {service['sandbox']}")
     if service.get("only_where"):
         print(f"  only where: {service['only_where']}")
+    if service.get("share"):
+        print(f"  shared by: at most {service['share']} job{'' if service['share'] == 1 else 's'} at once")
 
 
 def card_total(conf):
@@ -421,16 +432,16 @@ def check_program_exists(name, key, program):
             raise CardError(f"card: service {name}: {key}'s program {program} is not there", 129)
 
 
-def check_services(folder, uses, keeps):
-    """Check that the named services are usable; raise CardError on the first problem."""
+def check_services(folder, uses, keeps, use_flag="uses"):
+    """Check that the named services are usable; raise CardError on the first problem. use_flag: the flag that named those used, for the words."""
     if not uses and not keeps:
         return
     overlap = set(uses) & set(keeps)
     if overlap:
         name = next(n for n in uses if n in overlap)
-        raise CardError(f"card: {name} is named by both --uses and --keeps: a job uses a service or keeps it, not both", 2)
+        raise CardError(f"card: {name} is named by both --{use_flag} and --keeps: a job uses a service or keeps it, not both", 2)
     if not folder.conf.get("SERVICES"):
-        raise CardError(f"card: --uses {uses[0]}: card.conf names no SERVICES folder" if uses else
+        raise CardError(f"card: --{use_flag} {uses[0]}: card.conf names no SERVICES folder" if uses else
                         f"card: --keeps {keeps[0]}: card.conf names no SERVICES folder", 121)
     usable, unusable, err = get_services_list(folder)
     if err:
@@ -438,10 +449,20 @@ def check_services(folder, uses, keeps):
     offered, not_offered = split_offered(usable)
     usable_names = {service["name"] for service in offered}
     services_dir = resolve_services_folder(folder.conf.get("SERVICES"), folder.path)
-    for kind, names in (("uses", uses), ("keeps", keeps)):
+    for kind, names in ((use_flag, uses), ("keeps", keeps)):
         for name in names:
             if name not in usable_names:
                 raise named_service_refusal(kind, name, unusable, not_offered, sorted(usable_names), services_dir)
+
+
+def share_most(folder, name):
+    """How many jobs may share a service that check_services has passed; a CardError when it may not be shared."""
+    service = next(service for service in get_services_list(folder)[0] if service["name"] == name)
+    if "share" not in service:
+        raise CardError(f"card: --shares {name}: service {name} may not be shared: its file has no SHARE= (how many jobs may share it at once)", 121)
+    if not folder.conf.get("SCOPE") and "sandbox" not in service:
+        raise CardError(f"card: --shares {name}: card.conf has no SCOPE, so a service ends with the job that started it, under the jobs that share it: add SCOPE=user", 121)
+    return service["share"]
 
 
 def named_service_refusal(kind, name, unusable, not_offered, offered_names, services_dir):
@@ -463,7 +484,9 @@ def services_part(job):
     parts = []
     uses = job.get("uses", [])
     keeps = job.get("keeps", [])
-    if uses:
+    if job.get("shares"):
+        parts.append(f"shares {job['shares']} (at most {job['share_most']} at once)")
+    elif uses:
         parts.append(f"uses {format_name_list(uses)}")
     if keeps:
         parts.append(f"keeps {format_name_list(keeps)}")

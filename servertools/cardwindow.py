@@ -90,21 +90,28 @@ def window_line(state, conf, now):
     return f"{head}shut (opens in {edge})."
 
 
+def _may_give_way(job, conf):
+    """Whether a running job is of the kind that gives way by day: a project's long one that can be stopped."""
+    return job["who"] != conf["OWNER"] and job["stoppable"] and is_long(job, conf)
+
+
 def gives_way_to(state, conf, job, now):
     """The number of the short job a running long one gives way to, outside the window; None if it goes on."""
-    if "LONG_WINDOW" not in conf or job["who"] == conf["OWNER"] or not job["stoppable"] or not is_long(job, conf):
+    if "LONG_WINDOW" not in conf or not _may_give_way(job, conf) or is_open(state, conf, now):
         return None
-    if is_open(state, conf, now):
-        return None
-    from servertools.cardstate import whose_turn  # cardstate imports this module
+    from servertools.cardstate import turn_key, whose_turn  # cardstate imports this module
 
-    jobs = [dict(other, state="waiting", requeued=False) if other["id"] == job["id"] else other
-            for other in state["jobs"]]
-    turn = whose_turn({**state, "jobs": jobs}, conf, now)
-    first = next((other for other in jobs if other["id"] == turn), None)
-    if first is None or first["id"] == job["id"] or is_long(first, conf):
-        return None
-    return turn
+    ready = [{key: fact for key, fact in other.items() if key != "preparing"} for other in state["jobs"]]
+    if whose_turn({**state, "jobs": ready}, conf, now) is not None:
+        return None     # it can start beside those that run: now, or once they have the service ready
+    givers = sorted((other for other in ready if other["id"] == job["id"] or other["state"] == "running" and _may_give_way(other, conf)), key=lambda other: turn_key(other, conf))
+    for stopped in ({givers[-1]["id"]}, {other["id"] for other in givers}):      # one place may be enough
+        jobs = [dict(other, state="waiting", requeued=False) if other["id"] in stopped else other for other in ready]
+        turn = whose_turn({**state, "jobs": jobs}, conf, now)
+        first = next((other for other in jobs if other["id"] == turn), None)
+        if first is not None and first["id"] not in stopped and not is_long(first, conf):
+            return turn if job["id"] in stopped else None
+    return None
 
 
 def window_facts(state, conf, now):

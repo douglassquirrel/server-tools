@@ -196,21 +196,9 @@ def start_used(folder, job, clock):
     if not uses or not folder.conf.get("SERVICES"):
         return []
 
-    usable, unusable, err = get_services_list(folder)
-    if err:
-        why = err.message.replace("card: ", "", 1)
-        raise CardError(f"card: job {job['id']}: {why}: the job is not run.", 130)
-
-    usable_names = {s["name"]: s for s in usable}
-    unusable_map = {u["name"]: u for u in unusable}
-
     started = []
     for name in uses:
-        if name not in usable_names:
-            _refuse_unusable(job, name, unusable_map)
-
-        service = usable_names[name]
-        _refuse_not_offered(job, name, service)
+        service = used_service(folder, job, name)
         if ask_health(service):
             keep_on_record(folder, name, clock)
             continue
@@ -219,6 +207,19 @@ def start_used(folder, job, clock):
         started.append(name)
 
     return started
+
+
+def used_service(folder, job, name):
+    """The service that the job uses, from its file as it is now; a CardError (130) when it cannot be used."""
+    usable, unusable, err = get_services_list(folder)
+    if err:
+        why = err.message.replace("card: ", "", 1)
+        raise CardError(f"card: job {job['id']}: {why}: the job is not run.", 130)
+    service = next((service for service in usable if service["name"] == name), None)
+    if service is None:
+        _refuse_unusable(job, name, {item["name"]: item for item in unusable})
+    _refuse_not_offered(job, name, service)
+    return service
 
 
 def _refuse_not_offered(job, name, service):

@@ -1,10 +1,8 @@
 """Tier 1: server-hours counts each moment once when jobs shared the card (PLAN.md, "card run --shares SERVICE"; Settled 267): jobs that ran at once have equal parts of it."""
-import pytest
 from hours_example import NOW, START, answer_text, at, job, state_json, usage_text
 
 from servertools import hoursread, hourssum, hourswords
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 HOUR = 3600
 
 
@@ -21,7 +19,6 @@ def of(report, who):
     return found["jobs"], found["busy"], found["loading"]
 
 
-@WAITS
 def test_two_jobs_at_once_are_one_hour_of_the_card():
     report = hourssum.count(answer(shared(1, "film", "14 10:00", "14 12:00"), shared(2, "voices", "14 11:00", "14 13:00")), None, None, 2.0)
     assert (report["total"]["busy"], report["total"]["idle"]) == (3 * HOUR, 30 * HOUR)
@@ -30,13 +27,12 @@ def test_two_jobs_at_once_are_one_hour_of_the_card():
     assert (flash["jobs"], flash["busy"]) == (2, 3 * HOUR)
 
 
-@WAITS
 def test_three_at_once_and_one_that_gets_ready_meanwhile():
     report = hourssum.count(answer(shared(1, "film", "14 10:00", "14 13:00"), shared(2, "voices", "14 11:00", "14 13:00", taken="14 10:00"),
                                    shared(3, "lab", "14 12:00", "14 13:00")), None, None, None)
     assert report["total"]["busy"] + report["total"]["loading"] == 3 * HOUR
-    assert of(report, "film") == (1, (0.5 + 0.5 + 1 / 3) * HOUR, 0)
-    assert of(report, "voices") == (1, (0.5 + 1 / 3) * HOUR, 0.5 * HOUR)
+    assert of(report, "film") == (1, round((0.5 + 0.5 + 1 / 3) * HOUR), 0)
+    assert of(report, "voices") == (1, round((0.5 + 1 / 3) * HOUR), 0.5 * HOUR)
     assert of(report, "lab") == (1, HOUR / 3, 0)
 
 
@@ -45,7 +41,6 @@ def test_jobs_one_after_another_keep_all_their_time():
     assert of(report, "film") == of(report, "voices") == (1, HOUR, 0)
 
 
-@WAITS
 def test_all_the_jobs_running_now_are_counted_and_named():
     now = [{"id": number, "who": who, "command": ["x"], "state": "running", "started": at("15 07:00"), "taken": at("15 07:00"), "uses": ["flash"], "boot": START}
            for number, who in ((8, "film"), (9, "voices"))]

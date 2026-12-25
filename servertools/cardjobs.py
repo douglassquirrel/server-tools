@@ -5,7 +5,7 @@ import signal
 import subprocess
 import threading
 
-from servertools import cardstate, cardworkdisk
+from servertools import cardshare, cardstate, cardworkdisk
 from servertools.cardbase import (
     KEPT,
     NAME_LONGEST,
@@ -21,8 +21,14 @@ from servertools.cardbase import (
 )
 from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
+from servertools.cardjoin import join
 from servertools.cardload import GaveWay, running_user, start_used, stop_unused
-from servertools.cardservices import check_services, get_services_list, services_part
+from servertools.cardservices import (
+    check_services,
+    get_services_list,
+    services_part,
+    share_most,
+)
 from servertools.cardstate import (
     active_reservation,
     describe,
@@ -48,6 +54,7 @@ def new_job(state, args, now):
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
             "no_output": bool(getattr(args, "no_output", False)),
+            **({"shares": args.shares, "share_most": args.share_most} if getattr(args, "shares", None) else {}),
             **({"idle_check": args.idle_check} if getattr(args, "idle_check", None) else {}),
             **({"give_way": args.give_way} if getattr(args, "give_way", None) else {})}
 
@@ -108,8 +115,8 @@ def size_now(folder, job, state):
     return job_size(base, job["uses"], waits, state.get("loaded", {}))
 
 
-def _dry_run_words(job, reason):
-    """The words a dry run prints about the job's properties and waiting status."""
+def _dry_run_words(job, reason, running):
+    """The words a dry run prints about the job's properties and waiting status, with these jobs running."""
     stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
     expect_part = f", expected {format_duration(job['expect'])}" if job.get("expect") is not None else ""
     give_way_part = ""
@@ -117,7 +124,10 @@ def _dry_run_words(job, reason):
         give_way_part = f", gives way for {format_duration(job['give_way'])}"
     part = services_part(job)
     tail = f"; {part}" if part else ""
-    wait_text = f"it would wait: {reason}." if reason else "nothing ahead of it."
+    if reason:
+        wait_text = f"it would wait: {reason}."
+    else:
+        wait_text = f"it would start beside {cardshare.job_numbers(running)}." if running else "nothing ahead of it."
     return (f"(limit {format_duration(job['limit'])}{expect_part}, {stopping}{give_way_part}{tail}); " + wait_text)
 
 
@@ -161,6 +171,8 @@ def wait_turn(folder, number, clock):
             if reason is None:
                 now = clock.now()
                 job["state"], job["started"], job["taken"] = "running", now, now
+                if job.get("shares"):
+                    job["preparing"] = True
                 return job
             if stop_signal():
                 record_end(state, job, clock.now(), "card stopped", None)
@@ -212,14 +224,16 @@ def stop(child, number, grace, clock):
 
 def command_run(folder, args, clock):
     """card run: queue the job, wait its turn, run it, record its end."""
-    check_services(folder, dedupe(args.uses), dedupe(args.keeps))
+    check_services(folder, dedupe(args.uses), dedupe(args.keeps), "shares" if args.shares else "uses")
+    if args.shares:
+        args.share_most = share_most(folder, args.shares)
     if args.dry_run:
         state = looking(folder, clock.now())
         job = new_job(state, args, clock.now())
         job["size"] = size_now(folder, job, state)
         state["jobs"].append(job)
         reason = why_waiting(state, folder.conf, job, clock.now())
-        words = _dry_run_words(job, reason)
+        words = _dry_run_words(job, reason, cardshare.running_jobs(state))
         print(f"card: would queue job {job['id']} for {job['who']}: {describe(job)} {words}")
         return 0
     refuse_root_run(folder)
@@ -234,21 +248,23 @@ def command_run(folder, args, clock):
 
 
 def set_job_start(folder, job, clock):
-    """Set the job's start time to now in the given dict and in the state."""
+    """Set the job's start time to now in the given dict and in the state, where it is no longer getting ready."""
     now = clock.now()
     job["started"] = now
     with folder.changing(now) as state:
         for other in state["jobs"]:
             if other["id"] == job["id"]:
                 other["started"] = now
+                other.pop("preparing", None)
                 break
 
 
 def empty_card(folder, job, clock):
-    """Stop unused services and start used ones before the job runs. Raise CardError(130) on failure, recording end."""
+    """Stop unused services and start used ones before the job runs, but for one that joins others. Raise CardError(130) on failure, recording end."""
     try:
-        stop_unused(folder, job, clock)
-        start_used(folder, job, clock)
+        if not join(folder, job, clock):
+            stop_unused(folder, job, clock)
+            start_used(folder, job, clock)
     except CardError:
         with folder.changing(clock.now()) as state:
             record_end(state, job, clock.now(), "ended", 130)
@@ -436,6 +452,7 @@ def put_back(folder, number, clock, requeued=True, ran=True):
         if job["started"] is not None:
             note_use(state, cardstate.job_use(job, now))
         job["state"], job["started"], job["requeued"] = "waiting", None, requeued
+        job.pop("preparing", None)
         if ran:
             job["ran"] = True
         return active_reservation(state, now)

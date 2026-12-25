@@ -79,7 +79,7 @@ EXIT_CODES = """exit codes:
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="card",
-        description="Share one graphics card on a server: one job at a time, the owner's first, "
+        description="Share one graphics card on a server: one job at a time (or several that share one service), the owner's first, "
                     "then short jobs, then long ones, with reservations. The folder (--dir or "
                     "CARD_DIR) holds card.conf (OWNER=NAME; SHORT and GRACE optional) and card's "
                     "state.",
@@ -110,6 +110,8 @@ def build_parser():
                      help="a service this job uses (again for more)")
     run.add_argument("--keeps", action="append", metavar="NAME",
                      help="a service to leave loaded, though this job does not use it (again for more)")
+    run.add_argument("--shares", metavar="NAME",
+                     help="the one service this job uses, and it may run beside other jobs that share it: as many at once as SHARE= in the service's file says")
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("--no-output", action="store_true", help="the job's output goes nowhere: nothing of it is kept "
                                                               "or copied (for jobs that serve private words); card's own lines about the job are kept as for any job")
@@ -196,6 +198,16 @@ def _check_run_expect(args):
     args.expect = expect_seconds
 
 
+def _check_run_shares(args):
+    """--shares NAME counts as --uses NAME, and leaves no room for another service."""
+    if args.shares is None:
+        return
+    others = [name for name in args.uses or [] if name != args.shares]
+    if others:
+        raise CardError(f"card: --shares {args.shares}: a job that shares a service uses that one only: leave out --uses {others[0]}", 2)
+    args.uses = [args.shares]
+
+
 def _check_run(args):
     """Read what `run` was given: the command without its --, the times in seconds, the check's words, the name."""
     if args.command[:1] == ["--"]:
@@ -207,6 +219,7 @@ def _check_run(args):
     _check_run_expect(args)
     args.idle_check = parse_check(args.idle_check, args.stoppable)
     args.give_way = parse_give_way(args.give_way)
+    _check_run_shares(args)
     if args.name is None:
         raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
                         'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '

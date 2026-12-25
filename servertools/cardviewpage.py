@@ -74,18 +74,18 @@ def expected_words(job, now):
 
 
 def queue_html(status, now):
-    """The reservation, the job running, and what waits, in turn order."""
+    """The reservation, the jobs running, and what waits, in turn order."""
     held = status.get("reservation")
     parts = ["<h2>Now</h2><section class=\"card\">",
              row("Reserved", f"for {e(held['who'])} until {clock_time(held['until'])}" if held else "no")]
-    running = status.get("running")
-    if running:
-        expected = expected_words(running, now)
-        parts.append(row("Running", f"{e(label(running))} since "
-                                    f"{clock_time(running['started'])}, {expected}"
-                                    + command_html(job_line(running), 140),
+    running = [status["running"], *status.get("running_beside", [])] if status.get("running") else []
+    for job in running:
+        expected = expected_words(job, now)
+        parts.append(row("Running", f"{e(label(job))} since "
+                                    f"{clock_time(job['started'])}, {expected}"
+                                    + command_html(job_line(job), 140),
                          "busy"))
-    else:
+    if not running:
         parts.append(row("Running", "nothing"))
     for entry in status.get("reservations_waiting", []):
         parts.append(row("Reservation waits", f"{e(entry['who'])} ({format_duration(entry['duration'])})"))

@@ -1,5 +1,5 @@
 """server-hours' sums: the hours up, busy, loading and idle, by day, by project and by service, and what each cost. Pure: no clock, no server.
-card runs one job at a time, so spans of jobs are added and never overlap. PLAN.md, "server-hours"."""
+Each moment is counted once: jobs that ran at once (card's --shares) have equal parts of it. PLAN.md, "server-hours"."""
 
 import time
 
@@ -67,12 +67,28 @@ def _in_period(use, begin, end):
 
 
 def _busy_loading(use, begin, end, ups):
-    """The seconds of one use between begin and end, as (busy, loading)."""
-    busy = seconds_in(max(use["from"], begin), min(use["to"], end), ups)
-    load = 0.0
-    if "taken" in use:
-        load = seconds_in(max(use["taken"], begin), min(use["from"], end), ups)
+    """The seconds of one use between begin and end, as (busy, loading): of a time that it had with others, its part."""
+    busy = load = 0.0
+    for part_from, part_to, among in use.get("parts") or [(_job_begin(use), use["to"], 1)]:
+        first, last = max(part_from, begin), min(part_to, end)
+        busy += seconds_in(max(use["from"], first), last, ups) / among
+        if "taken" in use:
+            load += seconds_in(first, min(use["from"], last), ups) / among
     return busy, load
+
+
+def _with_parts(jobs):
+    """The jobs, each that had the card with others given its `parts`: [(from, to, how many had the card then)]."""
+    edges = sorted((edge, starts, index) for index, use in enumerate(jobs) if use["to"] > _job_begin(use) for edge, starts in ((_job_begin(use), True), (use["to"], False)))
+    parts = [[] for _ in jobs]
+    there, last = set(), None
+    for edge, starts, index in edges:
+        if there and edge > last:
+            for other in there:
+                parts[other].append((last, edge, len(there)))
+        (there.add if starts else there.remove)(index)
+        last = edge
+    return [{**use, "parts": own} if any(among > 1 for _, _, among in own) else use for use, own in zip(jobs, parts)]
 
 
 def _figures(begin, end, uses, ups, rate):
@@ -196,14 +212,14 @@ def count(answer, since, until, rate):
     begin, end = _period(answer, ups, since, until)
     all_jobs = [use for use in answer["uses"] if use["kind"] == "job"]
     running = answer["running"]
-    if running is not None:
-        all_jobs.append(running)
+    all_running = ([running] if running is not None else []) + answer.get("running_beside", [])
+    all_jobs.extend(all_running)
 
     lost_uses = [u for u in all_jobs if _is_lost(u, answer["boots"])]
     filtered_jobs = [u for u in all_jobs if not _is_lost(u, answer["boots"])]
-    jobs = [u for u in filtered_jobs if _in_period(u, begin, end)]
+    jobs = [u for u in _with_parts(filtered_jobs) if _in_period(u, begin, end)]
 
-    run_info = _run_info(None if running in lost_uses else running, begin, end)
+    run_info, *beside = [info for info in (_run_info(use, begin, end) for use in all_running if use not in lost_uses) if info] or [None]
     unended = _unended_info(answer["unended"], lost_uses, begin, end)
 
     return {
@@ -214,6 +230,7 @@ def count(answer, since, until, rate):
         "services": _kinds("service", _service_key, jobs, (begin, end), ups, rate),
         "stopped": _stopped(gaps, begin, end),
         "running": run_info,
+        **({"running_beside": beside} if beside else {}),
         "unended": unended,
         "loading_not_kept": len({use["id"] for use in jobs if "taken" not in use}),
         "reserved": _reserved(answer["uses"], begin, end, ups),

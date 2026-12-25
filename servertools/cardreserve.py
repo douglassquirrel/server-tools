@@ -2,12 +2,13 @@
 import os
 import shlex
 
-from servertools import cardstate
+from servertools import cardshare, cardstate
 from servertools.cardbase import (
     POLL,
     CardError,
     clock_time,
     format_duration,
+    format_name_list,
     run_setting,
     say,
     stop_signal,
@@ -46,20 +47,32 @@ def join_queue(state, conf, args, now):
     return entry
 
 
-def pending_effect(job):
-    """What a pending reservation does to the job running, in words."""
-    return (f"it is left to run, and ends by "
-            f"{clock_time(job['started'] + job['limit'])} at the latest.")
+def pending_effect(jobs):
+    """What a pending reservation does to the jobs running, in words."""
+    last = clock_time(max(job["started"] + job["limit"] for job in jobs))
+    return f"it is left to run, and ends by {last} at the latest." if len(jobs) == 1 else f"they are left to run, and end by {last} at the latest."
+
+
+def waited_for(running, args):
+    """The jobs that a reservation with --after-current waits for: those running that are not the holder's own; when there are none it begins now."""
+    return [job for job in running if job["who"] != args.who] if args.after_current else []
+
+
+def once_ended(jobs):
+    """'once job 1 (film) ends', or of several."""
+    if len(jobs) == 1:
+        return f"once job {jobs[0]['id']} ({jobs[0]['who']}) ends"
+    return f"once jobs {format_name_list([str(job['id']) + ' (' + job['who'] + ')' for job in jobs])} end"
 
 
 def take_reservation(state, args, now):
-    """Set the reservation in state; returns (running_jobs, pending)."""
-    running = [job for job in state["jobs"] if job["state"] == "running"]
-    pending = False
-    if args.after_current and running and running[0]["who"] != args.who:
-        state["reservation"] = {"who": args.who, "until": None, "after_job": running[0]["id"],
+    """Set the reservation in state; returns (the jobs running, those of them that it waits for)."""
+    running = cardshare.running_jobs(state)
+    pending = waited_for(running, args)
+    if pending:
+        numbers = [job["id"] for job in pending]
+        state["reservation"] = {"who": args.who, "until": None, "after_job": numbers[0], **({"after_jobs": numbers} if len(numbers) > 1 else {}),
                                 "duration": args.duration}
-        pending = True
     else:
         state["reservation"] = {"who": args.who, "until": now + args.duration}
     return running, pending
@@ -96,9 +109,7 @@ def command_reserve(folder, args, clock):
             said = blocked
         clock.sleep(POLL)
     if pending:
-        job = running[0]
-        print(f"card: reserved for {args.who} for {format_duration(args.duration)} once job {job['id']} "
-              f"({job['who']}) ends; {pending_effect(job)}")
+        print(f"card: reserved for {args.who} for {format_duration(args.duration)} {once_ended(pending)}; {pending_effect(pending)}")
     else:
         print(f"card: reserved for {args.who} until {clock_time(now + args.duration)}. "
               f"{effect_on(running, args.who)}")
@@ -122,11 +133,11 @@ def dry_reserve(folder, args, clock):
         return 0
     if blocked:
         raise refusal(blocked, args.who)
-    running = [job for job in state["jobs"] if job["state"] == "running"]
-    if args.after_current and running and running[0]["who"] != args.who:
-        job = running[0]
-        print(f"card: would reserve for {args.who} for {format_duration(args.duration)} once job {job['id']} "
-              f"({job['who']}) ends; it is left to run.")
+    running = cardshare.running_jobs(state)
+    pending = waited_for(running, args)
+    if pending:
+        print(f"card: would reserve for {args.who} for {format_duration(args.duration)} {once_ended(pending)}; "
+              f"{'it is' if len(pending) == 1 else 'they are'} left to run.")
     else:
         print(f"card: would reserve for {args.who} until {clock_time(now + args.duration)}. "
               f"{effect_on(running, args.who)}")
@@ -134,10 +145,11 @@ def dry_reserve(folder, args, clock):
 
 
 def effect_on(running, who):
-    """What a reservation for who does to the job running, in words."""
-    if not running:
-        return "Nothing is running."
-    job = running[0]
+    """What a reservation for who does to the jobs running, in words."""
+    return " ".join(_effect_on_one(job, who) for job in running) or "Nothing is running."
+
+
+def _effect_on_one(job, who):
     if job["stoppable"] and job["who"] != who:
         return (f"Job {job['id']} ({job['who']}) will be stopped and put back at the head of "
                 "the queue.")

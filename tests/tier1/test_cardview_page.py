@@ -240,7 +240,6 @@ def test_the_view_shows_each_jobs_name_with_its_number():
     assert "job 5 &quot;edit-video test&quot; (film) ended at 07:46Z" in html
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_every_job_that_shares_the_card_has_a_row():
     first = job(1, state="running", started=NOW - 60)
     second = {**job(2, who="voices", state="running", started=NOW - 30), "uses": ["flash"], "shares": "flash", "share_most": 7}

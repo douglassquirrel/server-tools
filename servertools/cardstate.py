@@ -8,12 +8,14 @@ import os
 import shlex
 from pathlib import Path
 
+from servertools import cardshare
 from servertools.cardbase import (
     KEEP_ENDED,
     RUN_CODES,
     CardError,
     clock_time,
     format_duration,
+    format_name_list,
     is_alive,
     parse_conf,
     run_setting,
@@ -27,8 +29,14 @@ PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
 
 def pending_words(reservation):
     """The words for a pending reservation's end: 'for ana for 15m once job 1 ends'."""
-    return (f"for {reservation['who']} for {format_duration(reservation['duration'])} "
-            f"once job {reservation['after_job']} ends")
+    jobs = after_jobs(reservation)
+    once = f"job {jobs[0]} ends" if len(jobs) == 1 else f"jobs {format_name_list([str(number) for number in jobs])} end"
+    return f"for {reservation['who']} for {format_duration(reservation['duration'])} once {once}"
+
+
+def after_jobs(reservation):
+    """The numbers of the jobs whose end a pending reservation waits for."""
+    return reservation.get("after_jobs") or [reservation["after_job"]]
 
 
 def active_reservation(state, now):
@@ -45,7 +53,8 @@ def active_reservation(state, now):
 
 def whose_turn(state, conf, now):
     """The number of the job that may start now, or None."""
-    if any(job["state"] == "running" for job in state["jobs"]):
+    running = cardshare.running_jobs(state)
+    if running and not cardshare.all_share(running):
         return None
     waiting = [job for job in state["jobs"] if job["state"] == "waiting"]
     reservation = active_reservation(state, now)
@@ -53,8 +62,23 @@ def whose_turn(state, conf, now):
         waiting = [job for job in waiting if job["who"] == reservation["who"]]
     for job in sorted(waiting, key=lambda job: turn_key(job, conf)):
         if held(state, conf, job, now) is None and kept_back(state, conf, job, now) is None:
-            return job["id"]
+            return job["id"] if not running or _why_not_beside(job, running, reservation) is None else None
     return None
+
+
+def _why_not_beside(job, running, reservation):
+    """Why a job may not start beside those running, in words; None when it may: all share one service, there is room, and no reservation waits for one of them to end."""
+    waited_for = reservation and (reservation.get("until") is None or any(other["who"] != reservation["who"] for other in running))
+    if waited_for or not cardshare.all_share([job, *running]):
+        return _running_words(running)
+    return cardshare.why_not_yet(job, running)
+
+
+def _running_words(running):
+    """The jobs that run, as the reason why another waits."""
+    if len(running) == 1:
+        return f"{label(running[0])} is running, since {clock_time(running[0]['started'])}"
+    return f"{format_name_list([label(job) for job in running])} are running, sharing {running[0].get('shares')}"
 
 
 def turn_key(job, conf):
@@ -256,9 +280,11 @@ def expire_reservation(state, now):
 
 
 def begin_pending_reservation(state, job_id, now):
-    """If a reservation is pending after this job, it begins now."""
+    """If a reservation is pending after this job, and none of the others that it waits for is still there, it begins now."""
     res = state.get("reservation")
-    if res and res.get("until") is None and res.get("after_job") == job_id:
+    if not res or res.get("until") is not None or job_id not in after_jobs(res):
+        return
+    if not any(job["id"] in after_jobs(res) for job in state["jobs"]):
         state["reservation"] = {"who": res["who"], "until": now + res["duration"]}
         state["reservation_since"] = now
 
@@ -369,12 +395,12 @@ def why_waiting(state, conf, job, now):
     holding = held(state, conf, job, now)
     if holding:
         return holding
-    running = [other for other in state["jobs"] if other["state"] == "running"]
-    if running:
-        other = running[0]
-        return (f"{label(other)} is running, "
-                f"since {clock_time(other['started'])}")
+    running = cardshare.running_jobs(state)
     reservation = active_reservation(state, now)
+    if running:
+        not_beside = _why_not_beside(job, running, reservation)
+        if not_beside:
+            return not_beside
     if reservation and reservation["who"] != job["who"]:
         if reservation.get("until") is None:
             return f"the card is reserved {pending_words(reservation)}"

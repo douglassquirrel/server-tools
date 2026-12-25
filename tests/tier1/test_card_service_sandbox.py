@@ -41,4 +41,4 @@ def test_the_unknown_setting_message_names_sandbox_too():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD + "COLOUR=red\n", "alpha")
     assert caught.value.message == ("card: service alpha: alpha.conf line 5: unknown setting 'COLOUR': a service file has START, STOP, "
-                                   "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX and ONLY_WHERE")
+                                   "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX, ONLY_WHERE and SHARE")

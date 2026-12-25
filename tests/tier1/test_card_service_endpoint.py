@@ -65,4 +65,4 @@ def test_refuses_an_empty_value(line):
 def test_an_unknown_setting_names_all_eleven():
     assert refusal(GOOD.replace("NEEDS=56G", "COLOUR=red")) == (
         129, ("card: service alpha: alpha.conf line 6: unknown setting 'COLOUR': a service file has START, STOP, "
-              "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX and ONLY_WHERE"))
+              "HEALTH, MAINTAINER, NEEDS, WAIT, ENDPOINT, MODEL, CONTEXT, SANDBOX, ONLY_WHERE and SHARE"))

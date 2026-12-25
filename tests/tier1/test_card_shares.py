@@ -5,7 +5,6 @@ from test_card_turns import CONF, NOW, job, state_of
 
 from servertools import cardidle, cardstate, cardwindow
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 RUNS = {"state": "running", "started": NOW - 60, "taken": NOW - 90}
 
 
@@ -30,7 +29,6 @@ def why(number, *jobs, conf=CONF, **state):
 
 # Who may start beside others
 
-@WAITS
 def test_a_sharer_starts_beside_jobs_that_share_the_same_service():
     assert turn(sharer(1, True), sharer(2)) == 2
     assert turn(sharer(1, True), sharer(2, True), sharer(3)) == 3
@@ -75,12 +73,10 @@ def test_nobody_joins_past_a_job_that_goes_first_and_cannot_share():
     assert turn(sharer(1, True), sharer(2, service="other"), sharer(3)) is None
 
 
-@WAITS
 def test_a_job_behind_one_that_cannot_share_does_not_hinder_it():
     assert turn(sharer(1, True), sharer(2, limit=60), one(3)) == 2
 
 
-@WAITS
 def test_a_job_that_may_not_start_itself_is_passed_over_as_before():
     held = {**CONF, "LONG_WINDOW": (0, 1)}
     assert cardwindow.held(state_of(one(2, limit=7200)), held, one(2, limit=7200), NOW) is not None
@@ -88,7 +84,6 @@ def test_a_job_that_may_not_start_itself_is_passed_over_as_before():
     assert turn(sharer(1, True), one(2, limit=60, give_way=900), sharer(3)) == 3
 
 
-@WAITS
 def test_marked_jobs_share_among_themselves_and_not_with_one_that_is_not_marked():
     assert turn(sharer(1, True, give_way=900), sharer(2, give_way=900)) == 2
     assert turn(sharer(1, True), sharer(2, give_way=900)) is None
@@ -101,7 +96,6 @@ def held_by(who, until=NOW + 600, **more):
     return {"reservation": {"who": who, "until": until, **more}}
 
 
-@WAITS
 def test_the_holder_of_a_reservation_may_share_with_itself():
     assert turn(sharer(1, True, who="ana"), sharer(2, who="ana"), **held_by("ana")) == 2
 
@@ -112,7 +106,6 @@ def test_nobody_joins_while_a_reservation_waits_for_anothers_job_to_end():
     assert turn(sharer(1, True), sharer(2, who="ana"), **held_by("ana", until=None, after_job=1, duration=600)) is None
 
 
-@WAITS
 def test_a_reservation_after_the_jobs_that_run_begins_when_the_last_of_them_has_ended():
     state = {**state_of(sharer(1, True), sharer(2, True)), **held_by("ana", until=None, after_job=1, after_jobs=[1, 2], duration=600)}
     cardstate.record_end(state, state["jobs"][0], NOW, "ended", 0)
@@ -121,7 +114,6 @@ def test_a_reservation_after_the_jobs_that_run_begins_when_the_last_of_them_has_
     assert state["reservation"] == {"who": "ana", "until": NOW + 605}
 
 
-@WAITS
 def test_the_words_for_such_a_reservation_name_all_the_jobs():
     waits = {"who": "ana", "until": None, "after_job": 1, "after_jobs": [1, 2, 4], "duration": 600}
     assert cardstate.pending_words(waits) == "for ana for 10m once jobs 1, 2 and 4 end"
@@ -130,7 +122,6 @@ def test_the_words_for_such_a_reservation_name_all_the_jobs():
 
 # Why a job waits
 
-@WAITS
 def test_the_new_reasons_in_words():
     assert why(3, sharer(1, True, most=2), sharer(2, True, most=2), sharer(3, most=2)) == "flash is shared by 2 jobs, the most that its file allows (SHARE=2)"
     assert why(2, sharer(1, True, most=1), sharer(2, most=1)) == "flash is shared by 1 job, the most that its file allows (SHARE=1)"
@@ -155,22 +146,18 @@ def long(number, **more):
     return sharer(number, True, limit=7200, stoppable=True, **more)
 
 
-@WAITS
 def test_nobody_gives_way_to_a_short_job_that_can_join_as_it_is():
     assert giving(long(1), sharer(2, limit=60)) == {}
 
 
-@WAITS
 def test_nobody_gives_way_to_a_short_job_that_can_join_once_the_service_is_ready():
     assert giving(long(1, preparing=True), sharer(2, limit=60)) == {}
 
 
-@WAITS
 def test_one_gives_way_when_one_place_is_enough():
     assert giving(long(1, most=2), long(2, most=2), sharer(3, most=2, limit=60)) == {2: 3}
 
 
-@WAITS
 def test_all_give_way_to_a_short_job_that_needs_the_card_alone():
     assert giving(long(1), long(2), one(3, limit=60)) == {1: 3, 2: 3}
 
@@ -181,7 +168,6 @@ def test_nobody_gives_way_when_one_that_cannot_be_stopped_keeps_the_card_all_the
 
 # A job that is idle
 
-@WAITS
 def test_an_idle_sharer_ends_only_for_a_job_that_could_then_start():
     jobs = [sharer(1, True, most=2), sharer(2, True, most=2), sharer(3, most=2)]
     assert cardidle.waits_behind(state_of(*jobs), CONF, jobs[0], NOW) == 3

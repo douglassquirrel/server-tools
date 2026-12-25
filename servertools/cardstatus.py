@@ -5,6 +5,7 @@ import sys
 import time
 from pathlib import Path
 
+from servertools import cardshare
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardservices import services_part
 from servertools.cardstate import (
@@ -32,6 +33,8 @@ def with_short(out, conf):
     out["short"] = conf["SHORT"]
     if out["running"]:
         out["running"] = dict(out["running"], short=not is_long(out["running"], conf))
+    if "running_beside" in out:
+        out["running_beside"] = [dict(job, short=not is_long(job, conf)) for job in out["running_beside"]]
     out["waiting"] = [dict(job, short=not is_long(job, conf)) for job in out["waiting"]]
 
 
@@ -105,7 +108,7 @@ def command_status(folder, args, clock):
     now = clock.now()
     state = looking(folder, now)
     held = active_reservation(state, now)
-    running = [job for job in state["jobs"] if job["state"] == "running"]
+    running = cardshare.running_jobs(state)
     waiting = sorted((job for job in state["jobs"] if job["state"] == "waiting"),
                      key=lambda job: turn_key(job, folder.conf))
     has_services = bool(folder.conf.get("SERVICES"))
@@ -116,6 +119,8 @@ def command_status(folder, args, clock):
                "reservations_waiting": [{"who": entry["who"], "duration": entry["duration"]}
                                         for entry in state["reserve_queue"]],
                "memory": memory_now(folder.conf), "stop_after": state.get("stop_after")}
+        if len(running) > 1:
+            out["running_beside"] = running[1:]
         if inst is not None:
             out["installed"] = inst
         if "LONG_WINDOW" in folder.conf:
@@ -149,11 +154,10 @@ def command_status(folder, args, clock):
     window = window_line(state, folder.conf, now)
     if window:
         print(window)
-    if running:
-        job = running[0]
+    for job in running:
         print(f"Running: {label(job)} since {clock_time(job['started'])}, "
               f"{job_line(job)}")
-    else:
+    if not running:
         print("Running: nothing.")
     print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
     for job in waiting:

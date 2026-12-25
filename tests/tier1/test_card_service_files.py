@@ -38,7 +38,6 @@ def test_refuses_a_file_without_one_of_the_four(key):
         129, f"card: service alpha: alpha.conf has no {key}: a service file needs START, STOP, HEALTH and MAINTAINER")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_refuses_an_unknown_key_naming_its_line():
     with pytest.raises(card.CardError) as caught:
         card.parse_service(GOOD.replace("NEEDS=56G", "COLOUR=red"), "alpha")

@@ -110,8 +110,10 @@ def format_reservation(reservation):
     if until is not None:
         return f"Held: for {who} until {cardbase.clock_time(until)}."
     duration = reservation.get("duration", 0)
-    after_job = reservation.get("after_job")
+    after_job, several = reservation.get("after_job"), reservation.get("after_jobs")
     dur_str = cardbase.format_duration(duration)
+    if several:
+        return f"Held: for {who} for {dur_str}, from when jobs {cardbase.format_name_list([str(number) for number in several])} end."
     if after_job:
         return f"Held: for {who} for {dur_str}, from when job {after_job} ends."
     return f"Held: for {who} for {dur_str}."
@@ -138,12 +140,13 @@ def format_waiting(waiting):
 
 
 def show_picture(status):
-    """Print the three lines of the picture."""
+    """Print the lines of the picture: who holds the card, each job that runs, those that wait."""
     res = status.get("reservation")
     run = status.get("running")
     wait = status.get("waiting", [])
     print(format_reservation(res))
-    print(format_running(run))
+    for job in [run, *status.get("running_beside", [])]:
+        print(format_running(job))
     print(format_waiting(wait))
 
 

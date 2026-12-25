@@ -2,6 +2,8 @@
 
 import time
 
+from servertools.cardbase import format_name_list
+
 
 def hm(seconds):
     """Seconds as hours and minutes, 25h07m; a part of a minute is left out."""
@@ -93,7 +95,8 @@ def _job_notes(report):
     notes = []
     running = report["running"]
     if running:
-        notes.append(f"Job {running['id']} ({running['who']}) is running: counted to now.")
+        names = [f"{job['id']} ({job['who']})" for job in (running, *report.get("running_beside", []))]
+        notes.append(f"Job {names[0]} is running: counted to now." if len(names) == 1 else f"Jobs {format_name_list(names)} are running: counted to now.")
 
     for job in report["unended"]:
         notes.append(

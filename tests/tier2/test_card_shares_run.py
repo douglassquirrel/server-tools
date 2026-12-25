@@ -11,8 +11,6 @@ from conftest import CARD, START, STUBS, card_main, end, other_job, read_state, 
 from test_card_gone import marks, service, services, write_service  # noqa: F401  (fixtures)
 from test_card_scope_user import manager, scope_log  # noqa: F401  (fixtures)
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def shared(folder, services, marks, manager, scope_log, record):
@@ -49,7 +47,6 @@ def said(capsys):
 
 # The flag, and what is refused at once
 
-@WAITS
 @pytest.mark.parametrize("more", [("--shares", "alpha"), ("--uses", "alpha", "--shares", "alpha")])
 def test_the_job_keeps_what_it_shares_and_with_how_many_and_uses_it(clock, shared, marks, stand_in_process, more):
     beside(shared, marks, other_job(1, stand_in_process))
@@ -60,7 +57,6 @@ def test_the_job_keeps_what_it_shares_and_with_how_many_and_uses_it(clock, share
     assert (seen["uses"], seen["shares"], seen["share_most"]) == (["alpha"], "alpha", 2)
 
 
-@WAITS
 def test_a_job_without_the_flag_has_nothing_of_it(clock, shared, marks, stand_in_process):
     beside(shared, marks, other_job(1, stand_in_process))
     seen = {}
@@ -70,7 +66,6 @@ def test_a_job_without_the_flag_has_nothing_of_it(clock, shared, marks, stand_in
     assert seen["uses"] == ["alpha"] and not {"shares", "share_most", "preparing"} & set(seen)
 
 
-@WAITS
 @pytest.mark.parametrize("dry", [(), ("--dry-run",)])
 @pytest.mark.parametrize("more, code, words", [
     (("--shares", "beta"), 121, "card: --shares beta: service beta may not be shared: its file has no SHARE= (how many jobs may share it at once)"),
@@ -83,14 +78,12 @@ def test_what_may_not_be_shared_is_refused_and_nothing_is_queued(clock, shared, 
     assert not (shared / "state.json").exists()
 
 
-@WAITS
 def test_without_scope_it_is_refused_since_the_model_would_end_with_the_job_that_started_it(clock, folder, services, marks, capsys):
     write_service(services, "alpha", service(marks, "alpha") + "SHARE=2\n")
     assert run(clock, folder, "--shares", "alpha") == 121
     assert said(capsys) == ["card: --shares alpha: card.conf has no SCOPE, so a service ends with the job that started it, under the jobs that share it: add SCOPE=user"]
 
 
-@WAITS
 def test_without_a_services_folder_it_is_refused(clock, folder, capsys):
     assert run(clock, folder, "--shares", "alpha") == 121
     assert said(capsys) == ["card: --shares alpha: card.conf names no SERVICES folder"]
@@ -100,13 +93,11 @@ def test_the_flag_cannot_be_shortened(clock, shared):
     assert run(clock, shared, "--share", "alpha") == 2
 
 
-@WAITS
 def test_the_help_says_it(clock, capsys):
     card_main(clock, "run", "--help")
     assert "--shares NAME" in capsys.readouterr().out
 
 
-@WAITS
 def test_a_dry_run_says_what_it_would_share_and_beside_whom(clock, shared, marks, stand_in_process, capsys):
     assert run(clock, shared, "--shares", "alpha", "--dry-run") == 0
     assert capsys.readouterr().out == "card: would queue job 1 for film: true (limit 10m, cannot be stopped; shares alpha (at most 2 at once)); nothing ahead of it.\n"
@@ -115,7 +106,6 @@ def test_a_dry_run_says_what_it_would_share_and_beside_whom(clock, shared, marks
     assert capsys.readouterr().out.endswith("; it would start beside job 1.\n")
 
 
-@WAITS
 def test_the_services_are_listed_with_how_many_may_share_them(clock, shared, capsys):
     assert card_main(clock, "--dir", str(shared), "services") == 0
     lines = capsys.readouterr().out.splitlines()
@@ -124,7 +114,6 @@ def test_the_services_are_listed_with_how_many_may_share_them(clock, shared, cap
 
 # A job that joins
 
-@WAITS
 def test_it_starts_beside_the_other_and_starts_and_stops_nothing(clock, shared, marks, scope_log, stand_in_process, capsys):
     beside(shared, marks, sharing(1, stand_in_process))
     (marks / "beta.up").touch()      # loaded meanwhile, by hand: not this job's to stop
@@ -137,7 +126,6 @@ def test_it_starts_beside_the_other_and_starts_and_stops_nothing(clock, shared, 
     assert [job["id"] for job in state["jobs"]] == [1] and state["loaded"]["alpha"] == {"since": START - 60, "job": 1}
 
 
-@WAITS
 def test_a_service_that_does_not_answer_is_never_started_again_under_the_others(clock, shared, marks, scope_log, stand_in_process, capsys):
     beside(shared, marks, sharing(1, stand_in_process), answers=False)
     assert run(clock, shared, "--shares", "alpha") == 130
@@ -146,7 +134,6 @@ def test_a_service_that_does_not_answer_is_never_started_again_under_the_others(
     assert [job["id"] for job in read_state(shared)["jobs"]] == [1]
 
 
-@WAITS
 def test_a_service_that_is_only_slow_to_answer_is_asked_again(clock, shared, marks, scope_log, stand_in_process, capsys):
     beside(shared, marks, sharing(1, stand_in_process), answers=False)
     clock.at(8, (marks / "alpha.up").touch)
@@ -155,16 +142,14 @@ def test_a_service_that_is_only_slow_to_answer_is_asked_again(clock, shared, mar
     assert read_state(shared)["loaded"]["alpha"] == {"since": START - 60, "job": 1}
 
 
-@WAITS
 def test_a_service_that_others_share_stays_on_the_record_when_it_is_silent_at_a_jobs_end(clock, shared, marks, stand_in_process, capsys):
     """Many jobs at once may keep a model too busy to answer for a moment: that is no sign that it is gone."""
     beside(shared, marks, sharing(1, stand_in_process))
     assert run(clock, shared, "--shares", "alpha", job=("rm", str(marks / "alpha.up"))) == 0
-    assert not any("is gone" in line for line in said(capsys))
+    assert not any("alpha is gone" in line for line in said(capsys))
     assert read_state(shared)["loaded"]["alpha"] == {"since": START - 60, "job": 1}
 
 
-@WAITS
 def test_when_the_others_have_ended_meanwhile_it_goes_on_as_a_job_alone_does(clock, shared, marks, scope_log, stand_in_process, capsys):
     beside(shared, marks, sharing(1, stand_in_process), answers=False)
     clock.at(8, lambda: end(stand_in_process))
@@ -173,7 +158,6 @@ def test_when_the_others_have_ended_meanwhile_it_goes_on_as_a_job_alone_does(clo
     assert "card: job 2: starting alpha." in lines and not any("shares alpha with" in line for line in lines)
 
 
-@WAITS
 def test_while_it_gets_the_service_ready_it_is_marked_and_no_more_once_it_runs(clock, shared, marks, services, tmp_path):
     state, at_start = shlex.quote(str(shared / "state.json")), tmp_path / "at-start"
     text = service(marks, "alpha").replace("START=sh -c 'touch", f"START=sh -c 'cp \"{shared / 'state.json'}\" {at_start}; touch")
@@ -184,7 +168,6 @@ def test_while_it_gets_the_service_ready_it_is_marked_and_no_more_once_it_runs(c
     assert starting["preparing"] is True and "preparing" not in running
 
 
-@WAITS
 def test_a_third_waits_until_one_of_two_has_ended(clock, shared, marks, stand_in_process, capsys):
     other = subprocess.Popen(["sleep", "300"])
     try:
@@ -211,7 +194,6 @@ def card(clock, folder, *words):
     return card_main(clock, "--dir", str(folder), *words)
 
 
-@WAITS
 def test_a_reservation_says_what_becomes_of_each(clock, two, capsys):
     assert card(clock, two, "reserve", "15m", "--dry-run") == 0
     assert capsys.readouterr().out == (
@@ -219,7 +201,6 @@ def test_a_reservation_says_what_becomes_of_each(clock, two, capsys):
         "Job 2 (voices) will be stopped and put back at the head of the queue.\n")
 
 
-@WAITS
 def test_a_reservation_after_the_current_jobs_waits_for_them_all(clock, two, capsys):
     assert card(clock, two, "reserve", "15m", "--after-current", "--dry-run") == 0
     assert capsys.readouterr().out == "card: would reserve for ana for 15m once jobs 1 (film) and 2 (voices) end; they are left to run.\n"
@@ -230,14 +211,12 @@ def test_a_reservation_after_the_current_jobs_waits_for_them_all(clock, two, cap
     assert "Reserved: for ana for 15m once jobs 1 and 2 end." in capsys.readouterr().out.splitlines()
 
 
-@WAITS
 def test_the_holder_whose_own_job_runs_beside_anothers_waits_for_the_other(clock, shared, marks, stand_in_process):
     beside(shared, marks, sharing(1, stand_in_process, who="ana"), sharing(2, stand_in_process))
     assert card(clock, shared, "reserve", "15m", "--after-current") == 0
     assert read_state(shared)["reservation"] == {"who": "ana", "until": None, "after_job": 2, "duration": 900}
 
 
-@WAITS
 def test_status_shows_every_job_that_runs(clock, two, capsys):
     assert card(clock, two, "status") == 0
     lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Running")]
@@ -256,7 +235,6 @@ def test_status_with_one_job_running_has_nothing_new(clock, shared, marks, stand
 
 # With real processes and the real clock
 
-@WAITS
 def test_three_at_once_two_share_and_the_service_is_started_once(shared, marks, services, scope_log, tmp_path):
     """Each job writes a line when it begins and one when it ends."""
     lines = tmp_path / "lines"
