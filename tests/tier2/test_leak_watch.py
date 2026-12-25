@@ -184,6 +184,24 @@ def test_the_way_up_from_a_link_on_the_drive_is_where_it_really_leads(watched, c
     assert said(capfd)[0][0] == "leak-check: NOT OK: /data/work/x: on a disk"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name", ["way/../x", "/mnt/client/c07/way/../x"])
+@pytest.mark.parametrize("call", ['mkdirat(AT_FDCWD</mnt/client/c07>, "{}", 0777) = 0', 'renameat2(AT_FDCWD</mnt/client/c07>, "a", AT_FDCWD</mnt/client/c07>, "{}", RENAME_NOREPLACE) = 0'])
+def test_a_link_in_the_middle_of_a_name_is_followed_though_strace_names_the_folder(watched, capfd, call, name):
+    (watched.root / "data/work/deep").mkdir()
+    os.symlink(watched.root / "data/work/deep", watched.root / "mnt/client/c07/way")
+    watched.trace(more=f"9 {call.format(name)}\n")
+    assert watch() == 1
+    assert said(capfd)[0][0] == "leak-check: NOT OK: /data/work/x: on a disk"
+
+
+def test_a_real_folder_in_the_middle_of_a_name_stays_on_the_drive(watched, capfd):
+    (watched.root / "mnt/client/c07/sub").mkdir()
+    watched.trace(more='9 mkdirat(AT_FDCWD</mnt/client/c07>, "sub/../x", 0777) = 0\n')
+    assert watch() == 0
+    assert said(capfd)[0] == ["leak-check: watch passed: all 1 paths that the command wrote are in /mnt/client/c07"]
+
+
 def test_the_way_up_in_a_sandbox_is_not_taken_for_the_drive(watched, capfd):
     watched.trace(more='9 unshare(CLONE_NEWNS) = 0\n9 mkdir("/mnt/client/c07/../x", 0777) = 0\n')
     assert watch() == 3
