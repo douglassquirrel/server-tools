@@ -14,13 +14,26 @@ from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import active_reservation, looking
 
 
-def command_free(folder, args, clock):
-    """card free [--dry-run] [--reserve DURATION] [--who NAME]: refuse while a job runs or waits or the card is reserved; else stop every loaded service and say so."""
+def _refuse_wrong_use(folder, args):
+    """Refuse --who without --reserve, and a card.conf that names no services."""
     if args.who and not args.reserve:
         raise CardError("card: free: --who needs --reserve: it names who the card is reserved for.", 2)
     if "SERVICES" not in folder.conf:
         raise CardError("card: card.conf has no SERVICES folder, so card knows no service and cannot free the card: add a SERVICES line.", 121)
 
+
+def _dry_free(folder, args, names, faulty):
+    """What a real run would do; a CardError if it would not free the card, as something loaded cannot be stopped."""
+    if faulty:
+        if names:
+            _say_dry_run(argparse.Namespace(reserve=None), folder, names)
+        raise CardError(f"card: {'; '.join(faulty)}: the card would not be free", 130)
+    return _say_dry_run(args, folder, names)
+
+
+def command_free(folder, args, clock):
+    """card free [--dry-run] [--reserve DURATION] [--who NAME]: refuse while a job runs or waits or the card is reserved; else stop every loaded service and say so."""
+    _refuse_wrong_use(folder, args)
     state = looking(folder, clock.now())
     _refuse_if_busy(state, clock)
 
@@ -28,11 +41,7 @@ def command_free(folder, args, clock):
     names = [name for name, _ in services]
 
     if args.dry_run:
-        if faulty:
-            if names:
-                _say_dry_run(argparse.Namespace(reserve=None), folder, names)
-            raise CardError(f"card: {'; '.join(faulty)}: the card would not be free", 130)
-        return _say_dry_run(args, folder, names)
+        return _dry_free(folder, args, names, faulty)
 
     if not names and not faulty:
         print("card: nothing is loaded: the card is free.")
