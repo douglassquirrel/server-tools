@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for git, for server-card install's tests; it reads no repository. Called as git -C DIR VERB ...; records
 # each call's arguments, each ended by a NUL and the call by a record separator (octal 036), in $AFTER_TEST_GIT_LOG.
 #   rev-parse --show-prefix: prints $AFTER_TEST_GIT_PREFIX (empty unless set: the top of a checkout).

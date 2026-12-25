@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for systemctl, for server-boot's tests only (on PATH only there). Each call goes to $BOOT_TEST_DIR/calls, a line each. `show` prints the file
 # show.UNIT, or systemd's answer for a unit that does not run. start, restart and `enable --now` put the file after-start in its place, stop and
 # `disable --now` the file after-stop. For a .mount unit `show` prints show.UNIT, or ActiveState=active. With VERB.code there, that verb says VERB.err on stderr and exits with that code, having done nothing.

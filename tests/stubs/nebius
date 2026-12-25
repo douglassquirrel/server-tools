@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for Nebius's command-line tool, for ning-server's tests; it never reaches Nebius.
 # Every call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/nebius.N (N counts the calls).
 # Beside it, nebius.N.files says what the folder of the -c config file held at the time of the call: the folder's

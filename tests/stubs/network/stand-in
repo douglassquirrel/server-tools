@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for the programs of server-setup network (ip, networkctl, nmcli, systemctl: each a link to this file, on PATH only in those
 # tests). Each call's arguments go to $NETWORK_TEST_DIR/NAME.calls, a line a call. `ip` answers from ip.addr, ip.route and ip.route6, and
 # `ip link set dev X down` takes X down under $NETWORK_TEST_DIR/root (its addresses and routes go too) unless ip.stuck is there. The others

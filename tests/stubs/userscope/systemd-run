@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for systemd-run, for card's SCOPE=user tests (tests/tier2/test_card_scope_user.py), on PATH only there.
 # Records each call: first the line XDG_RUNTIME_DIR=VALUE (what the caller's environment holds), then each argument, each ended by a NUL, and the call by
 # a record separator (octal 036), in $CARD_TEST_SYSTEMD_RUN_LOG; then runs what follows its "--", as systemd-run --user --scope does, with that command's exit.

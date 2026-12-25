@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for /usr/bin/rsync in after-job's tests, which copy for real: the server's disk is a folder here. It takes
 # copyhome's arguments (OPTIONS... -e SSH USER@HOST:QUOTED_PATH LOCAL/) and runs, through the stand-in ssh (so every
 # call is recorded, and a lost connection is made as the stand-in ssh makes it), the Mac's own rsync on this machine:

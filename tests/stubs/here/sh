@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for the server's own sh, for server-job --here's tests: it is on PATH only in those tests (its folder,
 # tests/stubs/here, put first), so nothing else is given it. Records each call's arguments, each ended by a NUL and the
 # call by a record separator (octal 036), in $HERE_TEST_SH_LOG. Answers as the stand-in ssh does from a folder: call N

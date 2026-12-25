@@ -1,3 +1,3 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for journalctl, for the monthly look: prints $LOOK_TEST_LOG as the kernel's log.
 printf '%s' "$LOOK_TEST_LOG"

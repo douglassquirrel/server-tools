@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for macOS's caffeinate: writes its arguments, one to a line, to $AFTER_TEST_CAFFEINATE,
 # and exits at once.
 printf '%s\n' "$@" > "$AFTER_TEST_CAFFEINATE"

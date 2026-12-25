@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in ubuntu-drivers for the driver read's list line (tests/tier2/test_server_driver_list_failed.py). It always warns on stderr, as the real
 # one does for a user who is not root. With DRIVERS_LIST_EXIT unset or 0 it prints one invented driver and exits 0; otherwise it prints nothing on
 # stdout, a second, invented line on stderr, and exits with that code. It reads nothing and writes nothing.

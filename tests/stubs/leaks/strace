@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for strace, on PATH only in leak-check's tests: puts its arguments in $LEAK_TEST_DIR/strace.args, a line each, writes $LEAK_TEST_DIR/trace to the file after -o, runs the command after --,
 # and ends as it does. With $LEAK_TEST_DIR/strace.err it says that and ends with 1, having written no trace.
 d=$LEAK_TEST_DIR

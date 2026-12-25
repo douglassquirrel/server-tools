@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for useradd, groupadd, usermod and visudo (linked under those names), for server-setup service-account's tests
 # (tests/tier2/test_server_service_account.py), on PATH only there. Records `NAME ARGUMENTS` in $ACCOUNT_TEST_LOG, changes nothing, gives 0;
 # or says "it said no" and gives 1 when $ACCOUNT_TEST_FAIL is its name. visudo also copies the file it is asked to check (the argument after -f)

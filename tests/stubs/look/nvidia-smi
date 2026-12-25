@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for nvidia-smi, for the monthly look: prints $LOOK_TEST_CARD; with none it fails and prints nothing, as a broken card does.
 printf '%s' "$LOOK_TEST_CARD"
 [ -n "$LOOK_TEST_CARD" ] || exit 9

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for a service's START, STOP or HEALTH that leaves a process behind, for card's tests (Miao task 46):
 #   with-child PIDFILE hang|return
 # starts a child that sleeps for five minutes, writes its own process id and the child's to PIDFILE ("SELF CHILD"),

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for ssh-keyscan, for aws-server's tests; it connects to nothing.
 # Each call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/ssh-keyscan.N. The Kth call
 # prints $AWS_SERVER_TEST_DIR/answers/ssh-keyscan.K.out (past the last one written, the last repeats; none, nothing).

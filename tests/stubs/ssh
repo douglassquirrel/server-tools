@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for ssh. Records every call in $AFTER_TEST_SSH_LOG: each argument ended by a NUL, each
 # call ended by a record separator (octal 036). While $AFTER_TEST_SSH_FAILS holds a number above
 # 0 it counts it down and fails as a lost connection does (exit 255); with $AFTER_TEST_SSH_FAIL_IF

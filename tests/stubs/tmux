@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for tmux: only "has-session -t =NAME", true while the file $AFTER_TEST_TMUX/NAME exists.
 # With $AFTER_TEST_TMUX_EXIT set, exits with that instead, as a broken tmux would.
 [ -n "$AFTER_TEST_TMUX_EXIT" ] && exit "$AFTER_TEST_TMUX_EXIT"

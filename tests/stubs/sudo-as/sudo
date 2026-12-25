@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for sudo, for the tests of --run-as in server-run and server-copy (tests/tier2/test_server_run_as_*.py), on PATH only there. Records its arguments,
 # each ended by a NUL and the call by a record separator (octal 036), in $RUNAS_TEST_SUDO_LOG; then, as `sudo -n -u USER -- COMMAND...` does, runs the command
 # (here as the user running the test: no user is changed). With $RUNAS_TEST_SUDO_REFUSES set it prints sudo's own words and exits 1, as a rule that lacks the user does.

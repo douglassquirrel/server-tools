@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for systemctl, for card's SANDBOX tests (tests/tier2/test_card_sandbox.py), on PATH only there. Appends "systemctl ARGS" to
 # $CARD_TEST_ORDER_LOG (where the test services' STOP also write, so that the order of the two shows). With $CARD_TEST_SYSTEMCTL_CODE set,
 # says what systemd says of a unit that is not there and exits with that code, having done nothing.

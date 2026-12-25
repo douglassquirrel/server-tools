@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for the programs of server-setup read-only (update-grub, chroot, mount, umount: each a link to this file, on PATH only in those tests). The machine
 # is the folder $READONLY_TEST_DIR/root. Each call goes to $READONLY_TEST_DIR/calls, a line each, with the machine's folder left out of it. With NAME.code there,
 # the program says NAME.err on stderr and exits with that code, having done nothing.

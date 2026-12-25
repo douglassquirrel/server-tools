@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for loginctl, for card's linger tests (tests/tier2/test_card_linger.py), on PATH with the SCOPE tests' systemd-run only.
 # Records each call's arguments, each ended by a NUL and the call by a record separator (octal 036), in $CARD_TEST_LOGINCTL_LOG
 # (nowhere if it is not set). With no $CARD_TEST_LINGER_FILE set, `show-user UID --property=Linger --value` says yes. With it set,

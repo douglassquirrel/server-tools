@@ -1,3 +1,3 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for lsblk, on PATH only in cleanroom's tests: it says what $CLEANROOM_TEST_DIR/lsblk.json holds, whatever it is asked.
 cat "$CLEANROOM_TEST_DIR/lsblk.json"

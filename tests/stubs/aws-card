@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for the server's card, for aws-server's tests, reached through the stand-in ssh: writes its arguments, each
 # ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/card, prints answers/card.out and exits with answers/card.exit (default 0).
 d="$AWS_SERVER_TEST_DIR"

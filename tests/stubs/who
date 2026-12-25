@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for who: prints $AFTER_TEST_WHO's lines, if that file exists (nobody, if not).
 [ -e "$AFTER_TEST_WHO" ] && cat "$AFTER_TEST_WHO"
 exit 0

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for a project's stop command: says so, adds a line to $AFTER_TEST_STOPPED with its
 # arguments, and exits with $AFTER_TEST_STOP_EXIT (default 0).
 echo "stopping the server"

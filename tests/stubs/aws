@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for the AWS command-line tool, for aws-server's tests; it never reaches AWS.
 # Every call's arguments are written, each ended by a NUL, to $AWS_SERVER_TEST_DIR/calls/aws.N (N counts the calls).
 # The answer to the Kth call of a verb (aws ec2 VERB ...) is $AWS_SERVER_TEST_DIR/answers/VERB.K.exit (the exit code),

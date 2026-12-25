@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for systemd-run, for card's SANDBOX tests (tests/tier2/test_card_sandbox.py), on PATH only there. Records each call's arguments,
 # each ended by a NUL and the call by a record separator (octal 036), in $CARD_TEST_SYSTEMD_RUN_LOG; then runs what follows its "--", as a
 # transient oneshot unit with RemainAfterExit does, and gives that command's exit.

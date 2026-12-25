@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for a job's idle check (card run --idle-check). Appends its arguments, each ended by a NUL and the call by a
 # record separator (octal 036), to the file named by CARD_TEST_IDLE_CALLS. Exits with the number in the file named by
 # CARD_TEST_IDLE (1, not idle, when there is none); when that file says hang, it sleeps for 30 seconds instead.

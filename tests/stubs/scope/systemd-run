@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for systemd-run, for card's SCOPE tests (tests/tier2/test_card_service_scope.py), on PATH only there.
 # Records each call's arguments, each ended by a NUL and the call by a record separator (octal 036), in
 # $CARD_TEST_SYSTEMD_RUN_LOG; then runs what follows its "--", as systemd-run --scope does, with that command's exit.

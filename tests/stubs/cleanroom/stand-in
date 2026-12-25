@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for cryptsetup, mount, umount and systemctl (each a link to this file, on PATH only in cleanroom's tests). The machine is the folder $CLEANROOM_TEST_DIR/root. Each call goes
 # to $CLEANROOM_TEST_DIR/calls, a line each, with the machine's folder left out of it. A call that begins as a line of $CLEANROOM_TEST_DIR/fails does nothing, says "for the test" and exits 1;
 # as the line in $CLEANROOM_TEST_DIR/fails-once, only the first time.

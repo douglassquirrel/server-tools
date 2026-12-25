@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for a job that will not stop when asked: ignores SIGTERM, writes the file named by
 # CARD_TEST_READY once it does, then waits until it is killed.
 trap '' TERM

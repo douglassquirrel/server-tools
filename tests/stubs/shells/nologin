@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for a login shell that does not sign in (/usr/sbin/nologin), for tests/tier2/test_card_service_shell.py: says so and ends, as the real one does.
 echo "This account is currently not available." >&2
 exit 1

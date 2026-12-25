@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for sudo, for server-job --here's tests (on PATH only there, as the stand-in sh beside it). Records each
 # call's arguments as the stand-in sh does, in $HERE_TEST_SUDO_LOG. With $HERE_TEST_SUDO_PASSWORD set it refuses as
 # sudo -n does when a password is needed (its words, exit 1); otherwise it drops its own -n and runs the rest, found on

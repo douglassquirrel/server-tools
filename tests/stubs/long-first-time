@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash --posix
 # Stand-in for a job that can be started again: the first time it writes the file named by
 # CARD_TEST_MARK and runs until stopped; once that file exists, it ends at once with exit 0.
 if [ -e "$CARD_TEST_MARK" ]; then exit 0; fi
