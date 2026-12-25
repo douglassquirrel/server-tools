@@ -1,8 +1,8 @@
 """Tier 2: server-setup freeze against an invented server (Miao task 74d; Settled 112; PLAN.md "server-setup: the offline
 kit"): a record, read only, of the system, the card and driver, every Debian package, every Python environment under the
 server's projects folder and the model files under each --models path, written on the Mac. The stand-in ssh answers
-from a folder (AFTER_TEST_SSH_ANSWERS). FREEZE is the server's side, proved on a test machine and read on a real server
-(13 December 2026); the answers below are invented in the shape it gave there."""
+from a folder (AFTER_TEST_SSH_ANSWERS); the answers below are invented, in the shape that a real server gave. The read itself is run in
+test_server_freeze_read.py."""
 import shlex
 
 import pytest
@@ -19,40 +19,6 @@ def answers(site, tmp_path, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_SSH_ANSWERS", str(folder))
     return Answers(folder)
 
-
-FREEZE = r"""projects=$1
-sums=$2
-shift 2
-echo "@@system@@"
-grep '^PRETTY_NAME=' /etc/os-release | cut -d= -f2- | tr -d '"'
-uname -r
-echo "@@card@@"
-nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>/dev/null || true
-echo "@@debian@@"
-dpkg-query -W -f '${Package}\t${Version}\n'
-find "$projects" -maxdepth 6 -name pyvenv.cfg 2>/dev/null | sort | while read -r cfg; do
-  env=$(dirname "$cfg")
-  echo "@@env@@ $env"
-  "$env/bin/python" -I - <<'PY' 2>/dev/null || echo "@@unreadable@@"
-import importlib.metadata as metadata
-names = sorted((d.metadata.get("Name") or "?", d.version) for d in metadata.distributions())
-for name, version in names:
-    print(f"{name}=={version}")
-PY
-done
-echo "@@models@@"
-for top in "$@"; do
-  if [ ! -e "$top" ]; then echo "@@missing@@ $top"; continue; fi
-  find -L "$top" -type f 2>/dev/null | sort | while read -r file; do
-    if [ "$sums" = yes ]; then
-      printf '%s\t%s\t%s\t%s\n' "$(stat -L -c %s "$file")" "$(stat -L -c %Y "$file")" "$(sha256sum "$file" | cut -d' ' -f1)" "$file"
-    else
-      printf '%s\t%s\t-\t%s\n' "$(stat -L -c %s "$file")" "$(stat -L -c %Y "$file")" "$file"
-    fi
-  done
-done
-echo "@@end@@"
-"""
 
 NOW = 1_797_165_000.0   # 2026-12-13T12:30:00Z
 ANSWER = ("@@system@@\nUbuntu 26.04.1 LTS\n7.0.0-1021-aws\n@@card@@\nNVIDIA Example Card, 595.112.07, 97887 MiB\n"
@@ -95,8 +61,7 @@ def command(site):
     return call[-1]
 
 
-def test_the_read_is_the_one_proved_on_the_test_machine():
-    assert serverfreeze.FREEZE == FREEZE
+def test_the_time_limits():
     assert (serverfreeze.TIME_LIMIT, serverfreeze.SUMS_TIME_LIMIT) == (600, 6 * 3600)
 
 
@@ -132,7 +97,7 @@ def test_freeze_reads_once_and_writes_both_records_and_says_what(site, answers, 
         "MiB; 2 Debian packages; 3 Python environments (3 packages; 1 could not be read)",
         f"freeze: written {models}: 2 model files, 4.5 GB, without checksums")
     assert err == said("freeze: /data/nowhere is not on gex: nothing was recorded for it")
-    assert answers.sent(1) == FREEZE
+    assert answers.sent(1) == serverfreeze.FREEZE
     assert command(site) == "sh -s " + shlex.join([str(site.server / PROJECTS), "no", "/data/hf", "/data/nowhere"])
 
 
