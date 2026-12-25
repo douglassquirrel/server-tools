@@ -104,11 +104,9 @@ def _stop_at_a_hold(args, projects, clock):
     except CardError as e:
         _not_told(args, projects, clock, str(e).removeprefix("card: "))
         return
-
     holds = standing(state, clock.now())
     if not holds:
         return
-
     words = f"card: install-release: work is going on here: {going_on(holds)}."
     if args.although_held is not None:
         _go_on(args, projects, clock, words, going_on(holds))
@@ -121,10 +119,8 @@ def command_install_release(args, clock):
     """Install a release file or go back to a previous release."""
     has_file = args.file is not None
     has_back = args.back is not None
-
     if has_file == has_back:
         raise CardError(f"card: install-release: give the release file or --back NAME, not both and not neither: {RELEASE_USAGE}", 2)
-
     if has_back and args.allow_older:
         raise CardError(f"card: install-release: --allow-older goes with a release file, not with --back: {RELEASE_USAGE}", 2)
 
