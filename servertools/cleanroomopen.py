@@ -57,6 +57,7 @@ class _Opening:
         self._still_empty()
         self._overlay()
         self._mark()
+        self._no_page()
         if self.was_backup:
             self._main_now()
 
@@ -134,6 +135,12 @@ class _Opening:
         if wrong:
             raise Failed(f"a folder that must be empty on the machine's own disk is not: {wrong}")
 
+    def _no_page(self):
+        """Once more, now that the mark is there: from this moment the pages' own commands refuse to start them."""
+        running = cleanroomchecks.running_pages(self.settings.pages)
+        if running:
+            raise Failed(f"a page that must not run while a private drive is open runs: {running}")
+
     def _overlay(self):
         """The machine's own /data/work below, bound read-only; the drive's layer on top, so that all that is written under /data/work lands on the drive."""
         self.step(cleanroomsteps.release_lower, cleanroomsteps.lower_bind)
@@ -177,11 +184,16 @@ class _Opening:
         if self.pages_stopped:
             self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}; to start one: sudo ./server-boot --here start --who WHO --name NAME")
             return wrong
+        left = [unit for unit in cleanroomsteps.programs_to_leave() if unit in self.units]
         for unit in self.units:
+            if unit in left:
+                continue
             try:
                 cleanroomsteps.run("systemctl", "start", unit)
             except Failed as failed:
                 wrong.append(f"{cleanroomsteps.program_name(unit)} did not start again: {failed}")
+        if left:
+            self.say(f"left stopped while the drive is open: {', '.join(map(cleanroomsteps.program_name, left))}")
         well = [cleanroomsteps.program_name(unit) for unit in self.units if cleanroomchecks.is_active(unit)]
         if well:
             self.say(f"started again, with {'its' if len(well) == 1 else 'their'} output on the drive: {', '.join(well)}")

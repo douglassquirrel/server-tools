@@ -27,7 +27,8 @@ close    Closes the drive that is open: nothing runs on it then, and it is locke
          uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
 status   Says which private drive is open.
 
-At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CARD=) and the folders that must hold nothing on the machine's own disk (EMPTY=, a line each)."""
+At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CARD=) and the folders that must hold nothing on the machine's own disk (EMPTY=, a line each), and the files
+with the process number of a page that must not run while a drive is open (PAGE=, a line each)."""
 EXIT_CODES = """\
 exit codes:
   0  all is well

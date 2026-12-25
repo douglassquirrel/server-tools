@@ -25,7 +25,7 @@ EXIT_CODES = """exit codes:
   250  it is not running, or does not start with the machine"""
 
 USAGE_LINES = [
-    "server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]",
+    "server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--not-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]",
     "server-boot --here list [--who WHO]",
     "server-boot --here status --who WHO --name NAME",
     "server-boot --here stop|start|restart --who WHO --name NAME",
@@ -100,13 +100,12 @@ def _check_log_group(args):
     return _refuse(f"--log-group {args.log_group}: give a group name (a-z, 0-9, _ and -)")
 
 
-def _check_only_if_exists(args):
-    """Refuse an --only-if-exists that is not a whole plain path."""
-    value = args.only_if_exists
+def _check_condition(flag, value):
+    """Refuse an --only-if-exists or --not-if-exists that is not a whole plain path."""
     if value is None:
         return True
     if not re.fullmatch(PATH_PATTERN, value) or "//" in value or ".." in value.split("/") or value.endswith("/"):
-        return _refuse(f"--only-if-exists {value}: give a whole path of plain characters (letters, digits, _ . + - and /), such as /run/miao/open")
+        return _refuse(f"{flag} {value}: give a whole path of plain characters (letters, digits, _ . + - and /), such as /run/miao/open")
     return True
 
 
@@ -206,6 +205,7 @@ def _add_add(subparsers):
     parser.add_argument("--sandbox", metavar="SET", default=None, help="the sandbox the program runs in, a set of /etc/card-sandbox/SET.conf; its output goes to the memory disk")
     parser.add_argument("--log-group", metavar="GROUP", default=None, help="the group that may read its logs: its folder boot gets this group and the mode 2750, and the unit a umask of 0027")
     parser.add_argument("--only-if-exists", metavar="PATH", default=None, help="a whole path: it starts only while that file is there")
+    parser.add_argument("--not-if-exists", metavar="PATH", default=None, help="a whole path: it does not start while that file is there")
     parser.add_argument("--dry-run", action="store_true", help="show the unit, and change nothing")
     parser.add_argument("program", nargs=argparse.REMAINDER, help="-- and the program's whole path, with its arguments")
 
@@ -268,7 +268,10 @@ def _are_right(args):
             return False
         if args.sandbox is not None and not _check_name(args.sandbox, "sandbox"):
             return False
-        if not _check_log_group(args) or not _check_only_if_exists(args):
+        if args.only_if_exists is not None and args.not_if_exists is not None:
+            return _refuse("--only-if-exists and --not-if-exists: give one of them, not both")
+        if not _check_log_group(args) or not _check_condition("--only-if-exists", args.only_if_exists) \
+                or not _check_condition("--not-if-exists", args.not_if_exists):
             return False
     return args.verb != "log" or _check_lines(args)
 
@@ -280,7 +283,7 @@ def _hand_over(args):
     if args.verb == "add":
         folder = args.folder or f"/data/work/{args.who}"
         program = serverboot.Program(args.who, args.name, args.user, folder, args.env, args.stop_wait_seconds, args.program, args.sandbox,
-                                     log_group=args.log_group, only_if=args.only_if_exists)
+                                     log_group=args.log_group, only_if=args.only_if_exists, not_if=args.not_if_exists)
         return serverboot.add(program, args.dry_run)
     if args.verb == "list":
         return serverboot.list_all(args.who)

@@ -165,8 +165,9 @@ def _show_unit(unit):
             fields[key] = value
     with contextlib.suppress(_Failed):
         meta = _parse_meta(_unit_path(*unit[len("server-boot-"):-len(".service")].split(".", 1)))
-        if "only_if" in meta:
-            fields["OnlyIf"] = meta["only_if"]
+        for key, field in (("only_if", "OnlyIf"), ("not_if", "NotIf")):
+            if key in meta:
+                fields[field] = meta[key]
     return fields
 
 
@@ -229,6 +230,18 @@ def _memory_not_mounted(memory):
             "then server-boot --here start")
 
 
+def _passed_over(fields):
+    """Whether systemd passed over the start because of a file that is there, or is not (add --only-if-exists, --not-if-exists)."""
+    return fields.get("ConditionResult") == "no" and ("OnlyIf" in fields or "NotIf" in fields)
+
+
+def _condition_words(fields):
+    """Which file kept a program from being started."""
+    if "NotIf" in fields:
+        return f"not started: {fields['NotIf']} is there: it does not run while the file is there; once it is gone, it starts at the machine's next start or with {AGAIN}"
+    return f"not started: {fields['OnlyIf']} is not there: it is started once the file is there"
+
+
 def _how_words(fields):
     """How a unit is doing, in words, and whether it runs."""
     active, sub = fields.get("ActiveState", ""), fields.get("SubState", "")
@@ -240,9 +253,8 @@ def _how_words(fields):
     if active == "failed":
         return f"not running: it ended 5 times within a minute (the last time {how}), and is left stopped: {AGAIN} tries again", False
     if active == "inactive":
-        if fields.get("ConditionResult") == "no" and "OnlyIf" in fields:
-            path = fields["OnlyIf"]
-            return f"not started: {path} is not there: it is started once the file is there", False
+        if _passed_over(fields):
+            return _condition_words(fields), False
         return f"not running: stopped, until the machine's next start or {AGAIN}", False
     return f"not running: systemd says {active}, {sub}: look again in a moment", False
 

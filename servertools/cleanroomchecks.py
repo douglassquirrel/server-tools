@@ -23,8 +23,9 @@ CODE = re.compile(r"[a-z][0-9]{2,3}")
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.
 OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", "/system.slice/server-boot-")
 
-# card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk
-Settings = namedtuple("Settings", "card folders empty", defaults=((),))
+# card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk; the pages that must not run
+Settings = namedtuple("Settings", "card folders empty pages", defaults=((), ()))
+Page = namedtuple("Page", "file words")            # the file with its process number, and words that its command line holds
 Drive = namedtuple("Drive", "device kind words")
 
 
@@ -36,6 +37,14 @@ def at(path):
 def place_of(code):
     """Where a drive is mounted: one's own (i01, i02) or a client's."""
     return "/mnt/identity" if code.startswith("i") else f"/mnt/client/{code}"
+
+
+def _page(value):
+    """A page as the settings name it: a file's whole path, there or not, then words; a Failed if it is no whole path."""
+    file, *words = value.split() or [""]
+    if not file.startswith("/") or file == "/" or posixpath.normpath(file) != file:
+        raise Failed(f"{file} is not a whole path")
+    return Page(file, words)
 
 
 def _under_work(value):
@@ -54,28 +63,28 @@ def _folder(value):
 
 
 def read_settings():
-    """The card's folder (CARD), the folders that must hold nothing on the machine's own disk (EMPTY) and the folders of older files (FOLDER, not used any more); a Failed that names a wrong line."""
+    """The card's folder (CARD), the folders that must hold nothing on the machine's own disk (EMPTY), the files with the process number of a page that must not run (PAGE) and the folders of older files (FOLDER, not used any more); a Failed that names a wrong line."""
     try:
         text = at(SETTINGS).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise Failed(f"there is no {SETTINGS}: it names the card's folder (CARD=/data/work/card-queue, say)") from None
     except (OSError, UnicodeDecodeError) as error:
         raise Failed(f"{SETTINGS} cannot be read: {getattr(error, 'strerror', None) or 'it is not text'}") from None
-    card, folders, empty = None, [], []
+    card, folders, empty, pages = None, [], [], []
     for number, line in enumerate(map(str.strip, text.splitlines()), 1):
         if not line or line.startswith("#"):
             continue
         key, equals, value = (part.strip() for part in line.partition("="))
         if not equals:
             raise Failed(f"{SETTINGS}: line {number}: not KEY=value: '{line}'")
-        if key not in ("CARD", "EMPTY", "FOLDER"):
-            raise Failed(f"{SETTINGS}: line {number}: '{key}' is no setting: the settings are CARD, EMPTY and FOLDER")
+        if key not in ("CARD", "EMPTY", "FOLDER", "PAGE"):
+            raise Failed(f"{SETTINGS}: line {number}: '{key}' is no setting: the settings are CARD, EMPTY, FOLDER and PAGE")
         try:
-            folder = _under_work(value) if key == "EMPTY" else _folder(value)
+            folder = _page(value) if key == "PAGE" else _under_work(value) if key == "EMPTY" else _folder(value)
         except Failed as failed:
             raise Failed(f"{SETTINGS}: line {number}: {key}: {failed}") from None
-        if key == "EMPTY":
-            empty.append(folder)
+        if key in ("EMPTY", "PAGE"):
+            (empty if key == "EMPTY" else pages).append(folder)
             continue
         for other in filter(None, [card, *folders]):
             if f"{folder}/".startswith(f"{other}/") or other.startswith(f"{folder}/"):
@@ -85,7 +94,7 @@ def read_settings():
             card = folder
         else:
             folders.append(folder)
-    return Settings(card, ([card] if card else []) + folders, tuple(empty))
+    return Settings(card, ([card] if card else []) + folders, tuple(empty), tuple(pages))
 
 
 def check_card_services(settings):
@@ -281,6 +290,40 @@ def not_empty(folders):
     return "; ".join(f"{folder} {wrong}" for folder, wrong in ((folder, _held_in(folder)) for folder in folders) if wrong)
 
 
+def _runs(page):
+    """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's, which open stops itself."""
+    file = page.file
+    try:
+        number = at(file).read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return f"{file} cannot be read: {error.strerror}"
+    except UnicodeDecodeError:
+        number = ""
+    if not number.isdigit():
+        return f"{file} holds no process number"
+    program = at("/proc") / number
+    if not program.exists() or _read_proc(program, "cgroup").strip().rpartition("::")[2].startswith(OWN_GROUPS):
+        return None
+    if not all(word in _read_proc(program, "cmdline") for word in page.words):
+        return None                          # the number of a page that has ended, given to another program since
+    return f"{_read_proc(program, 'comm').strip()} ({number}), of {file}: end it first"
+
+
+def running_pages(pages):
+    """The pages that must not run while a drive is open and do, or may, in words; "" if none does."""
+    return "; ".join(filter(None, map(_runs, pages)))
+
+
+def _must_not_run(pages):
+    """The look at the pages that the settings name with PAGE; none if they name none."""
+    if not pages:
+        return []
+    wrong = running_pages(pages)
+    return [_check("pages that must not run", "none", wrong or "none", not wrong)]
+
+
 def _must_be_empty(folders):
     """The look at the folders that the settings name with EMPTY; none if they name none."""
     if not folders:
@@ -292,7 +335,7 @@ def _must_be_empty(folders):
 def look(code, settings, machine, network_may_be_open):
     """All that must be so before this drive is opened."""
     return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers(),
-            *_must_be_empty(settings.empty)]
+            *_must_be_empty(settings.empty), *_must_not_run(settings.pages)]
 
 
 def _no_drive_before():

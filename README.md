@@ -1300,17 +1300,23 @@ the system disk can be written, names the card's folder (a file with only `CARD=
 ```
 CARD=/data/work/card-queue
 EMPTY=/data/work/model-manager-tools/run/private
+PAGE=/run/casual/run/webui.pid open-webui serve
+PAGE=/run/casual/run/webui-run.pid open-webui serve
+PAGE=/run/casual/voice/run/webui.pid open-webui serve
+PAGE=/run/casual/voice/run/webui-run.pid open-webui serve
 ```
 
 `CARD` is card's own folder: its `card.conf` is brought along at each opening into a folder of its own in the drive's layer (a `SERVICES` in it must be a whole path of a folder **outside** card's own folder, which is a new one in a session: `open` refuses a relative one, or one inside it, saying so (3, nothing changed); and `close` goes on, saying that none of card's services could be stopped, if card cannot list them), and the machine's own card state does not show in the session. 
 
 `EMPTY` names a folder that a program uses only while a private drive is open, such as the data folder of a private chat page. Nothing should ever be in it on the machine's own disk: if something is, the overlay (below) would show it in the private session, and a write would copy it onto the drive. `open` refuses then, and names the folder, **never what is in it**. A folder that is not there, or is empty, is right; one that holds anything (a hidden file or an empty folder too), a link or a file in its place, and one that cannot be read are not. It must be a whole path under `/data/work`, and need not be there. Look yourself, take away what is there, and open again.
 
+`PAGE` names the file that holds the process number of a page that must not run while a private drive is open, because it keeps what is said in memory until the restart (model-manager-tools' everyday page and voice page, above). The words after the file must all stand in the process's command line, so that a file left over by a page that has ended is not taken for one that runs when its number was given to another program. `open` stops the programs of `server-boot` itself; a page started by hand it **never stops, since somebody may be talking**: it refuses, and names it. It looks with the other checks, and once more when `/run/miao/open` is there: from then on such a page refuses to start by itself. A file that is not there, or whose process has ended, is right; one that holds no number, or cannot be read, is not.
+
 **No other line is needed:** everything that programs write anywhere under `/data/work` lands on the drive (below). `FOLDER=` lines, which older files hold (the first design swapped one folder at a time), are still read and are not used: `open` says so, and they can be taken out when `read-only off` is next on.
 
 **`open`** looks first, at nine things, and says each: the system disk is read-only; what is in memory is kept off the disks; the network is closed (`--network-open` goes on all the same, for a
 test machine); the command log is kept; `/data/work` is a disk of its own; no other private drive was open since the start; the drive is in, once, and encrypted; card has no job; and no
-program writes on `/data/work`; and, where `EMPTY` lines name folders, a tenth: they hold nothing. If one is not so, nothing is changed. `--dry-run` stops there. Then, in this order:
+program writes on `/data/work`; and, where `EMPTY` lines name folders, a tenth: they hold nothing; and, where `PAGE` lines name files, that no such page runs. If one is not so, nothing is changed. `--dry-run` stops there. Then, in this order:
 
 1. The passphrase, at `cryptsetup`'s own prompt, which shows nothing. `cleanroom` never holds it. It is asked for only at a terminal, with nothing piped in or out (no `| tail`, no `2> FILE`): with a pipe, `sudo` runs the program in the background, and what is typed is then shown.
 2. The drive is mounted. Its filesystem must be **ext4 or xfs** (the overlay's layer cannot lie on exFAT or NTFS: it is refused). **`open` says how much free space the drive has** (`c07 has 238.4 GiB free of 931.5 GiB`: what a program may still write, as `df` says; it never refuses for little space, and a full drive makes a program's write fail with "No space left on device"). `server-boot`'s programs and the services that card has loaded are stopped.
@@ -1465,7 +1471,7 @@ the drive is made, what is copied and what never is, reading the drive when the 
 ## server-boot
 
 ```
-server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]
+server-boot --here add --who WHO --name NAME --user USER [--folder DIR] [--env KEY=VALUE]... [--stop-wait TIME] [--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--not-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]
 server-boot --here list [--who WHO]
 server-boot --here status --who WHO --name NAME
 server-boot --here stop|start|restart --who WHO --name NAME
@@ -1510,6 +1516,7 @@ graphics card, a service of `card`'s.
   restarts, nothing left in a failed state. `add` then says `not started: PATH is not there: it is started once the file is there`, and `status` and `list` say the same, not "stopped" or
   "failed". The program is added all the same, and starts at once if the file is there. It is for a program that must run only while something is open: `cleanroom open` writes `/run/miao/open`,
   and starts such programs after it (see `cleanroom`). Not for a file that comes and goes while the program runs: the condition is tried at each start, not afterwards.
+- **`add --not-if-exists PATH`** (25 December 2026): the reverse: the unit does not start while that file is there, and that is no failure. For a page that must not run while a private drive is open: `--not-if-exists /run/miao/open`. `cleanroom open` stops it and leaves it stopped (`left stopped while the drive is open: ...`); after the close and the restart it starts with the machine as before. A program added earlier has no such line: add it again once.
 - **`add --sandbox SET`**: the program's unit gets systemd's sandbox: `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=yes`, `NoNewPrivileges=yes`,
   `PrivateDevices=no`, and `ReadWritePaths=` the set's memory disk and each path the set allows. The set is the file `/etc/card-sandbox/SET.conf` (root's, writable by no
   one else; read afresh at each `add`), which holds only `MEMORY=/run/NAME` (a memory disk `server-boot mount` made) and one `ALLOW=PATH` line for each path that may be written
@@ -2306,6 +2313,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`server-boot add --not-if-exists PATH`, and `PAGE=` in `/etc/cleanroom.conf`:** while a private drive is open, the everyday page is left stopped, and the drive is not opened while the voice page runs. **To do on each machine with private drives: add the everyday page again, once, with `--not-if-exists /run/miao/open`,** and put the voice page's `PAGE=` line in, after this release (an older one refuses the file).
 - 25 December 2026: **`cleanroom open` says what of the machine's a private drive hides,** such as a newer release of a tool, and then ends with the new exit code **5**: the drive is open (found by model-manager-tools: a session quietly ran an older release). **`card install-release` is refused while a private drive is open** (132), but with `--onto-the-open-pretend-drive`, for tests.
 - 25 December 2026: **`cleanroom close` says so once when a step has taken over a minute,** since the drive may not be answering, and goes on waiting as before. See "If the drive stops answering".
 - 25 December 2026: **`cleanroom open` can look whether a folder is empty on the machine's own disk** (gardener's Request 33): name it in `/etc/cleanroom.conf`, `EMPTY=/data/work/...`, a line each. If it holds anything, or cannot be read, `open` refuses, names the folder and not what is in it, and leaves the drive locked; `--dry-run` says it too. With no such line nothing changes. **Add the line only once this release is installed:** an older `cleanroom open` refuses the file ("'EMPTY' is no setting"), and an older `close` could then not stop card's services.

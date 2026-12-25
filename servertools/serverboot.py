@@ -29,6 +29,7 @@ from servertools.serverbootbase import (
     _output_of,
     _output_path,
     _parse_meta,
+    _passed_over,
     _quiet,
     _refused,
     _say,
@@ -42,7 +43,7 @@ from servertools.serverbootbase import (
 )
 
 # What add is given: env is a list of "KEY=VALUE", stop_wait whole seconds, argv the program's whole path and its arguments.
-Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox log_group only_if", defaults=(None, None, None))
+Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox log_group only_if not_if", defaults=(None, None, None, None))
 
 ESCAPES = {"\\": "\\\\", '"': '\\"', "%": "%%", "\n": "\\n", "\t": "\\t"}
 
@@ -72,11 +73,15 @@ def _unit_text(program, sset=None):
         meta["log_group"] = program.log_group
     if program.only_if:
         meta["only_if"] = program.only_if
+    if program.not_if:
+        meta["not_if"] = program.not_if
     requires = "RequiresMountsFor=/data/work" + (f" {sset.memory}" if sset else "")
     lines = [f"{PREFIX}{json.dumps(meta)}", "# Written by server-tools' server-boot add: take it away with server-boot remove.", "[Unit]",
              f"Description=server-boot: {program.who}/{program.name}", requires]
     if program.only_if:
         lines.append(f"ConditionPathExists={program.only_if}")
+    if program.not_if:
+        lines.append(f"ConditionPathExists=!{program.not_if}")
     lines.extend(["StartLimitIntervalSec=60", "StartLimitBurst=5", "", "[Service]", f"User={program.user}",
                   f"WorkingDirectory={program.folder.replace('%', '%%')}", *(f"Environment={_quote(item)}" for item in program.env),
                   f"ExecStart={' '.join(_quote(word, dollar=True) for word in program.argv)}", "Restart=always", "RestartSec=5",
@@ -131,7 +136,7 @@ def _after_start(who, name, added=False):
     except _Failed as failed:
         raise _Failed(f"{failed.words}; it was added: look again with status" if added else failed.words) from None
     if not running:
-        if fields.get("ConditionResult") == "no" and "OnlyIf" in fields:
+        if _passed_over(fields):
             return words
         raise _Failed(f"{words}; its output: {_shown(_output_of(who, name))}", 250)
     return words
@@ -210,7 +215,7 @@ def status(who, name):
         _say("status", who, name, f"its output goes to {_shown(out_path)}")
     if running and enabled:
         return 0
-    if not running and fields.get("ConditionResult") == "no" and "OnlyIf" in fields:
+    if not running and _passed_over(fields):
         return 0
     return 250
 

@@ -10,7 +10,6 @@ OPEN = "/run/miao/open"
 NOT_STARTED = f"not started: {OPEN} is there: it does not run while the file is there; once it is gone, it starts at the machine's next start or with server-boot --here start"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_condition_is_in_the_unit_and_the_path_in_the_first_line(machine, capfd):  # noqa: F811
     assert serverboot.add(page(not_if=OPEN), True) == 0
     lines = capfd.readouterr().out.splitlines()
@@ -24,7 +23,6 @@ def test_without_it_the_unit_is_as_before(machine, capfd):  # noqa: F811
     assert UNIT in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_added_while_the_file_is_there_it_is_not_started_and_no_failure(machine, capfd):  # noqa: F811
     machine.starts_as(CONDITION_UNMET)
     assert serverboot.add(page(not_if=OPEN), False) == 0
@@ -32,7 +30,6 @@ def test_added_while_the_file_is_there_it_is_not_started_and_no_failure(machine,
     assert machine.unit().exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["status", "start"])
 def test_status_and_start_say_so_and_are_0(machine, capfd, verb):  # noqa: F811
     machine.starts_as(CONDITION_UNMET)
@@ -43,22 +40,24 @@ def test_status_and_start_say_so_and_are_0(machine, capfd, verb):  # noqa: F811
     assert said(verb, NOT_STARTED).rstrip("\n") in capfd.readouterr().out.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_command_hands_it_over(calls):  # noqa: F811
     assert boot(*ADD, "--not-if-exists", OPEN, "--", "/opt/page") == 250
     assert (calls[0][1].not_if, calls[0][1].only_if) == (OPEN, None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("path", ["run/miao/open", "/x/../y", "", "/run/$X"])
 def test_a_path_that_is_not_whole_and_plain_is_refused(calls, capfd, path):  # noqa: F811
     assert boot(*ADD, f"--not-if-exists={path}", "--", "/opt/page") == 2
     assert capfd.readouterr().err.endswith(f"--not-if-exists {path}: give a whole path of plain characters (letters, digits, _ . + - and /), such as /run/miao/open\n") and calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_for_add_only_and_the_help_names_it(calls, capfd):  # noqa: F811
     assert boot("status", *WHO, "--not-if-exists", "/run/x") == 2
     capfd.readouterr()
     assert boot("--help") == 0
     assert "[--only-if-exists PATH] [--not-if-exists PATH] [--dry-run] -- PROGRAM" in capfd.readouterr().out
+
+
+def test_both_conditions_at_once_are_refused(calls, capfd):  # noqa: F811
+    assert boot(*ADD, "--only-if-exists", "/run/a", "--not-if-exists", OPEN, "--", "/opt/page") == 2
+    assert capfd.readouterr().err.endswith("--only-if-exists and --not-if-exists: give one of them, not both\n") and calls == []

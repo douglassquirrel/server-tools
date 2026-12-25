@@ -148,4 +148,4 @@ def test_the_two_flags_are_for_add_only(calls, capfd):
 
 def test_help_names_the_two_flags(capfd):
     assert boot("--help") == 0
-    assert "[--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]" in capfd.readouterr().out
+    assert "[--sandbox SET] [--log-group GROUP] [--only-if-exists PATH] [--not-if-exists PATH] [--dry-run] -- PROGRAM [ARG...]" in capfd.readouterr().out

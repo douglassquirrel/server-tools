@@ -362,6 +362,16 @@ def as_owner(folder):
 
 def conditional_programs():
     """The units of server-boot's programs that start only while the file of an open drive is there (add --only-if-exists), whether or not they run."""
+    return _programs_with("only_if")
+
+
+def programs_to_leave():
+    """The units of server-boot's programs that must not run while a drive is open (add --not-if-exists)."""
+    return _programs_with("not_if")
+
+
+def _programs_with(condition):
+    """The units whose first line keeps this condition for the file of an open drive."""
     found = []
     for path in sorted(at(UNITS).glob("server-boot-*.service")):
         try:
@@ -369,6 +379,6 @@ def conditional_programs():
             meta = json.loads(first[len("# server-boot "):]) if first.startswith("# server-boot ") else None
         except (OSError, ValueError):
             continue
-        if isinstance(meta, dict) and meta.get("only_if") == OPEN:
+        if isinstance(meta, dict) and meta.get(condition) == OPEN:
             found.append(path.name)
     return found
