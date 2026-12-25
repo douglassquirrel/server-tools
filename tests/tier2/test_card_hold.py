@@ -163,7 +163,6 @@ def test_a_name_is_needed_and_no_flag_can_be_shortened(clock, folder):
     assert card(clock, folder, "hold", "--who", "film", "--fo", "1h", "a film") == 2
 
 
-@WAITS
 def test_the_help_says_who_reads_the_words(clock, capsys):
     card_main(clock, "hold", "--help")
     assert "no client's name" in " ".join(capsys.readouterr().out.split())

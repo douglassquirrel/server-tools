@@ -79,10 +79,17 @@ EXIT_CODES = """exit codes:
 
 def _add_hold(verbs):
     """The parser of `card hold`."""
+    hold = verbs.add_parser("hold", help="say that a piece of work is being done on this server; it reserves nothing", allow_abbrev=False)
+    hold.add_argument("--who", required=True, help="whose work it is")
+    hold.add_argument("--for", dest="duration", metavar="DURATION", help="until when, from now: 2h, 8h; at most 24h")
+    hold.add_argument("--renew", type=int, metavar="N", help="give hold N a new time, from now")
+    hold.add_argument("--end", type=int, metavar="N", help="end hold N now")
+    hold.add_argument("what", nargs="?", metavar="WHAT", help="what is being done, in a few words; everybody who reads card status sees them, so no client's name and nothing private")
 
 
 def _add_although_held(install_release):
     """install-release's flag --although-held."""
+    install_release.add_argument("--although-held", action="store_true", help="install although a piece of work is going on here (card hold)")
 
 
 def build_parser():
