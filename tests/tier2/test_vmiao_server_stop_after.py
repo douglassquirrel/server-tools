@@ -63,7 +63,9 @@ def test_cards_refusal_is_passed_on(aws_site, clock, capfd, monkeypatch):
     assert "aws stop-after: card refused the stop-after (exit 121)\n" in aws_site.log_text()
 
 
-def test_a_server_that_cannot_be_reached_plans_nothing(aws_site, clock, capfd, monkeypatch):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_connection_that_failed_or_was_lost_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
+    """ssh's 255 does not tell whether card was asked before the connection went."""
     ready(aws_site, monkeypatch)
     fails = aws_site.root / "ssh fails"
     fails.write_text("1")
@@ -71,8 +73,8 @@ def test_a_server_that_cannot_be_reached_plans_nothing(aws_site, clock, capfd, m
     aws_site.dialog(out="button returned:Allow, gave up:false\n")
     assert aws_server(clock, "stop-after", "257") == 180
     assert capfd.readouterr().err.endswith(
-        "vmiao-server: card on the server could not be asked (cannot reach the server: ssh exit 255): nothing is "
-        "planned\n")
+        "vmiao-server: card on the server did not answer (cannot reach the server: ssh exit 255): it is not known whether the stop is planned: look with server-card status; "
+        "server-card cancel-stop calls it off\n")
 
 
 @pytest.mark.parametrize("state", ["stopped", "pending", "stopping"])

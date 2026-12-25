@@ -1,4 +1,5 @@
-"""Tier 2: a planned stop that fails, lapses or meets a restart is told and not forgotten (PLAN.md, Settled 274): the rented server costs money while it runs, and nobody's work may be cut off unsaid."""
+"""Tier 2: a planned stop that fails, lapses or meets a restart is told and not forgotten (PLAN.md, Settled 276): the rented server costs money while it runs, and nobody's work may be cut off unsaid."""
+import contextlib
 import errno
 import json
 import os
@@ -9,6 +10,7 @@ from conftest import START, STUBS, card_main, end, other_job, read_state, write_
 
 from servertools import cardstate, cardstopafter
 
+REAL_HELPER = cardstopafter.start_helper             # before the stand-in that every test has
 THIS, BEFORE = "11111111-2222-3333-4444-555555555555", "99999999-8888-7777-6666-555555555555"
 STOP_SERVER = shlex.quote(str(STUBS / "stop-server"))
 
@@ -240,6 +242,29 @@ def test_the_helper_gets_a_scope_of_its_own_where_the_machine_can(folder, monkey
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_helper_whose_scope_is_refused_is_started_without_one(folder, monkeypatch, tmp_path):
+    """systemd-run ends at once where it may not make a scope: a plan with no helper would wait for somebody to use card."""
+    (tmp_path / "refused").write_text("#!/bin/sh\necho asked >> \"$0.log\"\nexit 1\n", encoding="utf-8")
+    (tmp_path / "refused").chmod(0o755)
+    monkeypatch.setattr(cardstopafter, "own_scope", lambda conf: [str(tmp_path / "refused")])
+    helper = REAL_HELPER(folder, 4_000_000_000, 0.05)
+    try:
+        assert os.getsid(helper) == helper and (tmp_path / "refused.log").read_text(encoding="utf-8") == "asked\n"
+        assert os.waitpid(helper, 0) == (helper, 0)                   # no plan is its own: it ends by itself
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(helper, 9)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_of_a_failed_stop_whose_helper_is_gone_says_both(folder):
+    plan = {"job": 5, "who": "lab", "given": START, "until": START + 3600, "shutdown_at": None, "failed": {"at": START, "why": "SHUTDOWN exit 1"}}
+    assert cardstopafter.plan_line(plan) == (
+        "Server stop: FAILED at 08:00Z (SHUTDOWN exit 1), after job 5 (lab): the server is still running. Its helper is gone, so it is tried again only when somebody uses card: "
+        "card cancel-stop, then plan it again.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_that_a_helper_of_another_boot_is_gone_though_its_number_is_in_use(clock, folder, shutdown, stand_in_process, boot):
     plan = {"job": 5, "who": "lab", "given": START, "until": START + 3600, "shutdown_at": None, "looker": os.getpid(), "boot": BEFORE}
     assert "Its helper is gone" in cardstopafter.plan_line(plan)
@@ -291,6 +316,17 @@ def test_a_stop_that_could_not_be_called_off_is_not_forgotten(clock, folder, shu
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "0")
     assert card(clock, folder, "cancel-stop") == 0
     assert told(clock, folder, capsys) == [] and calls(shutdown) == ["stop shutdown -h +10", "stop cancel", "stop cancel"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_shutdown_cancel_that_cannot_start_keeps_the_plan_too(clock, folder, shutdown, stand_in_process, capsys):
+    (folder / "card.conf").write_text(f"OWNER=ana\nSHUTDOWN={STOP_SERVER} shutdown -h +10\nSHUTDOWN_CANCEL=/no/such/program\n", encoding="utf-8")
+    asked(clock, folder, stand_in_process)
+    capsys.readouterr()
+    assert card(clock, folder, "cancel-stop") == 126
+    assert capsys.readouterr().err == ("card: SHUTDOWN_CANCEL failed (it could not start): the server may still stop, and the plan stays: call it off on the server by hand (shutdown -c), "
+                                       "then card cancel-stop again\n")
+    assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z, after job 5 (lab)."]
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")

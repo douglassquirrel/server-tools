@@ -1,5 +1,6 @@
 """Tier 2: vmiao-server's rarer failures: AWS or ssh-keyscan not answering, no osascript, files it cannot read or
 write, and the real clock."""
+import pytest  # noqa: I001  (commit-green: for the marks)
 import os
 import shutil
 import subprocess
@@ -193,12 +194,35 @@ def stop_after_ready(site, monkeypatch):
     site.dialog(out="button returned:Allow, gave up:false\n")
 
 
-def test_stop_after_whose_card_does_not_answer_plans_nothing(aws_site, clock, capfd, monkeypatch):
+NOT_KNOWN = "it is not known whether the stop is planned: look with server-card status; server-card cancel-stop calls it off\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_stop_after_whose_card_does_not_answer_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
+    """card may have written the plan before the answer was lost: the server would stop with nobody expecting it."""
     stop_after_ready(aws_site, monkeypatch)
     times_out("ssh", monkeypatch)
     assert aws_server(clock, "stop-after", "257") == 180
-    assert capfd.readouterr().err.endswith(
-        "vmiao-server: card on the server could not be asked (no answer in 2 minutes): nothing is planned\n")
+    assert capfd.readouterr().err.endswith(f"vmiao-server: card on the server did not answer (no answer in 2 minutes): {NOT_KNOWN}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_stop_after_whose_ssh_a_signal_ended_says_that_it_is_not_known(aws_site, clock, capfd, monkeypatch):
+    stop_after_ready(aws_site, monkeypatch)
+    real = awsserver.subprocess.run
+
+    def killed(argv, *args, **more):
+        return subprocess.CompletedProcess(argv, -9, "", "") if argv[0] == "ssh" else real(argv, *args, **more)
+    monkeypatch.setattr(awsserver.subprocess, "run", killed)
+    assert aws_server(clock, "stop-after", "257") == 180
+    assert capfd.readouterr().err.endswith(f"vmiao-server: card on the server did not answer (ssh was ended by signal 9): {NOT_KNOWN}")
+
+
+def test_a_dry_run_of_stop_after_that_is_not_answered_plans_nothing(aws_site, clock, capfd, monkeypatch):
+    stop_after_ready(aws_site, monkeypatch)
+    times_out("ssh", monkeypatch)
+    assert aws_server(clock, "stop-after", "257", "--dry-run") == 180
+    assert capfd.readouterr().err.endswith("(no answer in 2 minutes): nothing is planned\n")
 
 
 def test_stop_after_without_ssh_plans_nothing(aws_site, clock, capfd, monkeypatch, tmp_path):
