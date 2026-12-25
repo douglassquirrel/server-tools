@@ -2,10 +2,20 @@
 left stopped, and a page started by hand, whose file with its process number a PAGE= line of /etc/cleanroom.conf names, keeps the drive from being opened: it is named, never stopped."""
 import pytest
 from test_cleanroom_checks import WELL, box, look, refused  # noqa: F401
-from test_cleanroom_open import OPENING, PAGE, active, calls, cleanroom, opened, ready  # noqa: F401
+from test_cleanroom_open import (  # noqa: F401
+    OPENING,
+    PAGE,
+    active,
+    calls,
+    cleanroom,
+    not_opened,
+    opened,
+    ready,
+)
 
-from servertools import cleanroomopen
+from servertools import cleanroomopen, cleanroomsteps
 
+WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
@@ -93,6 +103,76 @@ def test_a_page_that_began_after_the_look_is_found_once_no_other_can_start_and_a
     assert calls(ready)[-1] == "cryptsetup close c07" and PAGE in active(ready) and not (ready.root / "run/miao/open").exists()
 
 
+# Put back when the opening is undone (gardener's Request 38): systemd passes over the start of a page whose condition says no, with exit 0, so /run/miao/open goes before any program is started again
+
+OTHER = "server-boot-in-house-tools.other.service"
+
+
+@pytest.fixture
+def everyday(ready):  # noqa: F811
+    """The everyday page as it will really be, running, and one more program that runs."""
+    ready.write(f"etc/systemd/system/{PAGE}", EVERYDAY.format("/run/miao/open"))
+    ready.write(f"etc/systemd/system/{OTHER}", "[Service]\nStandardOutput=append:/data/work/in-house-tools/boot/other.log\n")
+    with open(ready.folder / "active", "a", encoding="utf-8") as running:
+        running.write(f"{OTHER}\n")
+    return ready
+
+
+def a_page_comes_late(box, monkeypatch):  # noqa: F811
+    """A page started by hand begins after the first look, in the moment before the mark."""
+    box.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
+    mark = cleanroomopen._Opening._mark
+
+    def late(opening):
+        box.program(812, "python3", "/run/x")
+        box.write(VOICE.lstrip("/"), "812\n")
+        mark(opening)
+    monkeypatch.setattr(cleanroomopen._Opening, "_mark", late)
+
+
+LATE = f"cleanroom: a page that must not run while a private drive is open runs: python3 (812), of {VOICE}: end it first"
+AS_IT_WAS = "; c07 is locked, and all is as it was\n"
+
+
+@WAITS
+def test_after_a_late_page_the_everyday_page_runs_again(everyday, capfd, monkeypatch):
+    a_page_comes_late(everyday, monkeypatch)
+    assert cleanroom("open", "c07") == 3
+    assert capfd.readouterr().err == LATE + AS_IT_WAS
+    assert active(everyday) == sorted([PAGE, OTHER]) and not (everyday.root / "run/miao/open").exists()
+
+
+@WAITS
+def test_stopped_by_hand_while_programs_are_started_again_all_is_put_back(everyday, capfd, monkeypatch):
+    """Their output goes to the drive by then: that is put back too, or they could not start once the drive is locked."""
+    run, stopped = cleanroomsteps.run, []
+
+    def by_hand(*argv):
+        run(*argv)
+        if argv == ("systemctl", "start", OTHER) and not stopped:
+            stopped.append(True)
+            raise KeyboardInterrupt
+    monkeypatch.setattr(cleanroomsteps, "run", by_hand)
+    not_opened(everyday, capfd, "stopped by hand")
+    assert stopped and calls(everyday)[-1] == "cryptsetup close c07"
+
+
+@WAITS
+@pytest.mark.parametrize("passed_over", [True, False])
+def test_a_program_that_does_not_run_again_is_named_and_all_is_as_it_was_is_not_said(everyday, capfd, monkeypatch, passed_over):
+    a_page_comes_late(everyday, monkeypatch)
+    if passed_over:                  # exit 0, but not started
+        everyday.write(f"etc/systemd/system/{PAGE}", EVERYDAY.format("/run/other"))
+        everyday.write("run/other", "")
+        why = "in-house-tools/page does not run again"
+    else:
+        (everyday.folder / "fails").write_text(f"systemctl start {PAGE}\n", encoding="utf-8")
+        why = "in-house-tools/page does not run again: systemctl: for the test"
+    assert cleanroom("open", "c07") == 4
+    assert capfd.readouterr().err == f"{LATE}; and not all could be put back ({why}): restart the machine before anything else\n"
+    assert active(everyday) == [OTHER] and calls(everyday)[-1] == "cryptsetup close c07"
+
+
 # The words after the file: what the page's command line holds, so that another program that was given the number of a page long gone is not taken for it
 
 @pytest.mark.parametrize("command, left", [("/opt/env/bin/python3\0/opt/env/bin/open-webui\0serve\0--port\08082\0", 3), ("/usr/bin/python3\0/opt/open-webui-backup\0", 0), ("", 0)])
@@ -102,3 +182,13 @@ def test_with_words_only_a_process_whose_command_line_holds_them_all_is_the_page
     named.program(812, "python3", "/run/x")
     named.write("proc/812/cmdline", command)
     assert look(capfd)[0] == left
+
+
+def test_the_page_is_found_already_while_its_starter_has_written_the_number_and_is_not_open_webui_yet(named, capfd):
+    """`webui run` writes its number while its command line is still its own, and only then becomes Open WebUI: the one word `webui` stands in both."""
+    named.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE} webui\n")
+    named.write(VOICE.lstrip("/"), "812\n")
+    named.program(812, "python3", "/run/x")
+    for command in ("/usr/bin/python3\0/data/work/tools/model-manager-tools/current/webui\0run\0", "/opt/env/bin/python3\0/opt/env/bin/open-webui\0serve\0--port\08082\0"):
+        named.write("proc/812/cmdline", command)
+        assert look(capfd)[0] == 3
