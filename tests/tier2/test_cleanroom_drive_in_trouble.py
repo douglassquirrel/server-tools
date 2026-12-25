@@ -260,13 +260,14 @@ def test_a_stop_as_the_last_step_of_open_ends_does_not_leave_the_drive_open_unsa
 
 # status beside a command that is at work, and the lock
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_beside_a_backup_at_work_does_not_call_it_cut_off(cut_off, capfd):  # noqa: F811
     with at_work(cut_off):
         assert status(capfd) == (3, ("", f"cleanroom: c07 is open at {COPIES}/main; c08 is open at {COPIES}/copy: a cleanroom or work-backup is at work on them just now, in another window: wait for its end\n"))
 
 
 def test_a_look_at_the_same_moment_does_not_refuse_a_close(private, capfd, monkeypatch):  # noqa: F811
-    held = os.open(private.root / "run/miao", os.O_RDONLY)
+    held = os.open(private.root / "run/miao/lock", os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(held, fcntl.LOCK_SH)
     try:
         assert "at work" not in str(status(capfd))

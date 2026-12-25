@@ -63,7 +63,7 @@ def test_a_drive_that_is_no_backup_and_says_another_name_is_refused_as_before(re
 FAULT = "the machine stopped writing on it after a fault"
 NOT_ALL = f"NOT all that was written reached c07 ({FAULT}): look at its files when it is open again"
 EARLIER = "NOT all that was written reached c07: cleanroom found that before, since the machine was started: look at its files when it is open again"
-LOCKED = "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"
+LOCKED = "c07 is closed and locked, but NOT all that was written reached it: restart the machine before any other work (sudo reboot), then look at its files again, before any backup"
 
 
 def fault(box, place, how="ro"):  # noqa: F811
@@ -77,6 +77,7 @@ def fault(box, place, how="ro"):  # noqa: F811
     box.write("proc/mounts", "".join(lines))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("how", ["ro", "emergency_ro", "shutdown"])
 def test_close_of_a_drive_that_the_kernel_made_read_only_does_not_say_that_all_is_well(private, capfd, how):  # noqa: F811
     fault(private, PLACE, how)
@@ -111,6 +112,7 @@ def test_a_backup_drive_that_the_kernel_made_read_only_gets_no_good_word(pair, c
 
 # I2: said by each close until the restart
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_close_after_one_that_could_not_lock_the_drive_says_it_again(private, capfd):  # noqa: F811
     fault(private, PLACE)
     (private.folder / "fails-once").write_text("cryptsetup close c07\n", encoding="utf-8")
@@ -219,12 +221,11 @@ def test_when_the_memory_cannot_be_let_go_the_two_are_not_called_the_same(pair, 
 
 BACK = ["if c07's are the damaged ones, make no backup; bring the good ones back from c08, by hand, and then run this again:",
         "  sudo ./cleanroom open c07",
-        "  sudo cryptsetup open --readonly /dev/disk/by-label/c08 c08; sudo mkdir -p /run/c08; sudo mount -o ro,nosuid,nodev /dev/mapper/c08 /run/c08",
-        "  sudo cp -p '/run/c08/NAME' '/mnt/client/c07/NAME'; sudo cmp '/run/c08/NAME' '/mnt/client/c07/NAME'          (for each NAME above that is damaged on c07; cmp says nothing where the two are the same)",
-        "  sudo umount /run/c08; sudo cryptsetup close c08; sudo ./cleanroom close",
-        "  sudo reboot          (only once it said that c07 is closed and locked, with nothing before it of NOT all: else a restart takes that word away, and the next backup may copy half a file over the good one)"]
+        "  sudo cp -p /run/cleanroom-back/c08/voice.wav /mnt/client/c07/voice.wav; sudo cmp /run/cleanroom-back/c08/voice.wav /mnt/client/c07/voice.wav",
+        "  sudo umount /run/cleanroom-back/c08; sudo cryptsetup close c08; sudo ./cleanroom close"]          # word for word in test_cleanroom_for_the_box.py
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_how_a_good_file_comes_back_from_the_backup_is_said_where_the_run_stops(pair, capfd):  # noqa: F811
     """At the box there is nobody to ask, and no README."""
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
@@ -266,5 +267,6 @@ def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reac
     assert ("no private drive is open: nothing to do" in lines) != marks
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_identity_drives_files_are_brought_back_to_where_it_is_opened():
-    assert any(line.startswith("  sudo cp -p '/run/i02/NAME' '/mnt/identity/NAME'; sudo cmp ") for line in cleanroombackup.lines_to_bring_back("i01", "i02"))
+    assert any(line.startswith("  sudo cp -p /run/cleanroom-back/i02/one.txt /mnt/identity/one.txt; sudo cmp ") for line in cleanroombackup.lines_to_bring_back("i01", "i02", ["one.txt"]))
