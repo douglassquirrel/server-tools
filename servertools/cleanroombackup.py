@@ -1,5 +1,7 @@
 """cleanroom backup, and the mark that tells a backup drive from a main one. PLAN.md, question 117 (qiang's Request 21)."""
 import os
+import re
+import shlex
 from collections import namedtuple
 
 from servertools.cleanroomchecks import CODE, at, place_of
@@ -90,15 +92,31 @@ def parse_changes(text):
     return Changes(new, changed, deleted, touched, doubtful)
 
 
-def lines_to_bring_back(main, backup):
-    """What to type so that a good file of the backup takes the place of a damaged one on the main drive. The main drive is opened by cleanroom, so that the command log, which has the files' names, goes onto it."""
-    at_backup, at_main = f"/run/{backup}", place_of(main)
+BACK_AT = "/run/cleanroom-back"          # where a backup is mounted by hand: below a folder of root's alone, as the top of a drive may let other accounts through
+_ESCAPED = re.compile(rb"\\#([0-3][0-7]{2})")          # how rsync writes a byte that it cannot show, and a backslash before such a number
+
+
+def typed(path):
+    """A path that has a name as rsync wrote it, so that it can be typed in a shell as it stands: between quotes, or, where it holds what no screen shows, in the shell's own way of writing that ($'...')."""
+    raw = _ESCAPED.sub(lambda found: bytes([int(found[1], 8)]), path.encode("utf-8", "surrogateescape"))
+    text = raw.decode("utf-8", "surrogateescape")
+    if text.isprintable():
+        return shlex.quote(text)
+    return "$'" + "".join(chr(byte) if 32 <= byte < 127 and byte not in b"'\\" else f"\\{byte:03o}" for byte in raw) + "'"
+
+
+def lines_to_bring_back(main, backup, names):
+    """What to type so that good files of the backup, by these names, take the place of damaged ones on the main drive. The main drive is opened by cleanroom, so that the command log, which has the files' names, goes onto it."""
+    at_backup, at_main = f"{BACK_AT}/{backup}", place_of(main)
+    files = [(typed(f"{at_backup}/{name}"), typed(f"{at_main}/{name}")) for name in names]
     return [f"if {main}'s are the damaged ones, make no backup; bring the good ones back from {backup}, by hand, and then run this again:",
             f"  sudo ./cleanroom open {main}",
-            f"  sudo cryptsetup open --readonly /dev/disk/by-label/{backup} {backup}; sudo mkdir -p {at_backup}; sudo mount -o ro,nosuid,nodev /dev/mapper/{backup} {at_backup}",
-            f"  sudo cp -p '{at_backup}/NAME' '{at_main}/NAME'; sudo cmp '{at_backup}/NAME' '{at_main}/NAME'          (for each NAME above that is damaged on {main}; cmp says nothing where the two are the same)",
+            f"  sudo cryptsetup open --readonly /dev/disk/by-label/{backup} {backup}; sudo install -d -m 700 {BACK_AT}; sudo mkdir -p {at_backup}; sudo mount -o ro,nosuid,nodev /dev/mapper/{backup} {at_backup}",
+            f"  then of the next lines those whose file is damaged on {main}; cmp says nothing where the two are the same:",
+            *(f"  sudo cp -p {good} {bad}; sudo cmp {good} {bad}" for good, bad in files),
             f"  sudo umount {at_backup}; sudo cryptsetup close {backup}; sudo ./cleanroom close",
-            f"  sudo reboot          (only once it said that {main} is closed and locked, with nothing before it of NOT all: else a restart takes that word away, and the next backup may copy half a file over the good one)"]
+            f"  sudo reboot          (once it said that {main} is closed and locked)",
+            f"  if it said NOT all as well: after the restart begin these lines again from the first, before any backup: a file on {main} may be half a one, and the backup would copy it over the good one"]
 
 
 def why_stop(changes, total, newer, allow, right, main, backup):

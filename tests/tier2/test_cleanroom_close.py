@@ -199,7 +199,8 @@ def test_stop_now_stops_what_runs_and_what_waits(private, capfd, monkeypatch):
         ends(private, 7)
     monkeypatch.setattr(cleanroomclose, "sleep", stopped)
     lines, err = close(capfd, "--stop-now")
-    assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "waiting for job 7 (film) to end; Ctrl-C leaves the drive open", "job 7 (film) is stopped", *CLOSED]
+    assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "waiting for job 7 (film) to end; Ctrl-C leaves the drive open; if it does not end within some minutes, shut the machine down: once it is off, the drive is locked",
+                                   "job 7 (film) is stopped", *CLOSED]
     assert asked == [[True]] and state(private)["reservation"] is None
 
 

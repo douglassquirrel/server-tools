@@ -209,7 +209,7 @@ def test_an_lsblk_that_fails_each_time_does_not_refuse_the_closing_and_forbids_t
 def test_a_queue_that_cannot_be_read_says_the_way_out_and_the_drive_can_then_be_closed(private, capfd, way):  # noqa: F811
     private.write(STATE, "{")
     _, err = close(capfd, *way, left=3)
-    assert err == "cleanroom: c07 stays open: /data/work/card-queue/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost)\n"
+    assert err == "cleanroom: c07 stays open: /data/work/card-queue/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost)" + cleanroomclose.OR_OFF + "\n"
     (private.root / STATE).rename(private.root / f"{STATE}.aside")
     _, err = close(capfd, *way)
     assert err == "" and unlocked(private) == []

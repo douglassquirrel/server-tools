@@ -77,7 +77,6 @@ def fault(box, place, how="ro"):  # noqa: F811
     box.write("proc/mounts", "".join(lines))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("how", ["ro", "emergency_ro", "shutdown"])
 def test_close_of_a_drive_that_the_kernel_made_read_only_does_not_say_that_all_is_well(private, capfd, how):  # noqa: F811
     fault(private, PLACE, how)
@@ -112,7 +111,6 @@ def test_a_backup_drive_that_the_kernel_made_read_only_gets_no_good_word(pair, c
 
 # I2: said by each close until the restart
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_close_after_one_that_could_not_lock_the_drive_says_it_again(private, capfd):  # noqa: F811
     fault(private, PLACE)
     (private.folder / "fails-once").write_text("cryptsetup close c07\n", encoding="utf-8")
@@ -225,7 +223,6 @@ BACK = ["if c07's are the damaged ones, make no backup; bring the good ones back
         "  sudo umount /run/cleanroom-back/c08; sudo cryptsetup close c08; sudo ./cleanroom close"]          # word for word in test_cleanroom_for_the_box.py
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_how_a_good_file_comes_back_from_the_backup_is_said_where_the_run_stops(pair, capfd):  # noqa: F811
     """At the box there is nobody to ask, and no README."""
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
@@ -267,6 +264,5 @@ def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reac
     assert ("no private drive is open: nothing to do" in lines) != marks
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_identity_drives_files_are_brought_back_to_where_it_is_opened():
     assert any(line.startswith("  sudo cp -p /run/cleanroom-back/i02/one.txt /mnt/identity/one.txt; sudo cmp ") for line in cleanroombackup.lines_to_bring_back("i01", "i02", ["one.txt"]))

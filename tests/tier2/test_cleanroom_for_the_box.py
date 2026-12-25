@@ -25,7 +25,6 @@ OFF = "shut the machine down: once it is off, the drive is locked"
 
 # A1: the lock
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_that_locks_the_folder_of_the_marks_keeps_no_drive_open(private, capfd):  # noqa: F811
     """Any account can open that folder, and so lock it."""
     held = os.open(private.root / "run/miao", os.O_RDONLY)
@@ -37,13 +36,11 @@ def test_a_program_that_locks_the_folder_of_the_marks_keeps_no_drive_open(privat
     assert err == "" and lines == CLOSED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_lock_is_a_file_that_only_root_can_open(private, capfd):  # noqa: F811
     close(capfd)
     assert (private.root / "run/miao/lock").stat().st_mode & 0o7777 == 0o600
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_lock_is_opened_through_no_link(private, capfd):  # noqa: F811
     lock = private.root / "run/miao/lock"
     lock.unlink(missing_ok=True)
@@ -52,25 +49,22 @@ def test_the_lock_is_opened_through_no_link(private, capfd):  # noqa: F811
     assert err.startswith("cleanroom: /run/miao/lock cannot be locked: ") and unlocked(private) == ["c07"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_whoever_finds_no_other_window_is_told_what_locks_the_drives():
     assert cleanroomlock.BUSY.endswith("; if none is found, shut the machine down: once it is off, every drive is locked")
 
 
 # A2: what lies in card's folder
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("text", ["[]", "{}", "7", '{"jobs": 3}', '{"jobs": [1]}', '{"jobs": [{"id": 1}]}'])
 def test_a_state_that_is_not_cards_is_told_with_the_way_on(private, capfd, text, way):  # noqa: F811
     private.write(STATE, text)
     _, err = close(capfd, *way, left=3)
-    assert err == f"cleanroom: c07 stays open: {QUEUE}/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost)\n"
+    assert err == f"cleanroom: c07 stays open: {QUEUE}/state.json cannot be read: move it aside, and card will start a fresh one (the queue and its record are lost); if it says the same again, {OFF}\n"
     (private.root / STATE).rename(private.root / f"{STATE}.aside")
     assert close(capfd, *way)[0][-1] == CLOSED[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("look", ["read_text", "is_file", "is_symlink"])
 def test_a_card_conf_that_the_drive_cannot_read_keeps_no_drive_open(private, capfd, monkeypatch, look):  # noqa: F811
     real = getattr(pathlib.Path, look)
@@ -84,7 +78,6 @@ def test_a_card_conf_that_the_drive_cannot_read_keeps_no_drive_open(private, cap
     assert err == "" and lines.count(f"{QUEUE}/card.conf cannot be read (Input/output error): {NOT_ASKED}") == 1 and lines[-1] == CLOSED[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_that_never_ends_leaves_a_way_on(private, capfd, monkeypatch):  # noqa: F811
     """Its line in card's state may be invented: process 1 is always there."""
     queue(private, {**job(7, "running"), "pid": 1})
@@ -95,7 +88,6 @@ def test_a_job_that_never_ends_leaves_a_way_on(private, capfd, monkeypatch):  # 
     assert err == "cleanroom: c07 stays open: stopped by hand\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",)])
 def test_a_drive_that_stays_open_by_a_fault_has_a_way_to_be_locked(private, capfd, monkeypatch, way):  # noqa: F811
     monkeypatch.setattr(cleanroomclose._Closing, "others", lambda _self: 1 / 0)
@@ -108,14 +100,12 @@ def test_a_drive_that_stays_open_by_a_fault_has_a_way_to_be_locked(private, capf
 NOT_WELL = "c07 is closed and locked, but NOT all that was written reached it: restart the machine before any other work (sudo reboot), then look at its files again, before any backup"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_last_word_after_not_all_is_not_that_all_is_well(private, capfd):  # noqa: F811
     fault(private, PLACE)
     lines, _ = close(capfd, left=1)
     assert NOT_ALL in lines and lines[-1] == NOT_WELL and not any("you can unplug" in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_of_two_drives_of_which_one_lacks_something(pair, capfd):  # noqa: F811
     (pair.folder / "fails").write_text("syncfs\ncryptsetup close c08\n", encoding="utf-8")
     backed_up(capfd, left=4)
@@ -150,7 +140,6 @@ def the_lines(lines):
     return lines[first:first + 7 + len([line for line in lines if line.startswith("  sudo cp -p ")])]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_file_has_a_whole_line_of_its_own(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     lines, _ = backed_up(capfd, left=3)
@@ -160,14 +149,12 @@ def test_each_file_has_a_whole_line_of_its_own(pair, capfd):  # noqa: F811
 @pytest.mark.parametrize(("said", "name"), [
     ("Squirrel's notes.txt", "Squirrel's notes.txt"), ("a b $HOME `x`.txt", "a b $HOME `x`.txt"),
     (r"caf\#303\#251.txt", "café.txt"), ("café.txt", "café.txt"), (r"a\#134#101.txt", r"a\#101.txt")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_line_can_be_typed_as_it_stands_whatever_the_name(said, name):
     [line] = [line for line in cleanroombackup.lines_to_bring_back("c07", "c08", [said]) if line.startswith("  sudo cp -p ")]
     one, other = f"/run/cleanroom-back/c08/{name}", f"/mnt/client/c07/{name}"
     assert shlex.split(line) == ["sudo", "cp", "-p", one, f"{other};", "sudo", "cmp", one, other]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_with_a_line_break_is_written_so_that_the_shell_reads_it():
     [line] = [line for line in cleanroombackup.lines_to_bring_back("c07", "c08", [r"a\#012b's \#377.txt"]) if line.startswith("  sudo cp -p ")]
     assert line.startswith(r"  sudo cp -p $'/run/cleanroom-back/c08/a\012b\047s \377.txt' $'/mnt/client/c07/a\012b\047s \377.txt'; ")
@@ -179,7 +166,6 @@ UNREAD = ('rsync: [sender] read errors mapping "/mnt/cleanroom-backup/main/a fil
 CODE_23 = "rsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1338) [sender=3.4.1]"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("when", "left"), [("rsync-err-1", 3), ("rsync-err-copy", 4)])
 def test_a_file_that_the_main_drive_cannot_read_is_named_with_the_lines_that_bring_it_back(pair, capfd, when, left):  # noqa: F811
     (pair.folder / when).write_text("\n".join(line.replace("/mnt/", f"{pair.root}/mnt/") for line in (*UNREAD, CODE_23)) + "\n", encoding="utf-8")
@@ -189,7 +175,6 @@ def test_a_file_that_the_main_drive_cannot_read_is_named_with_the_lines_that_bri
     assert CODE_23 in err and (when == "rsync-err-copy") == (REAL in calls(pair)) and (pair.root / MARK).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_fault_of_rsyncs_that_names_no_file_of_the_main_drive_gives_no_lines(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-err-1").write_text(f'rsync: [generator] opendir "{pair.root}/mnt/cleanroom-backup/copy/x" failed: Input/output error (5)\n{CODE_23}\n', encoding="utf-8")
     lines, _ = backed_up(capfd, left=3)
@@ -217,7 +202,6 @@ def lock_held(box):  # noqa: F811
 KEEPS = f"card cannot be asked, as flock (812) keeps its lock: {NOT_ASKED}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",)])
 def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, monkeypatch, way):  # noqa: F811
     slept = []
@@ -230,7 +214,6 @@ def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, mo
     assert err == f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: end it, and close again\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(private, capfd, monkeypatch):  # noqa: F811
     with lock_held(private) as (freed, held):
         slept = []
@@ -245,7 +228,6 @@ def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(priv
     assert not freed and err == "" and KEEPS in lines and f"waiting for flock (812): {QUEUE}/lock to end; Ctrl-C leaves the drive open" in lines and lines[-1] == CLOSED[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_holder_that_is_not_found_is_said_so(private, capfd):  # noqa: F811
     with lock_held(private) as (freed, _):
         (private.root / "proc/812/fd/3").unlink()

@@ -242,7 +242,6 @@ def at_work(box):  # noqa: F811
         os.close(held)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("args", [("open", "c07"), ("close",), ("close", "--stop-now"), ("backup", "c07", "c08")])
 def test_while_one_is_at_work_another_is_refused(pair, capfd, args):  # noqa: F811
     with at_work(pair):
@@ -251,14 +250,12 @@ def test_while_one_is_at_work_another_is_refused(pair, capfd, args):  # noqa: F8
     assert capfd.readouterr() == ("", f"cleanroom: {BUSY}; nothing was changed\n") and calls(pair) == [] and pair.asked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_look_is_not_kept_waiting_and_status_says_that_one_is_at_work(box, capfd):  # noqa: F811
     with at_work(box):
         assert cleanroom("open", "c07", "--dry-run") == 0
         assert status(capfd) == (0, ("cleanroom: no private drive is open, and none has been since the start\ncleanroom: a cleanroom or work-backup is at work just now, in another window\n", ""))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_open_while_the_first_waits_at_its_passphrase_is_refused(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomclose, "leak_check", lambda *_args: True)
     real, second = cleanroomsteps.unlock, []

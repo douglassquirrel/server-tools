@@ -83,7 +83,8 @@ def cleanroom(*args):
 
 
 def everything(box):
-    return {str(path): os.readlink(path) if path.is_symlink() else path.read_bytes() for path in sorted(box.root.rglob("*")) if path.is_symlink() or path.is_file()}
+    """Every file of the machine, but for the lock of cleanroom, which is in memory and says nothing."""
+    return {str(path): os.readlink(path) if path.is_symlink() else path.read_bytes() for path in sorted(box.root.rglob("*")) if (path.is_symlink() or path.is_file()) and path != box.root / "run/miao/lock"}
 
 
 def look(capfd, *args, code="c07"):

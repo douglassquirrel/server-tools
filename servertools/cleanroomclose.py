@@ -26,6 +26,8 @@ LISTED = 20                                     # files of the machine's that ar
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
 LOCK_TRIES = 10                                 # seconds for which card's lock is waited for where no stop is heard; card itself holds it for a moment
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
+OFF = "shut the machine down: once it is off, the drive is locked"
+OR_OFF = f"; if it says the same again, {OFF}"          # after a fault that may come back each time
 WELL, UNSURE, GONE ="closed", "closed, but not all is known to be well", "pulled out"      # how the closing of one drive ended
 
 
@@ -135,8 +137,18 @@ class _Closing:
                 return True              # not the lock that is in the way: card says itself what is wrong
         return False
 
+    def _card_answers(self):
+        """Whether card can be asked now. Where another keeps its lock it is not asked any more, as where its card.conf cannot be used: it would wait without end. Whoever keeps the lock has a file of the drive open, so `others` finds it."""
+        if self.card and not self._card_can_be_asked():
+            held = [f"{name} ({number})" for number, name, _, _ in cleanroomchecks.holders(f"{self.card}/lock", writing=False)]
+            who = "another program" if not held else held[0] if len(held) == 1 else f"one of {format_name_list(held)}"
+            self._without_card(f"card cannot be asked, as {who} keeps its lock")
+        return self.card is not None
+
     def _ask_to_stop(self, job):
         """Have card stop a job, or take it off its queue, without waiting for that; whether it could be asked."""
+        if not self._card_answers():
+            return False
         try:
             with cleanroomsteps.as_owner(at(self.card)):
                 cardjobs.ask_stop(Folder(at(self.card)), job["id"], time())
@@ -148,7 +160,7 @@ class _Closing:
 
     def hold_card(self):
         """Keep card from starting anything new: what runs is let finish, and the card is then its owner's."""
-        if self.card:
+        if self._card_answers():
             self.held_card = True        # before it is asked: a stop may come when it is done and nobody has said so
             self.held_card = self._ask_card("reserve", HOLD, "--after-current") == 0
 
@@ -174,12 +186,12 @@ class _Closing:
         for job in jobs:
             if not self._ask_to_stop(job):
                 raise StaysOpen(f"{label(job)} runs, and card cannot ask it to stop: end it by hand, and close again")
-        self._wait(self.jobs, lambda left: ", ".join(map(label, left)))
+        self._wait(self.jobs, lambda left: ", ".join(map(label, left)), f"; if it does not end within some minutes, {OFF}")
         for job in jobs:
             self.say(f"{label(job)} is stopped")
 
     def stop_services(self):
-        if self.card:
+        if self._card_answers():
             try:
                 cleanroomsteps.stop_services(self.card, self.services)
             except cleanroomsteps.ServicesLeft as left:
@@ -213,8 +225,8 @@ class _Closing:
         if held:
             raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, and close again")
 
-    def _wait(self, ask, words):
-        """Wait until there is nothing left of what is asked for, saying what it is each time that changes; a _PulledOut if the drive goes meanwhile."""
+    def _wait(self, ask, words, way_on=""):
+        """Wait until there is nothing left of what is asked for, saying what it is each time that changes, and the way on if it never ends; a _PulledOut if the drive goes meanwhile."""
         said = None
         while True:
             left = ask()
@@ -222,7 +234,7 @@ class _Closing:
                 return
             if words(left) != said:
                 said = words(left)
-                self.say(f"waiting for {said} to end; Ctrl-C leaves the drive open")
+                self.say(f"waiting for {said} to end; Ctrl-C leaves the drive open{way_on}")
             sleep(1)
             self.heard()
             if self.gone():
@@ -399,7 +411,7 @@ def _close_whatever_comes(code, place, way, say):
     except Exception as error:  # noqa: BLE001
         words = cleanroomsteps.in_plain_words(error)
         if code in dict(cleanroomchecks.all_open(Machine())):
-            return None, StaysOpen(f"{code} stays open: {words}")
+            return None, StaysOpen(f"{code} stays open: {words}{OR_OFF}")
         say(f"{code}: {words}")
         return UNSURE, None
 
@@ -458,12 +470,23 @@ def _the_end(ended, say):
     marks_away()
     by_hand = _opened_by_hand()
     if closed:
-        one = len(closed) == 1
-        locked = f"{format_name_list(closed)} {'is' if one else 'are'} closed and locked"
-        say(locked if by_hand else f"{locked}: you can unplug {'it' if one else 'them'}. Restart the machine before any other work: sudo reboot")
+        say(_closed_words(closed, by_hand))
     if by_hand:
         raise StaysOpen(by_hand)
     return 0 if clean and all(how == WELL for how in ended.values()) else 1
+
+
+def _closed_words(closed, by_hand):
+    """The last word on the drives that were closed, and what to do now. Where not all reached a drive it is no word that all is well: after the restart nothing else tells of it, and a backup would copy half a file over a good one."""
+    one, lost = len(closed) == 1, [code for code in closed if cleanroomsteps.was_unwritten(code)]
+    locked = f"{format_name_list(closed)} {'is' if one else 'are'} closed and locked"
+    if lost:
+        locked += f", but NOT all that was written reached {'it' if one else format_name_list(lost)}"
+    if by_hand:
+        return locked
+    if lost:
+        return f"{locked}: restart the machine before any other work (sudo reboot), then look at {'its' if len(lost) == 1 else 'their'} files again, before any backup"
+    return f"{locked}: you can unplug {'it' if one else 'them'}. Restart the machine before any other work: sudo reboot"
 
 
 def _opened_by_hand():
@@ -504,7 +527,7 @@ def _empty_and_shut(closing, way):
             raise _PulledOut from why
         closing.give_up()
         by_hand = isinstance(why, KeyboardInterrupt)
-        words = "stopped by hand" if by_hand else str(why) if isinstance(why, StaysOpen) else cleanroomsteps.in_plain_words(why)
+        words = "stopped by hand" if by_hand else str(why) if isinstance(why, StaysOpen) else cleanroomsteps.in_plain_words(why) + OR_OFF
         if closing.services:
             one = len(closing.services) == 1
             words += f" (the card's service{'' if one else 's'} {', '.join(closing.services)} {'was' if one else 'were'} stopped; card starts {'it' if one else 'them'} when a job needs {'it' if one else 'them'})"

@@ -1,4 +1,5 @@
 """cleanroom backup: the main drive, opened so that it can only be read, copied onto its backup; both locked after it. PLAN.md, question 117 (qiang's Request 21)."""
+import re
 import subprocess
 import time
 
@@ -37,15 +38,25 @@ def ask(question):
         return ""
 
 
-def _rsync(*flags, source, target):
-    """Run rsync; what it said, or a Failed with its last line."""
-    argv = ["rsync", *flags, "--delete", *KEEP, f"{at(source)}/", f"{at(target)}/"]
+class RsyncFault(Failed):
+    """rsync did not do all: its last line. lines: what it said of files, a line each; unread: the names, as it writes them, of those that it could not read on the main drive."""
+
+    def __init__(self, stderr, code):
+        super().__init__(last_line(stderr) or f"rsync ended with exit {code}")
+        said = stderr.replace(str(at("/")).rstrip("/"), "").splitlines()
+        self.lines = [line for line in said if f'"{PLACES}/' in line]
+        self.unread = [found[1] for found in (re.search(f'"{MAIN_AT}/(.*)"', line) for line in self.lines) if found]
+
+
+def _rsync(*flags):
+    """Run rsync from the main drive to its backup; what it said, or a RsyncFault."""
+    argv = ["rsync", *flags, "--delete", *KEEP, f"{at(MAIN_AT)}/", f"{at(COPY_AT)}/"]
     try:
         done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
     except OSError as error:
         raise Failed(f"rsync: {error.strerror}") from None
     if done.returncode != 0:
-        raise Failed(last_line(done.stderr) or f"rsync ended with exit {done.returncode}")
+        raise RsyncFault(done.stderr, done.returncode)
     return done.stdout
 
 
@@ -110,12 +121,24 @@ class _Run:
         except Failed as failed:
             raise Failed(f"{code} carries a mark that cannot be read ({failed})") from None
 
+    def _rsync(self, *flags):
+        """rsync; where it fails, each file that it names is said, and how to bring back those that the main drive cannot read."""
+        try:
+            return _rsync(*flags)
+        except RsyncFault as fault:
+            for line in fault.lines + (self._to_bring_back(fault.unread) if fault.unread else []):
+                self.say(line)
+            raise
+
+    def _to_bring_back(self, names):
+        return cleanroombackup.lines_to_bring_back(self.main, self.backup, names)
+
     def _look(self):
         """What would change; refused, with nothing copied, if it is too much."""
         total, (modified, name) = cleanroombackup.scan(COPY_AT)
         _, (newest_main, _) = cleanroombackup.scan(MAIN_AT)
         newer = name if modified > newest_main else None
-        c = self.changes = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
+        c = self.changes = cleanroombackup.parse_changes(self._rsync("-aHAXnci"))
         self.record = [f"to copy {self.main} onto {self.backup}: {len(c.new)} new, {len(c.changed)} changed, {len(c.deleted)} deleted, {len(c.touched)} only touched"
                        + (f", {len(c.doubtful)} with the same size and time but other content" if c.doubtful else "")]
         for kind in ("new", "changed", "deleted"):
@@ -133,7 +156,7 @@ class _Run:
                 self.say(f"  {kind}: and {len(names) - LISTED} more (the record has them all)")
         why = cleanroombackup.why_stop(c, total, newer, self.allow, self.right, self.main, self.backup)
         if why:
-            for line in cleanroombackup.lines_to_bring_back(self.main, self.backup) if c.doubtful and not self.right else []:
+            for line in self._to_bring_back(c.doubtful) if c.doubtful and not self.right else []:
                 self.say(line)
             raise Failed(f"stopped, before anything was copied: {why}")
         want = f"{self.main} {self.backup}" if self.how == "adopt" else "yes"
@@ -175,14 +198,14 @@ class _Run:
         """Copy, write all of it out to the backup, compare; the names that still differ afterwards. By content (-c), as it is compared: a file that a failed write left wrong at the right size and time would never be mended.
         Written out first, as rsync does not wait for the drive; then what the kernel holds in memory is let go, so that the comparing reads what the drives themselves hold."""
         self.say(f"copying {self.main} onto {self.backup} ...")
-        _rsync("-aHAXc", source=MAIN_AT, target=COPY_AT)
+        self._rsync("-aHAXc")
         self.say(f"writing it out to {self.backup}: this may take some minutes")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
             raise Failed(f"{self.backup} was pulled out")
         cleanroomsteps.read_anew()
         self.say("comparing the two, both read anew from the drives: this may take as long as the copy")
-        left = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
+        left = cleanroombackup.parse_changes(self._rsync("-aHAXnci"))
         names = [*left.new, *left.changed, *left.doubtful, *left.deleted, *left.touched]
         if self.how == "adopt" and not names:
             self._mark()

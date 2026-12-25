@@ -124,21 +124,26 @@ def _not_plain(path):
     return CardError(f"card: {path} is not a plain file: a link, a pipe or a folder is in its place: take it away, and card makes its own")
 
 
+def _is_a_state(found):
+    """Whether what state.json holds has the form of card's own: a list of jobs, each with its number and that of its process."""
+    return isinstance(found, dict) and isinstance(found.get("jobs"), list) and all(isinstance(job, dict) and "id" in job and "pid" in job for job in found["jobs"])
+
+
 class Folder:
     """The state folder: card.conf, which the user writes, and state.json, which card keeps."""
 
     def __init__(self, path):
         self.path = Path(path)
-        if not self.path.is_dir():
-            raise CardError(
-                f"card: the folder {self.path} does not exist: make it and put a card.conf in it"
-            )
         conf_path = self.path / "card.conf"
-        if not conf_path.is_file():
-            raise CardError(
-                f"card: there is no card.conf in {self.path}: write one with a line OWNER=NAME"
-            )
         try:
+            if not self.path.is_dir():
+                raise CardError(
+                    f"card: the folder {self.path} does not exist: make it and put a card.conf in it"
+                )
+            if not conf_path.is_file():
+                raise CardError(
+                    f"card: there is no card.conf in {self.path}: write one with a line OWNER=NAME"
+                )
             conf_text = conf_path.read_text(encoding="utf-8")
         except PermissionError:
             raise CardError(
@@ -147,6 +152,8 @@ class Folder:
             ) from None
         except UnicodeDecodeError:
             raise CardError(f"card: {conf_path} cannot be read: it is not text") from None
+        except OSError as error:             # a failing disk, say
+            raise CardError(f"card: {conf_path} cannot be read ({error.strerror})") from None
         self.conf = parse_conf(conf_text)
         self.conf_path, self.conf_fault = conf_path, None
         self.state_path = self.path / "state.json"
@@ -172,11 +179,13 @@ class Folder:
     def load(self):
         """The state as it is now, with card.conf read again; a fresh state if card has kept none yet."""
         self.reread_conf()
-        if not self.state_path.exists():
-            return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
         try:
+            if not self.state_path.exists():
+                return {"next": 1, "jobs": [], "reservation": None, "ended": [], "reserve_queue": []}
             with open(open_plain(self.state_path, os.O_RDONLY), encoding="utf-8") as kept:
                 state = json.load(kept)
+            if not _is_a_state(state):
+                raise ValueError("JSON, but none of card's")
             state.setdefault("reserve_queue", [])
             return state
         except PermissionError:

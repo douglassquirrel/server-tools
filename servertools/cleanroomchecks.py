@@ -282,7 +282,11 @@ class CardUnusable(Failed):
 
 def card_folder(card):
     """Card's folder, as card reads it; a CardUnusable, in card's own words, if it cannot. A link in the place of card.conf is not followed: root would read out what it points to."""
-    if (at(card) / "card.conf").is_symlink():
+    try:
+        is_link = (at(card) / "card.conf").is_symlink()
+    except OSError as error:
+        raise CardUnusable(f"{card}/card.conf cannot be read ({error.strerror})") from None
+    if is_link:
         raise CardUnusable(f"{card}/card.conf is a link: put the file itself in its place")
     try:
         return Folder(at(card))

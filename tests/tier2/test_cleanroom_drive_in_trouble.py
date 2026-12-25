@@ -105,7 +105,7 @@ def test_a_fault_of_our_own_at_one_drive_does_not_keep_the_other_open(cut_off, c
     real = cleanroomclose._close_one
     monkeypatch.setattr(cleanroomclose, "_close_one", lambda code, *more: odd() if code == "c07" else real(code, *more))
     _, err = close(capfd, left=3)
-    assert unlocked(cut_off) == ["c07"] and err == "cleanroom: c07 stays open: a fault in cleanroom itself (ValueError: odd)\n"
+    assert unlocked(cut_off) == ["c07"] and err == "cleanroom: c07 stays open: a fault in cleanroom itself (ValueError: odd); if it says the same again, shut the machine down: once it is off, the drive is locked\n"
 
 
 def test_a_drive_that_will_not_be_locked_comes_with_the_lines_to_do_it_by_hand(private, capfd):  # noqa: F811
@@ -179,7 +179,7 @@ def test_close_writes_out_what_is_left_before_it_unmounts(private, capfd):  # no
 def test_what_did_not_reach_the_drive_is_said_and_it_is_locked_all_the_same(private, capfd):  # noqa: F811
     (private.folder / "fails-once").write_text(SYNC, encoding="utf-8")
     lines, err = close(capfd, left=1)
-    assert err == "" and unlocked(private) == [] and lines[-1] == CLOSED[-1]
+    assert err == "" and unlocked(private) == [] and lines[-1].startswith("c07 is closed and locked, but NOT all that was written reached it: ")
     assert "NOT all that was written reached c07 (Input/output error): look at its files when it is open again" in lines
 
 
@@ -260,7 +260,6 @@ def test_a_stop_as_the_last_step_of_open_ends_does_not_leave_the_drive_open_unsa
 
 # status beside a command that is at work, and the lock
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_beside_a_backup_at_work_does_not_call_it_cut_off(cut_off, capfd):  # noqa: F811
     with at_work(cut_off):
         assert status(capfd) == (3, ("", f"cleanroom: c07 is open at {COPIES}/main; c08 is open at {COPIES}/copy: a cleanroom or work-backup is at work on them just now, in another window: wait for its end\n"))
