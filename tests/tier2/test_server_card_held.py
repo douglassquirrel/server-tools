@@ -115,7 +115,6 @@ def test_although_held_or_in_a_dry_run_it_goes_on_and_says_that_it_cannot_be_tol
     assert os.readlink(install / "current") == f"releases/{ID}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_cannot_be_reached_is_said_as_before(site, install, capfd):
     site.ssh_fails.write_text("255\n", encoding="utf-8")
     assert server_card("install", "--although-held") == 143
@@ -136,7 +135,6 @@ def test_a_hold_is_written_from_the_mac_too(site, install, capfd):
 
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_connection_lost_at_the_question_stops_the_install_though_the_next_one_would_work(site, install, held, capfd):
     site.ssh_fails.write_text("1\n", encoding="utf-8")
     assert server_card("install") == 143

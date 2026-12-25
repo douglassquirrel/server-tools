@@ -695,7 +695,7 @@ stops at it: `server-card install` (144) and `card install-release` (132) refuse
 - `--for`: at most 24h. It ends by itself then, whatever became of whoever wrote it; `--renew` gives it a new time, counted from now; `--end` ends it.
 - Several may stand at once, each with a number that is never used again. Another name's cannot be ended or renewed (121), nor one that is over (121).
 - WHAT is 1 to 200 characters, put on one line; it is shown, never run.
-- An install that cannot tell whether one stands (an older card on the server, or none) says so and goes on.
+- **An install that cannot tell whether one stands is refused too,** saying why: card's state there cannot be read, `card status` failed, or its answer makes no sense. `--although-held` goes on, and says so. It goes on by itself, saying so, only where nothing can stand: no card on the server yet, or one older than holds; for `card install-release`, where nobody named card's folder and there is none in the usual place. A lost connection stops `server-card install` at once (143).
 
 ```
 $ card hold --who film --for 8h "the third film"
@@ -2449,6 +2449,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`server-card install` and `card install-release` are refused when they cannot tell whether a `card hold` stands** (a state that cannot be read, a `card status` that failed); before, they said so and went on. A connection lost at that question let the install in unsaid; now it stops it.
 - 25 December 2026: **`card free` keeps jobs off while it stops services.** A job queued during the minutes that a STOP may take started at once, and its service was stopped under it. Now the card is reserved for `card free` itself until it has done (`status` says so), and is looked at once more first. And `card hold` says that a hold stands only once it is written.
 - 25 December 2026: **`cleanroom` with a drive in trouble. A backup made with an older release was called "the same" before it was written out to the backup drive:** if that drive was pulled out, or the machine switched off, before `closed and locked` came, make the backup again. Now `backup` and `close` write all out first, and say so if some of it did not get there. `status` and `close` say that a drive was pulled out, also when it happens while `close` waits. A full drive, or a file name that is no text, no longer keeps a drive from being closed. Ctrl-C is heard during `close --stop-now` too. A drive that cannot be locked comes with the lines to lock it by hand.
 - 25 December 2026: **`cleanroom open` no longer says "does not run again" of a program that systemd is about to try again.** One of `server-boot`'s whose first try beside the drive failed came up beside it five seconds later, unsaid. Now: `ended, and is started again in a few seconds`, and it is named among those `beside the drive` if it was added with no condition on one.

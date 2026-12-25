@@ -50,20 +50,37 @@ def _refuse_while_a_drive_is_open():
                     "Close the drive first; nothing was changed", releaseinstall.REFUSED)
 
 
+def _not_told(args, why):
+    """It cannot be told whether work is going on here: a CardError with why, or, with --although-held, a line that it goes on all the same."""
+    words = f"card: install-release: whether work is going on here cannot be told ({why})."
+    if args.although_held:
+        sys.stderr.write(words + " Going on all the same, as told.\n")
+        return
+    raise CardError(
+        words + " Ask whoever works here, or give card's folder with --dir; to install all the same: --although-held. Nothing was changed",
+        releaseinstall.REFUSED
+    ) from None
+
+
 def _stop_at_a_hold(args, projects, clock):
     """Stop at a piece of work that is going on here (`card hold`), or say that it cannot be told, or that it goes on as told."""
-    folder = Path(args.dir) if args.dir else Path(os.environ.get("CARD_DIR", str(projects / "card-queue")))
+    named = args.dir or os.environ.get("CARD_DIR")
+    folder = Path(named) if named else projects / "card-queue"
 
     if not (folder / "card.conf").exists():
-        sys.stderr.write(f"card: install-release: whether work is going on here cannot be told (no card.conf in {folder}): ask before you go on, or give card's folder with --dir.\n")
+        if not named:
+            sys.stderr.write(
+                f"card: install-release: whether work is going on here cannot be told "
+                f"(no card.conf in {folder}): ask before you go on, or give card's folder with --dir.\n"
+            )
+            return
+        _not_told(args, f"no card.conf in {folder}")
         return
 
     try:
         state = Folder(folder).load()
     except CardError as e:
-        msg = str(e)
-        msg = msg.removeprefix("card: ")
-        sys.stderr.write(f"card: install-release: whether work is going on here cannot be told ({msg}): ask before you go on, or give card's folder with --dir.\n")
+        _not_told(args, str(e).removeprefix("card: "))
         return
 
     holds = standing(state, clock.now())

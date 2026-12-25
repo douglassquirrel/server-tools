@@ -237,7 +237,6 @@ def not_told(request, folder, projects):
     return named
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_is_not_installed_where_a_named_folder_cannot_tell(clock, projects, not_told, capsys):
     assert install(clock, projects, before=("--dir", str(not_told))) == 132
     err = capsys.readouterr().err
@@ -246,7 +245,6 @@ def test_a_release_is_not_installed_where_a_named_folder_cannot_tell(clock, proj
     assert not (projects / "film-director").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_although_held_it_is_installed_there_and_that_is_said(clock, projects, not_told, capsys):
     assert install(clock, projects, "--although-held", before=("--dir", str(not_told))) == 0
     err = capsys.readouterr().err

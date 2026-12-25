@@ -370,7 +370,10 @@ def install(settings, name, server, args):
     elif who is None:
         paths = paths_at(checkout, commit, paths)
     id_ = commit[:12]
-    words = servercardheld.look(settings, server, name, although_held, dry_run)
+    try:
+        words = servercardheld.look(settings, server, name, although_held, dry_run)
+    except servercardheld.CannotReach:
+        raise cannot_reach(name) from None
     if words:
         raise Refused(words, 144)
     if dry_run:
