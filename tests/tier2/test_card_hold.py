@@ -10,7 +10,6 @@ from conftest import START, card_main, read_state
 from servertools import serverrelease
 
 WHAT = "the third film"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for Miao")
 LINE = "Work going on: hold 1, film, since 08:00Z until 16:00Z: the third film"
 
 
@@ -201,7 +200,6 @@ def test_a_release_is_not_installed_while_work_is_going_on(clock, folder, projec
 LOG = "server-tools/although-held.log"
 
 
-@waiting
 def test_with_a_yes_it_is_installed_the_hold_is_named_and_who_said_it_is_kept(clock, folder, projects, capsys):
     hold(clock, folder)
     capsys.readouterr()
@@ -212,14 +210,12 @@ def test_with_a_yes_it_is_installed_the_hold_is_named_and_who_said_it_is_kept(cl
     assert (projects / LOG).read_text(encoding="utf-8") == f"2027-01-15T08:00:00Z film.release: film said yes: {HELD}\n"
 
 
-@waiting
 def test_the_way_back_with_a_yes_keeps_whose_release_goes_back(clock, folder, projects, capsys):
     hold(clock, folder)
     assert card_main(clock, "--dir", str(folder), "install-release", "--back", "film-director", "--projects", str(projects), "--although-held", "Ana") != 0       # there is none before it
     assert (projects / LOG).read_text(encoding="utf-8") == f"2027-01-15T08:00:00Z back film-director: Ana said yes: {HELD}\n"
 
 
-@waiting
 def test_a_yes_that_cannot_be_kept_installs_nothing(clock, folder, projects, capsys):
     hold(clock, folder)
     (projects / LOG).mkdir(parents=True)
@@ -229,7 +225,6 @@ def test_a_yes_that_cannot_be_kept_installs_nothing(clock, folder, projects, cap
     assert not (projects / "film-director").exists()
 
 
-@waiting
 def test_in_a_dry_run_a_yes_is_not_kept(clock, folder, projects, capsys):
     hold(clock, folder)
     capsys.readouterr()
@@ -237,7 +232,6 @@ def test_in_a_dry_run_a_yes_is_not_kept(clock, folder, projects, capsys):
     assert capsys.readouterr().err == f"card: install-release: work is going on here: {HELD}. Going on all the same: film said yes.\n" and not (projects / LOG).exists()
 
 
-@waiting
 def test_the_yes_needs_a_name(clock, projects, capsys):
     assert install(clock, projects, "--although-held") == 2
     assert install(clock, projects, "--although-held", "") == 2
@@ -275,7 +269,6 @@ def not_told(request, folder, projects):
     return named
 
 
-@waiting
 def test_a_release_is_not_installed_where_a_named_folder_cannot_tell(clock, projects, not_told, capsys):
     assert install(clock, projects, before=("--dir", str(not_told))) == 132
     err = capsys.readouterr().err
@@ -284,7 +277,6 @@ def test_a_release_is_not_installed_where_a_named_folder_cannot_tell(clock, proj
     assert not (projects / "film-director").exists()
 
 
-@waiting
 def test_with_a_yes_it_is_installed_there_and_that_is_said_and_kept(clock, projects, not_told, capsys):
     assert install(clock, projects, "--although-held", "Ana", before=("--dir", str(not_told))) == 0
     err = capsys.readouterr().err

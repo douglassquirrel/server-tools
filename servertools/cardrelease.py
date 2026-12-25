@@ -4,9 +4,9 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardalthough, releaseinstall  # noqa: F401
+from servertools import cardalthough, releaseinstall
 from servertools.cardbase import CardError
-from servertools.cardhold import WITH_A_YES, going_on, standing, what_to_do  # noqa: F401
+from servertools.cardhold import WITH_A_YES, going_on, standing, what_to_do
 from servertools.cardstate import Folder
 
 OWN_FILE = Path(__file__).resolve()
@@ -50,14 +50,36 @@ def _refuse_while_a_drive_is_open():
                     "Close the drive first; nothing was changed", releaseinstall.REFUSED)
 
 
-def _not_told(args, why):
+def _go_on(args, projects, clock, words, why):
+    """Say that the install goes on beside the work, as somebody said yes, and keep who: a CardError if that cannot be written."""
+    if args.dry_run:
+        sys.stderr.write(f"{words} Going on all the same: {args.although_held} said yes.\n")
+        return
+
+    path = cardalthough.path_in(str(projects))
+    when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock.now()))
+
+    if args.back is not None:
+        what = f"back {args.back}"
+    else:
+        what = Path(args.file).name
+
+    try:
+        cardalthough.write_here(str(projects), cardalthough.line(when, what, args.although_held, why))
+    except OSError as error:
+        raise CardError(f"card: install-release: that {args.although_held} said yes could not be written in {path} ({error.strerror}). Nothing was changed", releaseinstall.REFUSED) from None
+
+    sys.stderr.write(f"{words} Going on all the same: {args.although_held} said yes (kept in {path}).\n")
+
+
+def _not_told(args, projects, clock, why):
     """It cannot be told whether work is going on here: a CardError with why, or, with --although-held, a line that it goes on all the same."""
     words = f"card: install-release: whether work is going on here cannot be told ({why})."
-    if args.although_held:
-        sys.stderr.write(words + " Going on all the same, as told.\n")
+    if args.although_held is not None:
+        _go_on(args, projects, clock, words, f"it could not be told ({why})")
         return
     raise CardError(
-        words + " Ask whoever works here, or give card's folder with --dir; to install all the same: --although-held. Nothing was changed",
+        words + f" Ask whoever works here, or give card's folder with --dir; {WITH_A_YES}. Nothing was changed",
         releaseinstall.REFUSED
     ) from None
 
@@ -74,24 +96,25 @@ def _stop_at_a_hold(args, projects, clock):
                 f"(no card.conf in {folder}): ask before you go on, or give card's folder with --dir.\n"
             )
             return
-        _not_told(args, f"no card.conf in {folder}")
+        _not_told(args, projects, clock, f"no card.conf in {folder}")
         return
 
     try:
         state = Folder(folder).load()
     except CardError as e:
-        _not_told(args, str(e).removeprefix("card: "))
+        _not_told(args, projects, clock, str(e).removeprefix("card: "))
         return
 
     holds = standing(state, clock.now())
     if not holds:
         return
 
-    if args.although_held:
-        sys.stderr.write(f"card: install-release: work is going on here: {going_on(holds)}. Going on all the same, as told.\n")
+    words = f"card: install-release: work is going on here: {going_on(holds)}."
+    if args.although_held is not None:
+        _go_on(args, projects, clock, words, going_on(holds))
         return
 
-    raise CardError(f"card: install-release: work is going on here: {going_on(holds)}. {what_to_do(holds)}. Nothing was changed", releaseinstall.REFUSED)
+    raise CardError(f"{words} {what_to_do(holds)}. Nothing was changed", releaseinstall.REFUSED)
 
 
 def command_install_release(args, clock):
@@ -104,6 +127,9 @@ def command_install_release(args, clock):
 
     if has_back and args.allow_older:
         raise CardError(f"card: install-release: --allow-older goes with a release file, not with --back: {RELEASE_USAGE}", 2)
+
+    if args.although_held is not None and args.although_held.strip() == "":
+        raise CardError(f"card: install-release: --although-held: give the name of who said yes: {RELEASE_USAGE}", 2)
 
     if not args.onto_the_open_pretend_drive:
         _refuse_while_a_drive_is_open()
