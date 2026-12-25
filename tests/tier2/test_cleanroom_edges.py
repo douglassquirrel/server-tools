@@ -16,6 +16,7 @@ from test_cleanroom_open import (  # noqa: F401
     PLACE,
     active,
     calls,
+    kept_on_the_drive,
     not_opened,
     opened,
     ready,
@@ -128,7 +129,7 @@ def test_a_drive_pulled_out_between_the_look_and_the_passphrase_is_said(ready, c
 
 
 def test_a_name_on_the_drive_that_is_no_text_is_refused_and_the_drive_is_locked(ready, capfd):  # noqa: F811
-    ready.write(f"{HELD.lstrip('/')}/code", "")
+    kept_on_the_drive(ready, "code", "")
     (ready.root / HELD.lstrip("/") / "code").write_bytes(b"\xff\xfe")
     not_opened(ready, capfd, "the drive's name on it cannot be read: it is not text")
 

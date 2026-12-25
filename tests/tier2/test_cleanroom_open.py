@@ -58,6 +58,12 @@ def active(box):  # noqa: F811
     return sorted((box.folder / "active").read_text(encoding="utf-8").split())
 
 
+def kept_on_the_drive(box, name, text):  # noqa: F811
+    """A file in the drive's own folder, which is as cleanroom makes it: shut to other accounts."""
+    box.write(f"{HELD.lstrip('/')}/{name}", text)
+    (box.root / HELD.lstrip("/")).chmod(0o700)
+
+
 def opened(capfd, code="c07", left=0, more=()):
     """Open it; what was said after the checks."""
     assert cleanroom("open", code, *more) == left
@@ -226,7 +232,7 @@ def test_ones_own_drive_has_its_own_place_and_is_no_clients(ready, capfd):
 
 def test_the_second_time_the_drive_keeps_what_it_has(ready, capfd):
     held = HELD.lstrip("/")
-    ready.write(f"{held}/code", "c07\n")
+    kept_on_the_drive(ready, "code", "c07\n")
     ready.write(f"{held}/log/audit/audit.log", "the session before\n")
     ready.write(f"{held}/work-upper/card-queue/state.json", "{}")
     ready.write(f"{held}/work-upper/card-queue/card.conf", "OWNER=old\n")
@@ -367,7 +373,7 @@ def test_a_terminal_is_one_at_all_three(monkeypatch, piped):
 
 
 def test_a_drive_that_says_it_is_another_is_locked_again(ready, capfd):
-    ready.write(f"{HELD.lstrip('/')}/code", "c08\n")
+    kept_on_the_drive(ready, "code", "c08\n")
     not_opened(ready, capfd, "this drive says that it is c08, not c07")
     assert calls(ready) == [*OPENING[:3], f"umount {PLACE}", "cryptsetup close c07"]
 
@@ -396,7 +402,7 @@ def test_the_drives_name_is_on_the_drive_itself_before_anything_else_is_done(rea
 
 @pytest.mark.parametrize("kept", ["", "\n"])
 def test_a_drive_whose_name_was_never_kept_is_named_again_and_opened(ready, capfd, kept):
-    ready.write(f"{HELD.lstrip('/')}/code", kept)
+    kept_on_the_drive(ready, "code", kept)
     ready.write(f"{HELD.lstrip('/')}/work-upper/film.txt", "words\n")
     said, _ = opened(capfd)
     assert NEVER_KEPT in said

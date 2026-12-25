@@ -13,6 +13,7 @@ def two_releases(box):  # noqa: F811
         project = box.root / place.lstrip("/") / "film"
         (project / "releases" / name).mkdir(parents=True)
         os.symlink(f"releases/{name}", project / "current")
+    (box.root / HELD.lstrip("/")).chmod(0o700)          # as cleanroom makes it
 
 
 def test_a_hidden_release_is_said_before_the_overlay_and_the_drive_is_open_with_code_5(ready, capfd):  # noqa: F811

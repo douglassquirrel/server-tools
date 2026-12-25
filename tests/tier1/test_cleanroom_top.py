@@ -47,3 +47,21 @@ def test_a_group_that_may_not_pass_the_top_is_not_counted():
 
 def test_the_names_come_in_order():
     assert reachable(BY_GROUP, [entry("b", FILE, 0o644), entry("a", FILE, 0o604)]) == ["a (mode 604)", "b (mode 644)"]
+
+
+# The drive's own folder, cleanroom, in which root writes (our own reading, 25 December 2026)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("kind, rights, owner, ours, why", [
+    (FOLDER, 0o700, ROOT, ROOT, ""),
+    (FOLDER, 0o700, HIS, HIS, ""),                       # not run as root: a test, or a try on one's own drive
+    (FOLDER, 0o700, MIAO, ROOT, "it is account 999's"),
+    (FOLDER, 0o700, MIAO, HIS, "it is account 999's"),
+    (FOLDER, 0o750, ROOT, ROOT, "others can reach it, mode 750"),
+    (FOLDER, 0o701, ROOT, ROOT, "others can reach it, mode 701"),
+    (LINK, 0o777, ROOT, ROOT, "it is a link"),
+    (FILE, 0o600, ROOT, ROOT, "it is no folder"),
+])
+def test_why_a_folder_is_not_as_cleanroom_makes_it(kind, rights, owner, ours, why):
+    from servertools.cleanroomtop import why_not_ours
+    assert why_not_ours(kind | rights, owner, ours) == why

@@ -104,3 +104,26 @@ def test_a_stop_half_way_into_the_owner_leaves_root_behind(calls, monkeypatch):
     with pytest.raises(KeyboardInterrupt), cleanroomsteps.as_owner("/q"):
         pass
     assert calls[-3:] == [("setresuid", 0, 0, 0), ("setresgid", 0, 0, 0), ("setgroups", [0, 4])]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_cards_lock_is_looked_at_as_the_owner_of_its_folder(monkeypatch, tmp_path):
+    order = _recording(monkeypatch)
+    (tmp_path / "lock").write_text("", encoding="utf-8")
+    monkeypatch.setattr(cleanroomclose, "at", lambda path: tmp_path)
+    monkeypatch.setattr(cleanroomclose.fcntl, "flock", lambda *_args: order.append("lock"))
+    closing = object.__new__(cleanroomclose._Closing)
+    closing.card = "/data/card-queue"
+    assert closing._card_can_be_asked() and order == [f"for {tmp_path}", "enter", "lock", "exit"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_machines_card_conf_is_read_as_the_owner_of_its_folder(monkeypatch, tmp_path):
+    order = _recording(monkeypatch)
+    (tmp_path / "data/work/q").mkdir(parents=True)
+    (tmp_path / "data/work/q/card.conf").write_text("OWNER=ana\n", encoding="utf-8")
+    monkeypatch.setattr(cleanroomsteps, "at", lambda path: tmp_path / str(path).lstrip("/"))
+    monkeypatch.setattr(os, "setxattr", lambda *_args: None, raising=False)
+    cleanroomsteps.bring_card_conf("/data/work/q", "/mnt/c07")
+    assert order == [f"for {tmp_path / 'data/work/q'}", "enter", "exit"]
+    assert (tmp_path / "mnt/c07/cleanroom/work-upper/q/card.conf").read_text(encoding="utf-8") == "OWNER=ana\n"
