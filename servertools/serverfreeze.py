@@ -2,7 +2,6 @@
 package, every Python environment, the model files), written on the Mac. PLAN.md, "server-setup: the offline kit".
 """
 import os
-import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -121,11 +120,8 @@ def _run_read(settings, server, models, checksums):
         cmd = "sudo -n " + cmd
     limit = SUMS_TIME_LIMIT if checksums else TIME_LIMIT
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        proc = subprocess.run(argv, input=FREEZE, capture_output=True, text=True, timeout=limit, check=False)
-        return proc.returncode, proc.stdout, proc.stderr, limit
-    except subprocess.TimeoutExpired:
-        return -1, "", "", limit
+    proc = servers.run_ssh(argv, limit, input=FREEZE)
+    return (-1, "", "", limit) if proc is None else (proc.returncode, proc.stdout, proc.stderr, limit)
 
 
 def _check_errors(code, stdout, stderr, name, limit):

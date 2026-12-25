@@ -81,7 +81,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 200 | the settings file is missing or wrong, or names several servers and `--server` names none |
 | 201 | the server is not in the settings file, or not in known_hosts |
 | 202 | the server's key cannot be read |
-| 203 | the server does not answer over ssh, or not within 2 minutes |
+| 203 | the server does not answer over ssh, or not within 2 minutes; or ssh cannot be started on the Mac (the message says whether anything was changed before) |
 | 204 | `check`: a check failed |
 | 205 | `baseline`: the record cannot be written (it is there already, or its folder cannot be made) |
 | 206 | `hold status`: the hold is not complete |
@@ -98,7 +98,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 217 | `update`: the server did not come back within 10 minutes of the reboot |
 | 218 | `update`: the server is back, but not as expected (another kernel, another driver, or the hold not complete) |
 | 219 | `log status`: the command log is not complete (what is not is said) |
-| 220 | `inspect`, `check`, `baseline` or `log`: the read failed on the server (for a user not root, sudo refused, say) |
+| 220 | `inspect`, `check`, `baseline`, `log` or `update`: the read failed on the server (for a user not root, sudo refused, say) |
 | 221 | `log on` or `off`: the change failed on the server, or left the log not as asked |
 | 222 | `log on`: a new ssh call did not come through our wrapper; our ssh setting goes again by itself within two minutes |
 | 223 | `log on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |

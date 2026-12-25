@@ -256,7 +256,6 @@ def test_inspect_ends_well_on_a_server_with_no_data_folder():
     assert (done.returncode, done.stdout.splitlines()[0]) == (0, "== space")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_says_what_215_216_and_220_mean_now(capfd):
     assert setup("--help") == 0
     out = capfd.readouterr().out

@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from servertools import serverdriver, serverfromfolder, serverhold, serverplace
+from servertools import serverdriver, serverfromfolder, serverhold, serverplace, servers
 
 TIME_LIMIT = 120
 CHANGE_TIME_LIMIT = 3600
@@ -394,7 +394,11 @@ def first_boot(settings, server, name, packages=(), dry_run=False, folder=None):
 
 def _look_again(run):
     """Read the server after the change and say how it is left; the exit code."""
-    facts, code = run.read()
+    try:
+        facts, code = run.read()
+    except servers.SshNotStarted as failed:
+        return run.fail(f"first-boot: the change was made, but {failed}, so it could not be read again; run first-boot --dry-run to see how the "
+                        "server is left", 203)
     if facts is None:
         return code
     wrong = wrong_after(facts)

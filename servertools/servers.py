@@ -295,13 +295,13 @@ def ssh_argv(settings, server, command):
 
 
 def run_ssh(argv, limit, **given):
-    """The call that ssh_argv made, once it has ended, with what was said as text whatever bytes were in it; None if it ran past the limit (seconds). An SshNotStarted if ssh cannot be started."""
+    """The call that ssh_argv made (at the machine itself, sh or sudo), once it has ended, with what was said as text whatever bytes were in it; None if it ran past the limit (seconds). An SshNotStarted if the program cannot be started."""
     try:
         return subprocess.run(argv, capture_output=True, timeout=limit, encoding="utf-8", errors="replace", check=False, **given)
     except subprocess.TimeoutExpired:
         return None
     except OSError as error:
-        raise SshNotStarted(f"ssh cannot be started ({error.strerror})") from None
+        raise SshNotStarted(f"{argv[0]} cannot be started ({error.strerror})") from None
 
 
 def remote(parts):

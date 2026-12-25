@@ -4,7 +4,6 @@ PLAN.md, "server-setup: the offline kit", says what it does.
 
 import os
 import re
-import subprocess
 import sys
 
 from servertools import servers
@@ -201,10 +200,8 @@ def summary(facts):
 def _do_read(settings, server, name):
     command = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, command)
-    try:
-        proc = subprocess.run(argv, input=REPORT, capture_output=True, text=True,
-                              timeout=TIME_LIMIT, check=False)
-    except subprocess.TimeoutExpired:
+    proc = servers.run_ssh(argv, TIME_LIMIT, input=REPORT)
+    if proc is None:
         msg = (f"server-setup: {name} did not answer within "
                f"{TIME_LIMIT:g} seconds: nothing was read.")
         sys.stderr.write(msg + "\n")

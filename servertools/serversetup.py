@@ -51,7 +51,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   184  update --here: refused before anything was changed: the upgrade would leave the kernel booted next without the driver's NVIDIA module
   185  update --here: refused before anything was changed (it needs root, or the read failed)
   219  log status: the command log is not complete
-  220  inspect, check, baseline or log: the read failed on the server (sudo refused, say)
+  220  inspect, check, baseline, log or update: the read failed on the server (sudo refused, say)
   221  log on or off: the change failed, or left the log not as asked
   222  log on: a new ssh call did not come through our wrapper (our ssh setting goes again by itself)
   223  log on: not approved in the dialog
@@ -161,10 +161,8 @@ def _judge_answer(verb, name, stdout):
 def run_ssh(settings, server, verb, name):
     """Ask the server over ssh. Returns stdout text, or raises Refused."""
     argv = servers.ssh_argv(settings, server, serverfacts.COMMANDS[verb])
-    try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
-                              timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
+    done = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    if done is None:
         raise Refused(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.", 203)
     if done.returncode == 255:
         raise Refused(f"server-setup: {name} is not answering over ssh: it may be stopped, starting, or unreachable "
@@ -340,6 +338,10 @@ def run_command(args, now):
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
+    except servers.SshNotStarted as failed:          # a call that comes after a change tells of it where it is made: here nothing was changed yet
+        called = " ".join(filter(None, (args.verb, getattr(args, "action", None))))
+        print(f"server-setup: {name}: {called}: {failed}: nothing was changed on the server", file=sys.stderr)
+        return 203
 
 
 def main(argv, now=None):

@@ -123,9 +123,8 @@ def read_status(text):
 def _read(settings, server, name):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        done = subprocess.run(argv, input=STATUS, capture_output=True, timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
+    done = servers.run_ssh(argv, TIME_LIMIT, input=STATUS)
+    if done is None:
         print(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.", file=sys.stderr)
         return None, 203
 
@@ -179,11 +178,7 @@ def _do_change(settings, server, name, minutes):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     full_cmd = f"{cmd} {minutes}"
     argv = servers.ssh_argv(settings, server, full_cmd)
-    try:
-        done = subprocess.run(argv, input=ON, capture_output=True, timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
-        done = None
-
+    done = servers.run_ssh(argv, TIME_LIMIT, input=ON)
     if done is None or done.returncode == 255:
         msg = (f"block on: the server stopped answering during the change: the block may or may not be on; "
                f"if it is, it goes by itself within {minutes} minutes; see server-setup block status")
@@ -207,19 +202,17 @@ def _do_change(settings, server, name, minutes):
 def _prove_ssh(settings, server, name, minutes):
     prove_cmd = PROVE if server["user"] == "root" else f"sudo -n {PROVE}"
     argv = servers.ssh_argv(settings, server, prove_cmd)
+    done, why = None, "it did not answer"
     try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
-        done = None
+        done = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    except servers.SshNotStarted as failed:
+        why = str(failed)
 
     if done is not None and done.returncode == 0 and "@@through@@" in done.stdout.splitlines():
         _print_out(name, "block on: a new ssh call still comes through")
         return 0
 
-    if done is None or done.returncode == 255:
-        why = "it did not answer"
-    else:
+    if done is not None and done.returncode != 255:
         why = f"exit {done.returncode}: {_last_line(done.stderr)}"
 
     msg = (f"block on: a new ssh call did not come through ({why}): "
@@ -260,11 +253,7 @@ def block_on(settings, server, name, minutes=MINUTES, dry_run=False):
 def block_keep(settings, server, name):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        done = subprocess.run(argv, input=KEEP, capture_output=True, timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
-        done = None
-
+    done = servers.run_ssh(argv, TIME_LIMIT, input=KEEP)
     if done is None or done.returncode == 255:
         _print_err(name, "block keep: the server did not answer: see server-setup block status")
         return 203
@@ -298,11 +287,7 @@ def block_off(settings, server, name, dry_run=False):
 
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        done = subprocess.run(argv, input=OFF, capture_output=True, timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
-        done = None
-
+    done = servers.run_ssh(argv, TIME_LIMIT, input=OFF)
     if done is None or done.returncode == 255:
         _print_err(name, "block off: the server did not answer: see server-setup block status")
         return 203

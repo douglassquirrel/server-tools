@@ -122,10 +122,8 @@ def _parse_held_newer(parts, line):
 
 def _run_read(settings, server, name, quiet=False):
     argv = servers.ssh_argv(settings, server, READ)
-    try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
+    done = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    if done is None:
         if not quiet:
             print(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.",
                   file=sys.stderr)
@@ -136,6 +134,10 @@ def _run_read(settings, server, name, quiet=False):
                    "here; nothing was read.")
             print(msg, file=sys.stderr)
         return None, 203
+    if done.returncode != 0:          # it always ends with 0 when it ran: nothing said is not nothing to update
+        print(f"server-setup: {name}: update: the read failed on the server (exit {done.returncode}): {serverplace.last_line(done.stderr)}; "
+              "what it had read is not used", file=sys.stderr)
+        return None, 220
     return done.stdout, 0
 
 
@@ -219,23 +221,20 @@ def _build_upgrade_script(h_facts):
 
 def _put_back(settings, server, name):
     """Put the hold back and say whether it worked."""
-    code = serverhold.hold(settings, server, name, "on")
-    if code == 0:
-        return "the hold was put back"
-    return "the hold may be off: look with server-setup hold status, and put it back with server-setup hold on"
+    why = ""
+    try:
+        if serverhold.hold(settings, server, name, "on") == 0:
+            return "the hold was put back"
+    except servers.SshNotStarted as failed:
+        why = f" ({failed})"
+    return f"the hold may be off{why}: look with server-setup hold status, and put it back with server-setup hold on"
 
 
 def _run_upgrade(settings, server, name, script):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        done = subprocess.run(argv, input=script, capture_output=True, timeout=UPGRADE_TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
-        print(f"server-setup: {name}: update: the server stopped answering during the update: the hold may be off; "
-              "see server-setup hold status", file=sys.stderr)
-        return None, 203
-    if done.returncode == 255:
+    done = servers.run_ssh(argv, UPGRADE_TIME_LIMIT, input=script)
+    if done is None or done.returncode == 255:
         print(f"server-setup: {name}: update: the server stopped answering during the update: the hold may be off; "
               "see server-setup hold status", file=sys.stderr)
         return None, 203
@@ -275,32 +274,27 @@ def _check_next_kernel(name, u_facts, h_facts, settings, server):
     return False
 
 
+def _boot_now(settings, server):
+    """The id of the boot that the server is in; "" for no answer, whatever kept it back: the wait goes on."""
+    try:
+        done = servers.run_ssh(servers.ssh_argv(settings, server, BOOT_READ), TIME_LIMIT, stdin=subprocess.DEVNULL)
+    except servers.SshNotStarted:
+        return ""
+    return done.stdout.strip() if done is not None and done.returncode == 0 else ""
+
+
 def _reboot_and_wait(settings, server, name, boot_id, clock, sleep):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        subprocess.run(argv, input=REBOOT, stdin=None, capture_output=True, timeout=TIME_LIMIT, text=True,
-                       check=False)
-    except subprocess.TimeoutExpired:
-        pass
-    
+    servers.run_ssh(argv, TIME_LIMIT, input=REBOOT)          # however it ends: the server may go down before it has answered
     print(f"server-setup: {name}: update: rebooting {name} (boot {boot_id})")
     print(f"server-setup: {name}: update: waiting for {name} to come back (at most 10 minutes)")
     
     start = clock()
     while True:
         sleep(POLL)
-        try:
-            argv_poll = servers.ssh_argv(settings, server, BOOT_READ)
-            done = subprocess.run(argv_poll, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT,
-                                  text=True, check=False)
-            if done.returncode == 0:
-                out = done.stdout.strip()
-                if out and out != boot_id:
-                    return True
-        except subprocess.TimeoutExpired:
-            pass
-        
+        if _boot_now(settings, server) not in ("", boot_id):
+            return True
         if clock() - start >= BACK_WITHIN:
             print(f"server-setup: {name}: update: {name} did not come back within 10 minutes of the reboot: see "
                   "vmiao-server state, or the server's console", file=sys.stderr)
@@ -348,9 +342,12 @@ def _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run):
 def _step_upgrade(settings, server, name, h_facts):
     script = _build_upgrade_script(h_facts)
     _, code = _run_upgrade(settings, server, name, script)
-    if code != 0:
-        return None, None, code
-    print(f"server-setup: {name}: update: upgraded")
+    if code == 0:
+        print(f"server-setup: {name}: update: upgraded")
+    return code
+
+
+def _step_read_again(settings, server, name):
     u_facts2, _d_facts2, h_facts2, code2 = _get_facts(settings, server, name, quiet=True)
     if code2 != 0:
         print(f"server-setup: {name}: update: the upgrade was made, but the server stopped answering before it could "
@@ -400,7 +397,20 @@ def update(settings, server, name, dry_run=False, clock=time.monotonic, sleep=ti
     res = _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run)
     if res is not None:
         return res
-    u_facts2, h_facts2, code = _step_upgrade(settings, server, name, h_facts)
+    code = _step_upgrade(settings, server, name, h_facts)
+    if code != 0:
+        return code
+    try:
+        return _after_upgrade(settings, server, name, u_facts, clock, sleep)
+    except servers.SshNotStarted as failed:
+        print(f"server-setup: {name}: update: the upgrade was made, but {failed}: the update is not finished; put the hold back with server-setup "
+              "hold on, then run server-setup update again if the server has not restarted since", file=sys.stderr)
+        return 203
+
+
+def _after_upgrade(settings, server, name, u_facts, clock, sleep):
+    """The steps after the upgrade, each only once the one before it went well; the exit code."""
+    u_facts2, h_facts2, code = _step_read_again(settings, server, name)
     if code != 0:
         return code
     res = _step_match(settings, server, name, u_facts2, h_facts2)

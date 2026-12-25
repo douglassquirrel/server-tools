@@ -2,7 +2,6 @@
 of Miao's tests: start, stop and report. PLAN.md, "server-setup memlog" (Settled 138), says what it does.
 """
 import os
-import subprocess
 import sys
 
 from servertools import servers
@@ -62,11 +61,8 @@ def _ssh(settings, server, command, script):
     if server["user"] != "root":
         command = "sudo -n " + command
     argv = servers.ssh_argv(settings, server, command)
-    try:
-        proc = subprocess.run(argv, input=script, capture_output=True, text=True, timeout=TIME_LIMIT, check=False)
-        return proc.returncode, proc.stdout, proc.stderr
-    except subprocess.TimeoutExpired:
-        return None, "", ""
+    proc = servers.run_ssh(argv, TIME_LIMIT, input=script)
+    return (None, "", "") if proc is None else (proc.returncode, proc.stdout, proc.stderr)
 
 
 def _fail_change(name, verb, code, stderr):

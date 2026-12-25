@@ -2,7 +2,6 @@
 the same script and the same answer. PLAN.md, "server-setup at the box".
 """
 import os
-import subprocess
 import sys
 
 from servertools import servers
@@ -37,7 +36,8 @@ class Place:
 
     def ask(self, script, words=(), limit=TIME_LIMIT, keep_ssh_client=False):
         """Run a script as root with these arguments: (exit code, stdout, stderr); the code is None past the limit. sudo drops SSH_CLIENT, the
-        address this ssh session comes from: with keep_ssh_client the script still sees it (the remote shell fills it in before sudo runs env)."""
+        address this ssh session comes from: with keep_ssh_client the script still sees it (the remote shell fills it in before sudo runs env).
+        A servers.SshNotStarted if ssh cannot be started."""
         program = ["sh", "-s", "--", *words]
         if self.here:
             keep = ["env", f"SSH_CLIENT={os.environ.get('SSH_CLIENT', '')}"] if keep_ssh_client else []
@@ -47,10 +47,12 @@ class Place:
             keep = 'env "SSH_CLIENT=$SSH_CLIENT" ' if keep_ssh_client else ""
             argv = servers.ssh_argv(self.settings, self.server, command if self.server["user"] == "root" else f"sudo -n {keep}{command}")
         try:
-            done = subprocess.run(argv, input=script, capture_output=True, text=True, timeout=limit, check=False)
-        except subprocess.TimeoutExpired:
-            return None, "", ""
-        return done.returncode, done.stdout, done.stderr
+            done = servers.run_ssh(argv, limit, input=script)
+        except servers.SshNotStarted as failed:
+            if self.here:
+                return 127, "", str(failed)          # as a shell says it: each step here tells of any exit code, and what was done before it
+            raise
+        return (None, "", "") if done is None else (done.returncode, done.stdout, done.stderr)
 
     def say(self, line):
         print(f"server-setup: {self.name}: {line}", flush=True)

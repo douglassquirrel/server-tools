@@ -48,7 +48,6 @@ def setup(*words):
     return serversetup.main(list(words), now=lambda: 1_800_000_000.0)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("words, called", VERBS)
 def test_a_first_call_whose_ssh_cannot_be_started_is_203_and_changed_nothing(site, answers, capfd, ssh_starts, words, called):
     ssh_starts(0)
@@ -56,7 +55,6 @@ def test_a_first_call_whose_ssh_cannot_be_started_is_203_and_changed_nothing(sit
     assert capfd.readouterr() == ("", said(f"{called}: {SSH_CANNOT}: nothing was changed on the server"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("words, first, button", [
     (("hold", "on"), test_server_hold.PARTLY, None), (("hold", "off"), test_server_hold.COMPLETE, None),
     (("driver", "install"), test_server_driver.read_answer(**test_server_driver.FRESH), "Install"),
@@ -70,7 +68,6 @@ def test_a_change_whose_ssh_cannot_be_started_was_not_made(site, answers, approv
     assert capfd.readouterr().err == said(f"{' '.join(words)}: {SSH_CANNOT}: nothing was changed on the server")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("words, called", VERBS)
 def test_a_first_answer_that_is_no_text_is_told_as_any_other(site, answers, capfd, words, called):
     said_of = []
@@ -88,7 +85,6 @@ def test_a_first_answer_that_is_no_text_is_told_as_any_other(site, answers, capf
 
 # after a change, what was made is said with it
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_hold_that_cannot_be_read_again_was_made(site, answers, capfd, ssh_starts):
     answers.call(1, test_server_hold.PARTLY)
     ssh_starts(2)
@@ -96,7 +92,6 @@ def test_a_hold_that_cannot_be_read_again_was_made(site, answers, capfd, ssh_sta
     assert capfd.readouterr().err == said(f"hold on: the change was made, but {SSH_CANNOT}, so it could not be read again; see server-setup hold status")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("action, first", [("on", "PARTLY"), ("off", "COMPLETE")])
 def test_a_hold_that_failed_and_cannot_be_read_again_may_be_half_changed(site, answers, capfd, ssh_starts, action, first):
     answers.call(1, getattr(test_server_hold, first))
@@ -108,7 +103,6 @@ def test_a_hold_that_failed_and_cannot_be_read_again_may_be_half_changed(site, a
         f"hold {action}: some of it may have been made, but {SSH_CANNOT}, so it could not be read again; see server-setup hold status")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_driver_that_cannot_be_read_again_was_installed(site, answers, approve, capfd, ssh_starts):
     approve("Install")
     answers.call(1, test_server_driver.read_answer(**test_server_driver.FRESH))
@@ -118,7 +112,6 @@ def test_a_driver_that_cannot_be_read_again_was_installed(site, answers, approve
         f"driver install: the install was made, but {SSH_CANNOT}, so it could not be read again; see server-setup driver list")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_first_boot_that_cannot_be_read_again_was_made(site, answers, approve, capfd, ssh_starts):
     approve("Set up")
     answers.call(1, test_server_first_boot.facts())
@@ -128,7 +121,6 @@ def test_a_first_boot_that_cannot_be_read_again_was_made(site, answers, approve,
         f"first-boot: the change was made, but {SSH_CANNOT}, so it could not be read again; run first-boot --dry-run to see how the server is left")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_block_whose_proof_cannot_be_started_says_why_and_goes_by_itself(site, answers, approve, capfd, ssh_starts):
     approve("Block")
     answers.call(1, "@@on@@ no\n")
@@ -170,7 +162,6 @@ def test_the_update_itself_goes_well(site, update_answers, capfd):
     assert len(site.ssh_calls()) == 10
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("begun", [2, 3, 4, 6, 9])          # not 5: that is the hold's own read again, which tells of itself
 def test_an_update_whose_ssh_cannot_be_started_after_the_upgrade_says_what_is_left(site, update_answers, capfd, ssh_starts, begun):
     ssh_starts(begun)
@@ -181,7 +172,6 @@ def test_an_update_whose_ssh_cannot_be_started_after_the_upgrade_says_what_is_le
     assert "nothing was changed" not in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_failed_upgrade_is_told_although_the_hold_cannot_be_put_back(site, update_answers, capfd, ssh_starts):
     update_answers.call(2, err="E: dpkg was interrupted\n", code=100)
     ssh_starts(2)
@@ -191,7 +181,6 @@ def test_a_failed_upgrade_is_told_although_the_hold_cannot_be_put_back(site, upd
         "hold status, and put it back with server-setup hold on")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_look_whose_ssh_cannot_be_started_does_not_end_the_wait_for_the_restart(site, update_answers, capfd, ssh_starts):
     ssh_starts(7, fails=1)
     assert update(site) == 0
@@ -200,7 +189,6 @@ def test_one_look_whose_ssh_cannot_be_started_does_not_end_the_wait_for_the_rest
 
 # at the machine itself there is no ssh: sh or sudo that cannot be started is an exit code and its words, so that each step tells of it as of any failure
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("euid, program", [(0, "sh"), (501, "sudo")])
 def test_at_the_box_a_program_that_cannot_be_started_is_127_in_words(monkeypatch, euid, program):
     from servertools import serverplace

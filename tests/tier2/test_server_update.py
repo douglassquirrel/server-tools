@@ -215,7 +215,6 @@ def test_nothing_to_do_changes_nothing(site, answers, dialog, holds, capfd):
     assert len(site.ssh_calls()) == 1 and dialog_calls(dialog) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_a_read_that_failed_on_the_server_is_220_and_never_nothing_to_update(site, answers, dialog, holds, capfd, dry_run):
     answers.call(1, "", "sh: 1: Cannot fork\n", 2)

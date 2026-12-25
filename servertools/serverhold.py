@@ -137,10 +137,8 @@ def change_script(action, names, lines, path, snap_action=None):
 def run_read(settings, server, name, quiet=False):
     """Run the read command; returns stdout or raises Refused-like logic via tuple."""
     argv = servers.ssh_argv(settings, server, READ)
-    try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
+    done = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    if done is None:
         if not quiet:
             print(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.",
                   file=sys.stderr)
@@ -235,13 +233,8 @@ def _read_facts(settings, server, name):
 def _run_change(settings, server, name, action, script):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    try:
-        done = subprocess.run(argv, input=script, capture_output=True, timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
-        print(f"server-setup: {name}: hold {action}: the server stopped answering during the change: it may or may not "
-              "have been made; see server-setup hold status", file=sys.stderr)
-        return None, 203
-    if done.returncode == 255:
+    done = servers.run_ssh(argv, TIME_LIMIT, input=script)
+    if done is None or done.returncode == 255:
         print(f"server-setup: {name}: hold {action}: the server stopped answering during the change: it may or may not "
               "have been made; see server-setup hold status", file=sys.stderr)
         return None, 203
@@ -308,8 +301,28 @@ def _report_after_change_on(name, facts, target_set):
     return 207
 
 
+def _read_after(settings, server, name, action, was, quiet=False):
+    """The read again after a change, as run_read; an ssh that cannot be started is said with what `was` done before it."""
+    try:
+        return run_read(settings, server, name, quiet)
+    except servers.SshNotStarted as failed:
+        print(f"server-setup: {name}: hold {action}: {was}, but {failed}, so it could not be read again; see server-setup hold status", file=sys.stderr)
+        return None, None
+
+
+def _report_failed_change(settings, server, name, action, report_fn, target_set):
+    """After a change that failed: how the hold stands now, said; the exit code."""
+    out, code = _read_after(settings, server, name, action, "some of it may have been made")
+    if code != 0:
+        return code or 203
+    report_fn(name, read_hold(out), target_set)
+    return 207
+
+
 def _finish_action(settings, server, name, action, report_fn, target_set):
-    out2, code2 = run_read(settings, server, name, quiet=True)
+    out2, code2 = _read_after(settings, server, name, action, "the change was made", quiet=True)
+    if code2 is None:
+        return 203
     if code2 != 0:
         print(f"server-setup: {name}: hold {action}: the change was made, but the server stopped answering before it "
               "could be read again; see server-setup hold status", file=sys.stderr)
@@ -339,12 +352,7 @@ def _do_on(settings, server, name, facts, target_set, dry_run):
     if code == 203:
         return 203
     if code == 1:
-        out2, code2 = run_read(settings, server, name)
-        if code2 != 0:
-            return code2
-        facts2 = read_hold(out2)
-        _report_after_change_on(name, facts2, target_set)
-        return 207
+        return _report_failed_change(settings, server, name, "on", _report_after_change_on, target_set)
     if to_hold:
         print(f"server-setup: {name}: hold on: held {len(to_hold)}: {', '.join(to_hold)}")
     if file_to_write:
@@ -427,12 +435,7 @@ def _do_off(settings, server, name, facts, target_set, dry_run):
     if code == 203:
         return 203
     if code == 1:
-        out2, code2 = run_read(settings, server, name)
-        if code2 != 0:
-            return code2
-        facts2 = read_hold(out2)
-        _report_after_change_off(name, facts2, target_set)
-        return 207
+        return _report_failed_change(settings, server, name, "off", _report_after_change_off, target_set)
     if to_unhold:
         print(f"server-setup: {name}: hold off: unheld {len(to_unhold)}: {', '.join(to_unhold)}")
     if file_exists:

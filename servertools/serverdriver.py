@@ -185,9 +185,8 @@ def _run_read(settings, server, name, folder=None):
         argv, sent = servers.ssh_argv(settings, server, servers.remote(["sh", "-s", "--", folder])), {"input": read_script()}
     else:
         argv, sent = servers.ssh_argv(settings, server, READ), {"stdin": subprocess.DEVNULL}
-    try:
-        done = subprocess.run(argv, capture_output=True, timeout=TIME_LIMIT, text=True, check=False, **sent)
-    except subprocess.TimeoutExpired:
+    done = servers.run_ssh(argv, TIME_LIMIT, **sent)
+    if done is None:
         print(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.",
               file=sys.stderr)
         return None, 203
@@ -276,14 +275,8 @@ def _ask_ok(name, driver_name, folder=None):
 def _run_install(settings, server, name, script, folder=None):
     cmd = servers.remote(["sh", "-s", "--", folder]) if folder else "sh -s"
     argv = servers.ssh_argv(settings, server, cmd if server["user"] == "root" else f"sudo -n {cmd}")
-    try:
-        done = subprocess.run(argv, input=script, capture_output=True, timeout=INSTALL_TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
-        print(f"server-setup: {name}: driver install: the server stopped answering during the install: it may or may "
-              "not have been made; see server-setup driver list", file=sys.stderr)
-        return None, 203
-    if done.returncode == 255:
+    done = servers.run_ssh(argv, INSTALL_TIME_LIMIT, input=script)
+    if done is None or done.returncode == 255:
         print(f"server-setup: {name}: driver install: the server stopped answering during the install: it may or may "
               "not have been made; see server-setup driver list", file=sys.stderr)
         return None, 203
@@ -303,13 +296,12 @@ def _run_install(settings, server, name, script, folder=None):
 def _read_again(settings, server, name):
     argv = servers.ssh_argv(settings, server, READ)
     try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
-        print(f"server-setup: {name}: driver install: the install was made, but the server stopped answering before "
-              "it could be read again; see server-setup driver list", file=sys.stderr)
+        done = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    except servers.SshNotStarted as failed:
+        print(f"server-setup: {name}: driver install: the install was made, but {failed}, so it could not be read again; see server-setup "
+              "driver list", file=sys.stderr)
         return None, 203
-    if done.returncode == 255:
+    if done is None or done.returncode == 255:
         print(f"server-setup: {name}: driver install: the install was made, but the server stopped answering before "
               "it could be read again; see server-setup driver list", file=sys.stderr)
         return None, 203
