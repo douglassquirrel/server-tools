@@ -163,13 +163,30 @@ def _run_info(running, begin, end):
 
 def _is_lost(use, boots):
     """Whether the end of a job is not known: card marked its line, or the machine started again while it ran."""
-    raise NotImplementedError
+    if use.get("kind") != "job":
+        return False
+    if use.get("lost"):
+        return True
+    return any(use["from"] < start <= use["to"] for start, _ in boots)
 
 
-def _unended_info(unended, begin, end):
+def _unended_info(unended, lost, begin, end):
+    """The jobs with no known end that have a part in the period, each once, by number."""
+    items = []
+    seen = set()
+    for use in lost:
+        if _in_period(use, begin, end):
+            uid = use["id"]
+            if uid not in seen:
+                seen.add(uid)
+                items.append({"id": uid, "who": use["who"]})
     if unended is not None and unended["from"] < end:
-        return {"id": unended["id"], "who": unended["who"]}
-    return None
+        uid = unended["id"]
+        if uid not in seen:
+            seen.add(uid)
+            items.append({"id": uid, "who": unended["who"]})
+    items.sort(key=lambda x: x["id"])
+    return items
 
 
 def count(answer, since, until, rate):
@@ -177,13 +194,18 @@ def count(answer, since, until, rate):
     (or None)."""
     ups, gaps = hoursread.up_spans(answer["boots"], answer["now"])
     begin, end = _period(answer, ups, since, until)
-    jobs = [use for use in answer["uses"] if use["kind"] == "job"]
+    all_jobs = [use for use in answer["uses"] if use["kind"] == "job"]
     running = answer["running"]
     if running is not None:
-        jobs.append(running)
-    jobs = [use for use in jobs if _in_period(use, begin, end)]
-    run_info = _run_info(running, begin, end)
-    unended = _unended_info(answer["unended"], begin, end)
+        all_jobs.append(running)
+
+    lost_uses = [u for u in all_jobs if _is_lost(u, answer["boots"])]
+    filtered_jobs = [u for u in all_jobs if not _is_lost(u, answer["boots"])]
+    jobs = [u for u in filtered_jobs if _in_period(u, begin, end)]
+
+    run_info = _run_info(None if running in lost_uses else running, begin, end)
+    unended = _unended_info(answer["unended"], lost_uses, begin, end)
+
     return {
         "from": begin, "to": end, "record_begins": ups[0][0] if ups else answer["now"], "rate": rate,
         "days": _days(begin, end, jobs, ups, rate),

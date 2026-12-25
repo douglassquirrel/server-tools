@@ -64,12 +64,10 @@ def test_a_table_is_lined_up_with_no_spaces_at_the_ends():
     assert hourswords.table([["a", "one", "2"], ["long name", "1", "three"]]) == ["a          one      2", "long name    1  three"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_report():
     assert hourswords.words("gex", report(), "USD") == WHOLE
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_rate_there_are_hours_only():
     bare = figures(2, 0.5, 0, 1.5, None)
     said = hourswords.words("gex", report(rate=None, days=[{"day": "2027-01-13", **bare}], total=bare, stopped=[], running=None,
@@ -94,14 +92,12 @@ The server's settings have no hourly_cost: hours only.
 """
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_job_there_are_no_tables_of_jobs():
     said = hourswords.words("gex", report(projects=[], services=[], stopped=[], running=None, loading_not_kept=0, reserved=0), "USD")
     assert "project" not in said and "services" not in said and "not kept" not in said
     assert "\n\ncard ran no job in that time.\nNot counted: " in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_plural_and_each_list():
     stopped = [[at("14 03:00"), at("14 04:00")], [at("14 05:00"), at("14 05:10")]]
     said = hourswords.words("gex", report(stopped=stopped, loading_not_kept=3, unread=2), "USD")
@@ -110,12 +106,10 @@ def test_each_plural_and_each_list():
     assert "2 lines of card's log of use could not be read and are left out.\n" in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_line_that_could_not_be_read():
     assert "1 line of card's log of use could not be read and is left out.\n" in hourswords.words("gex", report(unread=1), "USD")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_period_asked_for_that_begins_before_the_record():
     said = hourswords.words("gex", report(asked_from=at("10 00:00")), "USD")
     assert "The server's record of its starts begins at 2027-01-13 22:00Z: its hours before that are not known.\n" in said
@@ -129,7 +123,6 @@ def test_a_period_with_nothing_on_record():
         "server-hours: gex has nothing on record in that time: the record of its starts begins at 2027-01-13 22:00Z.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_end_is_not_known_is_said_and_not_counted():
     said = hourswords.words("gex", report(running=None, unended=[{"id": 5, "who": "voices"}, {"id": 6, "who": "film"}]), "USD")
     for job in ("Job 5 (voices)", "Job 6 (film)"):
