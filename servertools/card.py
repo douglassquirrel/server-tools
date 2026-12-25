@@ -95,7 +95,7 @@ def _add_hold(verbs):
 
 def _add_although_held(install_release):
     """install-release's flag --although-held."""
-    install_release.add_argument("--although-held", action="store_true", help="install although a piece of work is going on here (card hold)")
+    install_release.add_argument("--although-held", metavar="NAME", help="install although a piece of work is going on here (card hold), as NAME said yes: whoever the hold belongs to, or the server's owner. For a person who has looked and asked, never on one's own judgement; NAME is kept in PROJECTS/server-tools/although-held.log")
 
 
 def build_parser():

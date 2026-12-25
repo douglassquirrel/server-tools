@@ -37,14 +37,12 @@ def nothing_sent(site, install):
     return not (install / "releases").exists() and not any("mkdir" in call[-1] for call in site.ssh_calls())
 
 
-@waiting
 def test_an_install_stops_at_a_hold_before_anything_is_sent(site, install, held, capfd):
     assert server_card("install") == 144
     assert capfd.readouterr().err == f"{held}. Wait for its end, or ask film; with a yes from them or from the server's owner: --although-held NAME, the name of who said it. Nothing was installed\n"
     assert nothing_sent(site, install)
 
 
-@waiting
 def test_every_hold_is_named_and_everybody_to_ask(site, install, capfd):
     times = stand(site, ("film", "the third film"), ("lab", "a $(measurement) of \"Zoë's\""))
     assert server_card("install") == 144

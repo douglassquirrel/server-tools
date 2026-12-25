@@ -182,7 +182,6 @@ def install(clock, projects, *more, before=()):
 HELD = "hold 1, film, since 08:00Z until 16:00Z: the third film"
 
 
-@waiting
 @pytest.mark.parametrize("where", ["--dir", "CARD_DIR", "card-queue"])
 def test_a_release_is_not_installed_while_work_is_going_on(clock, folder, projects, monkeypatch, capsys, where):
     hold(clock, folder)

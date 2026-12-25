@@ -84,7 +84,7 @@ def going_on(holds):
 
 
 def what_to_do(holds):
-    """What a refused install says after the holds: 'Wait for its end, or ask film; to install all the same: --although-held'; of several: 'Wait for their end, or ask film and lab; ...', each name once."""
+    """What a refused install says after the holds: 'Wait for its end, or ask film; ' and WITH_A_YES; of several: 'Wait for their end, or ask film and lab; ...', each name once."""
     names = []
     seen = set()
     for h in holds:
@@ -93,7 +93,7 @@ def what_to_do(holds):
             seen.add(h["who"])
     who_str = format_name_list(names)
     pronoun = "its" if len(holds) == 1 else "their"
-    return f"Wait for {pronoun} end, or ask {who_str}; to install all the same: --although-held"
+    return f"Wait for {pronoun} end, or ask {who_str}; {WITH_A_YES}"
 
 
 def _own_hold(state, number, who):
