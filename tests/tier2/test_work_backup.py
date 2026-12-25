@@ -61,7 +61,7 @@ class Box:
         (self.root / path).write_text(text, encoding="utf-8")
 
     def drives(self, *found):
-        (self.folder / "lsblk.json").write_text(json.dumps({"blockdevices": list(found)}), encoding="utf-8")
+        (self.folder / "lsblk.json").write_text(json.dumps({"blockdevices": [{"type": "disk", "pkname": None, **row} for row in found]}), encoding="utf-8")
 
     def calls(self):
         """What was asked of cryptsetup, mount and umount, and no more since."""

@@ -31,7 +31,7 @@ UNCHANGED = "--dry-run: nothing was changed"
 
 class Box(Machine):
     def drives(self, *found):
-        (self.folder / "lsblk.json").write_text(json.dumps({"blockdevices": [BOX, *found]}), encoding="utf-8")
+        (self.folder / "lsblk.json").write_text(json.dumps({"blockdevices": [{"type": "disk", "pkname": None, **row} for row in (BOX, *found)]}), encoding="utf-8")
 
     def program(self, number, name, path, flags="0100001", group="user.slice"):
         """A program that has a file open."""

@@ -305,8 +305,8 @@ def cut_off(private):
     """A backup whose window was closed: both drives are unlocked and mounted, and nobody put anything back."""
     kept = [line for line in private.read("proc/mounts").splitlines(True) if "/dev/mapper/" not in line and LOWER not in line and not line.startswith("overlay ")]
     private.write("proc/mounts", "".join(kept) + f"/dev/mapper/c07 {COPIES}/main ext4 ro,nosuid,nodev 0 0\n/dev/mapper/c08 {COPIES}/copy ext4 rw,nosuid,nodev 0 0\n")
-    for code in ("c07", "c08"):
-        private.write(f"dev/mapper/{code}", "")
+    for code, disk in (("c07", "/dev/sda"), ("c08", "/dev/sdb")):
+        private.write(f"dev/mapper/{code}", f"{disk}\n")
     private.drives({"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "c07", "model": "PSSD T7", "serial": "S5TXNS0T111111A"}, {"path": "/dev/sdb", "fstype": "crypto_LUKS", "label": "c08", "model": "PSSD T7", "serial": "S5TXNS0T222222A"})
     return private
 
