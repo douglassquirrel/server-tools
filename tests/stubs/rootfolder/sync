@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stand-in for sync, on PATH only in test_install_roots_folders.py: writes where current pointed when it was asked, in $ROOTFOLDER_SYNCS.
+[ -z "${ROOTFOLDER_SYNCS:-}" ] || echo "sync $*: current is $(readlink current 2>/dev/null || echo nowhere)" >> "$ROOTFOLDER_SYNCS"
