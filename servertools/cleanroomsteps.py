@@ -83,6 +83,12 @@ def umount(place):
     run("umount", str(at(place)))
 
 
+def umount_if_mounted(code, place):
+    """The way back of a mount that may not have been made."""
+    if any((device, where) == (f"/dev/mapper/{code}", place) for device, where, _, _ in Machine().mounts):
+        umount(place)
+
+
 def remount(place, how):
     """Make a mounted drive read-only ("ro") or writable ("rw")."""
     run("mount", "-o", f"remount,{how}", str(at(place)))

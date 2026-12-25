@@ -75,8 +75,7 @@ class _Opening:
             self._main_now()
 
     def _mount(self):
-        cleanroomsteps.mount(self.code, self.place, "ro,nosuid,nodev")
-        self.back.append(lambda: cleanroomsteps.umount(self.place))
+        self.step(lambda: cleanroomsteps.umount_if_mounted(self.code, self.place), cleanroomsteps.mount, self.code, self.place, "ro,nosuid,nodev")
         self._not_a_backup()
         cleanroomsteps.check_filesystem(self.code, self.place)
         cleanroomsteps.remount(self.place, "rw")

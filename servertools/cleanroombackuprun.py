@@ -7,7 +7,7 @@ from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.cleanroomclose import MEMORY_LOG
 from servertools.serverplace import last_line
-from servertools.serverreadonly import Failed
+from servertools.serverreadonly import Failed, Machine
 from servertools.stops import ignore_stops, stopping_once
 
 PLACES = "/mnt/cleanroom-backup"
@@ -84,8 +84,8 @@ class _Run:
         for code in (self.main, self.backup):
             self._unlock(code)
         for code, place in ((self.main, MAIN_AT), (self.backup, COPY_AT)):
+            self.back.append(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place))      # before the mount: a stop may come when it is made and nobody has said so
             cleanroomsteps.mount(code, place, "ro,nosuid,nodev")
-            self.back.append(lambda place=place: cleanroomsteps.umount(place))
             self.mounted.append(place)
         self.say(f"{self.main} is unlocked and mounted read-only at {MAIN_AT}; {self.backup} at {COPY_AT}")
         self.how = cleanroombackup.check_pair(self.main, self.backup, self._mark_of(self.main, MAIN_AT), self._mark_of(self.backup, COPY_AT), self.adopt)
@@ -154,8 +154,8 @@ class _Run:
         held = cleanroomchecks.holders(WORK)           # only now: until the command log is moved, auditd writes in /data/work/log
         if held:
             raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
+        self.back.append(lambda: None if WORK in Machine().writable else cleanroomsteps.make_work("rw"))
         cleanroomsteps.make_work("ro")
-        self.back.append(lambda: cleanroomsteps.make_work("rw"))
         self.say(f"{WORK} is read-only until the next start")
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
 
