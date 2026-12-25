@@ -2,6 +2,7 @@
 chown, systemd-run and systemctl. Where a project has a release installed, whoever owns its folder can put another release in its place, so the account gets only the folder of its runs."""
 import os
 import subprocess
+import time
 
 import pytest
 from conftest import STUBS
@@ -127,3 +128,51 @@ def test_a_stop_through_root_follows_no_link_either(tmp_path, jobs, there):
     assert done.returncode == 0 and done.stdout.endswith("@@stopped@@\n") and any(call.startswith("runuser -u miao -- ") for call in calls)
     assert not (jobs / "train.stopped").is_symlink() and (jobs / "train.stopped").read_text(encoding="utf-8").endswith("Z\n")
     assert other.read_text(encoding="utf-8") == "as it was\n" if there else not other.exists()
+
+
+# A stop is a stop, also where its note cannot be written: a full disk, say (gardener's M5, 25 December 2026)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
+@pytest.mark.parametrize("through_root", [True, False])
+def test_a_run_is_stopped_even_when_that_cannot_be_written_down(tmp_path, jobs, through_root):
+    jobs.chmod(0o555)
+    done, calls = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1", **({} if through_root else {"JOBOWNER_UID": "990"}))
+    jobs.chmod(0o755)
+    assert any(call.startswith("runuser ") for call in calls) == through_root
+    assert "systemctl stop server-job-lab-train" in calls
+    assert done.returncode == 0 and done.stdout.splitlines()[-2:] == ["@@unnoted@@", "@@stopped@@"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_does_not_wait_for_its_note_before_it_stops_the_run(tmp_path, jobs):
+    """A disk that hangs would else keep the run going: the note is a pipe here, on which nobody reads until the stop has been asked."""
+    os.mkfifo(jobs / "a pipe")
+    text = serverjob.STOP.replace('rm -f "$1"; ', "").replace('$name.stopped"', 'a pipe"')
+    env = {**os.environ, "PATH": f"{STUBS / 'jobowner'}:/usr/bin:/bin", "JOBOWNER_LOG": str(tmp_path / "log"), "JOBOWNER_RUNS": "1"}
+    with subprocess.Popen(["sh", "-s", "lab", "train"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True) as going:
+        try:
+            going.stdin.write(text.replace("/data/work", str(tmp_path / "work")))
+            going.stdin.close()
+            until = time.monotonic() + 10
+            while time.monotonic() < until and "systemctl stop " not in ((tmp_path / "log").read_text(encoding="utf-8") if (tmp_path / "log").exists() else ""):
+                time.sleep(0.02)
+            assert "systemctl stop server-job-lab-train" in (tmp_path / "log").read_text(encoding="utf-8")
+            assert (jobs / "a pipe").read_text(encoding="utf-8").endswith("Z\n")
+            assert going.wait(10) == 0
+        finally:
+            going.kill()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_that_systemd_refuses_gives_the_line_to_stop_it_by_hand(tmp_path, jobs):
+    done, _ = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1", JOBOWNER_STOP_FAILS="1")
+    assert done.returncode == 4 and "@@stopped@@" not in done.stdout
+    assert done.stdout.splitlines()[-1] == "@@by-hand@@ sudo systemctl stop server-job-lab-train"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_of_a_run_in_an_accounts_own_systemd_gives_that_line(tmp_path, jobs):
+    (jobs / "train.user-unit").write_text("miao\n", encoding="utf-8")
+    done, _ = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1", JOBOWNER_STOP_FAILS="1")
+    assert done.stdout.splitlines()[-1] == "@@by-hand@@ sudo systemctl --user --machine=miao@ stop server-job-lab-train"

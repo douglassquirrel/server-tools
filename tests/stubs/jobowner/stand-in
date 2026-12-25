@@ -1,10 +1,15 @@
 #!/bin/sh
 # Stand-in for chown, systemd-run, systemctl, runuser, id and stat (each a link to this file, on PATH only in test_server_job_owner.py): what it was called with goes to $JOBOWNER_LOG, a line each. It changes nothing.
-# systemctl says that the unit runs if $JOBOWNER_RUNS is set, else that none does; id says root; stat says miao; runuser -u USER -- COMMAND runs the command, or does nothing if $JOBOWNER_NO_ACCOUNT is set.
+# systemctl says that the unit runs if $JOBOWNER_RUNS is set, else that none does, and fails at a stop if $JOBOWNER_STOP_FAILS is set; id says root, or the number $JOBOWNER_UID; stat says miao; runuser -u USER -- COMMAND runs the command, or
+# does nothing if $JOBOWNER_NO_ACCOUNT is set.
 name=${0##*/}; echo "$name $*" >> "$JOBOWNER_LOG"
 case $name in
-  systemctl) case "$*" in *is-active*) if [ -n "${JOBOWNER_RUNS:-}" ]; then echo active; else echo inactive; exit 3; fi ;; esac ;;
-  id) if [ "$1" = -u ]; then echo 0; else echo root; fi ;;
+  systemctl)
+    case "$*" in
+      *is-active*) if [ -n "${JOBOWNER_RUNS:-}" ]; then echo active; else echo inactive; exit 3; fi ;;
+      *stop*) if [ -n "${JOBOWNER_STOP_FAILS:-}" ]; then echo "Job canceled." >&2; exit 1; fi ;;
+    esac ;;
+  id) if [ "$1" = -u ]; then echo "${JOBOWNER_UID:-0}"; else echo root; fi ;;
   stat) echo miao ;;
   runuser) [ -n "${JOBOWNER_NO_ACCOUNT:-}" ] && exit 0; shift 3; exec "$@" ;;
 esac
