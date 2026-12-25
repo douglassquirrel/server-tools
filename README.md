@@ -133,7 +133,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--give-way DURATION] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--give-way DURATION] [--shares SERVICE] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -227,6 +227,7 @@ card: job 1 ended with exit 0 after 0s.
 - `--give-way DURATION`: for work that can wait for everybody else's. The job starts only when no job **without** this flag runs, waits, or has ended within that time (`15m`; at most `24h`), so that it does not
   slip in between another project's jobs and unload the models they share. While it waits, card says why: `it gives way, and job 5 waits`, or `it gives way until 14:00Z, as job 7 ended at 13:45Z`. A long job that only
   waits for the long-jobs window is not waited for. Jobs with the flag keep card's usual order among themselves. It decides only when the job **starts**: once it runs, it is not stopped for another job.
+- `--shares SERVICE`: the job uses this one service, and may run **beside other jobs that share it**, as many at once as the service's file allows: "Several jobs at once on one service", below.
 - `--idle-check COMMAND`, with `--stoppable`: for a job that holds the card while what it serves may be doing nothing (a chat model
   waiting for the next message). COMMAND is one argument, a program and its arguments as you would type them
   (`--idle-check "llama-swap-job idle q27-fp8"`); card splits it into words and runs it **with no shell**, so nothing in it is
@@ -264,6 +265,30 @@ card: job 1 ended with exit 0 after 0s.
 
 When it waits, it says why, once each time the reason changes: `job 1 (voices) is running, since
 07:59Z`, `the card is reserved for ana until 09:00Z`, or `1 job goes first`.
+
+#### Several jobs at once on one service: --shares
+
+One job at a time has the card. The exception is by consent: a service that can answer several at once says so in its file, with `SHARE=N` (how many jobs at once), and each job says so for itself, with `--shares SERVICE`:
+
+```
+$ ./card run --who film --name part --limit 5m --shares flash --dry-run -- ./job.sh
+card: would queue job 1 for film: ./job.sh (limit 5m, cannot be stopped; shares flash (at most 3 at once)); nothing ahead of it.
+```
+
+- **When a job starts beside others:** when every job that runs shares the same service, fewer than N run, none of them is still getting the service ready, no reservation waits for one of them to end, and the job is the next in card's usual order. A job that shares nothing, or another service, has the card alone, as ever; and while it is the next in order, no sharer starts past it, so it gets its turn. What `card run` says then:
+
+```
+card: job 4 "four" (lab) is queued.
+card: job 4 waits: flash is shared by 3 jobs, the most that its file allows (SHARE=3).
+card: job 4 shares flash with jobs 2 and 3.
+card: job 4 starts: ./job.sh four 8
+```
+
+- `--shares flash` counts as `--uses flash` (both may be given); `--uses` of another service beside it is refused (exit 2). `--keeps`, `--stoppable`, `--give-way` and `--no-wait` may be given with it. A job that gives way shares only with others that give way.
+- **A job that joins others starts nothing and stops nothing.** If the service does not answer it (asked three times, 5 seconds apart), it is not started again under those who use it: `card: job 4: flash does not answer, and jobs 2 and 3 share it: it was not started again: the job is not run.`, exit 130.
+- **Refused at once, also in a dry run (exit 121):** a service whose file has no `SHARE=`; and card.conf without `SCOPE` (unless the service has a `SANDBOX`), since the service would then end with the job that started it, under the others.
+- **A reservation** stops every sharer of another name that can be stopped, and waits for the rest; `reserve --after-current` waits for them all. While the card is reserved for a name, that name's own jobs may share. By day (the long-jobs window) long sharers give way to a short job: none if it can join them, one if one place is enough, all if it needs the card alone.
+- What they share is the model's memory and its speed: each gets less of it. A job's own time in `card usage` is counted whole, so the names together may come to more than the clock; `server-hours` counts each moment once, in equal parts.
 
 ### card status
 
@@ -507,6 +532,7 @@ learn that from `card services --json`; each line is optional:
   runs `systemctl stop card-svc-NAME` first, then the service's own STOP, also when the set has gone since (a loaded service is always stoppable); a unit that is not there
   is harmless. `services` shows `sandbox: SET`, and `--json` has `sandbox`. **Tried on a Lima machine on 21 December 2026 (a START that returns at once and leaves a child in its own session: the child, the pid file in the memory disk, STOP and HEALTH all fine; card run inside a sandboxed unit worked as root, which starts its own sandboxed unit); not yet on virtual Miao, and not as a user other than root.**
 
+- `SHARE` (25 December 2026): how many jobs may use the service at once, a whole number from 1 (`SHARE=7`), for jobs that ask for it with `card run --shares`; without it, one job at a time. Take it from what the program serves at once, less any place kept for others. **A card from before this line cannot read a file that has it: the whole service is unusable there.** Put it in only once the new release is on that server, and take it out before going back to an older one.
 - `ONLY_WHERE` (23 December 2026; model-manager-tools' Request 52): a whole path (it begins with `/`). **The service is offered only on a machine where something is at
   that path**: a folder, a file, or a link that leads to one. It is for one set of service files that goes to several machines, when what a service needs (a model's folder)
   is on some and not on others. The path is taken as text (spaces are kept; nothing in it is expanded, and it is never given to a shell) and asked of the file system afresh
@@ -2298,7 +2324,7 @@ run stopped before its end; `ning-server --help` lists them.
 | 127 | `wait`: the job's `card run` process had gone before it ended | run it again |
 | 128 | the job was stopped with `card stop` (for `run` and `wait`) | |
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
-| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; or `WORK_DISK` in card.conf is not a disk of its own (nothing is started, nothing queued if it is refused when taken; a job that waited is taken off); the job was not run | the message names the service, or the folder: stop the service by hand, or mend its STOP, or restart the machine so that the disk is mounted, and run the job again. Also `run`: `SCOPE=yes` and card is not root, or `SCOPE=user` and the user's user manager is not running (`loginctl enable-linger USER`, as root); `free`: a STOP failed, or more than 500 MiB of the card's memory are still in use after the stops (with `HOLDERS`, what holds it is listed) |
+| 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; or the service that it would share does not answer while others share it (`--shares`: it is left alone); or `WORK_DISK` in card.conf is not a disk of its own (nothing is started, nothing queued if it is refused when taken; a job that waited is taken off); the job was not run | the message names the service, or the folder: stop the service by hand, or mend its STOP, or restart the machine so that the disk is mounted, and run the job again. Also `run`: `SCOPE=yes` and card is not root, or `SCOPE=user` and the user's user manager is not running (`loginctl enable-linger USER`, as root); `free`: a STOP failed, or more than 500 MiB of the card's memory are still in use after the stops (with `HOLDERS`, what holds it is listed) |
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`); `log`, `wait --output`: the job's kept output cannot be read | run card as the user that owns the queue folder, or ask that user |
 | 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, there is no release to go back to, or a private drive is open: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
@@ -2372,6 +2398,7 @@ The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-f
 
 - 25 December 2026: **new command `which-drive`**: before a drive is erased, it says which one it is, by its serial number and a list of your drives (`~/.which-drive.list`). It only reads. On the Mac, and on Linux from a checkout.
 - 25 December 2026: **`server-copy home` says what came more plainly:** the size as `20.0 MB`, not `20000011 B`; `1 file`; and a server path that is not there is said so, exit **155** (it was 161, with the advice to run it again, which could not help). New: `--verbose` names each file that came, a line each. `after-job --copy` says a missing path so too.
+- 25 December 2026: **`card run --shares SERVICE` is new, with `SHARE=N` in a service file: several jobs at once on one model, by consent.** Nothing changes for a job without the flag. For whoever reads `card status`: when several jobs run there is a `Running:` line for each, and in `--json` `running` is the first of them and `running_beside` (there only then) holds the others. `SHARE=` goes into a service file only when this release is on that server: an older card cannot read such a file. See "Several jobs at once on one service".
 - 25 December 2026: **`cleanroom open`, when it fails, starts the everyday page again.** Before, a page added with `--not-if-exists /run/miao/open` stayed stopped after an opening that was undone, although `open` said `all is as it was`: until this release is on the machine, look with `server-boot --here status` after a refusal, and start the page by hand. **To do on a machine whose `/etc/cleanroom.conf` names a `webui-run.pid`:** write `webui` after it, in place of `open-webui serve`.
 - 25 December 2026: **`server-boot add --not-if-exists PATH`, and `PAGE=` in `/etc/cleanroom.conf`:** while a private drive is open, the everyday page is left stopped, and the drive is not opened while the voice page runs. **To do on each machine with private drives: add the everyday page again, once, with `--not-if-exists /run/miao/open`,** and put the voice page's `PAGE=` line in, after this release (an older one refuses the file).
 - 25 December 2026: **`cleanroom open` says what of the machine's a private drive hides,** such as a newer release of a tool, and then ends with the new exit code **5**: the drive is open (found by model-manager-tools: a session quietly ran an older release). **`card install-release` is refused while a private drive is open** (132), but with `--onto-the-open-pretend-drive`, for tests.
