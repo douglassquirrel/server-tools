@@ -124,7 +124,6 @@ def test_ctrl_c_still_ends_a_command_of_card_conf_that_hangs(monkeypatch):
     assert code != 0 and time.monotonic() < began + 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", [["status"], ["run", "--who", "film", "--name", "b", "--limit", "1m", "--", "/usr/bin/true"]])
 def test_a_folder_that_goes_between_two_looks_is_said_in_words(clock, folder, as_root, monkeypatch, capsys, verb):  # noqa: F811
     """Seen for real, once in 300 tries (setup-test, 25 December 2026): a traceback."""

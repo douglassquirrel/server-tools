@@ -306,9 +306,13 @@ def _real_folder(where, args):
     real = os.path.realpath(where)
     if not os.path.isdir(real):          # it ends here: an account could put a folder there before the next look
         raise CardError(f"card: the folder {where} does not exist: make it and put a card.conf in it")
-    if args.verb == "run" and not args.dry_run:
-        cardjobs.refuse_root_run(real)
-    cardowner.settle(real, cardjobs.queue_owner(real)[0])
+    try:
+        if args.verb == "run" and not args.dry_run:
+            cardjobs.refuse_root_run(real)
+        owner = cardjobs.queue_owner(real)[0]
+    except OSError as error:
+        raise CardError(f"card: whose the folder {where} is cannot be told ({error.strerror}): root reads nothing of it") from None
+    cardowner.settle(real, owner)
     return real
 
 
