@@ -223,3 +223,33 @@ def test_a_hold_that_could_not_be_written_is_not_said_to_stand(clock, folder, ca
     with pytest.raises(OSError):
         hold(clock, folder)
     assert capsys.readouterr().out == ""
+
+
+# A state that cannot be read is not known, and never "no hold"
+
+@pytest.fixture(params=["damaged", "no card.conf"])
+def not_told(request, folder, projects):
+    """card's folder, named by --dir, of which it cannot be told whether work is going on; and why, as it is said."""
+    if request.param == "damaged":
+        (folder / "state.json").write_text("{", encoding="utf-8")
+        return folder
+    named = projects / "another folder"
+    named.mkdir()
+    return named
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_release_is_not_installed_where_a_named_folder_cannot_tell(clock, projects, not_told, capsys):
+    assert install(clock, projects, before=("--dir", str(not_told))) == 132
+    err = capsys.readouterr().err
+    assert err.startswith("card: install-release: whether work is going on here cannot be told (") and err.count("\n") == 1
+    assert err.endswith("). Ask whoever works here, or give card's folder with --dir; to install all the same: --although-held. Nothing was changed\n")
+    assert not (projects / "film-director").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_although_held_it_is_installed_there_and_that_is_said(clock, projects, not_told, capsys):
+    assert install(clock, projects, "--although-held", before=("--dir", str(not_told))) == 0
+    err = capsys.readouterr().err
+    assert err.startswith("card: install-release: whether work is going on here cannot be told (") and err.endswith("). Going on all the same, as told.\n")
+    assert os.readlink(projects / "film-director" / "current") == f"releases/{A}"

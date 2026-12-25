@@ -6,6 +6,10 @@ import sys
 from servertools import cardhold, servers
 
 
+class CannotReach(Exception):
+    """ssh itself failed at the question (exit 255): nothing is known of the server."""
+
+
 def ask(settings, server):
     """(the holds that stand, None), or (None, why it cannot be told); the pair (None, None) when ssh itself failed (exit 255)."""
     words = server["card"] + ["status", "--json"]

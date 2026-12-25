@@ -71,19 +71,49 @@ def test_with_no_hold_nothing_is_said_of_it(site, install, capfd):
     assert capfd.readouterr().err == ""
 
 
-@pytest.mark.parametrize("answer, why", [
-    ('echo \'{"running": null}\'', "its card is older than holds"),
-    ("echo 'card: no folder' >&2; exit 120", "card status there ended with exit 120"),
-    ("echo nonsense", "card status there gave no answer that can be read"),
-    ('echo \'{"holds": 7}\'', "card status there gave no answer that can be read")])
-def test_where_it_cannot_be_told_that_is_said_and_the_install_goes_on(site, install, tmp_path, capfd, answer, why):
-    """Never taken for "nothing is going on"; but it goes on, or the first card that knows of holds could never be installed."""
-    other = tmp_path / "older card"
+def answers(site, tmp_path, answer):
+    """The server's card is a program that answers so."""
+    other = tmp_path / "other card"
     other.write_text(f"#!/bin/sh\n{answer}\n", encoding="utf-8")
     other.chmod(0o755)
     set_setting(site.settings, "card", f"'{other}'")
+
+
+@pytest.mark.parametrize("answer, why", [
+    ('echo \'{"running": null}\'', "its card is older than holds"),
+    pytest.param("exit 127", "there is no card there yet", marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+def test_with_no_card_there_yet_or_one_older_than_holds_that_is_said_and_the_install_goes_on(site, install, tmp_path, capfd, answer, why):
+    """Or the first card that knows of holds could never be installed."""
+    answers(site, tmp_path, answer)
     assert server_card("install") == 0
     assert capfd.readouterr().err.splitlines()[-1] == f"server-card: whether work is going on on gex cannot be told ({why}): ask before you go on."
+    assert os.readlink(install / "current") == f"releases/{ID}"
+
+
+NOT_TOLD = [("echo 'card: no folder' >&2; exit 120", "card status there ended with exit 120"),
+            ("echo nonsense", "card status there gave no answer that can be read"),
+            ('echo \'{"holds": 7}\'', "card status there gave no answer that can be read")]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("answer, why", NOT_TOLD)
+def test_where_it_cannot_be_told_nothing_is_installed(site, install, tmp_path, capfd, answer, why):
+    """What cannot be read is not known, and never "no hold"."""
+    answers(site, tmp_path, answer)
+    assert server_card("install") == 144
+    assert capfd.readouterr().err == (f"server-card: whether work is going on on gex cannot be told ({why}). Ask whoever works there, and look with server-card status; to install all the same: --although-held. "
+                                      "Nothing was installed\n")
+    assert nothing_sent(site, install)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("answer, why", NOT_TOLD[:1])
+def test_although_held_or_in_a_dry_run_it_goes_on_and_says_that_it_cannot_be_told(site, install, tmp_path, capfd, answer, why):
+    answers(site, tmp_path, answer)
+    assert server_card("install", "--dry-run") == 0
+    assert capfd.readouterr().err == f"server-card: whether work is going on on gex cannot be told ({why}). An install would be refused without --although-held.\n"
+    assert server_card("install", "--although-held") == 0
+    assert capfd.readouterr().err == f"server-card: whether work is going on on gex cannot be told ({why}). Going on all the same, as told.\n"
     assert os.readlink(install / "current") == f"releases/{ID}"
 
 
