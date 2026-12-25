@@ -322,11 +322,18 @@ def _went_away(folder, error):
     return name if name.startswith(f"{folder.path}/") else None
 
 
-def _not_noted(folder, error, verb):
-    """Say that card's notes could not be written; the exit code."""
-    if 2 not in GONE:
+def _said_in_words(folder, error, verb):
+    """Say what went wrong with the queue's files, a folder that went away or notes that could not be written; the exit code, None where this error tells of something else."""
+    gone = _went_away(folder, error)
+    if gone:
+        words = f"{gone} went away while card was at work ({error.strerror}): look at the queue's folder, then run it again"
+    elif error.errno in DISK_FAULTS:
         so = "the plan stands, and its stop may be asked for again" if verb == "cancel-stop" else "what this command did may not be noted"
-        print(f"card: the queue in {folder.path} cannot be written ({error.strerror}): {so}: make room on that disk, then run it again", file=sys.stderr)
+        words = f"the queue in {folder.path} cannot be written ({error.strerror}): {so}: make room on that disk, then run it again"
+    else:
+        return None
+    if 2 not in GONE:
+        print(f"card: {words}", file=sys.stderr)
     return 120
 
 
@@ -353,15 +360,10 @@ def main(argv, clock=None, own_signals=True):
             print(error.message, file=sys.stderr)
         return error.code
     except OSError as error:
-        if folder is None or not own_signals:         # whoever calls card from inside must know that its notes were not written
+        code = _said_in_words(folder, error, args.verb) if folder and own_signals else None          # whoever calls card from inside must know that its notes were not written
+        if code is None:
             raise
-        gone = _went_away(folder, error)
-        if gone:
-            print(f"card: {gone} went away while card was at work ({error.strerror}): look at the queue's folder, then run it again", file=sys.stderr)
-            return 120
-        if error.errno not in DISK_FAULTS:
-            raise
-        return _not_noted(folder, error, args.verb)
+        return code
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
