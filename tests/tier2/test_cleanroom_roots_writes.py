@@ -17,7 +17,7 @@ from test_cleanroom_open import (  # noqa: F401
 )
 from test_cleanroom_stops import unlocked
 
-from servertools import cleanroomsteps
+from servertools import cleanroomcard, cleanroomsteps
 from servertools.serverreadonly import Failed
 
 CONF = "data/work/card-queue/card.conf"
@@ -168,13 +168,13 @@ def test_a_link_in_the_place_of_cards_lock_does_not_hold_the_closing(private, el
 
 def test_a_pipe_put_in_the_place_of_the_lock_once_the_card_is_held_does_not_hold_the_closing(private, capfd, monkeypatch):  # noqa: F811
     """From the moment that all is stopped no Ctrl-C is heard: whoever waited at the pipe there would wait for ever."""
-    real = cleanroomsteps.stop_services
+    real = cleanroomcard.stop_services
 
     def then_the_pipe(*args):
         real(*args)
         (private.root / LOCK).unlink()
         os.mkfifo(private.root / LOCK)
-    monkeypatch.setattr(cleanroomsteps, "stop_services", then_the_pipe)
+    monkeypatch.setattr(cleanroomcard, "stop_services", then_the_pipe)
     waited, real_open = [], open
 
     def opening(path, *more, **others):

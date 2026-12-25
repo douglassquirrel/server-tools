@@ -1,0 +1,175 @@
+"""What cleanroom asks of card, done by a process of its own (cleanroomcard.py starts it, as the account whose queue it is). It answers in lines of JSON, one thing each:
+{"at": NAME} a service is looked at now; {"stopped": NAME} it was stopped; {"told": [KIND, WORDS]} it could not be done, and why; {"done": ANSWER} the end."""
+import base64
+import contextlib
+import fcntl
+import io
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+from time import time
+
+from servertools import card, cardjobs, cardload, cardowner
+from servertools.cardbase import CardError
+from servertools.cardservices import get_services_list, loaded_and_faulty
+from servertools.cardstate import Folder, looking, open_plain
+
+CONF_AT_MOST = 1 << 20             # bytes: no card.conf is as long
+
+
+class Told(Exception):
+    """It could not be done: the kind of fault, by which cleanroom knows what to make of it, and the words."""
+
+
+def main(argv):
+    """The process: whom it works as is settled before anything of the queue is read, then what is asked is done."""
+    folder = argv[0]
+
+    def settled_first():
+        if os.geteuid() == 0:
+            cardowner.settle(folder, cardjobs.queue_owner(folder)[0])
+        else:
+            cardowner.started_as_the_account()
+    work(argv, _say, settled_first)
+
+
+def _say(line):
+    print(line, flush=True)
+
+
+def work(argv, say, before=lambda: None):
+    """Do what is asked of the queue in a folder, and say how it went, in lines; nothing is raised for a fault of card's, or of its files."""
+    folder, asked, *more = argv
+
+    def tell(**line):
+        say(json.dumps(line))
+    try:
+        before()
+        tell(done=ASKED[asked](Path(folder), tell, *more))
+    except Told as told:
+        tell(told=told.args)
+    except CardError as error:
+        tell(told=("unusable", words_of(error)))
+    except Exception as error:  # noqa: BLE001 (a state with the wrong kinds in it may fail anywhere)
+        tell(told=("odd", f"{type(error).__name__}: {error}"))
+
+
+def words_of(error):
+    """What card says of a fault, without its name before it."""
+    return error.message.removeprefix("card: ")
+
+
+def why_unwritten(error):
+    """Why card's notes could not be written, in words: the drive is full, say."""
+    return words_of(error) if isinstance(error, CardError) else error.strerror or str(error)
+
+
+def _queue(folder):
+    """Card's folder, as card reads it; a CardError in its own words if it cannot. A link in the place of card.conf is not followed."""
+    conf = folder / "card.conf"
+    try:
+        if conf.is_symlink():
+            raise CardError(f"{conf} is a link: put the file itself in its place")
+    except OSError as error:
+        raise CardError(f"{conf} cannot be read ({error.strerror})") from None
+    return Folder(folder)
+
+
+def _jobs(folder, _tell):
+    queue = _queue(folder)
+    try:
+        found = looking(queue, time())["jobs"]
+    except CardError as error:
+        raise Told("fault", words_of(error)) from None
+    return [{key: job.get(key) for key in ("id", "who", "state", "name")} for job in found]
+
+
+def _conf(folder, _tell):
+    """card.conf, byte for byte, and its rights."""
+    try:
+        with open(open_plain(folder / "card.conf", os.O_RDONLY), "rb") as file:
+            text, rights = file.read(CONF_AT_MOST + 1), stat.S_IMODE(os.fstat(file.fileno()).st_mode)
+    except CardError:
+        raise Told("fault", "it is not a plain file") from None
+    except OSError as error:
+        raise Told("fault", error.strerror) from None
+    if len(text) > CONF_AT_MOST:
+        raise Told("fault", "it is too long for one")
+    return [base64.b64encode(text).decode("ascii"), rights]
+
+
+def _lock_is_free(folder, _tell):
+    """Whether nobody keeps card's lock now. Where it is not the lock that is in the way (it is not there, or is no file) card says itself what is wrong."""
+    try:
+        with open(open_plain(folder / "lock", os.O_RDONLY), "rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    except (OSError, CardError):
+        return True
+    return True
+
+
+def _by_card(folder, *argv):
+    """Have card do something, without its words; whether it did it."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return card.main(["--dir", str(folder), *argv], own_signals=False) == 0
+    except OSError as error:
+        raise Told("unwritten", why_unwritten(error)) from None
+
+
+def _reserve(folder, _tell, how_long):
+    return _by_card(folder, "reserve", how_long, "--after-current")
+
+
+def _release(folder, _tell):
+    return _by_card(folder, "release")
+
+
+def _stop(folder, _tell, number):
+    """Have card stop a job, or take it off its queue, without waiting for that."""
+    try:
+        cardjobs.ask_stop(Folder(folder), int(number), time())
+    except (OSError, CardError) as error:
+        raise Told("unwritten", why_unwritten(error)) from None
+
+
+def _services(folder, tell):
+    """Stop each service that card has loaded, and note it in card's state."""
+    queue = _queue(folder)
+    usable, unusable, wrong = get_services_list(queue)
+    if wrong:
+        raise Told("unlistable", words_of(wrong))
+    try:
+        loaded, unwritten = looking(queue, time()).get("loaded", {}), []
+        for service in usable:
+            tell(at=service["name"])
+            if cardload.is_loaded(service["name"], loaded, service):
+                unwritten += _stop_service(queue, service, tell)
+    except CardError as error:
+        raise Told("fault", words_of(error)) from None
+    left = [*loaded_and_faulty(loaded, usable, unusable), *unwritten]
+    if left:
+        raise Told("left", "; ".join(left))
+
+
+def _stop_service(queue, service, tell):
+    """Stop one service; in a list what could not be noted of it, in words."""
+    name = service["name"]
+    cardload.stop_service(service)
+    tell(stopped=name)
+    try:
+        with queue.changing(time()) as state:
+            state.setdefault("loaded", {}).pop(name, None)
+    except (OSError, CardError) as error:
+        return [f"{name} was stopped, but card's notes could not be written ({why_unwritten(error)})"]
+    return []
+
+
+ASKED = {"jobs": _jobs, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services}
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

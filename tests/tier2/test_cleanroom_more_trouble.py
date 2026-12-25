@@ -28,7 +28,7 @@ from test_cleanroom_open import (  # noqa: F401
 )
 from test_cleanroom_stops import stop, unlocked
 
-from servertools import cleanroomclose, cleanroomquiet, cleanroomsteps
+from servertools import cleanroomcard, cleanroomclose, cleanroomquiet, cleanroomsteps
 
 SYNCFS = f"syncfs {PLACE}"
 OVER_A_MINUTE = "this has taken over a minute: "
@@ -74,9 +74,9 @@ def test_all_is_written_out_before_anything_else_is_done_and_once_more_before_th
     assert did[0] == SYNCFS and did.count(SYNCFS) == 2 and did[did.index("umount /data/work") - 1] == SYNCFS
 
 
-@pytest.mark.parametrize("step", ["stop_services", "write_out"])
-def test_until_all_is_written_out_a_long_step_says_not_to_switch_off(slow, capfd, step):
-    slow.stand_still(cleanroomsteps, step)
+@pytest.mark.parametrize("module, step", [(cleanroomcard, "stop_services"), (cleanroomsteps, "write_out")])
+def test_until_all_is_written_out_a_long_step_says_not_to_switch_off(slow, capfd, module, step):
+    slow.stand_still(module, step)
     lines, err = close(capfd)
     assert err == "" and waits(lines) == [NOT_OFF]
 

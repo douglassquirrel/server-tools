@@ -5,6 +5,7 @@ import time
 
 from servertools import (
     cleanroombackup,
+    cleanroomcard,
     cleanroomchecks,
     cleanroomquiet,
     cleanroomsteps,
@@ -172,7 +173,7 @@ class _Run:
             self.back.append(lambda: cleanroomsteps.run("systemctl", "start", *running))
             cleanroomsteps.stop_programs(running)
         if self.settings.card:
-            cleanroomsteps.stop_services(self.settings.card, self.services)
+            cleanroomcard.stop_services(self.settings.card, self.services)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")

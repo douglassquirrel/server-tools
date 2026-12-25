@@ -6,12 +6,14 @@ import re
 import shlex
 import stat
 import subprocess
-import time
 from collections import namedtuple
 
-from servertools import servernetwork, servernotraces, serverreadonly
-from servertools.cardbase import CardError
-from servertools.cardstate import Folder, looking
+from servertools import (
+    cleanroomcard,
+    servernetwork,
+    servernotraces,
+    serverreadonly,
+)
 from servertools.serverplace import Place, last_line
 from servertools.serverreadonly import Failed
 from servertools.serverreport import Check
@@ -108,9 +110,9 @@ def check_card_services(settings):
     if not settings.card:
         return
     try:
-        text = at(f"{settings.card}/card.conf").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return
+        text = cleanroomcard.conf_of(settings.card)[0].decode("utf-8")
+    except (Failed, UnicodeDecodeError):
+        return                               # the look at card's jobs says it
     for line in map(str.strip, text.splitlines()):
         key, equals, value = (part.strip() for part in line.partition("="))
         if line.startswith("#") or not equals or key != "SERVICES":
@@ -276,41 +278,9 @@ def _drive(code):
     return _check(f"the drive {code}", "one, encrypted", words, well)
 
 
-class CardUnusable(Failed):
-    """Card cannot be asked anything in its folder: its card.conf is not there, or cannot be used."""
-
-
-def card_folder(card):
-    """Card's folder, as card reads it; a CardUnusable, in card's own words, if it cannot. A link in the place of card.conf is not followed: root would read out what it points to."""
-    try:
-        is_link = (at(card) / "card.conf").is_symlink()
-    except OSError as error:
-        raise CardUnusable(f"{card}/card.conf cannot be read ({error.strerror})") from None
-    if is_link:
-        raise CardUnusable(f"{card}/card.conf is a link: put the file itself in its place")
-    try:
-        return Folder(at(card))
-    except CardError as error:
-        raise CardUnusable(_cards_words(error)) from None
-
-
-def jobs_of(card):
-    """The jobs that run or wait in card's folder; a Failed if it cannot be read, in card's own words, which say the way out."""
-    folder = card_folder(card)
-    try:
-        return looking(folder, time.time())["jobs"]
-    except CardError as error:
-        raise Failed(_cards_words(error)) from None
-
-
-def _cards_words(error):
-    """What card says of a fault, without its name before it, and with the machine's own paths."""
-    return error.message[len("card: "):].replace(str(at("/")).rstrip("/"), "")
-
-
 def _jobs(card):
     try:
-        number = len(jobs_of(card)) if card else 0
+        number = len(cleanroomcard.jobs_of(card)) if card else 0
     except Failed as failed:
         return _check("the card's jobs", "none", str(failed), False)
     found = f"{number} {'runs or waits' if number == 1 else 'run or wait'}: card status says which" if number else "none"

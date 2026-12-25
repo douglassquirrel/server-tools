@@ -6,15 +6,11 @@ import os
 import shutil
 import stat
 import subprocess
-import time
 from pathlib import Path, PurePosixPath
 from time import sleep
 
-from servertools import cardload, serverbootlog, serverreadonly
-from servertools.cardbase import CardError
-from servertools.cardservices import get_services_list, loaded_and_faulty
-from servertools.cardstate import looking, open_plain
-from servertools.cleanroomchecks import AUDIT, WORK, at, card_folder, is_active
+from servertools import cleanroomcard, serverbootlog, serverreadonly
+from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import holding_stops
@@ -348,48 +344,6 @@ def output_to(units, folder):
     run("systemctl", "daemon-reload")
 
 
-class ServicesUnlistable(Failed):
-    """Card cannot list its services (its SERVICES folder is not there, or is not safe): none can be stopped."""
-
-
-class ServicesLeft(Failed):
-    """Card has a service loaded that it cannot stop, as its file has a fault or is gone, or it could not write down that one was stopped; the others are stopped."""
-
-
-def stop_services(card, stopped):
-    """Stop every service that card has loaded, and put the name of each in stopped as it stops; as the owner of card's folder. A ServicesLeft if one is loaded that card cannot stop."""
-    try:
-        with as_owner(at(card)):
-            _stop_loaded(card_folder(card), stopped)
-    except CardError as error:
-        raise Failed(error.message[len("card: "):]) from None
-
-
-def _stop_loaded(folder, stopped):
-    """Stop each service that card has loaded, and say so in card's state."""
-    usable, unusable, wrong = get_services_list(folder)
-    if wrong:
-        raise ServicesUnlistable(wrong.message[len("card: "):])
-    loaded, unwritten = looking(folder, time.time()).get("loaded", {}), []
-    for service in usable:
-        if cardload.is_loaded(service["name"], loaded, service):
-            cardload.stop_service(service)
-            stopped.append(service["name"])
-            try:
-                with folder.changing(time.time()) as state:
-                    state.setdefault("loaded", {}).pop(service["name"], None)
-            except (OSError, CardError) as error:
-                unwritten.append(f"{service['name']} was stopped, but card's notes could not be written ({why_unwritten(error)})")
-    left = [*loaded_and_faulty(loaded, usable, unusable), *unwritten]
-    if left:
-        raise ServicesLeft("; ".join(left))
-
-
-def why_unwritten(error):
-    """Why card's notes could not be written, in words: the drive is full, say."""
-    return error.message[len("card: "):] if isinstance(error, CardError) else error.strerror or str(error)
-
-
 # The logs
 
 def read_audit_conf():
@@ -489,29 +443,24 @@ def release_overlay():
 
 def bring_card_conf(card, place):
     """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's.
-    Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read as that account, through no link, and is
-    written new. While the drive is being opened nobody but root reaches the layer."""
+    Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read by a process of that account, through no link, and is
+    written new, as the folder's owner's, whatever that process says. While the drive is being opened nobody but root reaches the layer."""
     try:
-        with as_owner(at(card)):
-            text, held = _plain_file(at(card) / "card.conf")
+        text, rights = cleanroomcard.conf_of(card)
+    except Failed as failed:
+        raise Failed(f"card.conf cannot be brought to the drive: {failed}") from None
+    try:
         own = _folder_in_the_layer(at(f"{place}/cleanroom/work-upper"), PurePosixPath(card).relative_to(WORK))
         _as(at(card), own)
         _take_away(own / "card.conf")
         with open(os.open(own / "card.conf", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as new:
             new.write(text)
+            held = own.stat()
             os.fchown(new.fileno(), held.st_uid, held.st_gid)
-            os.fchmod(new.fileno(), stat.S_IMODE(held.st_mode))
+            os.fchmod(new.fileno(), rights & 0o644)          # read by whom it was, written by its owner alone, and no program
         os.setxattr(own, "trusted.overlay.opaque", b"y")
-    except CardError:
-        raise Failed("card.conf cannot be brought to the drive: it is not a plain file") from None
     except OSError as error:
         raise Failed(f"card.conf cannot be brought to the drive: {error.strerror}") from None
-
-
-def _plain_file(path):
-    """What is in a plain file, and its facts; a CardError if a link, a pipe or a folder is in its place."""
-    with open(open_plain(path, os.O_RDONLY), "rb") as file:
-        return file.read(), os.fstat(file.fileno())
 
 
 def _folder_in_the_layer(top, inner):
@@ -564,36 +513,6 @@ def _as(one, other):
     held = one.stat()
     shutil.chown(other, held.st_uid, held.st_gid)
     other.chmod(held.st_mode & 0o7777)
-
-
-def owner_of(folder):
-    """The user and the group of a folder, as numbers."""
-    found = os.stat(folder)
-    return found.st_uid, found.st_gid
-
-
-@contextlib.contextmanager
-def as_owner(folder):
-    """This process as the owner of a folder (user, group and supplementary groups), as card is on the real machine, and root again after."""
-    try:
-        uid, gid = owner_of(folder)
-    except OSError:
-        uid = gid = 0
-    if os.geteuid() != 0 or uid == 0:
-        yield
-        return
-    groups = os.getgroups()
-    try:
-        with holding_stops():            # a stop half way would leave us as card's owner, who can lock nothing
-            os.setgroups([gid])
-            os.setresgid(gid, gid, 0)
-            os.setresuid(uid, uid, 0)
-        yield
-    finally:
-        with holding_stops():
-            os.setresuid(0, 0, 0)
-            os.setresgid(0, 0, 0)
-            os.setgroups(groups)
 
 
 def conditional_programs():

@@ -1,21 +1,16 @@
 """cleanroom close: a private drive closed in one of three ways, so that nothing runs on it, its logs are whole, and it is locked before anyone is told to unplug it. What is mounted from the
 drive is read from the machine, never from notes of ours, so a session that went badly can be closed too. PLAN.md, Settled 183."""
-import contextlib
-import fcntl
-import io
-import os
-from time import sleep, time
+from time import sleep
 
 from servertools import (
-    card,
-    cardjobs,
+    cleanroomcard,
     cleanroomchecks,
     cleanroomquiet,
     cleanroomsteps,
     leakcheck,
 )
-from servertools.cardbase import CardError, format_name_list
-from servertools.cardstate import Folder, label, open_plain
+from servertools.cardbase import format_name_list
+from servertools.cardstate import label
 from servertools.cleanroomchecks import OPENED, at
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import hear_stops, ignore_stops, stopping_once
@@ -26,6 +21,7 @@ LISTED = 20                                     # files of the machine's that ar
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
 LOCK_TRIES = 10                                 # seconds for which card's lock is waited for where no stop is heard; card itself holds it for a moment
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
+SOME_STOPPED = "not every service of card's may be stopped"
 OFF = "shut the machine down: once it is off, the drive is locked"
 OR_OFF = f"; if it says the same again, {OFF}"          # after a fault that may come back each time
 AGAIN = f"and close again, or {OFF}"                    # after a program that has to be ended: not everybody at the screen can
@@ -74,7 +70,7 @@ class _Closing:
             say(f"{failed}: {NOT_ASKED}")
         self.card_path = settings.card
         self.card = settings.card if over else None
-        self.held_card, self.services = False, []
+        self.held_card, self.services = None, []                      # held_card: how sure it is that the card is reserved, in words; None: it is not
         self.notes_failed, self.passed = False, set()                # passed: the numbers of jobs that wait, and that card cannot take off its queue
         self.our_own_stopped = self.unwritten = False                # unwritten: not all that was written reached the drive
 
@@ -93,15 +89,15 @@ class _Closing:
 
     def jobs(self):
         try:
-            return [job for job in cleanroomchecks.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
-        except cleanroomchecks.CardUnusable as failed:
+            return [job for job in cleanroomcard.jobs_of(self.card) if job["id"] not in self.passed] if self.card else []
+        except cleanroomcard.CardUnusable as failed:
             self._without_card(failed)
             return []
 
     def _without_card(self, why):
-        """Card is not asked any more: a card.conf that cannot be used keeps no drive open. Whatever still uses the drive does, whoever started it."""
+        """Card is not asked any more: a card.conf that cannot be used, or a card that gives no answer, keeps no drive open. Whatever still uses the drive does, whoever started it."""
         self.card, self.card_unasked = None, True
-        self.say(f"{why}: {NOT_ASKED}")
+        self.say(f"{why}: {SOME_STOPPED if self.services else NOT_ASKED}")
 
     def others(self):
         """The programs, but for our own, that have anything of the drive open, or stand in it."""
@@ -116,36 +112,25 @@ class _Closing:
     def _not_written(self, error):
         if not self.notes_failed:
             self.notes_failed = True
-            self.say(f"card's notes on {self.code} could not be written ({cleanroomsteps.why_unwritten(error)})")
-
-    def _ask_card(self, *argv):
-        """Have card do something in its folder on the drive, without its words, and with stops heard as ever; its exit code, None if it could not write its notes."""
-        try:
-            with cleanroomsteps.as_owner(at(self.card)), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                return card.main(["--dir", str(at(self.card)), *argv], own_signals=False)
-        except OSError as error:
-            self._not_written(error)
-            return None
+            self.say(f"card's notes on {self.code} could not be written ({error})")
 
     def _card_can_be_asked(self):
-        """Whether card's lock is free within some seconds. A card process that stands still (paused by hand, say) may hold it for good, and card waits for it without end: where stops are ignored nothing would end that wait."""
+        """Whether card's lock is free within some seconds. A card process that stands still (paused by hand, say) may hold it for good: it is said then who does, instead of waiting until card's time is over."""
         for _ in range(LOCK_TRIES):
-            try:
-                with cleanroomsteps.as_owner(at(self.card)), open(open_plain(at(self.card) / "lock", os.O_RDONLY), "rb") as lock:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if cleanroomcard.lock_is_free(self.card):
                 return True
-            except BlockingIOError:
-                sleep(1)
-            except (OSError, CardError):
-                return True              # not the lock that is in the way: card says itself what is wrong
+            sleep(1)
         return False
 
     def _card_answers(self):
-        """Whether card can be asked now. Where another keeps its lock it is not asked any more, as where its card.conf cannot be used: it would wait without end. Whoever keeps the lock has a file of the drive open, so `others` finds it."""
-        if self.card and not self._card_can_be_asked():
-            held = [f"{name} ({number})" for number, name, _, _ in cleanroomchecks.holders(f"{self.card}/lock", writing=False)]
-            who = "another program" if not held else held[0] if len(held) == 1 else f"one of {format_name_list(held)}"
-            self._without_card(f"card cannot be asked, as {who} keeps its lock")
+        """Whether card can be asked now. Where another keeps its lock it is not asked any more, as where its card.conf cannot be used. Whoever keeps the lock has a file of the drive open, so `others` finds it."""
+        try:
+            if self.card and not self._card_can_be_asked():
+                held = [f"{name} ({number})" for number, name, _, _ in cleanroomchecks.holders(f"{self.card}/lock", writing=False)]
+                who = "another program" if not held else held[0] if len(held) == 1 else f"one of {format_name_list(held)}"
+                self._without_card(f"card cannot be asked, as {who} keeps its lock")
+        except cleanroomcard.CardUnusable as failed:
+            self._without_card(failed)
         return self.card is not None
 
     def _ask_to_stop(self, job):
@@ -153,26 +138,44 @@ class _Closing:
         if not self._card_answers():
             return False
         try:
-            with cleanroomsteps.as_owner(at(self.card)):
-                cardjobs.ask_stop(Folder(at(self.card)), job["id"], time())
-        except (OSError, CardError) as error:
-            if any(other["id"] == job["id"] for other in self.jobs()):           # else it has ended by itself meanwhile
+            cleanroomcard.ask_stop(self.card, job["id"])
+        except cleanroomcard.CardUnusable as failed:
+            self._without_card(failed)
+            return False
+        except cleanroomcard.Unwritten as error:
+            if not self.card or any(other["id"] == job["id"] for other in self.jobs()):           # else it has ended by itself meanwhile
                 self._not_written(error)
                 return False
         return True
 
     def hold_card(self):
         """Keep card from starting anything new: what runs is let finish, and the card is then its owner's."""
-        if self._card_answers():
-            self.held_card = True        # before it is asked: a stop may come when it is done and nobody has said so
-            self.held_card = self._ask_card("reserve", HOLD, "--after-current") == 0
+        if not self._card_answers():
+            return
+        self.held_card = "is still"          # before it is asked: a stop may come when it is done and nobody has said so
+        try:
+            self.held_card = "is still" if cleanroomcard.reserve(self.card, HOLD) else None
+        except cleanroomcard.Unwritten as error:
+            self.held_card = None
+            self._not_written(error)
+        except cleanroomcard.CardUnusable as failed:
+            self.held_card = "may still be"
+            self._without_card(failed)
 
     def let_card_go(self):
         """The reservation is kept on the drive: the next session must not begin with it."""
-        if self.held_card:
-            self.held_card = False
-            if not self.card or not self._card_can_be_asked() or self._ask_card("release") != 0:
-                self.say(f"the card is still reserved on {self.code}, for 24 hours at most: card release frees it")
+        if not self.held_card:
+            return
+        held, self.held_card = self.held_card, None
+        try:
+            if self.card and self._card_can_be_asked() and cleanroomcard.release(self.card):
+                return
+        except cleanroomcard.Unwritten as error:
+            self._not_written(error)
+        except cleanroomcard.CardUnusable as failed:         # where nothing is heard any more: it is not waited for longer than its time
+            self.say(str(failed))
+            held = "may still be"
+        self.say(f"the card {held} reserved on {self.code}, for 24 hours at most: card release frees it")
 
     def drop_waiting(self):
         """Take the jobs that wait off the queue."""
@@ -196,12 +199,12 @@ class _Closing:
     def stop_services(self):
         if self._card_answers():
             try:
-                cleanroomsteps.stop_services(self.card, self.services)
-            except cleanroomsteps.ServicesLeft as left:
+                cleanroomcard.stop_services(self.card, self.services)
+            except cleanroomcard.ServicesLeft as left:
                 self.say(str(left))
-            except cleanroomsteps.ServicesUnlistable as failed:
+            except cleanroomcard.ServicesUnlistable as failed:
                 self.say(f"the card's services could not be listed, so none was stopped by cleanroom: {failed}")
-            except cleanroomchecks.CardUnusable as failed:
+            except cleanroomcard.CardUnusable as failed:
                 self._without_card(failed)
 
     # The three ways to an empty drive

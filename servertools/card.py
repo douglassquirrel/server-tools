@@ -321,11 +321,12 @@ def _not_noted(folder, error, verb):
 
 
 def main(argv, clock=None, own_signals=True):
-    """Run card with these arguments; returns the exit code. own_signals: False for a caller that hears Ctrl-C and its like itself, also while card is at work (its state is written whole, or not at all)."""
+    """Run card with these arguments; returns the exit code. own_signals: False for a caller that has settled whom it works as, and what a stop does (its state is written whole, or not at all)."""
     clock, folder = clock or Clock(), None
     STOPPED["signal"] = None
     GONE.clear()
-    cardowner.forget()
+    if own_signals:
+        cardowner.forget()
     before = {number: signal.signal(number, on_signal) for number in SIGNALS} if own_signals else {}
     if own_signals:
         before[signal.SIGHUP] = signal.signal(signal.SIGHUP, on_hangup)

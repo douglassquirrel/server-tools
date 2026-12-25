@@ -1,6 +1,7 @@
 """Whom card works as when root calls it. A queue's folder is its account's to write: card.conf names commands that card runs, state.json files that card deletes, and SERVICES more commands. Root that did what they say would be that account's.
 
-So card called by root on an account's queue becomes that account, for good, before it reads anything of it; and root stays root only on a queue that nobody else could change. (cleanroom, which must be root again after each call, sees to it itself.)
+So card called by root on an account's queue becomes that account, for good, before it reads anything of it; and root stays root only on a queue that nobody else could change. (cleanroom, which must stay root, starts a process that is the
+account from the beginning: cleanroomcard.py.)
 """
 import os
 import pwd
@@ -21,14 +22,27 @@ def forget():
 
 def settle(where, uid):
     """As root: become the account of this number, whose queue the folder is, or stay root on a queue of root's own. A CardError if neither can be."""
+    account = account_of(where, uid)
+    if account is None:
+        SETTLED["root"] = True
+    else:
+        become(where, account)
+
+
+def account_of(where, uid):
+    """The account that root works as on the queue in this folder, which is of the account of this number: its entry; None: as root itself, as nobody else could change it. A CardError if neither can be."""
     if uid == 0:
-        stay_root(where)
-        return
+        only_roots(where)
+        return None
     try:
-        account = pwd.getpwuid(uid)
+        return pwd.getpwuid(uid)
     except KeyError:
         raise CardError(f"card: the queue in {where} belongs to user {uid}, whom this machine does not know, and root does not use it as root: give it to an account", REFUSED) from None
-    become(where, account)
+
+
+def started_as_the_account():
+    """This process was started as the queue's account: only its own card.conf is believed, or root's."""
+    SETTLED["account"] = pwd.getpwuid(os.geteuid())
 
 
 def become(where, account):
@@ -45,20 +59,25 @@ def become(where, account):
 
 def leave_roots_things(account):
     """Nothing of root's goes with it: neither its environment, for the programs that card starts, nor the folder that it stood in."""
-    kept = {key: value for key, value in os.environ.items() if key in ("LANG", "TERM") or key.startswith("LC_")}
+    own = environment(account)
     os.environ.clear()
-    os.environ.update(PATH=PATH, SHELL="/bin/sh", HOME=account.pw_dir, USER=account.pw_name, LOGNAME=account.pw_name, **kept)
+    os.environ.update(own)
     os.chdir("/")
 
 
-def stay_root(where):
-    """Go on as root: only where nobody else could change the queue or what card keeps in it, nor any folder on the way to it, and so put another in its place. `where` is a whole path with no link in it: it is asked about as it is,
+def environment(account):
+    """The environment that an account's programs are given: its own names, and of ours the language alone."""
+    kept = {key: value for key, value in os.environ.items() if key in ("LANG", "TERM") or key.startswith("LC_")}
+    return {"PATH": PATH, "SHELL": "/bin/sh", "HOME": account.pw_dir, "USER": account.pw_name, "LOGNAME": account.pw_name, **kept}
+
+
+def only_roots(where):
+    """A CardError unless nobody but root could change the queue or what card keeps in it, or any folder on the way to it, and so put another in its place. `where` is a whole path with no link in it: it is asked about as it is,
     from / down, so that once a folder is found to be root's alone nobody can change what lies in it."""
     changeable = not_roots([*_down_to(where), *(os.path.join(where, name) for name in KEPT_THERE)])
     if changeable:
         raise CardError(f"card: the queue in {where} is root's, but another account could change it, or put another in its place ({changeable}): root runs nothing from it: give the queue to "
                         f"the account that uses it (sudo chown -R NAME {where}), or make it, all in it and each folder above it root's alone", REFUSED)
-    SETTLED["root"] = True
 
 
 def _down_to(path):
