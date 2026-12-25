@@ -13,6 +13,9 @@ STUBS = Path(__file__).resolve().parent.parent / "stubs"
 START = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 
 
+ENDS_AT_ONCE = ("true", "false")          # programs that a wait may really wait for: they never last
+
+
 class FakeClock:
     """A clock that moves only when card waits. `at(t, action)` runs action once the clock reaches t."""
 
@@ -37,10 +40,15 @@ class FakeClock:
     def wait_for(self, child, seconds):
         """As the real wait: back at once when the child ends, else after `seconds` (of fake time)."""
         try:
-            return child.wait(timeout=self.real_wait)
+            return child.wait(timeout=30 if self._ends_at_once(child) else self.real_wait)
         except subprocess.TimeoutExpired:
             self.sleep(seconds)
             return None
+
+    @staticmethod
+    def _ends_at_once(child):
+        words = getattr(child, "args", None)
+        return isinstance(words, (list, tuple)) and len(words) == 1 and os.path.basename(str(words[0])) in ENDS_AT_ONCE
 
 
 @pytest.fixture

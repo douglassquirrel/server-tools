@@ -80,6 +80,7 @@ def test_the_plain_status_does_not_show_the_user(folder, clock, capfd, stand_in_
 
 
 def test_the_log_of_use_is_as_it_was(folder, clock, as_miao):
+    clock.real_wait = 0           # as on a very busy machine: `true` has not ended yet when the clock is asked
     run_a_job(folder, clock, "true")
     assert usage_lines(folder) == [{"kind": "job", "who": "film", "id": 1, "from": START, "to": START, "name": "shot 3", "uses": [],
                                     "taken": START}]
