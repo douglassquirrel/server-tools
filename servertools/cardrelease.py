@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardalthough, releaseinstall
+from servertools import cardalthough, cardapart, releaseinstall, serverreadonly
 from servertools.cardbase import CardError
 from servertools.cardhold import WITH_A_YES, going_on, standing, what_to_do
 from servertools.cardstate import Folder
@@ -84,6 +84,13 @@ def _not_told(args, projects, clock, why):
     ) from None
 
 
+def _holds(folder, clock):
+    """The holds that stand on this queue. Root installs, and stays root: so it has the queue's account look. Else a card.conf that is a link to a file which only root may read would be read out on the screen, and kept with the yes."""
+    if os.geteuid() == 0:
+        return cardapart.holds_of(os.path.abspath(folder))
+    return standing(Folder(folder).load(), clock.now())
+
+
 def _stop_at_a_hold(args, projects, clock):
     """Stop at a piece of work that is going on here (`card hold`), or say that it cannot be told, or that it goes on as told."""
     named = args.dir or os.environ.get("CARD_DIR")
@@ -100,11 +107,10 @@ def _stop_at_a_hold(args, projects, clock):
         return
 
     try:
-        state = Folder(folder).load()
-    except CardError as e:
+        holds = _holds(folder, clock)
+    except (CardError, serverreadonly.Failed) as e:
         _not_told(args, projects, clock, str(e).removeprefix("card: "))
         return
-    holds = standing(state, clock.now())
     if not holds:
         return
     words = f"card: install-release: work is going on here: {going_on(holds)}."

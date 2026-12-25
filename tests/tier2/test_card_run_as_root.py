@@ -17,7 +17,7 @@ def as_caller(monkeypatch, uid, owner):
     monkeypatch.setattr(os, "geteuid", lambda: uid)
     monkeypatch.setattr(cardjobs, "queue_owner", lambda path: owner, raising=False)
     from servertools import cardowner
-    monkeypatch.setattr(cardowner, "settle", lambda where, uid: None)          # test_card_becomes_the_owner.py is about that
+    monkeypatch.setattr(cardowner, "settle", lambda where, uid: cardowner.started_as_the_account())          # test_card_becomes_the_owner.py is about that
 
 
 def run_film(clock, folder):

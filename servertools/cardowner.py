@@ -11,7 +11,7 @@ from servertools.rootsown import not_roots
 
 REFUSED = 134
 KEPT_THERE = ("card.conf", "state.json", "lock", "usage.log", "output")          # what card itself goes by in a queue's folder
-SETTLED = {"account": None, "root": False}          # whose words this process believes, since root called it; neither: it was not root who called
+SETTLED = {"account": None, "root": False}          # whose words this process believes, since root called it; neither: it was not root who called, or root has yet to settle it, and believes nobody
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
@@ -41,8 +41,8 @@ def account_of(where, uid):
 
 
 def started_as_the_account():
-    """This process was started as the queue's account: only its own card.conf is believed, or root's."""
-    SETTLED["account"] = pwd.getpwuid(os.geteuid())
+    """This process was started as the queue's account by root: only that account's card.conf is believed, or root's."""
+    SETTLED["account"] = pwd.getpwuid(os.getuid())
 
 
 def become(where, account):
@@ -93,6 +93,8 @@ def owner_of_open(file):
 
 def read_believed(path):
     """The text of card.conf. Whose it is, is asked of the open file itself: an account can put another in the place of a name between two looks, and would have its words run as somebody else."""
+    if os.geteuid() == 0 and not (SETTLED["account"] or SETTLED["root"]):
+        raise CardError(f"card: whose queue {path.parent} is has not been settled: root reads nothing of it", REFUSED)
     with path.open(encoding="utf-8") as file:
         account, owner = SETTLED["account"], owner_of_open(file)
         if account and owner not in (account.pw_uid, 0):

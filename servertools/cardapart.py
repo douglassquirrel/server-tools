@@ -60,6 +60,11 @@ def conf_of(card):
         raise _no_answer() from None
 
 
+def holds_of(card):
+    """The pieces of work that go on beside the queue (card hold) and whose time is not over, each with its number, whose it is, what it is, since when and until when."""
+    return [_hold(found) for found in _the(list, _ask(card, "holds"))]
+
+
 def lock_is_free(card):
     """Whether nobody keeps card's lock now."""
     return _the(bool, _ask(card, "lock"))
@@ -105,6 +110,13 @@ def _job(found):
     return {"id": _the(int, held["id"]), "who": _clean(_the(str, held["who"])), "state": held["state"], "name": held["name"] and _clean(_the(str, held["name"]))}
 
 
+def _hold(found):
+    held = {key: _the(dict, found).get(key) for key in ("id", "who", "what", "since", "until")}
+    if type(held["since"]) not in (int, float) or type(held["until"]) not in (int, float):
+        raise _no_answer()
+    return {"id": _the(int, held["id"]), "who": _clean(_the(str, held["who"])), "what": _clean(_the(str, held["what"])), "since": held["since"], "until": held["until"]}
+
+
 def _clean(words):
     """An account's words, fit for the screen: nothing that moves the cursor or hides what stands there."""
     return "".join(one if one.isprintable() else "?" for one in words)[:WORDS_AT_MOST]
@@ -112,7 +124,7 @@ def _clean(words):
 
 def _ask(card, *words, within=None, stopped=lambda name: None):
     """What card's process says at its end. A Failed of the kind that it told, or a CardUnusable."""
-    folder, last = serverreadonly.ROOT / card.lstrip("/"), {}
+    folder, last = Path(os.path.realpath(serverreadonly.ROOT / card.lstrip("/"))), {}          # the real one, worked out once: a link may lead elsewhere the next time
 
     def hear(line):
         found = _read(line)

@@ -611,8 +611,8 @@ def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
     """The cleanroom tests pretend to be root with folders of the test user's: what cleanroom asks of card is done here, in the test's own process, not by one of the account's (test_cleanroom_card_apart.py has the real one)."""
     name = request.module.__name__
     if name.startswith("test_cleanroom") and name != "test_cleanroom_card_apart":
-        from servertools import cardapart, cardasked, cleanroomsteps
-        monkeypatch.setattr(cardapart, "converse", lambda folder, words, within, hear: cardasked.work([str(folder), *words], hear))
+        from servertools import cardapart, cardasked, cardowner, cleanroomsteps
+        monkeypatch.setattr(cardapart, "converse", lambda folder, words, within, hear: cardasked.work([str(folder), *words], hear, cardowner.started_as_the_account))
         monkeypatch.setattr(cleanroomsteps, "sleep", lambda _seconds: None, raising=False)      # the moment that a program is given to end
         monkeypatch.setattr(cleanroomsteps, "syncfs", _syncfs_of_the_stand_in, raising=False)
 

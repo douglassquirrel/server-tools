@@ -230,7 +230,6 @@ def test_refuses_bad_arguments(aws_site, clock, args):
     assert aws_server(clock, *args) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_such_job_is_one_of_cards_refusals(aws_site, clock, capfd, monkeypatch):
     """125: nothing is planned, and that is known."""
     ready(aws_site, monkeypatch, out="", exit=125)

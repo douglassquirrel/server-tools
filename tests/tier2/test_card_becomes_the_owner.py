@@ -89,8 +89,9 @@ def test_an_account_is_what_it_is(clock, folder, as_root, shutdown, stand_in_pro
 
 
 def test_whoever_calls_card_from_inside_has_settled_that_itself(clock, folder, as_root):
-    """cleanroom is card's owner for the time of a call, and must be root again after it."""
+    """cleanroom starts a process that is the queue's account from the beginning."""
     write_state(folder)
+    card_owner().started_as_the_account()
     assert card_module.main(["--dir", str(folder), "release"], clock=clock, own_signals=False) == 0
     assert as_root.done == [("read", str(folder))]
 

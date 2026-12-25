@@ -796,7 +796,7 @@ def stop(run):
     return 0
 
 
-CARD_REFUSES = (2, 121, 126, 131, 134)          # the exits by which card stop-after says that it planned nothing
+CARD_REFUSES = (2, 121, 125, 126, 131, 134)          # the exits by which card stop-after says that it planned nothing
 
 
 def _before_the_plan(card, until):

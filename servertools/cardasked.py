@@ -13,6 +13,7 @@ from time import time
 
 from servertools import card, cardjobs, cardload, cardowner
 from servertools.cardbase import CardError
+from servertools.cardhold import standing
 from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import Folder, looking, open_plain
 
@@ -84,6 +85,15 @@ def _jobs(folder, _tell):
     except CardError as error:
         raise Told("fault", words_of(error)) from None
     return [{key: job.get(key) for key in ("id", "who", "state", "name")} for job in found]
+
+
+def _holds(folder, _tell):
+    """The holds that stand, with what their words are made of."""
+    try:
+        found = standing(_queue(folder).load(), time())
+    except CardError as error:
+        raise Told("fault", words_of(error)) from None
+    return [{key: hold.get(key) for key in ("id", "who", "what", "since", "until")} for hold in found]
 
 
 def _conf(folder, _tell):
@@ -169,7 +179,7 @@ def _stop_service(queue, service, tell):
     return []
 
 
-ASKED = {"jobs": _jobs, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services}
+ASKED = {"jobs": _jobs, "holds": _holds, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services}
 
 if __name__ == "__main__":
     main(sys.argv[1:])
