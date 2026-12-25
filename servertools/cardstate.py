@@ -163,6 +163,7 @@ class Folder:
         self.conf_path, self.conf_fault = conf_path, None
         self.state_path = self.path / "state.json"
         self.stop_asked = None                # (which plan, when): the server stop that this process asked for
+        self.helps = False                    # whether this process is a plan's helper, which stays, and remembers what it could not note
 
     def reread_conf(self):
         """card.conf as it is now, so that every card run judges by the same settings (Settled 96). A file that has
@@ -209,7 +210,28 @@ class Folder:
 
     @contextlib.contextmanager
     def changing(self, now):
-        """The state, locked against every other card process, written back when the block ends."""
+        """The state, locked against every other card process, written back when the block ends. If a planned server stop is due then, that is noted with it, and SHUTDOWN is run once the lock is let go: it may take a minute, and
+        nobody waits for it."""
+        with self.locked():
+            state = self.load()
+            self._note_stop_asked(state)
+            clear_gone(state, now)
+            clear_unbooted(state, now)
+            expire_reservation(state, now)
+            settle_plan(state, now)
+            yield state
+            plan = plan_to_ask(state, now)
+            try:
+                self._keep(state)                # an OSError goes to the caller: cleanroom must know that nothing was noted, and card's main says it
+            except OSError:
+                if not plan or not (self.helps or not helper_lives(plan)):
+                    raise                        # not noted, so not asked: the plan's helper asks within a minute, and remembers it
+        if plan:
+            ask_for_the_stop(self, plan, now)
+
+    @contextlib.contextmanager
+    def locked(self):
+        """No other card process changes the state while the block runs."""
         with contextlib.ExitStack() as stack:
             try:
                 lock_file = stack.enter_context(open(open_plain(self.path / "lock", APPEND), "a", encoding="utf-8"))
@@ -221,34 +243,49 @@ class Folder:
                     131,
                 ) from None
             fcntl.flock(lock_file, fcntl.LOCK_EX)
-            state = self.load()
-            self._note_stop_asked(state)
-            clear_gone(state, now)
-            clear_unbooted(state, now)
-            expire_reservation(state, now)
-            settle_plan(state, now)
-            yield state
-            check_stop(self, state, now)
-            self._keep(state)                    # an OSError goes to the caller: cleanroom must know that nothing was noted, and card's main says it
+            yield
 
     def _keep(self, state):
-        """Write the state, and what goes with it: the log of use, and the outputs that are kept no longer."""
+        """Write the state, and what goes with it: the log of use, and the outputs that are kept no longer (one that may not be deleted is left)."""
         uses = state.pop("_uses", [])
         forgotten = state.pop("_forgotten", [])
         self._write_state(state)
         if uses:
-            with open(open_plain(self.path / "usage.log", APPEND), "a", encoding="utf-8") as log:
-                log.write("".join(json.dumps(use) + "\n" for use in uses))
+            self._log_uses(uses)
         for number in forgotten:
-            with contextlib.suppress(FileNotFoundError):
+            with contextlib.suppress(FileNotFoundError, PermissionError):
                 self.output_path(number).unlink()
+
+    def _log_uses(self, uses):
+        path = self.path / "usage.log"
+        try:
+            with open(open_plain(path, APPEND), "a", encoding="utf-8") as log:
+                log.write("".join(json.dumps(use) + "\n" for use in uses))
+        except PermissionError:
+            raise CardError(f"card: {path} cannot be written (permission denied): the change itself is noted, its line in the log of use is not: {PERMISSION_HOW}", 131) from None
+
+    def note_how_it_was_asked(self, plan, now, why):
+        """Note how the asking for this plan's stop ended: it ran, or why it failed. Nothing where another plan stands by now."""
+        with self.locked():
+            state = self.load()
+            noted = state.get("stop_after")
+            if not noted or _which(noted) != _which(plan):
+                return
+            noted.pop("asking", None)
+            noted.pop("failed", None)
+            if why:
+                noted["failed"] = {"at": now, "why": why}
+            else:
+                noted["shutdown_at"] = now
+            self._keep(state)
 
     def _note_stop_asked(self, state):
         """The stop that this process asked for and could not write down (a full disk): in the state again before anything is judged by it. Asked twice, each `shutdown -h +10` would put the one before it off."""
         plan = state.get("stop_after")
-        if plan and plan["shutdown_at"] is None and self.stop_asked and self.stop_asked[0] == (plan["job"], plan["given"]):
+        if plan and plan["shutdown_at"] is None and self.stop_asked and self.stop_asked[0] == _which(plan):
             plan["shutdown_at"] = self.stop_asked[1]
             plan.pop("failed", None)
+            plan.pop("asking", None)
 
     def _write_state(self, state):
         """Write the new state to state.json atomically."""
@@ -280,6 +317,7 @@ class Folder:
 
 CANCELLED, LAPSED, RESTARTED, NOT_COME, FAILED = "cancelled", "lapsed", "restarted", "did not come", "failed: "      # how a planned server stop was over; FAILED with why after it
 COMES_WITHIN = 3600          # seconds after SHUTDOWN ran: a machine that is still up then was not stopped
+ASKED_WITHIN = 90            # seconds in which it is known how SHUTDOWN ended: more than cardstopcommand gives it
 
 
 def end_plan(state, now, how):
@@ -311,14 +349,14 @@ def settle_plan(state, now):
     elif plan["shutdown_at"] is not None:
         if now >= plan["shutdown_at"] + COMES_WITHIN:
             end_plan(state, plan["shutdown_at"] + COMES_WITHIN, NOT_COME)
-    elif now >= plan["until"]:
+    elif now >= plan["until"] and not being_asked(plan, now):
         end_plan(state, plan["until"], FAILED + plan["failed"]["why"] if plan.get("failed") else LAPSED)
 
 
 def stop_is_due(state, now):
     """Whether a planned stop has yet to be asked for and may come now: its job has ended, nothing runs or waits, there is no reservation, none waits to reserve, and no hold stands."""
     plan = state.get("stop_after")
-    return bool(plan) and plan["shutdown_at"] is None and not (
+    return bool(plan) and plan["shutdown_at"] is None and not being_asked(plan, now) and not (
         state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now))
 
 
@@ -330,21 +368,41 @@ def _ask_for_the_stop(folder):
     return (f"SHUTDOWN {why}" if why and not why.startswith("card.conf") else why), lines
 
 
-def check_stop(folder, state, now):
-    """At every change to card's state: run SHUTDOWN if a planned stop is due. One that fails stays planned, and is tried again at the next change, or by the plan's helper a minute later. One that worked is remembered by this
-    process as well (_note_stop_asked). A card that is being ended itself asks for nothing: a restart of the machine may be what ends it, and the helper asks within a minute if the machine stays up."""
+def _which(plan):
+    """What tells one plan from another."""
+    return plan["job"], plan["given"]
+
+
+def helper_lives(plan):
+    """Whether the helper that looks for this plan's stop is there still."""
+    return bool(plan.get("looker")) and still_here({"pid": plan["looker"], "boot": plan.get("boot")})
+
+
+def being_asked(plan, now):
+    """Whether some card process runs SHUTDOWN for this plan just now. One that is gone, or that did not come back in its time, is not waited for."""
+    asking = plan.get("asking")
+    return bool(asking) and is_alive(asking["pid"]) and now < asking["at"] + ASKED_WITHIN
+
+
+def plan_to_ask(state, now):
+    """At every change to card's state: the plan whose stop is due, marked as being asked for, which is to be noted before SHUTDOWN runs: from then on no job is taken; None if none is. A card that is being ended itself asks for
+    nothing: a restart of the machine may be what ends it, and the helper asks within a minute if the machine stays up."""
     if not stop_is_due(state, now) or stop_signal():
-        return
-    plan = state["stop_after"]
+        return None
+    state["stop_after"]["asking"] = {"at": now, "pid": os.getpid()}
+    return state["stop_after"]
+
+
+def ask_for_the_stop(folder, plan, now):
+    """Run SHUTDOWN for a plan, with no lock held, and note how that ended. One that fails stays planned, and is tried again at the next change, or by the plan's helper a minute later. One that worked is remembered by this process
+    as well (_note_stop_asked)."""
     why, lines = _ask_for_the_stop(folder)
     if why:
-        plan["failed"] = {"at": now, "why": why}
         say(f"the planned server stop after job {plan['job']} failed: {why}. The server is still running; it is tried again until {clock_time(plan['until'])}.")
-        return
-    folder.stop_asked = ((plan["job"], plan["given"]), now)
-    plan["shutdown_at"] = now
-    plan.pop("failed", None)
-    say(f"the server is being stopped, as planned after job {plan['job']}: {' '.join(lines) or 'SHUTDOWN ran'}")
+    else:
+        folder.stop_asked = _which(plan), now
+        say(f"the server is being stopped, as planned after job {plan['job']}: {' '.join(lines) or 'SHUTDOWN ran'}")
+    folder.note_how_it_was_asked(plan, now, why)
 
 
 def note_use(state, use):

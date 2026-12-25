@@ -331,8 +331,9 @@ def run_queued(folder, job, clock):
         say(f"job {number} is stopped for {reservation['who']}'s reservation until "
             f"{clock_time(reservation['until'])}; it will start again after it.")
     forget_gone_services(folder, job, clock)
-    with folder.changing(clock.now()) as state:
-        record_end(state, job, clock.now(), outcome, code)
+    ended = clock.now()                  # before the state is changed: a planned server stop may be asked for with that, and take a minute
+    with folder.changing(ended) as state:
+        record_end(state, job, ended, outcome, code)
     if outcome == "stopped at limit":
         say(f"job {number} was stopped at its limit of {format_duration(job['limit'])}.")
     elif outcome == "card stopped":
@@ -344,7 +345,7 @@ def run_queued(folder, job, clock):
         say(f"job {number} was idle and job {job['idle_for']} waits: it was stopped, and is not put back.")
     else:
         say(f"job {number} ended with exit {code} after "
-            f"{format_duration(clock.now() - job['started'])}.")
+            f"{format_duration(ended - job['started'])}.")
         return code
     return RUN_CODES[outcome]
 

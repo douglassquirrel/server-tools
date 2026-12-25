@@ -74,10 +74,11 @@ def test_a_plan_that_may_have_been_asked_is_cancelled_though_it_cannot_be_called
     new_conf(folder, "SHUTDOWN=/usr/bin/true", *([cancel] if cancel else []))
     planned(clock, folder, stand_in_process)
     capsys.readouterr()
-    assert card(clock, folder, "cancel-stop") == 0
+    assert card(clock, folder, "cancel-stop") == 138
     said = capsys.readouterr()
-    assert said.out == "card: the planned server stop after job 5 is cancelled.\n"
-    assert said.err == f"card: the server may have been asked to stop already, and that is not called off ({why}): make sure on the server with shutdown -c\n"
+    assert said.out == (f"card: the plan of the server stop after job 5 is cancelled, but the server may still stop: it may have been asked to already, and that is not called off ({why}): "
+                        "make sure on the server with shutdown -c\n")
+    assert said.err == ""
     assert read_state(folder)["stop_after"] is None
 
 
@@ -101,6 +102,7 @@ def test_the_helper_notes_the_stop_it_asked_for_though_a_job_has_come_since(cloc
 def test_a_stop_asked_on_a_full_disk_does_not_lapse(clock, folder, shutdown, stand_in_process, monkeypatch):  # noqa: F811
     planned(clock, folder, stand_in_process, "--within", "1h")
     known = cardstate.Folder(folder)
+    known.helps = True                                                # the plan's helper, which stays and remembers
     full_disk(monkeypatch, clock, START + 3590)
     clock.sleep(3580)
     with pytest.raises(OSError, match="No space left"), known.changing(clock.now()):
@@ -195,7 +197,7 @@ def test_a_full_disk_is_said_in_words(clock, folder, shutdown, stand_in_process,
     asked(clock, folder, stand_in_process)
     capsys.readouterr()
     full_disk(monkeypatch, clock, START + HOUR)
-    assert card(clock, folder, "cancel-stop") == 120
+    assert card(clock, folder, "release") == 120
     assert capsys.readouterr().err == (f"card: the queue in {folder} cannot be written (No space left on device): what this command did may not be noted: make room on that disk, "
                                        "then run it again\n")
 

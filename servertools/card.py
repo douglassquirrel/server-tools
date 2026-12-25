@@ -82,7 +82,9 @@ EXIT_CODES = """exit codes:
   132  install-release: the release file is refused or cannot be read, or it is older than the current one and --allow-older was not given (nothing was changed)
   133  install-release: the release could not be put in its folder, or current could not be switched
   134  run: refused, because root called it against a queue that belongs to another user (nothing was queued); every verb: root cannot use this queue safely (the message says why)
-  135  the job was idle and was stopped for a waiting job (run --idle-check); it is not put back"""
+  135  the job was idle and was stopped for a waiting job (run --idle-check); it is not put back
+  136  the service named is not offered on this machine: nothing is at its ONLY_WHERE path (run --uses, run --keeps, services --check)
+  138  cancel-stop: the plan is gone, but the server may still stop, as that could not be called off (the message says why)"""
 
 
 def _add_hold(verbs):
@@ -310,10 +312,11 @@ def _real_folder(where, args):
     return real
 
 
-def _not_noted(folder, error):
+def _not_noted(folder, error, verb):
     """Say that card's notes could not be written; the exit code."""
     if 2 not in GONE:
-        print(f"card: the queue in {folder.path} cannot be written ({error.strerror}): what this command did may not be noted: make room on that disk, then run it again", file=sys.stderr)
+        so = "the plan stands, and its stop may be asked for again" if verb == "cancel-stop" else "what this command did may not be noted"
+        print(f"card: the queue in {folder.path} cannot be written ({error.strerror}): {so}: make room on that disk, then run it again", file=sys.stderr)
     return 120
 
 
@@ -341,7 +344,7 @@ def main(argv, clock=None, own_signals=True):
     except OSError as error:
         if folder is None or not own_signals or error.errno not in DISK_FAULTS:         # whoever calls card from inside must know that its notes were not written
             raise
-        return _not_noted(folder, error)
+        return _not_noted(folder, error, args.verb)
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
