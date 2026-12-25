@@ -149,6 +149,7 @@ NAMED = ["  the same size and time, but other content: voice.wav", "  the same s
 RIGHT = "--the-main-drive-is-right"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_that_differs_in_its_content_alone_stops_the_run_and_is_named(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     lines, err = backed_up(capfd, left=3)
@@ -156,7 +157,7 @@ def test_a_file_that_differs_in_its_content_alone_stops_the_run_and_is_named(pai
     assert [line for line in lines if "same size and time, but" in line] == NAMED
     assert "  changed: changed.txt" in lines and "  changed: grown.txt" in lines and "  changed: voice.wav" not in lines
     assert err == ("cleanroom: stopped, before anything was copied: 2 files have the same size and time on both drives, but other content (named above): one of the two is damaged, and it is not known which: "
-                   f"look at them on c07 (cleanroom open c07); if c07's are right, {RIGHT} copies them; c08 and c07 are locked, and all is as it was\n")
+                   f"look at them on c07 (cleanroom open c07); if c07's are right, {RIGHT} copies them; if they are the damaged ones, the lines above bring the good ones back from c08; c08 and c07 are locked, and all is as it was\n")
     assert REAL not in calls(pair) and pair.asked == []
 
 
@@ -212,3 +213,57 @@ def test_when_the_memory_cannot_be_let_go_the_two_are_not_called_the_same(pair, 
     lines, err = backed_up(capfd, left=4)
     assert "copied, and compared: the two are the same" not in lines and "what was copied cannot be read anew from the drives (Is a directory)" in err
     assert (pair.root / MARK).exists() and (pair.root / MAIN).is_dir()
+
+
+# gardener's three small ones of 25 December 2026, 17:23Z
+
+BACK = ["if c07's are the damaged ones, make no backup; bring the good ones back from c08, by hand, and then run this again:",
+        "  sudo ./cleanroom open c07",
+        "  sudo cryptsetup open --readonly /dev/disk/by-label/c08 c08; sudo mkdir -p /run/c08; sudo mount -o ro,nosuid,nodev /dev/mapper/c08 /run/c08",
+        "  sudo cp -p /run/c08/NAME /mnt/client/c07/NAME          (for each NAME above that is damaged on c07)",
+        "  sudo umount /run/c08; sudo cryptsetup close c08; sudo ./cleanroom close; sudo reboot"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_how_a_good_file_comes_back_from_the_backup_is_said_where_the_run_stops(pair, capfd):  # noqa: F811
+    """At the box there is nobody to ask, and no README."""
+    (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
+    lines, _ = backed_up(capfd, left=3)
+    assert [line for line in lines if line in BACK] == BACK
+
+
+def test_it_is_not_said_where_the_main_drive_is_right(pair, capfd):  # noqa: F811
+    (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
+    lines, _ = backed_up(capfd, RIGHT)
+    assert not set(BACK) & set(lines)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("how", ["emergency_ro", "shutdown"])
+def test_what_only_the_kernel_sets_is_a_fault_whoever_made_the_drive_writable(private, capfd, how):  # noqa: F811
+    """A drive opened by an older release, or by hand, has no note that it was made writable."""
+    (private.root / "run/miao/writable").unlink(missing_ok=True)
+    fault(private, PLACE, how)
+    lines, _ = close(capfd, left=1)
+    assert lines.count(NOT_ALL) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_that_was_pulled_out_is_noted_as_writable_no_more(private, capfd):  # noqa: F811
+    """The same drive opened again without a restart is mounted read-only first, to be looked at: no fault."""
+    assert private.read("run/miao/writable") == f"{PLACE}\n"
+    private.drives()
+    close(capfd, left=1)
+    assert not (private.root / "run/miao/writable").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("marks", [True, False])
+def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reached_it(private, capfd, marks):  # noqa: F811
+    fault(private, PLACE)
+    close(capfd, left=1)
+    if marks:
+        private.write("run/miao/open", "c07\n")
+    lines, err = close(capfd, left=1)
+    assert lines[0] == EARLIER and err == ""
+    assert ("no private drive is open: nothing to do" in lines) != marks
