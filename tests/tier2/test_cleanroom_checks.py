@@ -293,6 +293,7 @@ def test_status_after_a_drive_was_closed(box, capfd):
 def test_status_with_a_drive_open(box, capfd):
     box.write("run/miao/opened", "c07\n")
     box.write("run/miao/open", "c07\n")
+    box.write("dev/mapper/c07", "/dev/sda\n")
     box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n"
               "overlay /data/work overlay rw,lowerdir=/run/cleanroom-lower,upperdir=/mnt/client/c07/cleanroom/work-upper,workdir=/mnt/client/c07/cleanroom/work-wd,metacopy=on 0 0\n")
     assert status(capfd) == (0, ("cleanroom: c07 is open at /mnt/client/c07\n", ""))
@@ -300,6 +301,7 @@ def test_status_with_a_drive_open(box, capfd):
 
 def test_status_with_a_drive_that_was_opened_only_half_way(box, capfd):
     """cleanroom was killed before /data/work was made read-only: the log and the programs may still be on the machine's own disk."""
+    box.write("dev/mapper/c07", "/dev/sda\n")
     box.write("proc/mounts", box.read("proc/mounts") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
     assert status(capfd) == (3, ("", "cleanroom: c07 is at /mnt/client/c07, but its opening was not finished, and /data/work can still be written: do no private work; run sudo ./cleanroom close, and restart\n"))
 
@@ -363,6 +365,9 @@ def test_status_names_a_drive_that_is_only_unlocked(box, capfd):
 
 
 def test_status_names_every_drive_that_is_open(box, capfd):
+    box.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
+    box.write("dev/mapper/c07", "/dev/sda\n")
+    box.write("dev/mapper/c08", "/dev/sdb\n")
     box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/cleanroom-backup/main ext4 ro 0 0\n/dev/mapper/c08 /mnt/cleanroom-backup/copy ext4 rw 0 0\n")
     code, (out, err) = status(capfd)
     assert code == 3 and out == "" and "c07 is open at /mnt/cleanroom-backup/main; c08 is open at /mnt/cleanroom-backup/copy" in err and "run sudo ./cleanroom close" in err

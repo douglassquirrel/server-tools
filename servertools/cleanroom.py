@@ -1,6 +1,5 @@
 """cleanroom: opens and closes every private drive at the machine itself, so that nothing private is left on the machine. PLAN.md, Settled 183."""
 import argparse
-import contextlib
 import os
 import sys
 
@@ -10,6 +9,7 @@ from servertools import (
     cleanroomclose,
     cleanroomlock,
     cleanroomopen,
+    cleanroomquiet,
     cleanroomsteps,
     serverreport,
 )
@@ -37,21 +37,19 @@ exit codes:
   0  all is well
   1  open: the drive is open, but look at what it says: a program did not start again, or other accounts can reach something on the drive; close: closed, but look at what it says
   2  bad arguments
-  3  refused, not opened, or not closed: all is as it was; status: a drive is only half open, or somebody opened it by hand under another name
+  3  refused, not opened, or not closed: all is as it was; status: a drive is only half open, was pulled out, or somebody opened it by hand under another name
   4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again
   5  open: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says"""
 
 
 def say(line):
-    """Say a line. A terminal that is gone, as its window was closed, cuts nothing off: the drive is locked all the same."""
-    with contextlib.suppress(OSError):
-        print(f"cleanroom: {line}", flush=True)
+    """Say a line."""
+    cleanroomquiet.put(f"cleanroom: {line}", sys.stdout)
 
 
 def fail(words, code):
     """Say a failure; gives its exit code back."""
-    with contextlib.suppress(OSError):
-        print(f"cleanroom: {words}", file=sys.stderr, flush=True)
+    cleanroomquiet.put(f"cleanroom: {words}", sys.stderr)
     return code
 
 
@@ -141,33 +139,55 @@ def do_backup(args):
 
 def do_status(_args):
     """Say which private drive is open, and whether another cleanroom is at work; the exit code."""
-    code = _status(Machine())
-    if cleanroomlock.at_work():
+    busy = cleanroomlock.at_work()       # asked first: one that ends while we look is not called cut off
+    machine = Machine()
+    drives = cleanroomchecks.all_open(machine)
+    trouble, half = _in_trouble(drives, machine), _half_open(drives, machine)
+    if busy and half and not trouble:
+        half = f"{cleanroomchecks.open_in_words(drives)}: a cleanroom or work-backup is at work on {'it' if len(drives) == 1 else 'them'} just now, in another window: wait for its end"
+    if trouble or half:
+        return fail(trouble or half, 3)
+    say(_which_is_open(drives))
+    if busy:
         say("a cleanroom or work-backup is at work just now, in another window")
-    return code
-
-
-def _status(machine):
-    before = cleanroomchecks.opened_before()
-    drives, by_hand = cleanroomchecks.all_open(machine), cleanroomchecks.opened_by_hand(machine)
-    if by_hand:
-        return fail("; ".join([*([cleanroomchecks.open_in_words(drives)] if drives else []), by_hand]), 3)
-    if len(drives) > 1:
-        return fail(f"{cleanroomchecks.open_in_words(drives)}: that is no session, but what a backup leaves that was cut off: do not unplug them: run sudo ./cleanroom close", 3)
-    if drives and drives[0][1] is None:
-        return fail(f"{cleanroomchecks.open_in_words(drives)}: do not unplug it: run sudo ./cleanroom close", 3)
-    now = drives[0] if drives else None
-    if now and cleanroomchecks.WORK in machine.writable:
-        return fail(f"{now[0]} is at {now[1]}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run sudo ./cleanroom close, and restart", 3)
-    if now and not (cleanroomchecks.has_overlay(machine, now[1]) and cleanroomchecks.at(cleanroomsteps.OPEN).exists()):
-        return fail(f"{now[0]} is at {now[1]}, but it is only half open: an opening or a closing of it was cut off: do no private work; run sudo ./cleanroom close, and restart", 3)
-    if now:
-        say(f"{now[0]} is open at {now[1]}")
-    elif before:
-        say(f"no private drive is open; {before} was, since the start: restart the machine before another is opened")
-    else:
-        say("no private drive is open, and none has been since the start")
     return 0
+
+
+def _in_trouble(drives, machine):
+    """A drive that somebody opened under another name, or that was pulled out while it was open, in words with what to do; "" if there is none."""
+    by_hand = cleanroomchecks.opened_by_hand(machine)
+    if by_hand:
+        return "; ".join([*([cleanroomchecks.open_in_words(drives)] if drives else []), by_hand])
+    gone = [code for code, place in drives if place and not cleanroomchecks.is_there(code)]
+    if gone:
+        was = "was pulled out while it was" if len(gone) == 1 else "were pulled out while they were"
+        return f"{' and '.join(gone)} {was} open: what is written there now is lost: do no more work; run sudo ./cleanroom close, and restart"
+    return ""
+
+
+def _half_open(drives, machine):
+    """What an opening, a closing or a backup leaves behind that was cut off, or that is at work, in words with what to do; "" for a session as it should be, or for none."""
+    if not drives:
+        return ""
+    if len(drives) > 1:
+        return f"{cleanroomchecks.open_in_words(drives)}: that is no session, but what a backup leaves that was cut off: do not unplug them: run sudo ./cleanroom close"
+    code, place = drives[0]
+    if place is None:
+        return f"{cleanroomchecks.open_in_words(drives)}: do not unplug it: run sudo ./cleanroom close"
+    if cleanroomchecks.WORK in machine.writable:
+        return f"{code} is at {place}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run sudo ./cleanroom close, and restart"
+    if not (cleanroomchecks.has_overlay(machine, place) and cleanroomchecks.at(cleanroomsteps.OPEN).exists()):
+        return f"{code} is at {place}, but it is only half open: an opening or a closing of it was cut off: do no private work; run sudo ./cleanroom close, and restart"
+    return ""
+
+
+def _which_is_open(drives):
+    if drives:
+        return cleanroomchecks.open_in_words(drives)
+    before = cleanroomchecks.opened_before()
+    if before:
+        return f"no private drive is open; {before} was, since the start: restart the machine before another is opened"
+    return "no private drive is open, and none has been since the start"
 
 
 def build_parser():

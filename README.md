@@ -1397,10 +1397,16 @@ If a step fails, or Ctrl-C is pressed, all is put back, last first, and the driv
 
 - **Plain:** refused while a job of card runs or waits, or a program has a file open on the drive or on `/data/work` or stands in one of its folders: it names them, and the drive stays open. Services that card has loaded may have been stopped by then, which it says.
 - **`--when-done`:** nothing new starts (`/run/miao/closing` says so to programs that look, and card is held), jobs that wait are taken off the queue, and what runs is let finish. Ctrl-C leaves the drive open.
-- **`--stop-now`:** the same, and card's jobs are stopped as `card stop` does. Other programs are only named.
+- **`--stop-now`:** the same, and card's jobs are asked to stop, as `card stop` does, and waited for; Ctrl-C leaves the drive open then too. Other programs are only named.
 
-Then the services and programs are stopped, the command log goes to memory, **it names the machine's own files that the session changed or deleted** (the drive's copy of a changed file hides a newer version of the machine's own, and a deleted one stays hidden, until it is taken off the drive: `the machine's own files that this session changed or deleted ... : film.txt (changed), gone.txt (deleted)`), the overlay and the lower layer are unmounted, the drive is unmounted and locked, and it says whether anything was written to the machine's own disks while the drive
+**On a full drive** card can write none of its notes. That is said, and keeps no drive open: a job that waits is passed over, one that runs must be ended by hand before `--stop-now` (card cannot ask it to stop), and a reservation that could not be taken back is named. **What only tells** (which files the session changed, a file name that is no text) never keeps a drive open either; what cannot be shown in a name is written out, as `caf\udce9.txt`.
+
+Then the services and programs are stopped, the command log goes to memory, **it names the machine's own files that the session changed or deleted** (the drive's copy of a changed file hides a newer version of the machine's own, and a deleted one stays hidden, until it is taken off the drive: `the machine's own files that this session changed or deleted ... : film.txt (changed), gone.txt (deleted)`), **all that still waits in memory is written out to the drive** (`sync -f`; if some of it did not get there, `NOT all that was written reached c07` is said, the drive is locked all the same, and the exit code is 1), the overlay and the lower layer are unmounted, the drive is unmounted, looked for once more, and locked, and it says whether anything was written to the machine's own disks while the drive
 was open. Afterwards **restart the machine** before any other work: until then `/data/work` is read-only and what programs had in memory may still be there. The witness `/run/miao/open` is gone.
+
+**A drive that was pulled out while it was open** is never called closed: `status` says so (3; what is written there from then on is lost, though the folder still seems to be there), and `close` finds it at its beginning, while it waits, and once more just before the lock: it lets go of all that is left, says `c07 was pulled out while it was open`, asks for a restart at once, and ends with 1.
+
+**If `close` cannot lock the drive** (4), it says what kept it and to run it again; and, for a fault that comes back each time, the lines that unmount and lock the drive by hand. Shutting the machine down does it too: once it is off, the drive is locked.
 
 **What the drive hides of the machine's.** With a drive open, its version of a file or folder hides the machine's. So a tool that was once installed with the drive open, or whose folder was first made then, stays as it was in every later session, however often it is mended on the machine. `open` names each, before the overlay is mounted:
 
@@ -1412,7 +1418,7 @@ cleanroom:   /data/work/model-manager-tools
 
 The drive is opened all the same, with exit code 5, and **nothing is taken off it**: whether to, is for whoever answers for the drive. Card's own folder is hidden on purpose and is not named. So: install nothing while a private drive is open (`card install-release` refuses then).
 
-**If the drive stops answering** (a bad cable, a failing disk): a program that reads it stands still, and so does `cleanroom`, for as long as it lasts; after a minute it says once that it waits (`backup` not while it counts and copies, which may take hours). Tried with a pretend drive frozen on purpose, 25 December 2026: logins and `sudo` went on working, and when the drive answered again `close` ended by itself, "closed and locked". So: look at the cable without pulling it out, and wait a few minutes. If it does not come back, **switch the machine off and on again**; that is then as after a power cut: nothing of the session is on the machine, the drive opens again as before, and only the last lines written may be missing. Once a throwaway machine whose drive had been hung for 48 minutes let nobody log in any more; the cause is not known, and the way out is the same.
+**If the drive stops answering** (a bad cable, a failing disk): a program that reads it stands still, and so does `cleanroom`, for as long as it lasts; after a minute it says once that it waits (`backup` not while it counts, copies and writes the copy out, which may take hours). While `close` writes out what waits in memory it says instead that the drive is **still being written out, and not to switch the machine off** nor unplug the drive: on a slow drive that takes minutes, and is well. Tried with a pretend drive frozen on purpose, 25 December 2026: logins and `sudo` went on working, and when the drive answered again `close` ended by itself, "closed and locked". So: look at the cable without pulling it out, and wait a few minutes. If it does not come back, **switch the machine off and on again**; that is then as after a power cut: nothing of the session is on the machine, the drive opens again as before, and only the last lines written may be missing. Once a throwaway machine whose drive had been hung for 48 minutes let nobody log in any more; the cause is not known, and the way out is the same.
 
 **Nothing private on a command line,** least of all after `sudo`: `sudo` writes its whole command line into the sign-in log and the journal, where it stays until the machine is restarted, and the command log on the drive keeps it. Give a script and its words on standard input.
 
@@ -1448,14 +1454,14 @@ in and encrypted, **no job of card, no program writing on `/data/work`, and no p
 3. It asks for `yes` (or the two codes). Nothing has been written on a drive until it is typed.
 4. **The machine is made quiet:** `server-boot`'s programs and the services that card has loaded are stopped (`stopped for now: ...`), the backup is made writable, the command log goes to the backup
    (`.cleanroom-backup-log/audit`) and the journal to memory, nothing may still write on `/data/work`, and `/data/work` is made **read-only until the next start**. From this moment the leak check counts.
-5. `rsync -aHAX --delete` copies the main drive onto the backup (the mark and the record folder are not copied and not deleted), and the same dry `rsync` compares the two. The mark is written (`--adopt`) only if
+5. `rsync -aHAX --delete` copies the main drive onto the backup (the mark and the record folder are not copied and not deleted). **All of it is written out to the backup** (`writing it out to c08: this may take some minutes`), and only if every byte got there, and the drive is still there, the same dry `rsync` compares the two. The mark is written (`--adopt`) only if
    they are the same; the record of the run, `backup-STAMP.txt` with every name, is kept on the backup, in `.cleanroom-backup-log`, and never over another.
 6. The command log goes back to memory, the backup and then the main drive are unmounted and locked, and it says whether anything was written to the machine's own disks. **Restart the machine before any other
    work**: the programs stay stopped and `/data/work` read-only until then.
 
 If a step fails before the copy, all is put back, last first, and both drives are locked; the programs are started again and `/data/work` is writable again, **but a card service that was stopped stays stopped**, and it says so.
-Stopped by hand (Ctrl-C) at the question, or by answering anything but `yes` (Ctrl-D too), it changes nothing. A copy that stops half way leaves the main drive unharmed and the backup holding some of it: it says so and asks for
-a restart, and the run is done again after it.
+Stopped by hand (Ctrl-C) at the question, or by answering anything but `yes` (Ctrl-D too), it changes nothing. A copy that stops half way leaves the main drive unharmed and the backup holding some of it: it says so, makes the leak check, and asks for
+a restart, and the run is done again after it. So does one whose copy did not all reach the backup, or whose backup was pulled out meanwhile: it is never called the same.
 
 Exit codes of `backup`: 0 the two are the same and nothing was written to the machine; 1 the two are the same but something was written to the machine's own disks, or they are **not** the same after the copy
 (it says which names); 3 refused, all as it was; 4 stopped half way (the copy) or something could not be put back or locked (restart, and `cleanroom close`).
@@ -1476,6 +1482,7 @@ cleanroom: stopped for now: in-house-tools/page
 cleanroom: the command log is on c08 now, and the journal in memory
 cleanroom: /data/work is read-only until the next start
 cleanroom: copying c07 onto c08 ...
+cleanroom: writing it out to c08: this may take some minutes
 cleanroom: copied, and compared: the two are the same
 cleanroom: the record of this run is on c08, in .cleanroom-backup-log
 cleanroom: the command log is in memory now, until the next start
@@ -1525,9 +1532,9 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | Exit code | What |
 |---|---|
 | 0 | all is well |
-| 1 | `open`: the drive is open, but a program did not start again, or another account can reach something at its top; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the leak check could not be made, or the drive had been pulled out |
+| 1 | `open`: the drive is open, but a program did not start again, or another account can reach something at its top; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the leak check could not be made, or not all that was written reached the drive, or the drive had been pulled out |
 | 2 | bad arguments |
-| 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive is only half open (cleanroom was killed): close it, and restart; or somebody opened it by hand under another name |
+| 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive is only half open (cleanroom was killed): close it, and restart; or it was pulled out; or a `cleanroom` is at work on it just now; or somebody opened it by hand under another name |
 | 4 | stopped half way (`backup`: the copy stopped, or something could not be put back or locked; restart). `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
 | 5 | `open`: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says. If there is something else to look at as well (1), that is said too, and the code is 5 |
 
@@ -2441,6 +2448,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`cleanroom` with a drive in trouble. A backup made with an older release was called "the same" before it was written out to the backup drive:** if that drive was pulled out, or the machine switched off, before `closed and locked` came, make the backup again. Now `backup` and `close` write all out first, and say so if some of it did not get there. `status` and `close` say that a drive was pulled out, also when it happens while `close` waits. A full drive, or a file name that is no text, no longer keeps a drive from being closed. Ctrl-C is heard during `close --stop-now` too. A drive that cannot be locked comes with the lines to lock it by hand.
 - 25 December 2026: **`cleanroom open` no longer says "does not run again" of a program that systemd is about to try again.** One of `server-boot`'s whose first try beside the drive failed came up beside it five seconds later, unsaid. Now: `ended, and is started again in a few seconds`, and it is named among those `beside the drive` if it was added with no condition on one.
 - 25 December 2026: **new: `card hold`** (in-house-tools' request): a line in `card status` that says that a piece of work is being done on the server, though the card may be empty just now; it reserves nothing. **`server-card install` and `card install-release` stop at it,** for every project, unless `--although-held` is given: put one up before a long piece of work with gaps in it, and end it after.
 - 25 December 2026: **a planned server stop comes with nobody using `card`.** `card stop-after` looked only when card's state changed: when a reservation ran out by the clock and nobody used card after it, the rented server ran on, and `status` went on saying that it would stop. Now `stop-after` starts a small helper that looks once a minute until the plan is over. **A stop planned with an older release has none:** `status` says so then; cancel it and plan it again. Also: `vmiao-server` and `ning-server` read a reservation that waits for the running job (`reserved for ana once job 7 ends`), where they said that card could not be asked; `stop --unattended` is refused when the settings have no `card` line; `after-job --stop` stops nothing when `who` fails.

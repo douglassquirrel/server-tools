@@ -18,7 +18,7 @@ from test_cleanroom_open import (  # noqa: F401
 )
 
 STATE = "data/work/card-queue/state.json"
-CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
+CLOSING = [f"systemctl stop {PAGE}", "systemctl restart auditd", f"sync -f {PLACE}", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
           "c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot"]
 
@@ -190,16 +190,16 @@ def test_stopped_by_hand_while_it_waits_the_drive_stays_open_and_work_goes_on(pr
 # Stop now
 
 def test_stop_now_stops_what_runs_and_what_waits(private, capfd, monkeypatch):
-    from servertools import cardbase
+    from servertools import cleanroomclose
     queue(private, job(7, "running"), job(8, "waiting"))
     asked = []
 
-    def stopped(_clock, _seconds):
+    def stopped(_seconds):
         asked.append([one.get("stop") for one in state(private)["jobs"]])
         ends(private, 7)
-    monkeypatch.setattr(cardbase.Clock, "sleep", stopped)
+    monkeypatch.setattr(cleanroomclose, "sleep", stopped)
     lines, err = close(capfd, "--stop-now")
-    assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "job 7 (film) is stopped", *CLOSED]
+    assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "waiting for job 7 (film) to end; Ctrl-C leaves the drive open", "job 7 (film) is stopped", *CLOSED]
     assert asked == [[True]] and state(private)["reservation"] is None
 
 
@@ -221,11 +221,11 @@ def test_what_was_written_to_the_machines_disks_is_listed(private, capfd):
 
 # Not closed
 
-@pytest.mark.parametrize("call, where", [(CLOSING[0], "open"), (CLOSING[1], "open"), (CLOSING[4], "open"), (CLOSING[5], "unlocked")])
+@pytest.mark.parametrize("call, where", [(CLOSING[0], "open"), (CLOSING[1], "open"), (CLOSING[5], "open"), (CLOSING[6], "unlocked")])
 def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(private, capfd, call, where):
     (private.folder / "fails-once").write_text(call, encoding="utf-8")
     _, err = close(capfd, left=4)
-    assert err == f"cleanroom: {call.split()[0]}: for the test; c07 is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it\n"
+    assert err.startswith(f"cleanroom: {call.split()[0]}: for the test; c07 is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it; if it says the same again: sudo ")
     lines, err = close(capfd)
     assert err == "" and lines[-1] == CLOSED[-1] and not list(private.root.glob("dev/mapper/*"))
 
@@ -322,7 +322,7 @@ def test_after_a_cut_off_backup_one_close_locks_both_and_only_then_says_unplug(c
 def test_the_second_that_cannot_be_locked_is_named_and_nothing_may_be_unplugged(cut_off, capfd):
     (cut_off.folder / "fails-once").write_text("cryptsetup close c08", encoding="utf-8")
     lines, err = close(capfd, left=4)
-    assert err == "cleanroom: cryptsetup: for the test; c08 is NOT locked yet, it is still unlocked: run cleanroom close again, and do not unplug it\n"
+    assert err == "cleanroom: cryptsetup: for the test; c08 is NOT locked yet, it is still unlocked: run cleanroom close again, and do not unplug it; if it says the same again: sudo cryptsetup close c08; or shut the machine down: once it is off, the drive is locked\n"
     assert not any("you can unplug" in line for line in lines)
 
 
@@ -335,7 +335,7 @@ def test_one_that_is_mounted_and_another_that_is_only_unlocked_are_both_closed(p
 def test_closed_again_after_a_failed_lock_the_leak_check_is_made(private, capfd):
     private.write("data/work/stray.txt", "x")
     os.utime(private.root / "run/miao/opened", (5, 5))
-    (private.folder / "fails-once").write_text(CLOSING[5], encoding="utf-8")
+    (private.folder / "fails-once").write_text(CLOSING[6], encoding="utf-8")
     close(capfd, left=4)
     lines, _ = close(capfd, left=1)
     assert "leak check: NOT OK: written to the machine's own disks while c07 was open:" in lines and lines[-1] == CLOSED[-1]

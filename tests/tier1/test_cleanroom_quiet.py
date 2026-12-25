@@ -107,7 +107,6 @@ class Strict(io.TextIOWrapper):
         return super().write(text)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("encoding, words, shown", [("utf-8", "caf\udce9.txt", "caf\\udce9.txt"), ("utf-8", "café, 茶.txt", "café, 茶.txt"), ("ascii", "café.txt", "caf\\xe9.txt"), ("utf-8", "a\nb\x1b[2J", "a\\nb\\x1b[2J")])
 def test_a_line_is_written_whole_with_what_cannot_be_shown_written_out(encoding, words, shown):
     """Whole: so that the lines of two threads do not run into each other."""
@@ -116,7 +115,6 @@ def test_a_line_is_written_whole_with_what_cannot_be_shown_written_out(encoding,
     assert screen.parts == [f"cleanroom: {shown}\n"] and screen.buffer.getvalue() == f"cleanroom: {shown}\n".encode()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_while_the_drive_is_written_out_nobody_is_told_to_switch_off_at_once(quiet, screen):
     with watch(quiet, screen) as watched:
         with watched.writing():

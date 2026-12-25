@@ -284,13 +284,14 @@ def _check_free_reserve(args):
         raise CardError(error.message, 2) from None
 
 
-def main(argv, clock=None):
-    """Run card with these arguments; returns the exit code."""
+def main(argv, clock=None, own_signals=True):
+    """Run card with these arguments; returns the exit code. own_signals: False for a caller that hears Ctrl-C and its like itself, also while card is at work (its state is written whole, or not at all)."""
     clock = clock or Clock()
     STOPPED["signal"] = None
     GONE.clear()
-    before = {number: signal.signal(number, on_signal) for number in SIGNALS}
-    before[signal.SIGHUP] = signal.signal(signal.SIGHUP, on_hangup)
+    before = {number: signal.signal(number, on_signal) for number in SIGNALS} if own_signals else {}
+    if own_signals:
+        before[signal.SIGHUP] = signal.signal(signal.SIGHUP, on_hangup)
     try:
         args = parse(argv)
         if args.verb == "install-release":

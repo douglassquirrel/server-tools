@@ -81,7 +81,7 @@ def test_when_the_first_cannot_be_unmounted_the_second_is_closed_and_the_first_i
     (cut_off.folder / "fails").write_text(f"umount {COPIES}/main\n", encoding="utf-8")
     lines, err = close(capfd, left=4)
     assert unlocked(cut_off) == ["c07"] and "c08 is closed and locked, but c07 is still open: do not unplug anything yet" in lines
-    assert err == "cleanroom: umount: for the test; c07 is NOT locked yet, it is still open: run cleanroom close again, and do not unplug it\n"
+    assert err.startswith(f"cleanroom: umount: for the test; c07 is NOT locked yet, it is still open: run cleanroom close again, and do not unplug it; if it says the same again: sudo umount {COPIES}/main; sudo cryptsetup close c07; ")
     assert not any("you can unplug" in line for line in lines) and marks(cut_off)
 
 

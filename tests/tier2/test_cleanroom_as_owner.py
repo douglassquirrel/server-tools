@@ -75,7 +75,7 @@ def _recording(monkeypatch):
 
 def test_card_is_asked_as_the_owner_of_its_folder(monkeypatch):
     order = _recording(monkeypatch)
-    monkeypatch.setattr(cleanroomclose.card, "main", lambda argv: order.append(("card", argv)) or 0)
+    monkeypatch.setattr(cleanroomclose.card, "main", lambda argv, own_signals: order.append(("card", argv)) or 0)
     closing = object.__new__(cleanroomclose._Closing)
     closing.card = "/data/card-queue"
     assert closing._ask_card("release") == 0
@@ -92,7 +92,6 @@ def test_the_services_are_stopped_as_the_owner_of_the_folder(monkeypatch):
     assert order[1:] == ["enter", "services", "exit"] and stopped == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_half_way_into_the_owner_leaves_root_behind(calls, monkeypatch):
     """What is left to do is to lock the drive, which only root can."""
     change = os.setresgid

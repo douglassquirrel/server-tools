@@ -16,7 +16,7 @@ DRY = f"rsync -aHAXnci --delete {EXCLUDES} {SOURCE} {TARGET}"
 REAL = f"rsync -aHAX --delete {EXCLUDES} {SOURCE} {TARGET}"
 LISTED = ">f+++++++++ new.txt\n>fc.t...... changed.txt\n*deleting   gone.txt\n.d..t...... ./\n.f..t...... kept.txt\n"
 STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o ro,nosuid,nodev /dev/mapper/c08 /{COPY}", DRY, f"mount -o remount,rw /{COPY}",
-         "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, DRY, "systemctl restart auditd",
+         "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, f"sync -f /{COPY}", DRY, "systemctl restart auditd", f"sync -f /{COPY}",
          f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 ASKED = "Copy c07 onto c08 now? Type yes: "
 
@@ -96,6 +96,7 @@ def test_the_whole_run_in_its_order(pair, capfd):
                      "the command log is on c08 now, and the journal in memory",
                      "/data/work is read-only until the next start",
                      "copying c07 onto c08 ...",
+                     "writing it out to c08: this may take some minutes",
                      "copied, and compared: the two are the same",
                      "the record of this run is on c08, in .cleanroom-backup-log",
                      "the command log is in memory now, until the next start",

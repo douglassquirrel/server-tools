@@ -458,22 +458,28 @@ def put_back(folder, number, clock, requeued=True, ran=True):
         return active_reservation(state, now)
 
 
-def command_stop(folder, args, clock):
-    """card stop: take a waiting job off the queue, or have its card run stop a running one."""
-    with folder.changing(clock.now()) as state:
-        job = next((other for other in state["jobs"] if other["id"] == args.job), None)
-        if job is None and end_of(state, args.job):
-            raise CardError(f"card: job {args.job} has already ended: nothing to stop. "
-                            f"{ending_line(end_of(state, args.job))}", 125)
+def ask_stop(folder, number, now, who=None):
+    """Take a waiting job off the queue, or have its card run stop a running one, without waiting for its end; the job. A CardError if there is no such job, or it is not who's."""
+    with folder.changing(now) as state:
+        job = next((other for other in state["jobs"] if other["id"] == number), None)
+        if job is None and end_of(state, number):
+            raise CardError(f"card: job {number} has already ended: nothing to stop. "
+                            f"{ending_line(end_of(state, number))}", 125)
         if job is None:
-            raise no_such_job(args.job)
-        if args.who and job["who"] != args.who:
-            raise CardError(f"card: job {args.job} is {job['who']}'s, not {args.who}'s: it was not "
+            raise no_such_job(number)
+        if who and job["who"] != who:
+            raise CardError(f"card: job {number} is {job['who']}'s, not {who}'s: it was not "
                             "stopped.", 121)
         if job["state"] == "waiting":
-            record_end(state, job, clock.now(), "stopped by card stop", None)
+            record_end(state, job, now, "stopped by card stop", None)
         else:
             job["stop"] = True
+    return job
+
+
+def command_stop(folder, args, clock):
+    """card stop: take a waiting job off the queue, or have its card run stop a running one, and wait for its end."""
+    job = ask_stop(folder, args.job, clock.now(), args.who)
     if job["state"] == "running":
         say(f"{label(job)} is being stopped.")
     while True:

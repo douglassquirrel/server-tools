@@ -17,7 +17,8 @@ def slow(private, monkeypatch):  # noqa: F811
     from servertools import cleanroomquiet
     monkeypatch.setattr(cleanroomquiet, "LIMIT", 0.01)
     said = threading.Event()
-    monkeypatch.setattr(cleanroomquiet, "print", lambda *words, **where: (print(*words, **where), said.set()), raising=False)
+    put = cleanroomquiet.put
+    monkeypatch.setattr(cleanroomquiet, "put", lambda words, screen: (put(words, screen), said.set() if WAITS in words else None))
 
     def stand_still(module, name):
         work = getattr(module, name)

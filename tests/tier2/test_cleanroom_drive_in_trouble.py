@@ -38,7 +38,6 @@ from servertools import (
     cleanroomsteps,
 )
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOTES = "card's notes on c07 could not be written (Is a directory)"
 SYNC = f"sync -f {PLACE}"
 SYNC_COPY = f"sync -f /{COPY}"

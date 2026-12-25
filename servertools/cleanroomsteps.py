@@ -26,7 +26,8 @@ MARKS = "/run/miao"
 CLIENT = f"{MARKS}/client"
 SETTLE = 3                              # seconds: what a program is given to end by itself after its start, as server-boot add gives it
 OPEN = f"{MARKS}/open"                # exists only while a private drive is open: for programs that must start only then
-PROGRAMS = f"{MARKS}/programs"       # the units that ran when a drive was first opened since the start, for the next opening
+BACKING = f"{MARKS}/backup"          # from the beginning of a backup until its leak check is made
+PROGRAMS = f"{MARKS}/programs"     # the units that ran when a drive was first opened since the start, for the next opening
 
 
 def run(*argv):
@@ -100,6 +101,11 @@ def lock(code):
 def mount(code, place, options="nosuid,nodev"):
     at(place).mkdir(parents=True, exist_ok=True)
     run("mount", "-o", options, f"/dev/mapper/{code}", str(at(place)))
+
+
+def write_out(place):
+    """Wait until all that was written is on the drive itself; a Failed if some of it did not get there. Unmounting says nothing of that: the kernel lets go of a drive that failed, or is gone, without a word."""
+    run("sync", "-f", str(at(place)))
 
 
 def umount(place):
@@ -253,7 +259,7 @@ class ServicesUnlistable(Failed):
 
 
 class ServicesLeft(Failed):
-    """Card has a service loaded that it cannot stop, as its file has a fault or is gone; the others are stopped."""
+    """Card has a service loaded that it cannot stop, as its file has a fault or is gone, or it could not write down that one was stopped; the others are stopped."""
 
 
 def stop_services(card, stopped):
@@ -270,16 +276,24 @@ def _stop_loaded(folder, stopped):
     usable, unusable, wrong = get_services_list(folder)
     if wrong:
         raise ServicesUnlistable(wrong.message[len("card: "):])
-    loaded = looking(folder, time.time()).get("loaded", {})
+    loaded, unwritten = looking(folder, time.time()).get("loaded", {}), []
     for service in usable:
         if cardload.is_loaded(service["name"], loaded, service):
             cardload.stop_service(service)
-            with folder.changing(time.time()) as state:
-                state.setdefault("loaded", {}).pop(service["name"], None)
             stopped.append(service["name"])
-    faulty = loaded_and_faulty(loaded, usable, unusable)
-    if faulty:
-        raise ServicesLeft("; ".join(faulty))
+            try:
+                with folder.changing(time.time()) as state:
+                    state.setdefault("loaded", {}).pop(service["name"], None)
+            except (OSError, CardError) as error:
+                unwritten.append(f"{service['name']} was stopped, but card's notes could not be written ({why_unwritten(error)})")
+    left = [*loaded_and_faulty(loaded, usable, unusable), *unwritten]
+    if left:
+        raise ServicesLeft("; ".join(left))
+
+
+def why_unwritten(error):
+    """Why card's notes could not be written, in words: the drive is full, say."""
+    return error.message[len("card: "):] if isinstance(error, CardError) else error.strerror or str(error)
 
 
 # The logs
@@ -442,15 +456,17 @@ def as_owner(folder):
         yield
         return
     groups = os.getgroups()
-    os.setgroups([gid])
-    os.setresgid(gid, gid, 0)
-    os.setresuid(uid, uid, 0)
     try:
+        with holding_stops():            # a stop half way would leave us as card's owner, who can lock nothing
+            os.setgroups([gid])
+            os.setresgid(gid, gid, 0)
+            os.setresuid(uid, uid, 0)
         yield
     finally:
-        os.setresuid(0, 0, 0)
-        os.setresgid(0, 0, 0)
-        os.setgroups(groups)
+        with holding_stops():
+            os.setresuid(0, 0, 0)
+            os.setresgid(0, 0, 0)
+            os.setgroups(groups)
 
 
 def conditional_programs():

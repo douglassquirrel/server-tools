@@ -192,6 +192,11 @@ def is_there(code):
     return any(row["path"] == f"/dev/mapper/{code}" and row["pkname"] for row in _listed())
 
 
+def by_hand(name, places):
+    """The lines that unmount what was mounted at these places, the last first, and lock the mapping of that name."""
+    return "; ".join([*(f"sudo umount {shlex.quote(place)}" for place in reversed(places)), f"sudo cryptsetup close {shlex.quote(name)}"])
+
+
 def opened_by_hand(machine):
     """Each private drive that is unlocked under another name than its code, in words with how to lock it; "" if there is none. cleanroom opens none so, and does not know what else was done with it."""
     rows, said = _listed(), []
@@ -201,8 +206,7 @@ def opened_by_hand(machine):
         if row["type"] != "crypt" or not CODE.fullmatch(code) or name == code:
             continue
         places = [place for device, place, _, _ in machine.mounts if device == row["path"]]
-        steps = "; ".join([*(f"sudo umount {shlex.quote(place)}" for place in reversed(places)), f"sudo cryptsetup close {shlex.quote(name)}"])
-        said.append(f"{code} is open{' at ' if places else ''}{', '.join(places)} under another name, {name}, not by cleanroom: lock it by hand ({steps}), and do not unplug it before")
+        said.append(f"{code} is open{' at ' if places else ''}{', '.join(places)} under another name, {name}, not by cleanroom: lock it by hand ({by_hand(name, places)}), and do not unplug it before")
     return "; ".join(said)
 
 

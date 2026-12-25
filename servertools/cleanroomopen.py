@@ -256,7 +256,9 @@ def _open_and_start(opening, device, stack):
         opening.say = lambda line: (say(line), quiet.heard())
         opening.open()
         seen = cleanroomtop.look(opening.place)
-        return [*([seen] if seen else []), *opening.start_again()], opening.hides
+        wrong = [*([seen] if seen else []), *opening.start_again()]
+        ignore_stops()                   # it is open, and that must be said
+        return wrong, opening.hides
     except NotOpened:
         raise
     except Exception as error:

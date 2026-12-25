@@ -10,7 +10,7 @@ from servertools import (
 )
 from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
-from servertools.cleanroomclose import MEMORY_LOG, leak_check
+from servertools.cleanroomclose import MEMORY_LOG, leak_check, marks_away
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
 from servertools.stops import ignore_stops, stopping_once
@@ -98,6 +98,8 @@ class _Run:
         before = cleanroomchecks.opened_before()
         self.back.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
+        self.back.append(lambda: at(cleanroomsteps.BACKING).unlink(missing_ok=True))
+        cleanroomsteps.write(cleanroomsteps.BACKING, f"{self.backup}\n")
 
     @staticmethod
     def _mark_of(code, place):
@@ -161,9 +163,13 @@ class _Run:
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
 
     def copy(self):
-        """Copy, compare; the names that still differ afterwards."""
+        """Copy, write all of it out to the backup, compare; the names that still differ afterwards. Written out first: rsync does not wait for the drive, and what is compared just after it is read from memory."""
         self.say(f"copying {self.main} onto {self.backup} ...")
         _rsync("-aHAX", source=MAIN_AT, target=COPY_AT)
+        self.say(f"writing it out to {self.backup}: this may take some minutes")
+        self._write_out("what was copied")
+        if not cleanroomchecks.is_there(self.backup):
+            raise Failed(f"{self.backup} was pulled out")
         left = cleanroombackup.parse_changes(_rsync("-aHAXnci", source=MAIN_AT, target=COPY_AT))
         names = [*left.new, *left.changed, *left.deleted, *left.touched]
         if self.how == "adopt" and not names:
@@ -177,13 +183,24 @@ class _Run:
         cleanroomsteps.write(f"{COPY_AT}/{LOG}/backup-{stamp}.txt", text)
         self.say(f"the record of this run is on {self.backup}, in {LOG}")
 
-    def shut(self):
-        """The command log back in memory; both drives unmounted and locked, the backup first."""
+    def _write_out(self, what):
+        try:
+            cleanroomsteps.write_out(COPY_AT)
+        except Failed as failed:
+            raise Failed(f"{what} did not reach {self.backup} ({failed})") from None
+
+    def shut(self, quiet):
+        """The command log back in memory; the mark and the record written out; both drives unmounted and locked, the backup first."""
         cleanroomsteps.log_to(MEMORY_LOG)
         self.say("the command log is in memory now, until the next start")
+        with quiet.writing():
+            self._write_out("the record of this run, or the mark,")
         for place in reversed(self.mounted):
             cleanroomsteps.umount(place)
+            quiet.heard()
         self.mounted = []
+        if not cleanroomchecks.is_there(self.backup):
+            raise Failed(f"{self.backup} was pulled out before it was locked")
         for code in reversed(self.unlocked):
             cleanroomsteps.lock(code)
         self.unlocked = []
@@ -222,21 +239,25 @@ def backup_drives(main, backup, adopt, allow, say, settings):
 def _backed_up(main, backup, adopt, allow, say, settings):
     run = _Run(main, backup, adopt, allow, say, settings)
     say(f"type the passphrase of {main}, then that of {backup}: nothing is shown as you type")
+    copying, after = False, "the backup can be run again: the main drive was only read"
     try:
         run.prepare()
-        with cleanroomquiet.Quiet(backup, ". Ctrl-C is heard once this step has ended"):
+        with cleanroomquiet.Quiet(backup, ". Ctrl-C is heard once this step has ended", after):
             run.quiet()
-    except Exception as error:
-        raise _not_done(run, cleanroomsteps.in_plain_words(error)) from error
-    except KeyboardInterrupt:
-        raise _not_done(run, "stopped by hand") from None
-    try:
+        copying = True
         names = run.copy()
         ignore_stops()                   # from here on nothing cuts the locking off
     except (Exception, KeyboardInterrupt) as error:
-        words = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
-        _end_anyway(run)
-        raise Stopped(f"{words}{_still_unlocked(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and run cleanroom backup {main} {backup} again", 4) from error
+        why = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
+        if not copying:
+            raise _not_done(run, why) from error
+        raise Stopped(f"{why}{_end_anyway(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and run cleanroom backup {main} {backup} again", 4) from error
+    return _ended(run, names, after)
+
+
+def _ended(run, names, after):
+    """After the copy: say how the two compare, keep the record, lock both drives, make the leak check; the exit code."""
+    main, backup, say = run.main, run.backup, run.say
     same = not names
     result = "the two are the same" if same else f"NOT the same after the copy: {', '.join(names)}"
     if same:
@@ -244,19 +265,24 @@ def _backed_up(main, backup, adopt, allow, say, settings):
     else:
         say(f"NOT the same after the copy: {', '.join(names)}: run cleanroom backup {main} {backup} again after the restart")
     try:
-        with cleanroomquiet.Quiet(backup):
+        with cleanroomquiet.Quiet(backup, after=after) as quiet:
             run.write_record(result)
-            run.shut()
+            run.shut(quiet)
     except Exception as error:
-        _end_anyway(run)
-        raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_still_unlocked(run) or '; both drives are locked'}; restart the machine", 4) from error
+        raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run) or '; both drives are locked'}; restart the machine", 4) from error
     clean = leak_check([main, backup], say)
+    marks_away()
     say(f"{main} and {backup} are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot")
     return 0 if same and clean else 1
 
 
 def _end_anyway(run):
-    """Whatever has been done, lock the drives: every step that can be taken, whatever fails."""
+    """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, in words: then `close` makes that check, once it is."""
     ignore_stops()
     cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda place=place: cleanroomsteps.umount(place) for place in run.mounted),
                          lambda: cleanroomsteps.log_to(MEMORY_LOG)])
+    open_still = _still_unlocked(run)
+    if not open_still:
+        leak_check([run.main, run.backup], run.say)
+        marks_away()
+    return open_still
