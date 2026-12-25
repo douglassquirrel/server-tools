@@ -54,6 +54,7 @@ class _Opening:
         self._stop()
         self._move_logs()
         self._close_work()
+        self._still_empty()
         self._overlay()
         self._mark()
         if self.was_backup:
@@ -126,6 +127,12 @@ class _Opening:
         cleanroomsteps.make_work("ro")
         self.back.append(lambda: cleanroomsteps.make_work("rw"))
         self.say(f"{WORK} is read-only until the next start")
+
+    def _still_empty(self):
+        """Once more, now that nothing can be written on the machine's own disk: the passphrase may have taken minutes."""
+        wrong = cleanroomchecks.not_empty(self.settings.empty)
+        if wrong:
+            raise Failed(f"a folder that must be empty on the machine's own disk is not: {wrong}")
 
     def _overlay(self):
         """The machine's own /data/work below, bound read-only; the drive's layer on top, so that all that is written under /data/work lands on the drive."""

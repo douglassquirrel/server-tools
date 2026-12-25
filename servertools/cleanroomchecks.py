@@ -3,6 +3,7 @@ import json
 import os
 import posixpath
 import re
+import stat
 import subprocess
 import time
 from collections import namedtuple
@@ -22,7 +23,8 @@ CODE = re.compile(r"[a-z][0-9]{2,3}")
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.
 OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", "/system.slice/server-boot-")
 
-Settings = namedtuple("Settings", "card folders")    # card's folder, or None; every folder programs must write in, card's first
+# card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk
+Settings = namedtuple("Settings", "card folders empty", defaults=((),))
 Drive = namedtuple("Drive", "device kind words")
 
 
@@ -36,36 +38,45 @@ def place_of(code):
     return "/mnt/identity" if code.startswith("i") else f"/mnt/client/{code}"
 
 
-def _folder(value):
-    """A folder under /data/work, as the settings name it; a Failed if it is none."""
+def _under_work(value):
+    """A path under /data/work, as the settings name it, there or not; a Failed if it is none."""
     if not value.startswith(f"{WORK}/") or posixpath.normpath(value) != value:
         raise Failed(f"{value} is not a folder under {WORK}")
+    return value
+
+
+def _folder(value):
+    """A folder that is there under /data/work, as the settings name it; a Failed if it is none."""
+    _under_work(value)
     if not at(value).is_dir():
         raise Failed(f"there is no folder {value}")
     return value
 
 
 def read_settings():
-    """The card's folder (CARD) and the folders of older files (FOLDER, not used any more); a Failed that names a wrong line."""
+    """The card's folder (CARD), the folders that must hold nothing on the machine's own disk (EMPTY) and the folders of older files (FOLDER, not used any more); a Failed that names a wrong line."""
     try:
         text = at(SETTINGS).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise Failed(f"there is no {SETTINGS}: it names the card's folder (CARD=/data/work/card-queue, say)") from None
     except (OSError, UnicodeDecodeError) as error:
         raise Failed(f"{SETTINGS} cannot be read: {getattr(error, 'strerror', None) or 'it is not text'}") from None
-    card, folders = None, []
+    card, folders, empty = None, [], []
     for number, line in enumerate(map(str.strip, text.splitlines()), 1):
         if not line or line.startswith("#"):
             continue
         key, equals, value = (part.strip() for part in line.partition("="))
         if not equals:
             raise Failed(f"{SETTINGS}: line {number}: not KEY=value: '{line}'")
-        if key not in ("CARD", "FOLDER"):
-            raise Failed(f"{SETTINGS}: line {number}: '{key}' is no setting: the settings are CARD and FOLDER")
+        if key not in ("CARD", "EMPTY", "FOLDER"):
+            raise Failed(f"{SETTINGS}: line {number}: '{key}' is no setting: the settings are CARD, EMPTY and FOLDER")
         try:
-            folder = _folder(value)
+            folder = _under_work(value) if key == "EMPTY" else _folder(value)
         except Failed as failed:
             raise Failed(f"{SETTINGS}: line {number}: {key}: {failed}") from None
+        if key == "EMPTY":
+            empty.append(folder)
+            continue
         for other in filter(None, [card, *folders]):
             if f"{folder}/".startswith(f"{other}/") or other.startswith(f"{folder}/"):
                 inner, outer = (folder, other) if len(folder) >= len(other) else (other, folder)
@@ -74,7 +85,7 @@ def read_settings():
             card = folder
         else:
             folders.append(folder)
-    return Settings(card, ([card] if card else []) + folders)
+    return Settings(card, ([card] if card else []) + folders, tuple(empty))
 
 
 def check_card_services(settings):
@@ -249,9 +260,39 @@ def _writers():
     return _check(f"programs writing on {WORK}", "none", in_words(held) or "none", not held)
 
 
+def _held_in(folder):
+    """What is wrong with a folder that must hold nothing, without a name of what is in it; None if it is empty or not there."""
+    try:
+        mode = at(folder).lstat().st_mode
+        if stat.S_ISLNK(mode):
+            return "is a link"
+        if not stat.S_ISDIR(mode):
+            return "is not a folder"
+        with os.scandir(at(folder)) as entries:
+            return "holds something" if any(entries) else None
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return f"cannot be read: {error.strerror}"
+
+
+def not_empty(folders):
+    """The folders that must hold nothing on the machine's own disk and do, or may, in words; "" if all are right."""
+    return "; ".join(f"{folder} {wrong}" for folder, wrong in ((folder, _held_in(folder)) for folder in folders) if wrong)
+
+
+def _must_be_empty(folders):
+    """The look at the folders that the settings name with EMPTY; none if they name none."""
+    if not folders:
+        return []
+    wrong = not_empty(folders)
+    return [_check("folders that must be empty", "empty, or not there", wrong or "empty, or not there", not wrong)]
+
+
 def look(code, settings, machine, network_may_be_open):
     """All that must be so before this drive is opened."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers()]
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers(),
+            *_must_be_empty(settings.empty)]
 
 
 def _no_drive_before():
