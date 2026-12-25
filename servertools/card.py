@@ -170,6 +170,7 @@ def build_parser():
     install_release.add_argument("--projects", metavar="FOLDER", help="the folder that holds the projects (default: the one card is installed in)")
     install_release.add_argument("--allow-older", action="store_true", help="install a release made before the current one")
     install_release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
+    install_release.add_argument("--onto-the-open-pretend-drive", action="store_true", help="install although a private drive is open: for a test with a pretend drive only, never with a client's")
     install_release.add_argument("--back", metavar="NAME", help="go back to the release installed before the current one of this project, in place of a file")
 
     return parser

@@ -25,20 +25,17 @@ def install(projects, clock, *more):
     return card.main(["install-release", *more, "--projects", str(projects)], clock=clock)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [[], ["--dry-run"]])
 def test_it_is_refused_while_a_private_drive_is_open(projects, tmp_path, clock, capsys, more):
     assert install(projects, clock, str(release_file(tmp_path)), *more) == 132
     assert capsys.readouterr() == ("", WHY) and list(projects.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_way_back_is_refused_too(projects, clock, capsys):
     assert install(projects, clock, "--back", NAME) == 132
     assert capsys.readouterr().err == WHY
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_flag_for_a_pretend_drive_lets_it_through(projects, tmp_path, clock):
     assert install(projects, clock, str(release_file(tmp_path)), FLAG) == 0
     assert os.readlink(projects / NAME / "current") == f"releases/{A}"
@@ -53,7 +50,6 @@ def test_with_no_drive_open_it_is_installed_as_before(projects, tmp_path, clock)
     assert install(projects, clock, str(release_file(tmp_path))) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_that_cannot_be_read_is_not_taken_for_no_drive(projects, tmp_path, clock, capsys, monkeypatch):
     (tmp_path / "open").unlink()
     (tmp_path / "open").mkdir()
@@ -61,6 +57,5 @@ def test_a_mark_that_cannot_be_read_is_not_taken_for_no_drive(projects, tmp_path
     assert capsys.readouterr().err == f"card: install-release: whether a private drive is open cannot be told ({tmp_path / 'open'}: Is a directory); nothing was changed\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_looks_at_the_mark_that_cleanroom_makes():
     assert str(cardrelease.DRIVE_OPEN) == cleanroomsteps.OPEN

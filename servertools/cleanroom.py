@@ -34,7 +34,8 @@ exit codes:
   1  open: the drive is open, but look at what it says: a program did not start again, or other accounts can reach something on the drive; close: closed, but look at what it says
   2  bad arguments
   3  refused, not opened, or not closed: all is as it was; status: a drive was opened only half way
-  4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again"""
+  4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again
+  5  open: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says"""
 
 
 def say(line):
@@ -82,12 +83,14 @@ def do_open(args):
         say("--dry-run: nothing was changed" if args.dry_run else "nothing was changed")
         return 0 if well else 3
     try:
-        wrong = cleanroomopen.open_drive(args.code, settings, say, args.the_main_drive_is_lost, args.pages_stopped)
+        wrong, hides = cleanroomopen.open_drive(args.code, settings, say, args.the_main_drive_is_lost, args.pages_stopped)
     except cleanroomopen.NotOpened as not_opened:
         return fail(str(not_opened), not_opened.code)
     for words in wrong:
         fail(words, 1)
     say(f"{args.code} is open at {cleanroomchecks.place_of(args.code)}. When you are done: sudo ./cleanroom close")
+    if hides:
+        return fail(f"{args.code} hides something of the machine's, named above: this session uses what is on the drive", 5)
     return 1 if wrong else 0
 
 

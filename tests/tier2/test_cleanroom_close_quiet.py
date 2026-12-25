@@ -26,7 +26,6 @@ def slow(private, monkeypatch):  # noqa: F811
     return private
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_step_that_stands_still_is_said_and_the_drive_is_closed_all_the_same(slow, capfd):
     slow.stand_still(cleanroomsteps, "log_to")
     lines, err = close(capfd)
@@ -34,7 +33,6 @@ def test_a_step_that_stands_still_is_said_and_the_drive_is_closed_all_the_same(s
     assert (err, calls(slow), [line for line in lines if not line.startswith(WAITS)]) == ("", CLOSING, CLOSED)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_said_too_while_card_is_asked_whose_own_words_are_hidden(slow, capfd):
     queue(slow, job(8, "waiting"))
     slow.stand_still(card, "main")
@@ -43,7 +41,6 @@ def test_it_is_said_too_while_card_is_asked_whose_own_words_are_hidden(slow, cap
     assert "job 8 (film) was waiting, and is taken off the queue" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_look_at_a_job_that_runs_begins_the_minute_anew(private, capfd, monkeypatch):  # noqa: F811
     """Waiting for a job to end is no drive that does not answer: close has said that it waits."""
     from servertools import cleanroomquiet

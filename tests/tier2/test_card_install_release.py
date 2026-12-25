@@ -17,8 +17,8 @@ NAME = "film-director"
 A, B = "a" * 12, "b" * 12
 T1, T2 = "2026-12-19T08:00:00Z", "2026-12-19T09:00:00Z"
 WHEN = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(START))
-USAGE = ("card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run]  or  "
-         "card install-release --back NAME [--projects FOLDER] [--dry-run]")
+USAGE = ("card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run] [--onto-the-open-pretend-drive]  or  "
+         "card install-release --back NAME [--projects FOLDER] [--dry-run] [--onto-the-open-pretend-drive]")
 
 
 def make_tar():
@@ -38,7 +38,7 @@ def release_file(tmp_path, id_=A, made=T1):
 
 
 def args(**given):
-    values = {"file": None, "projects": None, "allow_older": False, "dry_run": False, "back": None}
+    values = {"file": None, "projects": None, "allow_older": False, "dry_run": False, "back": None, "onto_the_open_pretend_drive": False}
     values.update(given)
     return Namespace(**values)
 

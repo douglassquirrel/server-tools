@@ -1,4 +1,4 @@
-"""cleanroom's look at the drive's layer: the files and folders it holds only part of, and what the machine has done to them since. PLAN.md, Settled 185."""
+"""cleanroom's look at the drive's layer: the files and folders it holds only part of, and what the machine has done to them since (PLAN.md, Settled 185); and what of the machine's it hides (Settled 261)."""
 import os
 import stat
 from pathlib import PurePosixPath
@@ -8,6 +8,7 @@ from servertools.cleanroomsteps import is_whiteout
 
 METACOPY = "trusted.overlay.metacopy"     # on a file of the layer that holds only an owner, rights or times: its data is still the machine's
 REDIRECT = "trusted.overlay.redirect"     # on a file or folder of the layer that was renamed: where it came from
+OPAQUE = "trusted.overlay.opaque"         # "y" on a folder first made while the drive was open: the machine's folder of the same name is hidden whole
 SHOWN = 20
 
 FILE_WORDS = {"gone": "the machine has deleted it: opening it will give an I/O error",
@@ -34,6 +35,53 @@ def sayings(found):
     if len(found) > SHOWN:
         lines.append(f"  and {len(found) - SHOWN} more")
     return [head, *lines]
+
+
+def hidden(upper, lower, card):
+    """What of the machine's the drive hides, a line each: a project's release behind another of the drive's own, and whole folders. card: card's own folder, which cleanroom hides on purpose. Reads only."""
+    folders = [path for path in _hiding(upper, lower, PurePosixPath()) if f"{WORK}/{path}" != card]
+    lines = [f"  {WORK}/{path}" for path in folders[:SHOWN]]
+    if len(folders) > SHOWN:
+        lines.append(f"  and {len(folders) - SHOWN} more")
+    if len(folders) == 1:
+        lines.insert(0, "1 folder of the drive hides the machine's whole folder of the same name:")
+    elif folders:
+        lines.insert(0, f"{len(folders)} folders of the drive hide the machine's whole folders of the same names:")
+    return [*_releases(upper, lower), *lines]
+
+
+def _folders(top):
+    """The names of the folders in a folder, in order; none if it is not there."""
+    try:
+        with os.scandir(top) as scan:
+            return sorted(entry.name for entry in scan if entry.is_dir(follow_symlinks=False))
+    except OSError:
+        return []
+
+
+def _releases(upper, lower):
+    """A line for each project whose release on the drive is not the machine's."""
+    lines = []
+    for name in _folders(upper):
+        try:
+            ours, theirs = (PurePosixPath(os.readlink(top / name / "current")).name for top in (upper, lower))
+        except OSError:
+            continue
+        if ours != theirs:
+            lines.append(f"{name}: this drive has its own release {ours}, which hides the machine's {theirs}")
+    return lines
+
+
+def _hiding(upper, lower, folder):
+    """The drive's folders, outermost only, that hide a folder of the machine's."""
+    found = []
+    for name in _folders(upper / folder):
+        here = folder / name
+        if _mark(upper / here, OPAQUE) != b"y":
+            found += _hiding(upper, lower, here)
+        elif os.path.isdir(lower / here):
+            found.append(here)
+    return found
 
 
 def _mark(path, name):

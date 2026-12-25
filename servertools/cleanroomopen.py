@@ -29,7 +29,7 @@ class _Opening:
         self.place = cleanroomchecks.place_of(code)
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.units = [], [], []
-        self.was_backup = None
+        self.was_backup, self.hides = None, False
 
     def step(self, back, work, *args):
         """Do a step whose way back is known before it begins: half of it may be done when it fails."""
@@ -137,7 +137,10 @@ class _Opening:
     def _overlay(self):
         """The machine's own /data/work below, bound read-only; the drive's layer on top, so that all that is written under /data/work lands on the drive."""
         self.step(cleanroomsteps.release_lower, cleanroomsteps.lower_bind)
-        for line in cleanroomlayer.sayings(cleanroomlayer.look(at(f"{self.place}/cleanroom/work-upper"), at(WORK))):
+        layer = at(f"{self.place}/cleanroom/work-upper")
+        hidden = cleanroomlayer.hidden(layer, at(WORK), self.settings.card)
+        self.hides = bool(hidden)
+        for line in (*cleanroomlayer.sayings(cleanroomlayer.look(layer, at(WORK))), *hidden):
             self.say(line)
         self.step(cleanroomsteps.release_overlay, cleanroomsteps.mount_overlay, self.place)
         self.say(f"from now on everything written under {WORK} lands on the drive")
@@ -200,7 +203,7 @@ def _not_opened(opening, why):
 
 
 def open_drive(code, settings, say, lost=False, pages_stopped=False):
-    """Unlock the drive and take every step; what is wrong though the drive is open, as a list. A NotOpened if it is not. lost: the main drive is lost, so a backup may be opened.
+    """Unlock the drive and take every step; what is wrong though the drive is open, as a list, and whether the drive hides something of the machine's. A NotOpened if it is not open. lost: the main drive is lost, so a backup may be opened.
     pages_stopped: the programs that start with the machine are not started again."""
     say("type the drive's passphrase: nothing is shown as you type")
     device = cleanroomchecks.find_drives(code)[0].device
@@ -214,7 +217,7 @@ def open_drive(code, settings, say, lost=False, pages_stopped=False):
     try:
         opening.open()
         seen = cleanroomtop.look(opening.place)
-        return [*([seen] if seen else []), *opening.start_again()]
+        return [*([seen] if seen else []), *opening.start_again()], opening.hides
     except (Failed, OSError) as failed:
         raise _not_opened(opening, str(failed)) from None
     except KeyboardInterrupt:

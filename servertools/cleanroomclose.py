@@ -5,7 +5,7 @@ import io
 import os
 from time import sleep
 
-from servertools import card, cleanroomchecks, cleanroomsteps, leakcheck
+from servertools import card, cleanroomchecks, cleanroomquiet, cleanroomsteps, leakcheck
 from servertools.cardstate import label
 from servertools.cleanroomchecks import OPENED, at
 from servertools.serverreadonly import Failed, Machine
@@ -27,8 +27,8 @@ class NotLocked(Exception):
 class _Closing:
     """One closing of the drive that is open."""
 
-    def __init__(self, code, place, say):
-        self.code, self.place, self.say = code, place, say
+    def __init__(self, code, place, say, heard):
+        self.code, self.place, self.words, self.heard = code, place, say, heard      # heard: told of each step that is done
         device = f"/dev/mapper/{code}"
         mounts = Machine().mounts
         self.mounted = [where for found, where, _, _ in mounts if found == device]
@@ -42,6 +42,10 @@ class _Closing:
         self.card_path = settings.card
         self.card = settings.card if over else None
         self.held_card, self.services = False, []
+
+    def say(self, line):
+        self.words(line)
+        self.heard()
 
     # What still runs
 
@@ -123,6 +127,7 @@ class _Closing:
                 said = words(left)
                 self.say(f"waiting for {said} to end; Ctrl-C leaves the drive open")
             sleep(1)
+            self.heard()
             if ask == self.jobs:
                 self.drop_waiting()
 
@@ -140,6 +145,7 @@ class _Closing:
         self._changed()
         for where in reversed(self.mounted[1:]):
             cleanroomsteps.umount(where)
+            self.heard()
         cleanroomsteps.umount(self.place)
         self.mounted = []
         cleanroomsteps.lock(self.code)
@@ -225,9 +231,18 @@ def close_drive(way, say):
             raise NotLocked(f"{failed}; {code} is NOT locked yet, it is still unlocked: run cleanroom close again, and do not unplug it") from None
         _end(code, say)
         return 0
-    closing = _Closing(*now, say)
-    if not cleanroomchecks.find_drives(closing.code):
-        return _pulled_out(closing)
+    with cleanroomquiet.Quiet(now[0]) as quiet:
+        closing = _Closing(*now, say, quiet.heard)
+        if not cleanroomchecks.find_drives(closing.code):
+            return _pulled_out(closing)
+        _empty_and_shut(closing, way)
+    clean = closing.written()
+    _end(closing.code, say)
+    return 0 if clean else 1
+
+
+def _empty_and_shut(closing, way):
+    """See that nothing runs on the drive, and lock it; a StaysOpen or a NotLocked if it is not."""
     try:
         closing.empty(way)
     except (StaysOpen, Failed, KeyboardInterrupt) as why:
@@ -242,6 +257,3 @@ def close_drive(way, say):
     except Failed as failed:
         where = "open" if closing.mounted else "unlocked"
         raise NotLocked(f"{failed}; {closing.code} is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it") from None
-    clean = closing.written()
-    _end(closing.code, say)
-    return 0 if clean else 1

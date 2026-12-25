@@ -6,8 +6,9 @@ from servertools import releaseinstall
 from servertools.cardbase import CardError
 
 OWN_FILE = Path(__file__).resolve()
-RELEASE_USAGE = ("card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run]  or  "
-                 "card install-release --back NAME [--projects FOLDER] [--dry-run]")
+DRIVE_OPEN = Path("/run/miao/open")          # there only while cleanroom has a private drive open, with its code in it (cleanroomsteps.OPEN)
+RELEASE_USAGE = ("card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run] [--onto-the-open-pretend-drive]  or  "
+                 "card install-release --back NAME [--projects FOLDER] [--dry-run] [--onto-the-open-pretend-drive]")
 
 
 def _get_projects(args):
@@ -32,6 +33,19 @@ def _get_projects(args):
     )
 
 
+def _refuse_while_a_drive_is_open():
+    """Refuse while a private drive is open: what is written under /data/work then lands on the drive."""
+    try:
+        code = DRIVE_OPEN.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return
+    except (OSError, UnicodeDecodeError) as error:
+        raise CardError(f"card: install-release: whether a private drive is open cannot be told ({DRIVE_OPEN}: {getattr(error, 'strerror', None) or 'not text'}); nothing was changed",
+                        releaseinstall.REFUSED) from None
+    raise CardError(f"card: install-release: the private drive {code} is open: a release installed now lands on the drive, and hides every later one of the machine's whenever that drive is open. "
+                    "Close the drive first; nothing was changed", releaseinstall.REFUSED)
+
+
 def command_install_release(args, clock):
     """Install a release file or go back to a previous release."""
     has_file = args.file is not None
@@ -42,6 +56,9 @@ def command_install_release(args, clock):
 
     if has_back and args.allow_older:
         raise CardError(f"card: install-release: --allow-older goes with a release file, not with --back: {RELEASE_USAGE}", 2)
+
+    if not args.onto_the_open_pretend_drive:
+        _refuse_while_a_drive_is_open()
 
     projects = _get_projects(args)
 

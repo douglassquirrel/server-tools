@@ -2,7 +2,6 @@
 import contextlib
 import importlib
 import io
-import sys
 import threading
 
 import pytest
@@ -23,10 +22,14 @@ class Screen(io.StringIO):
 
 
 @pytest.fixture
-def screen(monkeypatch):
-    found = Screen()
-    monkeypatch.setattr(sys, "stdout", found)
-    return found
+def screen():
+    return Screen()
+
+
+def watch(quiet, screen):
+    """The watcher, made while this screen is the one that lines go to."""
+    with contextlib.redirect_stdout(screen):
+        return quiet.Quiet("c07")
 
 
 @pytest.fixture
@@ -36,47 +39,41 @@ def quiet(monkeypatch):
     return module
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_step_that_takes_long_is_said_once(quiet, screen):
-    with quiet.Quiet("c07"):
+    with watch(quiet, screen):
         assert screen.shown.acquire(timeout=10)
         assert not screen.shown.acquire(timeout=0.1)
     assert screen.getvalue() == LINE
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_a_step_was_done_the_next_long_one_is_said_again(quiet, screen):
-    with quiet.Quiet("c07") as watched:
+    with watch(quiet, screen) as watched:
         assert screen.shown.acquire(timeout=10)
         watched.heard()
         assert screen.shown.acquire(timeout=10)
     assert screen.getvalue() == LINE * 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_quick_steps_say_nothing_and_nothing_is_left_running(quiet, screen, monkeypatch):
     monkeypatch.setattr(quiet, "LIMIT", 60)
     before = threading.active_count()
-    with quiet.Quiet("c07") as watched:
+    with watch(quiet, screen) as watched:
         watched.heard()
     assert (screen.getvalue(), threading.active_count()) == ("", before)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_said_on_the_screen_also_while_cards_own_words_are_hidden(quiet, screen):
-    with quiet.Quiet("c07"), contextlib.redirect_stdout(io.StringIO()) as hidden:
+    with watch(quiet, screen), contextlib.redirect_stdout(io.StringIO()) as hidden:
         assert screen.shown.acquire(timeout=10)
     assert (screen.getvalue(), hidden.getvalue()) == (LINE, "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nothing_is_left_running_when_a_step_fails(quiet, screen):
     before = threading.active_count()
-    with pytest.raises(KeyboardInterrupt), quiet.Quiet("c07"):
+    with pytest.raises(KeyboardInterrupt), watch(quiet, screen):
         raise KeyboardInterrupt
     assert threading.active_count() == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_minute_is_a_minute():
     assert importlib.import_module("servertools.cleanroomquiet").LIMIT == 60

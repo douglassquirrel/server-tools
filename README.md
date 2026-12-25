@@ -652,8 +652,8 @@ card knows no service.
 ### card install-release
 
 ```
-card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run]
-card install-release --back NAME [--projects FOLDER] [--dry-run]
+card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run] [--onto-the-open-pretend-drive]
+card install-release --back NAME [--projects FOLDER] [--dry-run] [--onto-the-open-pretend-drive]
 ```
 
 On the box, by hand, as the user who owns `/data/work` (root): puts a release file from the stick in `FOLDER/NAME/releases/ID` and
@@ -669,6 +669,7 @@ unpacks into `releases/ID.partial` and renames it whole, and only then switches 
 `INSTALLED` holds `NAME ID`, the time of the install and `made: TIME`. **Nothing old is deleted, and a program running keeps the
 code it started with.** Whether it must be stopped before `current` is switched is each project's to say.
 
+- **While a private drive is open it is refused** (132; `--back` and `--dry-run` too), and says which drive: the release would land on the drive, not on the machine, and would hide every later one whenever that drive is open. Close the drive first. `--onto-the-open-pretend-drive` installs it all the same: **for a test with a pretend drive only, never on a machine with a client's drive in it.**
 - The same release again: `card: nothing to do: NAME ID is the current release already.`, exit 0, nothing changed.
 - **An older release** (its `made` before the current one's) is refused (132), naming `--back`; `--allow-older` installs it all the same.
 - A release already on the box is switched to without being unpacked again.
@@ -1331,6 +1332,20 @@ If a step fails, all is put back, last first, and the drive is locked. What `cle
 Then the services and programs are stopped, the command log goes to memory, **it names the machine's own files that the session changed or deleted** (the drive's copy of a changed file hides a newer version of the machine's own, and a deleted one stays hidden, until it is taken off the drive: `the machine's own files that this session changed or deleted ... : film.txt (changed), gone.txt (deleted)`), the overlay and the lower layer are unmounted, the drive is unmounted and locked, and it says whether anything was written to the machine's own disks while the drive
 was open. Afterwards **restart the machine** before any other work: until then `/data/work` is read-only and what programs had in memory may still be there. The witness `/run/miao/open` is gone.
 
+**What the drive hides of the machine's.** With a drive open, its version of a file or folder hides the machine's. So a tool that was once installed with the drive open, or whose folder was first made then, stays as it was in every later session, however often it is mended on the machine. `open` names each, before the overlay is mounted:
+
+```
+cleanroom: model-manager-tools: this drive has its own release eecf17ef0411, which hides the machine's d2ac4a5e5cd7
+cleanroom: 1 folder of the drive hides the machine's whole folder of the same name:
+cleanroom:   /data/work/model-manager-tools
+```
+
+The drive is opened all the same, with exit code 5, and **nothing is taken off it**: whether to, is for whoever answers for the drive. Card's own folder is hidden on purpose and is not named. So: install nothing while a private drive is open (`card install-release` refuses then).
+
+**If the drive stops answering** (a bad cable, a failing disk): a program that reads it stands still, and so does `cleanroom close`, for as long as it lasts; after a minute it says once that it waits. Tried with a pretend drive frozen on purpose, 25 December 2026: logins and `sudo` went on working, and when the drive answered again `close` ended by itself, "closed and locked". So: look at the cable without pulling it out, and wait a few minutes. If it does not come back, **switch the machine off and on again**; that is then as after a power cut: nothing of the session is on the machine, the drive opens again as before, and only the last lines written may be missing. Once a throwaway machine whose drive had been hung for 48 minutes let nobody log in any more; the cause is not known, and the way out is the same.
+
+**Nothing private on a command line,** least of all after `sudo`: `sudo` writes its whole command line into the sign-in log and the journal, where it stays until the machine is restarted, and the command log on the drive keeps it. Give a script and its words on standard input.
+
 **If it ends badly:** after a power cut, just start the machine: nothing of the session is on it, and the drive opens again as before. If the drive was pulled out, run `cleanroom close`, which lets it go, and
 restart.
 
@@ -1440,6 +1455,7 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | 2 | bad arguments |
 | 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
 | 4 | stopped half way (`backup`: the copy stopped, or something could not be put back or locked; restart). `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
+| 5 | `open`: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says. If there is something else to look at as well (1), that is said too, and the code is 5 |
 
 ## work-backup
 
@@ -2220,7 +2236,7 @@ run stopped before its end; `ning-server --help` lists them.
 | 129 | `services`: a service file is wrong or unsafe, or the `SERVICES` folder can be written by others than `card`'s user; `services --check`: that, or a command's program is not there | the message says which file and why; `chmod go-w` the folder or file |
 | 130 | `run`: a loaded service the job does not use could not be stopped (its STOP failed, could not start, or did not end in 2m), or a service it uses would not start (START failed, could not start, or did not end in 2m) or did not answer within its WAIT; or `WORK_DISK` in card.conf is not a disk of its own (nothing is started, nothing queued if it is refused when taken; a job that waited is taken off); the job was not run | the message names the service, or the folder: stop the service by hand, or mend its STOP, or restart the machine so that the disk is mounted, and run the job again. Also `run`: `SCOPE=yes` and card is not root, or `SCOPE=user` and the user's user manager is not running (`loginctl enable-linger USER`, as root); `free`: a STOP failed, or more than 500 MiB of the card's memory are still in use after the stops (with `HOLDERS`, what holds it is listed) |
 | 131 | the queue's folder, or a file in it (`card.conf`, `state.json`, `lock`), cannot be read or written by card's user: `card: cannot write the queue in FOLDER (permission denied): run card as the queue's owner, or ask its owner` (or `cannot read`); `log`, `wait --output`: the job's kept output cannot be read | run card as the user that owns the queue folder, or ask that user |
-| 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, or there is no release to go back to: nothing was changed |
+| 132 | `install-release`: the release file is refused or cannot be read (damaged, cut short, of another format, a bad name, a member that could write outside its folder), it is older than the current one and `--allow-older` was not given, there is no release to go back to, or a private drive is open: nothing was changed |
 | 133 | `install-release`: the release could not be put in its folder, or `current` could not be switched: `current` is as it was |
 | 134 | `run`: refused, because root called card against a queue folder that belongs to another user (the account `miao`): a job started by root would run as root and leave root's files in that user's folders; nothing was queued (21 December 2026) | run card as that user: `sudo -n -u miao card run ...`, or from the Mac `server-card --run-as miao run ...` |
 | 135 | `run`: the job was idle (its own `--idle-check` said so) and was stopped for a waiting job; it is not put back (23 December 2026) | nothing: what the job served starts it again when it is next wanted |
@@ -2290,6 +2306,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`cleanroom open` says what of the machine's a private drive hides,** such as a newer release of a tool, and then ends with the new exit code **5**: the drive is open (found by model-manager-tools: a session quietly ran an older release). **`card install-release` is refused while a private drive is open** (132), but with `--onto-the-open-pretend-drive`, for tests.
+- 25 December 2026: **`cleanroom close` says so once when a step has taken over a minute,** since the drive may not be answering, and goes on waiting as before. See "If the drive stops answering".
 - 25 December 2026: **`cleanroom open` can look whether a folder is empty on the machine's own disk** (gardener's Request 33): name it in `/etc/cleanroom.conf`, `EMPTY=/data/work/...`, a line each. If it holds anything, or cannot be read, `open` refuses, names the folder and not what is in it, and leaves the drive locked; `--dry-run` says it too. With no such line nothing changes. **Add the line only once this release is installed:** an older `cleanroom open` refuses the file ("'EMPTY' is no setting"), and an older `close` could then not stop card's services.
 - 24 December 2026: **`server-hours` no longer counts a job that a crash of the server left "running"**: it says that the job's end is not known, and counts none of its time. `--json` has it as `unended`.
 - 25 December 2026: **`card run --give-way DURATION` is new**: the job starts only when no job without this flag runs, waits, or has ended within that time, for work that is lower in the order. See "card run".
