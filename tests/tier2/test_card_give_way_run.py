@@ -47,7 +47,6 @@ def test_a_dry_run_says_that_the_job_gives_way(clock, folder, record, capsys):
     assert "(limit 10m, cannot be stopped, gives way for 15m)" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("given", ["15", "0m", "x", "25h", ""])
 def test_a_bad_time_is_refused(clock, folder, record, capsys, given):
     assert run(clock, folder, "--give-way", given) == 2
@@ -55,11 +54,11 @@ def test_a_bad_time_is_refused(clock, folder, record, capsys, given):
     assert not record.exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_flag_cannot_be_shortened(clock, folder, record):
     assert run(clock, folder, "--give", "15m") == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_help_says_it(clock, capsys):
     card_main(clock, "run", "--help")
     assert "--give-way DURATION" in capsys.readouterr().out

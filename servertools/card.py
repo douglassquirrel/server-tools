@@ -24,7 +24,7 @@ from servertools.cardbase import (
     say,
 )
 from servertools.cardfree import command_free
-from servertools.cardgiveway import parse_give_way  # noqa: F401
+from servertools.cardgiveway import parse_give_way
 from servertools.cardidle import parse_check
 from servertools.cardjobs import (
     check_name,
@@ -99,6 +99,8 @@ def build_parser():
     run.add_argument("--idle-check", metavar="COMMAND",
                      help="with --stoppable: a program and its arguments, as one argument, that exits 0 when the job is idle; while "
                           "another job waits that could start, card runs it (with no shell) and ends an idle job at once, not putting it back")
+    run.add_argument("--give-way", metavar="DURATION",
+                     help="start only when no job without this mark runs, waits, or has ended within this time: for work that is lower in the order (at most 24h)")
     run.add_argument("--no-wait", action="store_true",
                      help="if it cannot start at once, refuse instead of waiting")
     run.add_argument("--name", help="(needed) a very short name for the job, 1 to 40 characters, shown with its "
@@ -208,6 +210,7 @@ def parse(argv):
         args.limit = parse_duration(args.limit)
         _check_run_expect(args)
         args.idle_check = parse_check(args.idle_check, args.stoppable)
+        args.give_way = parse_give_way(args.give_way)
         if args.name is None:
             raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
                             'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '
