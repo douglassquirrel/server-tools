@@ -37,6 +37,9 @@ unit_state() {
 }
 """
 
+# What a unit made by root runs: it opens the log itself, as the account, and becomes the program. systemd would open a log named in the unit as root.
+IN_THE_LOG = 'exec >> "$1" 2>&1 || exit 1; shift; exec "$@"'
+
 START = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
@@ -47,28 +50,33 @@ if [ "$(unit_state "$dir" "$name" "$unit")" = active ]; then
   echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
   exit 0
 fi
+# The folder of the runs is the account's own, and this runs as root, who would follow any link that lies in it: root makes the folder and the unit, and all that is written in the folder is written as the account.
+[ ! -L "$dir" ] || { echo "$dir is a link: no run is started through one" >&2; exit 3; }
 mkdir -p "$dir" || exit 3
-chown "$user" "$dir" || exit 3
+chown -h "$user" "$dir" || exit 3
 # Whoever owns a folder with a release in it can put another in its place: there the account gets only the folder of its runs.
-if [ ! -e "/data/work/$who/releases" ] && [ ! -L "/data/work/$who/current" ]; then chown "$user" "/data/work/$who" || exit 3; fi
+if [ ! -e "/data/work/$who/releases" ] && [ ! -L "/data/work/$who/current" ]; then chown -h "$user" "/data/work/$who" || exit 3; fi
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+runuser -u "$user" -- sh -s "$dir" "$name" "$now" <<'FILES' || exit 3
+dir=$1 name=$2 now=$3
 if [ -f "$dir/$name.started" ]; then
   was=$(tr -d ':' < "$dir/$name.started")
   for part in log end stopped started user-unit; do
     [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
   done
 fi
-now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-cat > "$dir/$name.end.sh" <<HOOK
+rm -f "$dir/$name.started" "$dir/$name.end.sh"
+cat > "$dir/$name.end.sh" <<HOOK || exit 1
 #!/bin/sh
 printf '@@result@@ %s\n@@code@@ %s\n@@status@@ %s\n@@ended@@ %s\n' "\$SERVICE_RESULT" "\$EXIT_CODE" "\$EXIT_STATUS" "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/$name.end"
 HOOK
 echo "$now" > "$dir/$name.started"
-chown "$user" "$dir/$name.started"
+FILES
 systemd-run --quiet --unit "$unit" --collect --expand-environment=no --uid "$user" \
   --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
   --property=WorkingDirectory="/data/work/$who" \
-  --property=StandardOutput="append:$dir/$name.log" --property=StandardError="append:$dir/$name.log" \
-  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" -- "$@" || { rm -f "$dir/$name.started"; exit 4; }
+  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" \
+  -- /bin/sh -c '""" + IN_THE_LOG + r"""' sh "$dir/$name.log" "$@" || { rm -f "$dir/$name.started"; exit 4; }
 echo "@@started@@ $now"
 """
 
@@ -138,7 +146,8 @@ if [ -f "$dir/$name.user-unit" ]; then
 else
   set -- systemctl
 fi
-date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/$name.stopped"
+note='rm -f "$1"; date -u +%Y-%m-%dT%H:%M:%SZ > "$1"'          # as the folder's owner: root would follow a link that lies there
+if [ "$(id -u)" = 0 ]; then runuser -u "$(stat -c %U "$dir")" -- sh -c "$note" sh "$dir/$name.stopped"; else sh -c "$note" sh "$dir/$name.stopped"; fi || exit 4
 "$@" stop "$unit" || exit 4
 echo "@@stopped@@"
 """

@@ -26,7 +26,7 @@ def start(tmp_path):
     return run
 
 
-GIVEN = ["lab/jobs", "lab/jobs/train.started"]
+GIVEN = ["lab/jobs"]             # what lies in it is written by the account itself
 
 
 @pytest.mark.parametrize("installed", ["current", "a current that points nowhere", "releases"])
@@ -66,14 +66,12 @@ def jobs(tmp_path):
 AS_MIAO = ("60", "5", "miao", "true")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_all_files_of_a_start_are_written_as_the_account(tmp_path, jobs):
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_NO_ACCOUNT="1")
     assert done.returncode == 0 and any(call.startswith("runuser -u miao -- ") for call in calls)
     assert list(jobs.iterdir()) == []                # the account's part was left out: root itself wrote nothing
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("part", ["started", "end.sh"])
 @pytest.mark.parametrize("there", [True, False])
 def test_a_start_follows_no_link_that_lies_where_its_files_go(tmp_path, jobs, part, there):
@@ -87,7 +85,6 @@ def test_a_start_follows_no_link_that_lies_where_its_files_go(tmp_path, jobs, pa
     assert not any(call.startswith("chown") and "train" in call for call in calls)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_log_is_opened_by_the_run_itself_and_not_by_systemd_which_opens_it_as_root(tmp_path, jobs):
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
     [call] = [call for call in calls if call.startswith("systemd-run ")]
@@ -96,7 +93,6 @@ def test_the_log_is_opened_by_the_run_itself_and_not_by_systemd_which_opens_it_a
     assert program.startswith("/bin/sh -c ") and program.endswith(f" {jobs}/train.log true")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_run_writes_its_output_and_its_errors_in_the_log_and_gets_its_words_as_given(tmp_path, jobs):
     """The unit's own command, run here without systemd."""
     words = ["sh", "-c", 'echo "$1"; echo wrong >&2; exit 7', "sh", "it's $HOME `x` é"]
@@ -104,7 +100,6 @@ def test_the_run_writes_its_output_and_its_errors_in_the_log_and_gets_its_words_
     assert ended.returncode == 7 and (jobs / "train.log").read_text(encoding="utf-8") == "it's $HOME `x` é\nwrong\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_of_the_runs_that_is_a_link_is_refused_and_what_it_points_to_is_given_to_nobody(tmp_path, jobs):
     jobs.rmdir()
     other = tmp_path / "a folder of the machine's"
@@ -115,7 +110,6 @@ def test_a_folder_of_the_runs_that_is_a_link_is_refused_and_what_it_points_to_is
     assert not any(call.startswith(("chown", "systemd-run")) for call in calls)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_change_of_owner_follows_a_link(tmp_path, jobs):
     """One put there just after the look would else be followed."""
     calls = script(tmp_path, serverjob.START, *AS_MIAO)[1]
@@ -123,7 +117,6 @@ def test_no_change_of_owner_follows_a_link(tmp_path, jobs):
     assert changes and all(call.startswith("chown -h miao ") for call in changes)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("there", [True, False])
 def test_a_stop_through_root_follows_no_link_either(tmp_path, jobs, there):
     other = tmp_path / "a file of the machine's"
