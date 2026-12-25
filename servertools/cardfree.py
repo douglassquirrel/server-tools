@@ -1,5 +1,6 @@
 """card free: stop every loaded service so that the card is empty (film-director-tools' Request 29; PLAN.md "card free")."""
 import argparse
+import contextlib
 
 from servertools.cardbase import (
     CardError,
@@ -8,10 +9,28 @@ from servertools.cardbase import (
     format_name_list,
     run_setting,
 )
-from servertools.cardload import _read_memory, is_loaded, stop_service
+from servertools.cardload import (  # noqa: F401
+    STOP_LIMIT,
+    _read_memory,
+    is_loaded,
+    stop_service,
+)
 from servertools.cardreserve import command_reserve
 from servertools.cardservices import get_services_list, loaded_and_faulty
-from servertools.cardstate import active_reservation, looking
+from servertools.cardstate import (  # noqa: F401
+    active_reservation,
+    end_reservation,
+    looking,
+)
+
+FREEING = "card free"        # whose the card is while services are being stopped: nobody's name, so no job of anybody's starts meanwhile
+
+
+@contextlib.contextmanager
+def _kept_for_the_freeing(folder, number, clock):
+    """The card reserved for the freeing itself while `number` services are stopped, which may take minutes: looked at and reserved under one lock, so that no job comes in between, and let go however the block ends. A CardError if the card is not free any more."""
+    raise NotImplementedError
+    yield
 
 
 def _refuse_wrong_use(folder, args):
