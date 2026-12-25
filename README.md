@@ -1919,7 +1919,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 158 | `rm`: not this project's to remove (outside its own folder, the folder itself, a link leading out, a `--who` that is not a project's name, or no `projects` line for the server) |
 | 159 | `rm`: a removal failed part way (the message names what was removed and what was not) |
 | 160 | `home`: there is no rsync on this Mac (`/usr/bin/rsync`) |
-| 161 | `home`: the copy is not complete (rsync exit 23 or 24: a path missing on the server, or a file vanished there): run it again to carry on |
+| 161 | `home`: the copy is not complete (rsync exit 23 or 24: a file that cannot be read, or that vanished there): run it again to carry on |
 | 162 | `home`: rsync failed in another way (the message gives its last line) |
 
 ## vmiao-server
