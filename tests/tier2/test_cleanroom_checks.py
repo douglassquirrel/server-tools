@@ -60,6 +60,7 @@ def box(tmp_path, monkeypatch):
     found.write("etc/bash.bashrc", "shopt -s checkwinsize\n")
     found.write("proc/swaps", "Filename\tType\tSize\tUsed\tPriority\n")
     found.write("proc/sys/kernel/core_pattern", "|/bin/false\n")
+    found.write("proc/sys/vm/drop_caches", "0\n")
     found.write("etc/cleanroom.conf", "# what cleanroom puts in place\nCARD=/data/work/card-queue\nFOLDER=/data/work/film-director-tools/takes\n")
     found.write("data/work/card-queue/card.conf", "OWNER=ana\n")
     (found.root / "data/work/film-director-tools/takes").mkdir(parents=True)

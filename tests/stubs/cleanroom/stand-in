@@ -48,7 +48,7 @@ case "$name $1" in
   "mount -t") echo "overlay $6 overlay rw,$5 0 0" >> "$mounts" ;;
   "mount -o") case "$2" in
       remount,*) remounted "$3" "${2#remount,}" ;;
-      *) fstype=ext4; if [ -e "$d/fstype" ]; then read -r fstype < "$d/fstype"; fi; echo "$3 $4 $fstype rw,$2 0 0" >> "$mounts" ;;
+      *) fstype=ext4; if [ -e "$d/fstype" ]; then read -r fstype < "$d/fstype"; fi; case $2 in ro,*) how=$2 ;; *) how=rw,$2 ;; esac; echo "$3 $4 $fstype $how 0 0" >> "$mounts" ;;
     esac ;;
   "rsync "*) case "$1" in -aHAXnci) n=0; if [ -e "$d/rsync-n" ]; then read -r n < "$d/rsync-n"; fi; n=$((n + 1)); echo $n > "$d/rsync-n"; if [ -e "$d/rsync-dry-$n" ]; then cat "$d/rsync-dry-$n"; fi ;; esac ;;
   "umount "*) if [ "$1" = -l ]; then shift; fi; unmounted "$1" ;;
