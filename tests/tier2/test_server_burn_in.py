@@ -7,9 +7,10 @@ import re
 import signal
 import tempfile
 import time
+from pathlib import Path
 
 import pytest
-from conftest import STUBS
+from conftest import STUBS, FakeClock
 
 from servertools import serversetup
 
@@ -32,6 +33,7 @@ class Box:
         monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
         monkeypatch.setattr(os, "geteuid", lambda: 0)
         monkeypatch.setattr(os, "cpu_count", lambda: 8)
+        monkeypatch.setattr(clock, "wait_for", self.wait_for)
         self.put("lsblk.out", "nvme0n1 disk\nnvme1n1 disk\nsr0 rom\n")
         self.put("smartctl.out", HEALTHY)
         self.put("nvidia-smi.out", "590.00, 71, 600.00, 14\n")
@@ -41,6 +43,13 @@ class Box:
 
     def memory(self, mib):
         (self.root / "proc/meminfo").write_text(f"MemTotal: 999999999 kB\nMemAvailable: {mib * 1024} kB\n", encoding="utf-8")
+
+    def wait_for(self, child, seconds):
+        """As the fake clock's wait; but a program that ends by itself is really waited for, so that the clock does not outrun it."""
+        name = Path(child.args[0]).name
+        if (STUBS / "burnin" / name).exists() and not (self.programs / f"{name}.lasts").exists():
+            return child.wait(timeout=30)
+        return FakeClock.wait_for(self.clock, child, seconds)
 
     def lasts(self, name, until=60, code=0):
         """This program runs until the clock has gone on so many seconds."""
@@ -177,6 +186,7 @@ def test_a_disk_is_written_and_read_back_pass_after_pass_in_a_scratch_file(box, 
 
 
 def test_two_disks_take_their_time_in_turn(box, scratch, tmp_path, capfd):
+    box.clock.real_wait = 0           # as on a very busy machine: the programs have not begun when the clock is asked
     other = tmp_path / "other disk"
     other.mkdir()
     assert burn_in("disks", "--scratch", scratch, "--scratch", other, "--time", "20s") == 0
