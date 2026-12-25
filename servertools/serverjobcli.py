@@ -22,7 +22,7 @@ EXIT_CODES = """exit codes:
   240  start: a run of that name is going
   241  the read or the change failed on the server
   242  no run of that name
-  243  wait: the server restarted while the run went, so its end is not its own"""
+  243  wait: the server restarted while the run went, so its end is not its own, or nothing recorded its end"""
 
 USAGE_LINES = [
     ("server-job [--settings FILE] [--server NAME] start --who WHO --name NAME --limit DURATION "

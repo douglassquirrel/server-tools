@@ -1,27 +1,47 @@
-"""The server side of server-job: the sh scripts that are sent to the server, or run on it with --here. serverjob sends them and reads what they answer: lines that begin with @@NAME@@. PLAN.md, "server-job", says what it does."""
+"""The server side of server-job: the sh scripts that are sent to the server, or run on it with --here. serverjob sends them and reads what they answer: lines that begin with @@NAME@@. PLAN.md, "server-job", says what it does.
 
-# Where a run's unit is (open question 131): a run started by an account that is not root and has linger is a unit in
-# that account's own systemd manager, marked by $dir/$name.user-unit (the account's name). unit_state DIR NAME UNIT prints
-# its state as `systemctl is-active` does: from its owner's own manager; as root, from the owner's manager; for anyone
-# else, from its files (ended once its end is written, or once the machine has started again since it began).
+The folder of the runs, /data/work/WHO/jobs, is often an account's own, and START and STOP run as root. An account can put a link, or a file of its own, in the place of any name there, or its whole folder in the place of that one. So root runs no file of it,
+and reads and writes there only as its owner."""
+
+# owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, or root if no other could. Links are followed: what counts is whose the folder is.
+# as_owner COMMAND: run it as that account where root would run it. show FILE: its text, nothing if it is not there; never through a link, as one may have been left in a folder that is root's now.
+AS_ITS_OWNER = r"""
+owner=root
+for folder in "$top" "$dir"; do
+  theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
+  if [ "$theirs" != root ]; then owner=$theirs; break; fi
+done
+as_owner() { if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then runuser -u "$owner" -- "$@"; else "$@"; fi; }
+show() { if [ -f "$1" ] && [ ! -L "$1" ]; then as_owner cat "$1" 2>/dev/null; fi; }
+"""
+
+# For the scripts that only read: a folder that cannot be read is not one that holds nothing.
+KNOWN_OWNER = r"""
+if [ "$(id -u)" = 0 ] && ! id "$owner" >/dev/null 2>&1; then
+  echo "$dir belongs to an account that has no name here, and root reads nothing in it: read it as its owner" >&2; exit 3
+fi
+"""
+
+# Where a run's unit is (open question 131): a run started by an account that is not root and has linger is a unit in that account's own systemd manager, marked by $dir/$name.user-unit (the account's name); any other is a unit of the machine's own systemd.
+# The mark is the account's to write, so the machine's own systemd is asked first, and as root the account is the folder's owner, whatever the mark says.
+# unit_state NAME UNIT prints the state as `systemctl is-active` does; for a run in the manager of another account, which only root may ask, it goes by the files (ended once its end is written, or once the machine has started again since it began).
 UNIT_STATE = r"""
+is_going() { case $1 in active|activating|deactivating|reloading) ;; *) return 1 ;; esac; }
 unit_state() {
-  if [ -f "$1/$2.user-unit" ]; then
-    u=$(cat "$1/$2.user-unit")
-    if [ "$(id -un)" = "$u" ]; then
-      XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$3" 2>/dev/null
-    elif [ "$(id -u)" = 0 ]; then
-      systemctl --user --machine="$u@" is-active "$3" 2>/dev/null
-    elif [ -f "$1/$2.end" ]; then
-      echo inactive
-    elif [ "$(expr "$(cat "$1/$2.started" 2>/dev/null)" \< \
-        "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; then
-      echo inactive
-    else
-      echo active
-    fi
+  state=$(systemctl is-active "$2" 2>/dev/null)
+  if is_going "$state" || [ ! -f "$dir/$1.user-unit" ]; then echo "$state"; return; fi
+  u=$(show "$dir/$1.user-unit"); [ "$(id -u)" != 0 ] || u=$owner
+  if [ "$(id -un)" = "$u" ]; then
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user is-active "$2" 2>/dev/null
+  elif [ "$(id -u)" = 0 ]; then
+    systemctl --user --machine="$u@" is-active "$2" 2>/dev/null
+  elif [ -f "$dir/$1.end" ]; then
+    echo inactive
+  elif [ "$(expr "$(show "$dir/$1.started")" \< \
+      "$(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)")" = 1 ]; then
+    echo inactive
   else
-    systemctl is-active "$3" 2>/dev/null
+    echo active
   fi
 }
 """
@@ -29,43 +49,71 @@ unit_state() {
 # What a unit made by root runs: it opens the log itself, as the account, and becomes the program. systemd would open a log named in the unit as root.
 IN_THE_LOG = 'exec >> "$1" 2>&1 || exit 1; shift; exec "$@"'
 
+# What systemd runs when a run has ended, as the run's account: it writes how that was in the file $1. The words stand in the unit itself, and no file of the folder is run. The unit gives them between single quotes, after a ":", which has systemd leave the $ to sh.
+AT_THE_END = ('{ echo "@@result@@ $SERVICE_RESULT"; echo "@@code@@ $EXIT_CODE"; echo "@@status@@ $EXIT_STATUS"; echo "@@ended@@ $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$1"')
+
+# Run as the run's account, with DIR NAME NOW: every old name goes aside, links too, under the time of the run that it was of, or "before" the new one; then the new run's start is written.
+NEW_FILES = r"""dir=$1 name=$2 now=$3 was=
+if [ -f "$dir/$name.started" ] && [ ! -L "$dir/$name.started" ]; then was=$(tr -d ':' < "$dir/$name.started"); fi
+case $was in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;;
+  *) was=before-$(echo "$now" | tr -d ':') ;;
+esac
+for part in log end stopped started user-unit; do
+  if [ -e "$dir/$name.$part" ] || [ -L "$dir/$name.$part" ]; then
+    rm -f "$dir/$name-$was.$part"; mv "$dir/$name.$part" "$dir/$name-$was.$part" || exit 1
+  fi
+done
+rm -f "$dir/$name.end.sh"          # an older release's
+echo "$now" > "$dir/$name.started" || exit 1
+"""
+
+# Refused, before anything is changed: a run in a folder that a third account could change, and one that would give its account the folder in which another's run goes on writing.
+WHOSE_FOLDERS = r"""
+for folder in "$top" "$dir"; do
+  theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
+  case $theirs in
+    root|"$user") continue ;;
+    UNKNOWN) way="start it under another --who" ;;
+    *) way="start it with --run-as $theirs, or under another --who" ;;
+  esac
+  echo "$folder belongs to $theirs, who could put anything in the place of what $user's run writes there: $way" >&2; exit 3
+done
+other=$(systemctl show --property=Id,User,WorkingDirectory,ActiveState "server-job-$who-*.service" 2>/dev/null | awk -v top="$top" -v user="$user" '
+  function look() { if (of["WorkingDirectory"] == top && of["User"] != user && of["ActiveState"] ~ /^(active|activating|deactivating|reloading)$/) { sub(/\.service$/, "", of["Id"]); print of["Id"] ", a run of " of["User"] "\047s"; exit } }
+  $0 == "" { look(); split("", of); next }
+  { at = index($0, "="); of[substr($0, 1, at - 1)] = substr($0, at + 1) }
+  END { look() }' | head -1)
+if [ -n "$other" ]; then
+  echo "$other, goes in $dir, which would be $user's then: start it once that has ended, or under another --who" >&2; exit 3
+fi
+"""
+
 START = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
-dir=/data/work/$who/jobs
+top=/data/work/$who
+dir=$top/jobs
 unit=server-job-$who-$name
-""" + UNIT_STATE + r"""
-if [ "$(unit_state "$dir" "$name" "$unit")" = active ]; then
-  echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
+""" + AS_ITS_OWNER + UNIT_STATE + r"""
+if is_going "$(unit_state "$name" "$unit")"; then
+  echo "@@already@@ $(show "$dir/$name.started")"
   exit 0
 fi
-# The folder of the runs is the account's own, and this runs as root, who would follow any link that lies in it: root makes the folder and the unit, and all that is written in the folder is written as the account.
 [ ! -L "$dir" ] || { echo "$dir is a link: no run is started through one" >&2; exit 3; }
+""" + WHOSE_FOLDERS + r"""
 mkdir -p "$dir" || exit 3
 chown -h "$user" "$dir" || exit 3
 # Whoever owns a folder with a release in it can put another in its place: there the account gets only the folder of its runs.
-if [ ! -e "/data/work/$who/releases" ] && [ ! -L "/data/work/$who/current" ]; then chown -h "$user" "/data/work/$who" || exit 3; fi
+if [ ! -e "$top/releases" ] && [ ! -L "$top/current" ]; then chown -h "$user" "$top" || exit 3; fi
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 runuser -u "$user" -- sh -s "$dir" "$name" "$now" <<'FILES' || exit 3
-dir=$1 name=$2 now=$3
-if [ -f "$dir/$name.started" ]; then
-  was=$(tr -d ':' < "$dir/$name.started")
-  for part in log end stopped started user-unit; do
-    [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
-  done
-fi
-rm -f "$dir/$name.started" "$dir/$name.end.sh"
-cat > "$dir/$name.end.sh" <<HOOK || exit 1
-#!/bin/sh
-printf '@@result@@ %s\n@@code@@ %s\n@@status@@ %s\n@@ended@@ %s\n' "\$SERVICE_RESULT" "\$EXIT_CODE" "\$EXIT_STATUS" "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/$name.end"
-HOOK
-echo "$now" > "$dir/$name.started"
-FILES
+""" + NEW_FILES + r"""FILES
 systemd-run --quiet --unit "$unit" --collect --expand-environment=no --uid "$user" \
   --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
-  --property=WorkingDirectory="/data/work/$who" \
-  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" \
-  -- /bin/sh -c '""" + IN_THE_LOG + r"""' sh "$dir/$name.log" "$@" || { rm -f "$dir/$name.started"; exit 4; }
+  --property=WorkingDirectory="$top" \
+  --property=ExecStopPost=":/bin/sh -c '"'""" + AT_THE_END + r"""'"' sh $dir/$name.end" \
+  -- /bin/sh -c '""" + IN_THE_LOG + r"""' sh "$dir/$name.log" "$@" || { runuser -u "$user" -- rm -f "$dir/$name.started"; exit 4; }
 echo "@@started@@ $now"
 """
 
@@ -75,56 +123,52 @@ START_USER = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-dir=/data/work/$who/jobs
+top=/data/work/$who
+dir=$top/jobs
 unit=server-job-$who-$name
-""" + UNIT_STATE + r"""
-if [ "$(unit_state "$dir" "$name" "$unit")" = active ] || systemctl --user is-active --quiet "$unit"; then
-  echo "@@already@@ $(cat "$dir/$name.started" 2>/dev/null)"
+""" + AS_ITS_OWNER + UNIT_STATE + r"""
+if is_going "$(unit_state "$name" "$unit")" || systemctl --user is-active --quiet "$unit"; then
+  echo "@@already@@ $(show "$dir/$name.started")"
   exit 0
 fi
 mkdir -p "$dir" || exit 3
-if [ -f "$dir/$name.started" ]; then
-  was=$(tr -d ':' < "$dir/$name.started")
-  for part in log end stopped started user-unit; do
-    [ -e "$dir/$name.$part" ] && mv "$dir/$name.$part" "$dir/$name-$was.$part"
-  done
-fi
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-cat > "$dir/$name.end.sh" <<HOOK
-#!/bin/sh
-printf '@@result@@ %s\n@@code@@ %s\n@@status@@ %s\n@@ended@@ %s\n' "\$SERVICE_RESULT" "\$EXIT_CODE" "\$EXIT_STATUS" "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/$name.end"
-HOOK
-echo "$now" > "$dir/$name.started"
+sh -s "$dir" "$name" "$now" <<'FILES' || exit 3
+""" + NEW_FILES + r"""FILES
 echo "$user" > "$dir/$name.user-unit"
 systemd-run --user --quiet --unit "$unit" --collect --expand-environment=no \
   --property=RuntimeMaxSec="$limit" --property=TimeoutStopSec="$grace" --property=KillMode=control-group \
-  --property=WorkingDirectory="/data/work/$who" \
+  --property=WorkingDirectory="$top" \
   --property=StandardOutput="append:$dir/$name.log" --property=StandardError="append:$dir/$name.log" \
-  --property=ExecStopPost="/bin/sh $dir/$name.end.sh" -- "$@" \
+  --property=ExecStopPost=":/bin/sh -c '"'""" + AT_THE_END + r"""'"' sh $dir/$name.end" -- "$@" \
   || { rm -f "$dir/$name.started" "$dir/$name.user-unit"; exit 4; }
 echo "@@started@@ $now"
 """
 
 STATUS = r"""set -u
 who=$1 name=$2
-dir=/data/work/$who/jobs
-""" + UNIT_STATE + r"""
-echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$who-$name")"
-echo "@@started@@ $(cat "$dir/$name.started" 2>/dev/null)"
-echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
+top=/data/work/$who
+dir=$top/jobs
+""" + AS_ITS_OWNER + KNOWN_OWNER + UNIT_STATE + r"""
+echo "@@active@@ $(unit_state "$name" "server-job-$who-$name")"
+echo "@@started@@ $(show "$dir/$name.started")"
+echo "@@stopped@@ $(show "$dir/$name.stopped")"
 echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
-[ -f "$dir/$name.end" ] && cat "$dir/$name.end"
+show "$dir/$name.end"
 echo "@@end@@"
 """
 
 STOP = r"""set -u
 who=$1 name=$2
-dir=/data/work/$who/jobs
+top=/data/work/$who
+dir=$top/jobs
 unit=server-job-$who-$name
-""" + UNIT_STATE + r"""
-if [ "$(unit_state "$dir" "$name" "$unit")" != active ]; then echo "@@not-running@@"; exit 0; fi
-if [ -f "$dir/$name.user-unit" ]; then
-  u=$(cat "$dir/$name.user-unit")
+""" + AS_ITS_OWNER + UNIT_STATE + r"""
+if ! is_going "$(unit_state "$name" "$unit")"; then echo "@@not-running@@"; exit 0; fi
+if is_going "$(systemctl is-active "$unit" 2>/dev/null)"; then
+  set -- systemctl
+else
+  u=$(show "$dir/$name.user-unit"); [ "$(id -u)" != 0 ] || u=$owner
   if [ "$(id -un)" = "$u" ]; then
     set -- env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user
   elif [ "$(id -u)" = 0 ]; then
@@ -132,11 +176,9 @@ if [ -f "$dir/$name.user-unit" ]; then
   else
     echo "the run is in $u's own systemd manager: stop it as $u or as root" >&2; exit 5
   fi
-else
-  set -- systemctl
 fi
-note='rm -f "$1"; date -u +%Y-%m-%dT%H:%M:%SZ > "$1"'          # as the folder's owner: root would follow a link that lies there
-if [ "$(id -u)" = 0 ]; then sudo="sudo "; runuser -u "$(stat -c %U "$dir")" -- sh -c "$note" sh "$dir/$name.stopped" & else sudo=; sh -c "$note" sh "$dir/$name.stopped" & fi
+if [ "$(id -u)" = 0 ]; then sudo="sudo "; else sudo=; fi
+as_owner sh -c 'rm -f "$1"; date -u +%Y-%m-%dT%H:%M:%SZ > "$1"' sh "$dir/$name.stopped" &
 noting=$!          # written beside the stop, which waits for no disk
 "$@" stop "$unit" || { echo "@@by-hand@@ $sudo$* stop $unit"; exit 4; }
 wait "$noting" || echo "@@unnoted@@"
@@ -144,24 +186,29 @@ echo "@@stopped@@"
 """
 
 OUTPUT = r"""set -u
-log=/data/work/$1/jobs/$2.log
+top=/data/work/$1
+dir=$top/jobs
+log=$dir/$2.log
+""" + AS_ITS_OWNER + KNOWN_OWNER + r"""
+[ ! -L "$log" ] || { echo "$log is a link: it is not read" >&2; exit 3; }
 [ -f "$log" ] || { echo "@@no-log@@"; exit 0; }
-if [ "$3" = all ]; then cat "$log"; else tail -n "$3" "$log"; fi
+if [ "$3" = all ]; then as_owner cat "$log"; else as_owner tail -n "$3" "$log"; fi
 """
 
 LIST = r"""set -u
-dir=/data/work/$1/jobs
-""" + UNIT_STATE + r"""
+top=/data/work/$1
+dir=$top/jobs
+""" + AS_ITS_OWNER + KNOWN_OWNER + UNIT_STATE + r"""
 echo "@@boot@@ $(date -u -d "@$(awk '/^btime/{print $2}' /proc/stat)" +%Y-%m-%dT%H:%M:%SZ)"
 for f in "$dir"/*.started; do
   [ -e "$f" ] || continue
   name=$(basename "$f" .started)
   case $name in *-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) continue ;; esac
   echo "@@run@@ $name"
-  echo "@@active@@ $(unit_state "$dir" "$name" "server-job-$1-$name")"
-  echo "@@started@@ $(cat "$f")"
-  echo "@@stopped@@ $(cat "$dir/$name.stopped" 2>/dev/null)"
-  [ -f "$dir/$name.end" ] && cat "$dir/$name.end"
+  echo "@@active@@ $(unit_state "$name" "server-job-$1-$name")"
+  echo "@@started@@ $(show "$f")"
+  echo "@@stopped@@ $(show "$dir/$name.stopped")"
+  show "$dir/$name.end"
 done
 echo "@@end@@"
 """

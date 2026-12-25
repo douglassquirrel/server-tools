@@ -1242,7 +1242,9 @@ before. An account without linger, root, and `--run-as` another account go on ex
 "in NAME's own systemd manager".
 
 **Whose the folders are.** `start` through root gives `/data/work/WHO/jobs` to the account that the run goes as, and `/data/work/WHO` itself only where no release is installed in it (no `releases`, no `current`): whoever owns a folder with a release in it can put
-another in its place. So where one is installed, a run cannot make new things directly in `/data/work/WHO`; a folder of its own below it must be made first. Root makes the folder and the unit and writes nothing in `jobs/`: its files are written, and the log is opened, as the account, so that a link lying there is never followed as root; a `jobs` that is itself a link is refused.
+another in its place. So where one is installed, a run cannot make new things directly in `/data/work/WHO`; a folder of its own below it must be made first. Root makes the folder and the unit and writes nothing in `jobs/`: its files are written, and the log is opened, as the account, so that a link lying there is never followed as root; a `jobs` that is itself a link is refused. No file of the folder is ever run either: what writes down how a run ended stands in the unit.
+**A start is refused** (241) where `/data/work/WHO` or its `jobs` belongs to neither root nor the run's account, as when a run is to go as root in a folder of `miao`'s: whoever owns it could put anything in the place of what the run writes. It says whose it is: start it with `--run-as` that account, or under another `--who`. So too while another account's run
+goes in the folder that this one would be given. Every read through root (`status`, `output`, `list`) is made as the folder's owner, and a log that is a link is not read.
 
 - **start** runs PROGRAM with its arguments exactly as given (never through a shell, and systemd's own expansion of
   `$VAR` turned off), as the settings file's user, in `/data/work/WHO`, and returns at once. It outlives the ssh
@@ -1252,8 +1254,8 @@ another in its place. So where one is installed, a run cannot make new things di
 - **stop** sends SIGTERM to the run and to everything it started, and SIGKILL after `--grace` (default 30s; at most 10m).
   A run not running is said, exit 0. The run is stopped also where that cannot be written down (a full disk, say): it is said, and `status` then does not say `by stop`. A stop that fails gives the line to type on the server.
 - **status** says `running since T`, `ended T with exit N`, `ended T by stop`, `ended T at its limit`, `ended T when the
-  server restarted`, `ended T by signal S`, or `gone` (the server went down hard while it ran, and nothing recorded its
-  end). `--json` gives it as one object. **output** gives the last `--lines` (20) or `--all` of its log. **list** gives
+  server restarted`, `ended T by signal S`, or `gone` (nothing recorded its end: the server went down hard while it
+  ran, or, if it has not restarted since, its disk may have been full). `--json` gives it as one object. **output** gives the last `--lines` (20) or `--all` of its log. **list** gives
   each of WHO's runs in a line.
 - **wait** asks its status every `--every` (30s) until it ends, waiting through a lost connection, and exits with the
   run's own code: 124 if it ended by stop, its limit or a signal, as `card wait` does, and 243 if the server restarted.
@@ -1298,7 +1300,7 @@ $ server-job status --who it-test --name nap --json
 | 240 | `start`: a run of that name is going |
 | 241 | the read or the change failed on the server (systemd-run or systemctl refused, say) |
 | 242 | no run of that name |
-| 243 | `wait`: the server restarted while the run went, so its end is not its own |
+| 243 | `wait`: the server restarted while the run went, so its end is not its own, or nothing recorded its end |
 
 ### server-job --here: on the server itself
 
@@ -2459,6 +2461,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 The notes of 6 to 20 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
 - 25 December 2026: **`cleanroom`, five things about drives that go bad.** (1) A backup of a main drive that was in use could not be opened with `--the-main-drive-is-lost`: "this drive says that it is c07, not c08". Now it can. (2) `close` called a drive well on which the machine had stopped writing after a fault. Now it says so, `status` too, and each later `close` until the restart. (3) `backup` copied a file that differs in its content alone, though the main drive's could be the damaged one. Now it names each and stops; `--the-main-drive-is-right` copies them, and it gives the lines that bring a good file back from the backup. (4) After the copy the two are compared as they are on the drives, not in memory: a backup takes longer. (5) What an older release called "the same" was compared partly in memory: run each backup once more with this one.
+- 25 December 2026: **`server-job start` is refused in a folder that a third account could change:** a run as root where `/data/work/WHO` or its `jobs` is `miao`'s, say. Start it with `--run-as miao`, or under another `--who`. Before, that account could have become root by it: at a run's end systemd ran a file that lay in the folder. Each Mac checkout from which `server-job` is used must have this release, as the scripts go from there. `status`, `output` and `list` through root read as the folder's owner, and `gone` says a restart only where there was one.
 - 25 December 2026: **`server-job stop` stops the run also when the disk is full.** Before, it could not write its note there, ended with exit 241, and the run went on up to its limit. On an older checkout: `sudo systemctl stop server-job-WHO-NAME`, on the server.
 - 25 December 2026: **`server-boot`: a program's log is no longer opened as root. On each machine, `remove` and `add` every program again once this release is there.** systemd opened the log as root and followed a link: a program could put one in the log's place, end, and have what it said next written as root into any file, also from inside the sandbox. `server-boot --here status` names each unit that is still so. The log is kept, with what is in it.
 - 25 December 2026: **`server-card install` and `card install-release` are refused when they cannot tell whether a `card hold` stands** (a state that cannot be read, a `card status` that failed); before, they said so and went on. A connection lost at that question let the install in unsaid; now it stops it.

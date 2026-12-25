@@ -18,7 +18,6 @@ def called(calls, *names):
 
 # The words that write a run's end are systemd's own: no file of the folder is run
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_file_of_the_folder_is_run_at_the_end_of_a_run(tmp_path, jobs):  # noqa: F811
     (jobs / "train.end.sh").write_text("#!/bin/sh\nan older release's\n", encoding="utf-8")
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO)
@@ -27,7 +26,6 @@ def test_no_file_of_the_folder_is_run_at_the_end_of_a_run(tmp_path, jobs):  # no
     assert f"--property=ExecStopPost=:/bin/sh -c '{serverjobscripts.AT_THE_END}' sh {jobs}/train.end" in call
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_accounts_own_systemd_is_given_the_same_words(tmp_path, jobs):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START_USER, *AS_MIAO, JOBOWNER_UID="990")
     [call] = called(calls, "systemd-run ")
@@ -35,7 +33,6 @@ def test_an_accounts_own_systemd_is_given_the_same_words(tmp_path, jobs):  # noq
     assert not (jobs / "train.end.sh").exists() and (jobs / "train.user-unit").read_text(encoding="utf-8") == "miao\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_these_words_write_how_the_run_ended(tmp_path):
     """As systemd runs them. They hold nothing that it, or the quotes around them, would change."""
     assert not set("'\\%") & set(serverjobscripts.AT_THE_END.replace("+%Y-%m-%dT%H:%M:%SZ", ""))
@@ -47,7 +44,6 @@ def test_these_words_write_how_the_run_ended(tmp_path):
 
 # Whose the folders may be
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("args, owners, whose, account, folder", [
     (AS_ROOT, {"JOBOWNER_TOP": "root", "JOBOWNER_JOBS": "miao"}, "miao", "root", "/lab/jobs"),
     (AS_ROOT, {"JOBOWNER_TOP": "miao", "JOBOWNER_JOBS": "root"}, "miao", "root", "/lab"),
@@ -75,7 +71,6 @@ def shown(tmp_path, *units):
     return str(path)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("state", ["active", "deactivating"])
 def test_the_folder_is_not_given_away_while_another_accounts_run_goes_in_it(tmp_path, jobs, state):  # noqa: F811
     units = shown(tmp_path, ("lab-long", "root", "lab", state))
@@ -92,7 +87,6 @@ def test_its_own_runs_ended_ones_and_another_projects_do_not_count(tmp_path, job
 
 # What lies there from before goes aside, links too, before the unit starts
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("args, owners", [(AS_ROOT, ROOTS), (AS_MIAO, {})])
 @pytest.mark.parametrize("part", ["log", "end", "stopped", "user-unit"])
 @pytest.mark.parametrize("there", [True, False])
@@ -107,7 +101,6 @@ def test_an_old_name_is_out_of_the_way_also_with_no_run_before_it(tmp_path, jobs
     assert aside.is_symlink() and (other.read_text(encoding="utf-8") == "as it was\n" if there else not other.exists())
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_time_of_an_old_run_is_used_in_a_name_only_if_it_is_one(tmp_path, jobs):  # noqa: F811
     (jobs / "train.started").write_text("../../else/where\n", encoding="utf-8")
     (jobs / "train.log").write_text("old\n", encoding="utf-8")
@@ -125,7 +118,6 @@ def test_an_old_runs_files_keep_its_time_as_before(tmp_path, jobs):  # noqa: F81
     assert [line for line in done.stdout.splitlines() if line.startswith("@@run@@")] == ["@@run@@ train"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("state", ["deactivating", "activating"])
 def test_a_run_that_is_still_ending_is_going(tmp_path, jobs, state):  # noqa: F811
     """Else its files were put aside under it, and the new one refused by systemd."""
@@ -152,7 +144,6 @@ def read(tmp_path, name, more, **env):
     return script(tmp_path, getattr(serverjob, name), *more, **env)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, more", READS)
 def test_root_reads_as_the_owner_of_the_folder(tmp_path, old_run, name, more):
     done, calls = read(tmp_path, name, more)
@@ -161,14 +152,12 @@ def test_root_reads_as_the_owner_of_the_folder(tmp_path, old_run, name, more):
     assert SECRET not in done.stdout                 # the account's part was left out: root itself read nothing
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, more", READS)
 def test_the_projects_folder_counts_too_as_its_owner_can_put_another_in_the_place_of_the_runs(tmp_path, old_run, name, more):
     _, calls = read(tmp_path, name, more, JOBOWNER_JOBS="root")
     assert called(calls, "runuser -u miao -- ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, more", READS)
 def test_what_is_roots_own_is_read_by_root_but_no_link_that_was_left_there(tmp_path, jobs, name, more):  # noqa: F811
     other = tmp_path / "a file of the machine's"
@@ -181,7 +170,6 @@ def test_what_is_roots_own_is_read_by_root_but_no_link_that_was_left_there(tmp_p
         assert (done.returncode, done.stderr) == (3, f"{jobs}/train.log is a link: it is not read\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, more", READS[2:])
 def test_an_account_that_is_not_root_reads_a_log_as_itself(tmp_path, old_run, name, more):
     done, calls = read(tmp_path, name, more, JOBOWNER_UID="990")
@@ -194,14 +182,12 @@ def test_an_account_that_is_not_root_reads_a_state_as_itself(tmp_path, old_run):
         assert SECRET in done.stdout and not called(calls, "runuser")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, more", READS)
 def test_a_folder_whose_owner_has_no_name_is_not_said_to_hold_nothing(tmp_path, old_run, name, more):
     done, _ = read(tmp_path, name, more, JOBOWNER_TOP="root", JOBOWNER_JOBS="UNKNOWN")
     assert (done.returncode, done.stderr) == (3, f"{old_run} belongs to an account that has no name here, and root reads nothing in it: read it as its owner\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_start_of_a_run_that_goes_is_read_as_the_owner_too(tmp_path, old_run):
     _, calls = script(tmp_path, serverjob.START, *AS_MIAO, JOBOWNER_RUNS="1")
     assert called(calls, "runuser -u miao -- cat ")
@@ -216,13 +202,11 @@ def decoy(jobs):  # noqa: F811
     return jobs
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_put_there_does_not_turn_a_stop_to_another_unit(tmp_path, decoy):
     done, calls = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="1")
     assert done.returncode == 0 and [call for call in called(calls, "systemctl") if " stop " in call] == ["systemctl stop server-job-lab-train"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_does_it_say_which_accounts_systemd_is_asked(tmp_path, decoy):
     _, calls = script(tmp_path, serverjob.STOP, JOBOWNER_RUNS="own")
     assert "systemctl --user --machine=miao@ stop server-job-lab-train" in calls and not [call for call in calls if "film" in call]
@@ -243,6 +227,5 @@ def test_a_run_whose_end_was_not_recorded_met_a_restart_if_there_was_one_since()
     assert gone("2026-12-25T11:00:00Z") == ("gone", "gone: the server restarted while it ran, and nothing recorded its end (started 2026-12-25T10:00:00Z)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_run_whose_end_was_not_recorded_is_not_said_to_have_met_a_restart_that_was_not():
     assert gone("2026-12-25T09:00:00Z") == ("gone", "gone: it runs no more, and nothing recorded its end, though the server has not restarted since: was its disk full? (started 2026-12-25T10:00:00Z)")

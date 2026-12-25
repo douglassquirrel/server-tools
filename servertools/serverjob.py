@@ -163,7 +163,9 @@ def describe(facts):
     if active in ("active", "activating", "deactivating", "reloading"):
         return ("running", f"running since {S}")
     if not result:
-        return ("gone", f"gone: the server restarted while it ran, and nothing recorded its end (started {S})")
+        if S < facts.get("boot", ""):          # both as 2026-12-25T10:00:00Z, by the server's own clock
+            return ("gone", f"gone: the server restarted while it ran, and nothing recorded its end (started {S})")
+        return ("gone", f"gone: it runs no more, and nothing recorded its end, though the server has not restarted since: was its disk full? (started {S})")
     return _describe_end(facts)
 
 
