@@ -301,7 +301,6 @@ ODD = 'WORDS=a "b" $c %d\\e\tü\nend'
 BESIDE = "to add it again as it is, give it too: "
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_what_else_it_was_added_with_as_it_is_typed(machine, capfd):
     """The unit's first line does not tell of these: whoever removed a program and added it again lost them without a word."""
     group = grp.getgrgid(os.getgid()).gr_name
@@ -312,7 +311,6 @@ def test_status_says_what_else_it_was_added_with_as_it_is_typed(machine, capfd):
     assert capfd.readouterr().out == said("status", SINCE, WHAT, f"{BESIDE}{given}", OUTPUT)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_the_condition_it_was_added_with(machine, capfd):
     assert serverboot.add(page(only_if="/run/miao/open"), False) == 0
     capfd.readouterr()
@@ -320,7 +318,6 @@ def test_status_says_the_condition_it_was_added_with(machine, capfd):
     assert f"{BESIDE}--only-if-exists /run/miao/open\n" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_it_of_a_unit_that_an_older_release_wrote(added, capfd):
     old = UNIT.replace('Environment="SERVER_BOOT_LOG=/data/work/in-house-tools/boot/page.log"\n', 'Environment="PYTHONUNBUFFERED=1"\n')
     added.unit().write_text(old.replace("StandardOutput=journal", f"StandardOutput=append:/{LOG}"), encoding="utf-8")

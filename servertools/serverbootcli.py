@@ -201,7 +201,7 @@ def _add_add(subparsers):
     parser.add_argument("--user", required=True, help="the user it runs as")
     parser.add_argument("--folder", metavar="DIR", help="the folder it runs in (default /data/work/WHO)")
     parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE", help="a variable for it; may be given again; no secret")
-    parser.add_argument("--stop-wait", default="30s", metavar="TIME", help="how long it is given to end, before it is killed (default 30s)")
+    parser.add_argument("--stop-wait", default=f"{serverboot.STOP_WAIT}s", metavar="TIME", help=f"how long it is given to end, before it is killed (default {serverboot.STOP_WAIT}s)")
     parser.add_argument("--sandbox", metavar="SET", default=None, help="the sandbox the program runs in, a set of /etc/card-sandbox/SET.conf; its output goes to the memory disk")
     parser.add_argument("--log-group", metavar="GROUP", default=None, help="the group that may read its logs: its folder boot gets this group and the mode 2750, and the unit a umask of 0027")
     parser.add_argument("--only-if-exists", metavar="PATH", default=None, help="a whole path: it starts only while that file is there")

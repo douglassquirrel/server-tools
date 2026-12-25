@@ -215,6 +215,18 @@ def check_service_file(file_path):
     return True, None
 
 
+def read_service_file(file_path):
+    """The parts of a service file that check_service_file has let through. Raises CardError (code 129) if it cannot be read or has a problem."""
+    name = file_path.stem
+    try:
+        text = file_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise service_error(name, f"{file_path.name} cannot be read: it is not text") from None
+    except OSError as error:
+        raise service_error(name, f"{file_path.name} cannot be read ({error.strerror})") from None
+    return parse_service(text, name)
+
+
 def format_command(command):
     """Format a command list as a string suitable for display."""
     return " ".join(shlex.quote(part) for part in command)
@@ -269,8 +281,7 @@ def process_service_entry(entry, usable, unusable):
         return
 
     try:
-        content = entry.read_text(encoding="utf-8")
-        service_data = parse_service(content, entry.stem)
+        service_data = read_service_file(entry)
     except CardError as e:
         msg = e.message.replace(f"card: service {entry.stem}: ", "", 1)
         unusable.append({"name": entry.stem, "why": msg})
@@ -376,8 +387,7 @@ def do_check_service(folder, name):
     if not ok:
         raise service_error(name, why)
 
-    content = file_path.read_text(encoding="utf-8")
-    service_data = parse_service(content, name)
+    service_data = read_service_file(file_path)
 
     if service_data.get("sandbox"):
         try:

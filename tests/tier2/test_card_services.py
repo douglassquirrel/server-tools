@@ -122,13 +122,11 @@ def unreadable(request, services, monkeypatch):
     return "beta.conf cannot be read (Input/output error)"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_that_cannot_be_read_is_unusable_and_the_rest_are_listed(clock, folder, services, unreadable, capsys):
     assert card(clock, folder, "services") == 129
     assert capsys.readouterr().out == LISTED.partition("beta")[0] + f"beta: cannot be used: {unreadable}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_check_of_a_file_that_cannot_be_read_says_so(clock, folder, services, unreadable, capsys):
     assert card(clock, folder, "services", "--check", "beta") == 129
     assert capsys.readouterr() == ("", f"card: service beta: {unreadable}\n")

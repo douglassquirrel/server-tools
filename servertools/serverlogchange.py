@@ -205,10 +205,10 @@ def _change(settings, server, name, action, script, words=()):
         cmd = f"sudo -n {cmd}"
     argv = servers.ssh_argv(settings, server, cmd)
     try:
-        done = subprocess.run(argv, input=script, capture_output=True, timeout=INSTALL_TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
-        done = None
+        done = servers.run_ssh(argv, INSTALL_TIME_LIMIT, input=script)
+    except servers.SshNotStarted as failed:
+        _print_err(name, f"log {action}: {failed}: nothing was changed")
+        return 203
 
     if done is None or done.returncode == 255:
         if action == "on":
@@ -233,19 +233,17 @@ def _prove(settings, server, name):
     user = server["user"]
     prove_cmd = PROVE if user == "root" else f"sudo -n {PROVE}"
     argv = servers.ssh_argv(settings, server, prove_cmd)
+    done, why = None, "it did not answer"
     try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT, text=True,
-                              check=False)
-    except subprocess.TimeoutExpired:
-        done = None
+        done = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    except servers.SshNotStarted as failed:
+        why = str(failed)
 
     if done is not None and done.returncode == 0 and "@@kept@@" in done.stdout.splitlines():
         _print_out(name, "log on: a new ssh call came through our wrapper: our ssh setting is kept")
         return 0
 
-    if done is None or done.returncode == 255:
-        why = "it did not answer"
-    else:
+    if done is not None and done.returncode != 255:
         why = f"exit {done.returncode}: {_last_line(done.stderr)}"
     _print_err(name, f"log on: a new ssh call did not come through our wrapper ({why}): our ssh setting is taken "
                      "out again by itself within two minutes")

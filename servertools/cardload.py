@@ -12,7 +12,7 @@ from servertools.cardservices import (
     find_service_file,
     get_services_list,
     not_offered_why,
-    parse_service,
+    read_service_file,
 )
 from servertools.cardwindow import gives_way_to
 
@@ -106,9 +106,8 @@ def _stop_unusable_sandboxed(folder, job, unusable, loaded_record, used_names, c
         if not item.get("why", "").startswith("sandbox set "):
             continue
         try:
-            text = find_service_file(folder, name).read_text(encoding="utf-8")
-            service = parse_service(text, name)
-        except (CardError, OSError):
+            service = read_service_file(find_service_file(folder, name))
+        except CardError:
             continue
         run_stop(folder, job, service, name, clock)
         names.append(name)

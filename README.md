@@ -1655,7 +1655,8 @@ graphics card, a service of `card`'s.
   A `boot` that is a link is refused (248), and a program that runs as root is refused (247) where the folder of its log is another account's. A program whose log cannot be opened is not started: `journalctl -u server-boot-WHO.NAME` says why. A unit
   that a release before 25 December 2026 added still has root open its log: `status` says so, and `remove` and `add` mend it.
 - **`status`** is ok (exit 0) when the program runs and starts with the machine. `add`, `start` and `restart` look again after 3 seconds, so a program that ends at
-  once is said at once (250; it stays added).
+  once is said at once (250; it stays added). What `add` was given besides the account, the folder, the sandbox and the program is said as it is typed (`to add it again as it is, give it too: --env PYTHONUNBUFFERED=1
+  --stop-wait 10s`): look at it before a `remove`, as the unit is gone after it.
 - `add`, `stop`, `start`, `restart` and `remove` need root (`sudo` in front). `add` and `remove` are refused while the system disk is read-only
   (`server-setup read-only`), since they would be undone at the next start.
 - WHO and NAME are 1 to 40 of `a-z`, `0-9` and `-`, beginning with a letter or digit. `/data/work/WHO` must be there.
@@ -2473,6 +2474,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 
 ## Notes for users
 The notes of 6 to 21 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
+
+- 25 December 2026: **`server-boot --here status` says what else a program was added with** (`--env`, `--stop-wait`, `--log-group` and the conditions), as it is typed: whoever took a program away and added it again lost those without a word. Until this release is on a machine, look with `systemctl cat server-boot-WHO.NAME` before a `remove`.
+- 25 December 2026: **a service file that is no text, or that the disk cannot read, is named as one that cannot be used** (`card services`; 129 with `--check`), and the others are listed. **`server-setup log`** no longer ends in a fault of its own when what the server says is no text, or when ssh cannot be started (203: `nothing was changed`).
 
 - 25 December 2026: **`cleanroom`: open no private drive with an older release.** At each opening root wrote card's `card.conf` into a folder on the drive that is card's account's. A program that ran as that account in one session could leave a link there, and at the next opening root wrote through it into any file of the machine, and gave the file to that account. Now what lies there is taken away and the file is written new. With it: a pipe in the place of card's `lock` no longer holds `close` for ever, and a `card.conf` that cannot be used no longer keeps a drive open; a drive whose own folder `cleanroom` is not root's alone is refused; the two drives of a `backup` are out of reach of other accounts; `/data/work` in a session is mounted `nosuid,nodev`. And `card` itself refuses a link or a pipe in the place of its own files (120).
 

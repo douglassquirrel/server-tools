@@ -1,6 +1,7 @@
 """server-boot: one program of a project's kept running from the machine's start, as a systemd unit of ours: added, looked at, stopped, started, and taken
 away. On the machine itself. PLAN.md, Settled 155, says what it does; its groundwork is in serverbootbase.py, the program's log in serverbootlog.py."""
 import json
+import re
 import shlex
 import sys
 from collections import deque, namedtuple
@@ -43,6 +44,7 @@ from servertools.serverbootlog import IN_THE_LOG
 # What add is given: env is a list of "KEY=VALUE", stop_wait whole seconds, argv the program's whole path and its arguments.
 Program = namedtuple("Program", "who name user folder env stop_wait argv sandbox log_group only_if not_if", defaults=(None, None, None, None))
 
+STOP_WAIT = 30          # seconds that a program is given to end, where add is not told
 ESCAPES = {"\\": "\\\\", '"': '\\"', "%": "%%", "\n": "\\n", "\t": "\\t"}
 
 
@@ -59,6 +61,32 @@ def _quote(text, dollar=False):
         else:
             out.append(char)
     return '"' + "".join(out) + '"'
+
+
+def _unquoted(word):
+    """What _quote was given for this word of a unit's line, without its double quotes."""
+    names = {written[1]: char for char, written in ESCAPES.items() if written.startswith("\\")}
+
+    def plain(found):
+        mark = found.group(1)
+        if mark is None:
+            return "%"
+        return chr(int(mark[1:], 16)) if len(mark) == 3 else names[mark]
+    return re.sub(r'\\(x[0-9a-f]{2}|[\\"nt])|%%', plain, word)
+
+
+def _given_too(unit_text, meta):
+    """What add was given beside the account, the folder, the sandbox and the program, as it is typed: --env and --stop-wait stand in the unit's own lines only. "" if nothing."""
+    words = []
+    for line in unit_text.splitlines():
+        if line.startswith('Environment="') and not line.startswith(f'Environment="{serverbootlog.VARIABLE}='):
+            words += ["--env", _unquoted(line[len('Environment="'):-1])]
+        elif line.startswith("TimeoutStopSec=") and line != f"TimeoutStopSec={STOP_WAIT}":
+            words += ["--stop-wait", f"{line.partition('=')[2]}s"]
+    for key, flag in (("log_group", "--log-group"), ("only_if", "--only-if-exists"), ("not_if", "--not-if-exists")):
+        if meta.get(key):
+            words += [flag, meta[key]]
+    return shlex.join(words)
 
 
 def _unit_text(program, sset=None):
@@ -194,6 +222,9 @@ def status(who, name):
         _say("status", who, name, f"starts with the machine, as {meta['user']}, in {meta['folder']}: {shlex.join(meta['program'])}")
     else:
         _say("status", who, name, f"does NOT start with the machine (systemd says {fields.get('UnitFileState', '')}): remove it and add it again")
+    too = _given_too(_unit_path(who, name).read_text(encoding="utf-8"), meta)
+    if too:
+        _say("status", who, name, f"to add it again as it is, give it too: {too}")
     sandbox = meta.get("sandbox")
     if sandbox:
         _say("status", who, name, f"sandboxed by {sandbox}: it may write only in the memory disk {memory} and where its set allows")

@@ -3,7 +3,6 @@ started), read and judged. `log status` reads only. PLAN.md, "server-setup log (
 says what it does; `log on` and `log off` are serverlogchange's.
 """
 import re
-import subprocess
 import sys
 
 from servertools import serverplace, servers
@@ -167,11 +166,14 @@ def read_facts(settings, server, name):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
     try:
-        done = subprocess.run(argv, input=READ, capture_output=True, timeout=TIME_LIMIT, text=True, check=False)
-    except subprocess.TimeoutExpired:
+        done = servers.run_ssh(argv, TIME_LIMIT, input=READ)
+    except servers.SshNotStarted as failed:
+        print(f"server-setup: {name}: log: {failed}: nothing was read", file=sys.stderr)
+        return None, 203
+    if done is None:
         print(f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read.", file=sys.stderr)
         return None, 203
-    
+
     if done.returncode == 255:
         msg = (f"server-setup: {name} is not answering over ssh: it may be stopped, starting, or unreachable from "
                "here; nothing was read.")

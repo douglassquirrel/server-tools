@@ -299,7 +299,6 @@ def test_a_proof_past_its_time_limit_is_222(site, answers, dialog, capfd, monkey
 
 # what the server says may be no text, and ssh itself may not start: words, never a traceback, as the change may have been made
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("action, first", [("on", FRESH), ("off", COMPLETE)])
 def test_a_change_that_fails_in_words_that_are_no_text_says_them(site, answers, dialog, capfd, action, first):
     answers.call(1, first)
@@ -310,7 +309,6 @@ def test_a_change_that_fails_in_words_that_are_no_text_says_them(site, answers, 
                                       "see server-setup log status\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_proof_in_words_that_are_no_text_says_them(site, answers, dialog, capfd):
     answers.call(1, FRESH)
     answers.call(2)
@@ -339,14 +337,12 @@ def ssh_starts(monkeypatch):
 CANNOT = "ssh cannot be started (Resource temporarily unavailable)"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_read_whose_ssh_cannot_be_started_is_203(site, answers, dialog, capfd, ssh_starts):
     ssh_starts(0)
     assert run(site, "on") == 203
     assert capfd.readouterr() == ("", f"server-setup: gex: log: {CANNOT}: nothing was read\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("action, first", [("on", FRESH), ("off", COMPLETE)])
 def test_a_change_whose_ssh_cannot_be_started_is_203_and_was_not_made(site, answers, dialog, capfd, ssh_starts, action, first):
     answers.call(1, first)
@@ -355,7 +351,6 @@ def test_a_change_whose_ssh_cannot_be_started_is_203_and_was_not_made(site, answ
     assert capfd.readouterr().err == f"server-setup: gex: log {action}: {CANNOT}: nothing was changed\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_proof_whose_ssh_cannot_be_started_is_222(site, answers, dialog, capfd, ssh_starts):
     answers.call(1, FRESH)
     answers.call(2)

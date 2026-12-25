@@ -9,6 +9,7 @@ import configparser
 import os
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -30,6 +31,10 @@ class ServerError(Exception):
         super().__init__(message)
         self.message = message
         self.code = code
+
+
+class SshNotStarted(Exception):
+    """ssh itself could not be started, so the server was asked nothing: why, in words."""
 
 
 def read_settings(path, program):
@@ -287,6 +292,16 @@ def ssh_argv(settings, server, command):
             "-o", "ServerAliveCountMax=6", "-o", "ConnectTimeout=30",
             "-p", str(server["port"]), "-T", "--", f"{server['user']}@{server['address']}",
             command]
+
+
+def run_ssh(argv, limit, **given):
+    """The call that ssh_argv made, once it has ended, with what was said as text whatever bytes were in it; None if it ran past the limit (seconds). An SshNotStarted if ssh cannot be started."""
+    try:
+        return subprocess.run(argv, capture_output=True, timeout=limit, encoding="utf-8", errors="replace", check=False, **given)
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError as error:
+        raise SshNotStarted(f"ssh cannot be started ({error.strerror})") from None
 
 
 def remote(parts):
