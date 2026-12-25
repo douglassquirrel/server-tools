@@ -41,7 +41,6 @@ def queue_a_job(clock, folder):
 
 # M1: SHUTDOWN may have run though the notes do not say so
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_stop_calls_the_shutdown_off_when_it_may_have_run_unnoted(clock, folder, shutdown, stand_in_process, capsys):  # noqa: F811
     planned(clock, folder, stand_in_process)                          # the job has ended; a full disk kept what came after it out of the notes
     capsys.readouterr()
@@ -51,7 +50,6 @@ def test_cancel_stop_calls_the_shutdown_off_when_it_may_have_run_unnoted(clock, 
                                        "stays up.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_cancel_stop_calls_the_shutdown_off_after_one_that_failed(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):  # noqa: F811
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")                   # a script whose second line fails has asked for the stop in its first
     planned(clock, folder, stand_in_process)
@@ -69,7 +67,6 @@ def test_cancel_stop_while_the_plans_job_runs_calls_nothing_off(clock, folder, s
     assert calls(shutdown) == [] and capsys.readouterr().out == "card: the planned server stop after job 5 is cancelled.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("cancel", "why"), [(None, "card.conf has no SHUTDOWN_CANCEL"), ("SHUTDOWN_CANCEL=/no/such/program", "SHUTDOWN_CANCEL could not start"),
                                              ("SHUTDOWN_CANCEL=/usr/bin/false", "SHUTDOWN_CANCEL exit 1")])
 def test_a_plan_that_may_have_been_asked_is_cancelled_though_it_cannot_be_called_off(clock, folder, shutdown, stand_in_process, capsys, cancel, why):  # noqa: F811
@@ -84,7 +81,6 @@ def test_a_plan_that_may_have_been_asked_is_cancelled_though_it_cannot_be_called
     assert read_state(folder)["stop_after"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_helper_notes_the_stop_it_asked_for_though_a_job_has_come_since(clock, folder, shutdown, stand_in_process, monkeypatch):  # noqa: F811
     """Room is made on the disk, and somebody queues a job before the helper looks again: the notes must say as soon as they can that the server goes down."""
     planned(clock, folder, stand_in_process)
@@ -102,7 +98,6 @@ def test_the_helper_notes_the_stop_it_asked_for_though_a_job_has_come_since(cloc
     assert clock.time <= START + 110                                  # some seconds after there was room, not at the next minute
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_asked_on_a_full_disk_does_not_lapse(clock, folder, shutdown, stand_in_process, monkeypatch):  # noqa: F811
     planned(clock, folder, stand_in_process, "--within", "1h")
     known = cardstate.Folder(folder)
@@ -121,7 +116,6 @@ def test_a_stop_asked_on_a_full_disk_does_not_lapse(clock, folder, shutdown, sta
 DID_NOT_COME = "Server stop: asked of the server at 08:00Z on 15 January, after job 5 (lab), and it did not come: the server runs on."
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_did_not_come_in_an_hour_is_over_and_told(clock, folder, shutdown, stand_in_process, boot, capsys):  # noqa: F811
     asked(clock, folder, stand_in_process)
     clock.sleep(HOUR - 1)
@@ -132,7 +126,6 @@ def test_a_stop_that_did_not_come_in_an_hour_is_over_and_told(clock, folder, shu
     assert over["stop_after"] is None and (over["stop_over"]["how"], over["stop_over"]["ended"]) == ("did not come", START + HOUR)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_jobs_are_taken_again_once_a_stop_did_not_come(clock, folder, shutdown, stand_in_process, boot, capsys):  # noqa: F811
     asked(clock, folder, stand_in_process)
     clock.sleep(HOUR - 1)
@@ -142,7 +135,6 @@ def test_jobs_are_taken_again_once_a_stop_did_not_come(clock, folder, shutdown, 
     assert told(clock, folder, capsys) == [DID_NOT_COME] and calls(shutdown) == ["stop shutdown -h +10"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_came_is_not_told_as_one_that_did_not(clock, folder, shutdown, stand_in_process, boot, capsys):  # noqa: F811
     asked(clock, folder, stand_in_process)
     boot["id"] = "after the restart"
@@ -152,7 +144,6 @@ def test_a_stop_that_came_is_not_told_as_one_that_did_not(clock, folder, shutdow
 
 # M3: what outlasts the plan
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stop_after_names_a_hold_that_outlasts_the_plan(clock, folder, shutdown, stand_in_process, capsys):  # noqa: F811
     say = said_by_stop_after(clock, folder, stand_in_process, capsys, "--within", "1h")
     with_hold(folder, START + 5 * HOUR)
@@ -163,14 +154,12 @@ def test_stop_after_names_a_hold_that_outlasts_the_plan(clock, folder, shutdown,
                     "time: the server will not stop unless film ends it sooner.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_names_what_stands_too(clock, folder, shutdown, stand_in_process, capsys):  # noqa: F811
     say = said_by_stop_after(clock, folder, stand_in_process, capsys, "--dry-run")
     with_hold(folder, START + 5 * HOUR)
     assert say().splitlines()[1:] == ["card: It waits for the end of hold 1 (film, until 13:00Z) too."]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_holds_and_a_reservation_that_outlast_the_plan_are_all_named(clock, folder, shutdown, stand_in_process, capsys):  # noqa: F811
     say = said_by_stop_after(clock, folder, stand_in_process, capsys, "--within", "1h")
     with_hold(folder, START + 5 * HOUR)
@@ -185,7 +174,6 @@ def test_two_holds_and_a_reservation_that_outlast_the_plan_are_all_named(clock, 
 
 # I4: card is itself being ended, by a restart perhaps
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_is_being_ended_asks_for_no_stop(clock, folder, shutdown, stand_in_process, monkeypatch):  # noqa: F811
     planned(clock, folder, stand_in_process)
     monkeypatch.setitem(cardbase.STOPPED, "signal", signal.SIGTERM)
@@ -194,7 +182,6 @@ def test_a_card_that_is_being_ended_asks_for_no_stop(clock, folder, shutdown, st
     assert calls(shutdown) == [] and read_state(folder)["stop_after"]["shutdown_at"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_helper_ends_soon_after_a_signal_and_asks_for_nothing(clock, folder, shutdown, stand_in_process):  # noqa: F811
     planned(clock, folder, stand_in_process)
     clock.at(20, lambda: cardbase.on_signal(signal.SIGTERM, None))
@@ -204,7 +191,6 @@ def test_the_helper_ends_soon_after_a_signal_and_asks_for_nothing(clock, folder,
 
 # A full disk, for whoever types
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_full_disk_is_said_in_words(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):  # noqa: F811
     asked(clock, folder, stand_in_process)
     capsys.readouterr()

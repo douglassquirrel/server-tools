@@ -21,6 +21,7 @@ from servertools.cardbase import (
     is_alive,
     parse_conf,
     say,
+    stop_signal,
 )
 from servertools.cardgiveway import kept_back, note_end
 from servertools.cardhold import standing
@@ -216,21 +217,36 @@ class Folder:
                 ) from None
             fcntl.flock(lock_file, fcntl.LOCK_EX)
             state = self.load()
+            self._note_stop_asked(state)
             clear_gone(state, now)
             clear_unbooted(state, now)
             expire_reservation(state, now)
             settle_plan(state, now)
             yield state
             check_stop(self, state, now)
-            uses = state.pop("_uses", [])
-            forgotten = state.pop("_forgotten", [])
-            self._write_state(state)
-            if uses:
-                with open(open_plain(self.path / "usage.log", APPEND), "a", encoding="utf-8") as log:
-                    log.write("".join(json.dumps(use) + "\n" for use in uses))
-            for number in forgotten:
-                with contextlib.suppress(FileNotFoundError):
-                    self.output_path(number).unlink()
+            try:
+                self._keep(state)
+            except OSError as error:             # a full disk, say
+                raise CardError(f"card: the queue in {self.path} cannot be written ({error.strerror}): what this command did may not be noted: make room on that disk, then run it again") from None
+
+    def _keep(self, state):
+        """Write the state, and what goes with it: the log of use, and the outputs that are kept no longer."""
+        uses = state.pop("_uses", [])
+        forgotten = state.pop("_forgotten", [])
+        self._write_state(state)
+        if uses:
+            with open(open_plain(self.path / "usage.log", APPEND), "a", encoding="utf-8") as log:
+                log.write("".join(json.dumps(use) + "\n" for use in uses))
+        for number in forgotten:
+            with contextlib.suppress(FileNotFoundError):
+                self.output_path(number).unlink()
+
+    def _note_stop_asked(self, state):
+        """The stop that this process asked for and could not write down (a full disk): in the state again before anything is judged by it. Asked twice, each `shutdown -h +10` would put the one before it off."""
+        plan = state.get("stop_after")
+        if plan and plan["shutdown_at"] is None and self.stop_asked and self.stop_asked[0] == (plan["job"], plan["given"]):
+            plan["shutdown_at"] = self.stop_asked[1]
+            plan.pop("failed", None)
 
     def _write_state(self, state):
         """Write the new state to state.json atomically."""
@@ -260,7 +276,8 @@ class Folder:
         return os.fdopen(handle, "ab", buffering=0)
 
 
-CANCELLED, LAPSED, RESTARTED, FAILED = "cancelled", "lapsed", "restarted", "failed: "      # how a planned server stop was over; FAILED with why after it
+CANCELLED, LAPSED, RESTARTED, NOT_COME, FAILED = "cancelled", "lapsed", "restarted", "did not come", "failed: "      # how a planned server stop was over; FAILED with why after it
+COMES_WITHIN = 3600          # seconds after SHUTDOWN ran: a machine that is still up then was not stopped
 
 
 def end_plan(state, now, how):
@@ -283,13 +300,16 @@ def before_this_boot(plan, now):
 
 
 def settle_plan(state, now):
-    """End a plan that is over by itself: made before the machine last started, or past its time."""
+    """End a plan that is over by itself: made before the machine last started, past its time, or asked for and not come: somebody called the shutdown off by hand, say, and the server takes jobs again."""
     plan = state.get("stop_after")
     if not plan:
         return
     if before_this_boot(plan, now):
         end_plan(state, now, RESTARTED)
-    elif plan["shutdown_at"] is None and now >= plan["until"]:
+    elif plan["shutdown_at"] is not None:
+        if now >= plan["shutdown_at"] + COMES_WITHIN:
+            end_plan(state, plan["shutdown_at"] + COMES_WITHIN, NOT_COME)
+    elif now >= plan["until"]:
         end_plan(state, plan["until"], FAILED + plan["failed"]["why"] if plan.get("failed") else LAPSED)
 
 
@@ -310,21 +330,16 @@ def _ask_for_the_stop(folder):
 
 def check_stop(folder, state, now):
     """At every change to card's state: run SHUTDOWN if a planned stop is due. One that fails stays planned, and is tried again at the next change, or by the plan's helper a minute later. One that worked is remembered by this
-    process as well: where the state could not be written (a full disk) it would be asked again, and each `shutdown -h +10` puts the one before it off."""
-    if not stop_is_due(state, now):
+    process as well (_note_stop_asked). A card that is being ended itself asks for nothing: a restart of the machine may be what ends it, and the helper asks within a minute if the machine stays up."""
+    if not stop_is_due(state, now) or stop_signal():
         return
     plan = state["stop_after"]
-    this = (plan["job"], plan["given"])
-    if folder.stop_asked and folder.stop_asked[0] == this:
-        plan["shutdown_at"] = folder.stop_asked[1]
-        plan.pop("failed", None)
-        return
     why, lines = _ask_for_the_stop(folder)
     if why:
         plan["failed"] = {"at": now, "why": why}
         say(f"the planned server stop after job {plan['job']} failed: {why}. The server is still running; it is tried again until {clock_time(plan['until'])}.")
         return
-    folder.stop_asked = (this, now)
+    folder.stop_asked = ((plan["job"], plan["given"]), now)
     plan["shutdown_at"] = now
     plan.pop("failed", None)
     say(f"the server is being stopped, as planned after job {plan['job']}: {' '.join(lines) or 'SHUTDOWN ran'}")

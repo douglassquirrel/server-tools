@@ -471,16 +471,21 @@ meanwhile keeps the card busy, so nobody's work is cut off. `card` looks at ever
 state, and, while the stop is planned, once a minute by itself (a small helper that `stop-after` starts, so that the stop comes
 too when a reservation runs out and nobody uses `card` any more; `status` says if it is gone), and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
 +10` gives ten minutes). The plan lapses after `--within` (default 12h, at most 24h). One plan at a
-time; JOB must be waiting or running. `cancel-stop` ends the plan, and if `SHUTDOWN` has already
-run, calls it off with `SHUTDOWN_CANCEL`; if that fails (126) the plan stays, as the server may still stop. `status` shows the plan.
+time; JOB must be waiting or running. Where a hold or a reservation stands, `stop-after`, its `--dry-run` and `status` name it, and say so if it ends after the plan's time, as the stop will not come then: `card: It waits for the end of hold 1
+(film, until 13:00Z) too. Hold 1 ends after this plan's time: the server will not stop unless film ends it sooner.` `status` shows the plan.
+
+`cancel-stop` ends the plan, and if `SHUTDOWN` has already run, calls it off with `SHUTDOWN_CANCEL`; if that fails (126) the plan stays, as the server may still stop. Where `SHUTDOWN` *may* have run (it failed, or the plan's job is over), it
+runs `SHUTDOWN_CANCEL` too, and the plan is gone in any case; if it could not be called off, it says so: make sure with `shutdown -c`.
 
 **A stop that did not come is told, not forgotten,** as a rented server costs money while it runs:
 
 - **`SHUTDOWN` failed:** the plan stays, and it is tried again each minute until the plan's time: `Server stop: FAILED at 23:01Z (SHUTDOWN exit 1), after job 5 (lab): the server is still running. It is tried again until 06:43Z.`
 - **The plan's time passed:** `Server stop: LAPSED at ...`, or `Server stop: FAILED (...): given up at ...`, `and the server runs on.`
 - **The machine was started again:** a plan of before does not stop the server under whoever uses it now: `Server stop: OVER, ...: the machine has started again since, so it will not come.`
+- **`SHUTDOWN` ran, and an hour later the machine is still up** (somebody typed `shutdown -c`, say): `Server stop: asked of the server at 18:43Z on 25 December, after job 1 (lab), and it did not come: the server runs on.` Jobs are taken again. So
+  the delay in `SHUTDOWN` must be shorter than an hour.
 
-`status` says the last two until the next `stop-after` or `cancel-stop`. With `--json` the plan is `stop_after` (with `failed`: `at` and `why`, once it has failed), and one that is over is `stop_over`, with `how` (`lapsed`, `restarted`, or `failed: ...`) and `ended`; both are null
+`status` says the last three until the next `stop-after` or `cancel-stop`. With `--json` the plan is `stop_after` (with `failed`: `at` and `why`, once it has failed), and one that is over is `stop_over`, with `how` (`lapsed`, `restarted`, `did not come`, or `failed: ...`) and `ended`; both are null
 if there is nothing to tell.
 
 **Once `SHUTDOWN` has run,** `run` refuses new jobs (121), as they would be cut off some minutes later, and `reserve` and `hold` say `the server is being stopped, asked at ...: card cancel-stop calls it off`.
@@ -517,7 +522,7 @@ Once job 1 has ended, `status` says `Server stop: asked of the server at 18:43Z,
 
 ```
 $ ./card cancel-stop
-card: the planned server stop after job 1 is cancelled; the server's shutdown was called off (SHUTDOWN_CANCEL ran).
+card: the planned server stop after job 1 is cancelled, and SHUTDOWN_CANCEL ran, as the server had been asked to stop: look that it stays up.
 ```
 
 ### card services
@@ -2501,6 +2506,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 The notes of 6 to 22 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
 - 25 December 2026: **safety: when root uses `card`, `SHUTDOWN` and `SHUTDOWN_CANCEL` run as the account that `card.conf` is of,** no longer as root: before, whoever could write that file could have root run anything, at the planned stop. **To do before the next `stop-after` on a server whose `card.conf` is an account's:** let that account stop the server (`SHUTDOWN=sudo -n shutdown -h +10` and a sudo rule: see "card stop-after and cancel-stop"), or the stop fails, which `status` says, and the server runs on. Until this release is on a server where an account may write `card.conf`, use neither `stop-after` nor `cancel-stop` as root there. Both commands now have a minute to end.
+- 25 December 2026: **the planned stop once more:** a stop that was asked for and has not come in an hour is over, `status` says so, and `run` takes jobs again (before, it refused everybody without end, while the server was paid for); `stop-after` says at once when a hold or a reservation outlasts the plan; `cancel-stop` calls the shutdown off also where it only may have been asked for. **Cancel a planned stop before you install this release, and plan it again after:** a card that is running keeps the old rules to its end.
 - 25 December 2026: **`server-setup update` no longer takes a read that failed on the server for "nothing to update"** (it ended with 0): it says that the read failed, and ends with 220. **Every verb of `server-setup`** says so in words when ssh cannot be started, or when the server's answer is no text; before, both ended in a fault of its own. Where something was changed before, the message says what (`update`: put the hold back, and run it again).
 - 25 December 2026: **a planned server stop that fails, lapses or meets a restart is told, and not forgotten.** Before, a `SHUTDOWN` that failed once ended the plan with nobody told, and the rented server ran on; a full disk ended the helper for good; and a plan from before a restart could stop the server under whoever used it next. Now it is tried again until the plan's time, and `card status` says what became of it (`stop_over` in `--json` is new; `stop_after` may have `failed`). **Once the stop is asked for, `card run` refuses (121).** `cancel-stop` keeps the plan if `SHUTDOWN_CANCEL` fails. `vmiao-server stop-after` no longer says "nothing is planned" when the answer was lost.
 - 25 December 2026: **`server-boot --here status` says what else a program was added with** (`--env`, `--stop-wait`, `--log-group` and the conditions), as it is typed: whoever took a program away and added it again lost those without a word. Until this release is on a machine, look with `systemctl cat server-boot-WHO.NAME` before a `remove`.

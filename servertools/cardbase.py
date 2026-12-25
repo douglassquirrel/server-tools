@@ -180,7 +180,13 @@ def clock_time(moment):
     return time.strftime("%H:%MZ", time.gmtime(moment))
 
 
-STOPPED = {"signal": None}
+def day_time(moment):
+    """A moment with its day, for words that may be read days later: 07:59Z on 25 December."""
+    at = time.gmtime(moment)
+    return f"{clock_time(moment)} on {at.tm_mday} {time.strftime('%B', at)}"
+
+
+STOPPED ={"signal": None}
 SIGNALS = (signal.SIGINT, signal.SIGTERM)
 # Where the job's output is kept while card run runs it, and card's own outputs found gone (Settled 37).
 KEPT = {"file": None, "lock": threading.Lock()}

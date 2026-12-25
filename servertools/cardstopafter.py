@@ -9,15 +9,20 @@ from servertools import cardstate
 from servertools.cardbase import (
     CardError,
     clock_time,
-    format_name_list,
+    day_time,
+    say,
     stop_signal,
 )
+from servertools.cardhold import standing
 from servertools.cardload import running_user, user_runtime_dir
 from servertools.cardstate import (
     CANCELLED,
+    COMES_WITHIN,
     FAILED,
     LAPSED,
+    NOT_COME,
     Folder,
+    active_reservation,
     end_of,
     end_plan,
     label,
@@ -27,9 +32,11 @@ from servertools.cardstate import (
     stop_is_due,
 )
 from servertools.cardstopcommand import run_stop_command, runs_as
+from servertools.cardstopwaits import waits_for
 
 CARD = Path(__file__).resolve().parents[1] / "card"
 LOOK_EVERY = 60          # seconds
+SOON = 5                 # seconds
 REFUSED_WITHIN = 2       # seconds in which systemd-run has ended if it may not make a scope
 
 
@@ -71,12 +78,15 @@ def start_helper(path, until, every=LOOK_EVERY):
 
 
 def command_look_for_stop(folder, args, clock):
-    """card look-for-stop: the helper itself. It reads, and changes card's state only when the stop is due: every change looks whether it is, so an empty one does. A fault that passes, a full disk say, does not end it."""
-    while clock.now() <= args.until and not stop_signal():
-        clock.sleep(args.every)
+    """card look-for-stop: the helper itself. It reads, and changes card's state only when the stop is due: every change looks whether it is, so an empty one does. A fault that passes, a full disk say, does not end it.
+    A stop that it asked for and could not write down it writes as soon as it can: until then nobody else knows that the server goes down."""
+    while clock.now() <= (folder.stop_asked[1] + COMES_WITHIN if folder.stop_asked else args.until):
+        _wait(clock, SOON if folder.stop_asked else args.every)
+        if stop_signal():
+            break
         try:
             state = looking(folder, clock.now())
-            if _is_mine(state) and stop_is_due(state, clock.now()):
+            if folder.stop_asked or (_is_mine(state) and stop_is_due(state, clock.now())):
                 with folder.changing(clock.now()) as state:
                     pass
         except (CardError, OSError):     # it cannot be read or written just now: at the next look, perhaps
@@ -84,6 +94,13 @@ def command_look_for_stop(folder, args, clock):
         if not _is_mine(state):
             break
     return 0
+
+
+def _wait(clock, seconds):
+    """Wait, in short sleeps: Python sleeps on after a signal, and a restart of the machine would wait for this helper."""
+    until = clock.now() + seconds
+    while clock.now() < until and not stop_signal():
+        clock.sleep(min(SOON, until - clock.now()))
 
 
 def _is_mine(state):
@@ -115,20 +132,27 @@ def command_stop_after(folder, args, clock):
     now = clock.now()
     until = now + args.within
     if args.dry_run:
-        job = planned_job(looking(folder, now), args.job)
+        state = looking(folder, now)
+        job, more = planned_job(state, args.job), _what_stands(state, now, until) + account
         print(f"card: would stop the server after {label(job)} ends and the card is empty, until "
-              f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}{account}")
+              f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}{more}")
         return 0
     with folder.changing(now) as state:
-        job = planned_job(state, args.job)
+        job, more = planned_job(state, args.job), _what_stands(state, now, until) + account
         try:
             helper = start_helper(folder.path, until)
         except OSError as error:
             raise CardError(f"card: the helper that looks for the stop could not be started ({error.strerror}): no stop is planned", 126) from None
         state["stop_after"] = {"job": args.job, "who": args.who, "given": now, "until": until, "shutdown_at": None, "looker": helper, "boot": cardstate.boot_id()}
         state["stop_over"] = None        # what status told of the plan before
-    print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.{account}")
+    print(f"card: the server will stop after {label(job)} ends and the card is empty, until {clock_time(until)}.{more}")
     return 0
+
+
+def _what_stands(state, now, until):
+    """A line about what the stop waits for besides the jobs, "" if there is nothing."""
+    words = waits_for(until, standing(state, now), active_reservation(state, now), state["reserve_queue"])
+    return f"\ncard:{words}" if words else ""
 
 
 def _whom_it_runs_as(folder):
@@ -144,7 +168,9 @@ def _whom_it_runs_as(folder):
 
 
 def command_cancel_stop(folder, args, clock):
-    """card cancel-stop: end the planned server stop; if SHUTDOWN has already run, call it off, and only then forget the plan. What status tells of a stop that is over goes too."""
+    """card cancel-stop: end the planned server stop; if SHUTDOWN has already run, call it off, and only then forget the plan. Where it may have run (it failed half way, or a full disk kept it out of the notes) it is called off too,
+    but the plan goes in any case: it would bring the stop that nobody wants. What status tells of a stop that is over goes too."""
+    asked, left = "", None
     with folder.changing(clock.now()) as state:
         plan = state.get("stop_after")
         if plan and args.who and plan["who"] != args.who:
@@ -152,17 +178,23 @@ def command_cancel_stop(folder, args, clock):
                             "cancelled.", 121)
         if plan and plan["shutdown_at"] is not None:
             _call_off(folder)            # an error leaves the state as it was
+            asked = "had been"
+        elif plan and (plan.get("failed") or all(job["id"] != plan["job"] for job in state["jobs"])):
+            left, _lines = run_stop_command(folder, "SHUTDOWN_CANCEL")
+            asked = "" if left else "may have been"
         if plan:
             end_plan(state, clock.now(), CANCELLED)
         elif not args.who or (state.get("stop_over") or {}).get("who") == args.who:
             state["stop_over"] = None
     if not plan:
         print("card: no server stop is planned.")
-    elif plan["shutdown_at"] is None:
-        print(f"card: the planned server stop after job {plan['job']} is cancelled.")
+    elif asked:
+        print(f"card: the planned server stop after job {plan['job']} is cancelled, and SHUTDOWN_CANCEL ran, as the server {asked} asked to stop: look that it stays up.")
     else:
-        print(f"card: the planned server stop after job {plan['job']} is cancelled; the server's shutdown was called "
-              "off (SHUTDOWN_CANCEL ran).")
+        print(f"card: the planned server stop after job {plan['job']} is cancelled.")
+    if left:
+        say(f"the server may have been asked to stop already, and that is not called off ({left if left.startswith('card.conf') else f'SHUTDOWN_CANCEL {left}'}): make sure on the server with "
+            "shutdown -c")
     return 0
 
 
@@ -178,8 +210,8 @@ def _call_off(folder):
                         "then card cancel-stop again", 126)
 
 
-def plan_line(plan, holds=()):
-    """status's line about a planned server stop, with the holds that stand: they keep the server up."""
+def plan_line(plan, waits=""):
+    """status's line about a planned server stop, with the words about what it waits for besides the jobs (waits_for)."""
     if plan["shutdown_at"] is not None:
         return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."
     helped = plan.get("looker") and still_here({"pid": plan["looker"], "boot": plan.get("boot")})
@@ -188,8 +220,6 @@ def plan_line(plan, holds=()):
         again = f"It is tried again until {clock_time(plan['until'])}." if helped else (
             "Its helper is gone, so it is tried again only when somebody uses card: card cancel-stop, then plan it again.")
         return f"Server stop: FAILED at {clock_time(failed['at'])} ({failed['why']}), after job {plan['job']} ({plan['who']}): the server is still running. {again}"
-    named = [f"hold {hold['id']} ({hold['who']}, until {clock_time(hold['until'])})" for hold in holds]
-    waits = f" It waits for the end of {format_name_list(named)} too." if named else ""
     gone = "" if helped else " Its helper is gone, so it comes only when somebody uses card after that: card cancel-stop, then plan it again."
     return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
             f"{clock_time(plan['until'])} ({plan['who']}).{waits}{gone}")
@@ -199,10 +229,11 @@ def over_line(over):
     """status's line about a planned server stop that is over, though nobody called it off: the rented server may run on, and cost money."""
     after = f"after job {over['job']} ({over['who']})"
     if over["how"].startswith(FAILED):
-        return (f"Server stop: FAILED ({over['failed']['why']}, last tried at {clock_time(over['failed']['at'])}), {after}: given up at {clock_time(over['ended'])}, "
+        return (f"Server stop: FAILED ({over['failed']['why']}, last tried at {clock_time(over['failed']['at'])}), {after}: given up at {day_time(over['ended'])}, "
                 "and the server runs on.")
     if over["how"] == LAPSED:
-        return f"Server stop: LAPSED at {clock_time(over['ended'])}, planned {after}: it did not come in its time, and the server runs on."
+        return f"Server stop: LAPSED at {day_time(over['ended'])}, planned {after}: it did not come in its time, and the server runs on."
     if over["shutdown_at"] is not None:
-        return f"Server stop: asked of the server at {clock_time(over['shutdown_at'])}, {after}; the machine has started again since."
+        end = ", and it did not come: the server runs on." if over["how"] == NOT_COME else "; the machine has started again since."
+        return f"Server stop: asked of the server at {day_time(over['shutdown_at'])}, {after}{end}"
     return f"Server stop: OVER, planned {after}: the machine has started again since, so it will not come. Plan it again if it is still wanted."
