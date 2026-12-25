@@ -2,14 +2,13 @@
 import contextlib
 import importlib
 import io
-import os
 import signal
 import threading
 
 import pytest
 
 from servertools import cleanroomquiet
-from servertools.stops import holding_stops, stopping_once
+from servertools.stops import STOPS
 
 LINE = ("cleanroom: this has taken over a minute: the drive may not be answering. I go on waiting. If nothing comes for some minutes, switch the machine off and on again: "
         "nothing of the session stays on it, and c07 opens again as before\n")
@@ -84,13 +83,11 @@ def test_the_minute_is_a_minute():
     assert importlib.import_module("servertools.cleanroomquiet").LIMIT == 60
 
 
-def test_a_stop_that_is_held_during_a_step_is_not_taken_by_the_watching_thread():
-    """The kernel gives a signal to any thread that does not hold it: Python would then raise it in the middle of the step, and a mount would be cut off half way."""
-    whole = []
-    with stopping_once(), pytest.raises(KeyboardInterrupt), cleanroomquiet.Quiet("c07"):
-        with holding_stops():
-            os.kill(os.getpid(), signal.SIGINT)
-            for _ in range(200_000):
-                pass
-            whole.append(True)
-    assert whole == [True]
+def test_the_watching_thread_holds_every_stop_so_that_none_is_heard_in_the_middle_of_a_step(monkeypatch):
+    """Linux gives a signal to any thread that does not hold it. Python would then raise it in the middle of a step whose own thread holds it, and a mount would be cut off half way."""
+    held = []
+    monkeypatch.setattr(cleanroomquiet.Quiet, "_watch", lambda _self: held.extend(signal.pthread_sigmask(signal.SIG_BLOCK, [])))
+    with cleanroomquiet.Quiet("c07"):
+        pass
+    assert set(STOPS) <= set(held)
+    assert not set(STOPS) & set(signal.pthread_sigmask(signal.SIG_BLOCK, []))
