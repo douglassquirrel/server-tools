@@ -246,6 +246,13 @@ def get_services_list(folder):
     return usable, unusable, None
 
 
+def loaded_and_faulty(record, usable, unusable):
+    """The services on card's record of what is loaded that card cannot stop, as their files have a fault or are gone: in words, a sentence each."""
+    why = {entry["name"]: f"its service file cannot be used ({entry['why']})" for entry in unusable}
+    known = {service["name"] for service in usable}
+    return [f"card has {name} loaded, and cannot stop it: {why.get(name, f'there is no {name}.conf')}" for name in sorted(record) if name not in known]
+
+
 def resolve_services_folder(services_dir_str, base_path):
     """Resolve the SERVICES path relative to card's folder if needed."""
     services_dir = Path(services_dir_str)

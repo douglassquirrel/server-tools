@@ -129,6 +129,31 @@ def open_now(machine):
     return None
 
 
+def only_unlocked(machine):
+    """The codes of the private drives that are unlocked and mounted nowhere: a program that was stopped half way leaves one so."""
+    mounted = {device for device, _, _, _ in machine.mounts}
+    try:
+        names = sorted(os.listdir(at("/dev/mapper")))
+    except OSError:
+        return []
+    return [name for name in names if CODE.fullmatch(name) and f"/dev/mapper/{name}" not in mounted]
+
+
+def all_open(machine):
+    """Every private drive that is open, as (code, place), the place None for one that is only unlocked."""
+    mounted = {}
+    for device, place, _, _ in machine.mounts:
+        code = device.rpartition("/")[2]
+        if device.startswith("/dev/mapper/") and CODE.fullmatch(code):
+            mounted.setdefault(code, place)
+    return [*mounted.items(), *((code, None) for code in only_unlocked(machine))]
+
+
+def open_in_words(drives):
+    """These drives, in words: 'c07 is open at /mnt/client/c07'."""
+    return "; ".join(f"{code} is open at {place}" if place else f"{code} is unlocked, though it is mounted nowhere" for code, place in drives)
+
+
 def opened_before():
     """The code of the drive opened last since the start; None if none was."""
     try:

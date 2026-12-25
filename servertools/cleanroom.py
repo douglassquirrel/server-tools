@@ -60,12 +60,17 @@ def _code(text):
     return text
 
 
+def _none_open(machine):
+    """A Failed that names each private drive that is open, or only unlocked."""
+    drives = cleanroomchecks.all_open(machine)
+    if drives:
+        raise Failed(f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: sudo cleanroom close")
+
+
 def _look(args, settings):
     """Look whether the drive may be opened, and say all that was looked at; whether it may."""
     machine = Machine()
-    now = cleanroomchecks.open_now(machine)
-    if now:
-        raise Failed(f"{now[0]} is open at {now[1]}: close it first: sudo cleanroom close")
+    _none_open(machine)
     checks = cleanroomchecks.look(args.code, settings, machine, args.network_open, args.pages_stopped)
     words, well = serverreport.total(f"open {args.code}", checks)
     for line in (*map(serverreport.line, checks), words):
@@ -113,9 +118,7 @@ def do_backup(args):
         raise Failed(f"the main drive and its backup must be two drives: {args.main} was given twice")
     settings = cleanroomchecks.read_settings()
     machine = Machine()
-    now = cleanroomchecks.open_now(machine)
-    if now:
-        raise Failed(f"{now[0]} is open at {now[1]}: close it first: sudo cleanroom close")
+    _none_open(machine)
     checks = cleanroomchecks.look_for_backup(args.main, args.backup, machine, args.network_open, settings)
     words, well = serverreport.total(f"backup {args.main} {args.backup}", checks)
     for line in (*map(serverreport.line, checks), words):
@@ -132,7 +135,12 @@ def do_backup(args):
 def do_status(_args):
     """Say which private drive is open; the exit code."""
     machine, before = Machine(), cleanroomchecks.opened_before()
-    now = cleanroomchecks.open_now(machine)
+    drives = cleanroomchecks.all_open(machine)
+    if len(drives) > 1:
+        return fail(f"{cleanroomchecks.open_in_words(drives)}: that is no session, but what a backup leaves that was cut off: do not unplug them: run sudo ./cleanroom close", 3)
+    if drives and drives[0][1] is None:
+        return fail(f"{cleanroomchecks.open_in_words(drives)}: do not unplug it: run sudo ./cleanroom close", 3)
+    now = drives[0] if drives else None
     if now and cleanroomchecks.WORK in machine.writable:
         return fail(f"{now[0]} is at {now[1]}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run sudo ./cleanroom close, and restart", 3)
     if now:

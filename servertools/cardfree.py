@@ -10,7 +10,7 @@ from servertools.cardbase import (
 )
 from servertools.cardload import _read_memory, is_loaded, stop_service
 from servertools.cardreserve import command_reserve
-from servertools.cardservices import get_services_list
+from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import active_reservation, looking
 
 
@@ -24,13 +24,17 @@ def command_free(folder, args, clock):
     state = looking(folder, clock.now())
     _refuse_if_busy(state, clock)
 
-    services = _loaded_services(folder, state)
+    services, faulty = _loaded_services(folder, state)
     names = [name for name, _ in services]
 
     if args.dry_run:
+        if faulty:
+            if names:
+                _say_dry_run(argparse.Namespace(reserve=None), folder, names)
+            raise CardError(f"card: {'; '.join(faulty)}: the card would not be free", 130)
         return _say_dry_run(args, folder, names)
 
-    if not names:
+    if not names and not faulty:
         print("card: nothing is loaded: the card is free.")
         return _reserve_after(args, folder, clock) if args.reserve else 0
 
@@ -39,6 +43,8 @@ def command_free(folder, args, clock):
     used_after = _say_memory(folder, "after")
 
     _check_outcome(folder, failures, used_after)
+    if faulty:
+        raise CardError(f"card: {'; '.join(faulty)}: the card is not free{f', though card stopped {format_name_list(names)}' if names else ''}", 130)
 
     print(f"card: the card is free: stopped {format_name_list(names)}.")
     return _reserve_after(args, folder, clock) if args.reserve else 0
@@ -110,8 +116,8 @@ def _say_dry_run(args, folder, names):
 
 
 def _loaded_services(folder, state):
-    """Return sorted list of (name, service) for loaded usable services."""
-    usable, _, error = get_services_list(folder)
+    """Return (sorted list of (name, service) for loaded usable services, what is loaded and cannot be stopped, in words)."""
+    usable, unusable, error = get_services_list(folder)
     if error:
         raise CardError(error.message, 130)
     record = state.get("loaded", {})
@@ -120,7 +126,7 @@ def _loaded_services(folder, state):
         name = service["name"]
         if is_loaded(name, record, service):
             found.append((name, service))
-    return found
+    return found, loaded_and_faulty(record, usable, unusable)
 
 
 def _refuse_if_busy(state, clock):

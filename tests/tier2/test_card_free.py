@@ -307,7 +307,6 @@ def test_who_alone_without_reserve_is_refused(clock, folder, services, marks, ca
 
 # On card's record of what is loaded, but its file has a fault since, or is gone (gardener's Request 54): card cannot stop it, so the card is not said to be free
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("fault", ["NONSENSE\n", None])
 def test_a_loaded_service_whose_file_cannot_be_used_is_named_and_the_card_is_not_said_to_be_free(clock, folder, services, marks, capsys, fault):
     load(folder, marks, "alpha", "beta")

@@ -83,7 +83,6 @@ def test_with_no_drive_open_there_is_nothing_to_do(box, capfd):  # noqa: F811
     assert close(capfd) == (["no private drive is open: nothing to do"], "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_is_unlocked_but_not_mounted_is_locked(box, capfd):  # noqa: F811
     box.write("dev/mapper/c07", "")
     lines, _ = close(capfd, left=1)
@@ -298,7 +297,6 @@ def test_a_services_folder_that_cannot_be_listed_does_not_keep_the_drive_open(pr
 
 # No drive is left open unsaid (gardener's Request 54)
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 COPIES = "/mnt/cleanroom-backup"
 
 
@@ -313,7 +311,6 @@ def cut_off(private):
     return private
 
 
-@WAITING
 def test_after_a_cut_off_backup_one_close_locks_both_and_only_then_says_unplug(cut_off, capfd):
     lines, err = close(capfd)
     assert err == "" and not list(cut_off.root.glob("dev/mapper/*")) and [call for call in calls(cut_off) if "cryptsetup close" in call] == ["cryptsetup close c07", "cryptsetup close c08"]
@@ -322,7 +319,6 @@ def test_after_a_cut_off_backup_one_close_locks_both_and_only_then_says_unplug(c
     assert lines[-1].startswith("c07 and c08 are closed") and "leak check: nothing was written to the machine's own disks while c07 and c08 were open" in lines
 
 
-@WAITING
 def test_the_second_that_cannot_be_locked_is_named_and_nothing_may_be_unplugged(cut_off, capfd):
     (cut_off.folder / "fails-once").write_text("cryptsetup close c08", encoding="utf-8")
     lines, err = close(capfd, left=4)
@@ -330,14 +326,12 @@ def test_the_second_that_cannot_be_locked_is_named_and_nothing_may_be_unplugged(
     assert not any("you can unplug" in line for line in lines)
 
 
-@WAITING
 def test_one_that_is_mounted_and_another_that_is_only_unlocked_are_both_closed(private, capfd):
     private.write("dev/mapper/c08", "")
     lines, _ = close(capfd)
     assert not list(private.root.glob("dev/mapper/*")) and lines[-1].startswith("c07 and c08 are closed and locked: you can unplug them.")
 
 
-@WAITING
 def test_closed_again_after_a_failed_lock_the_leak_check_is_made(private, capfd):
     private.write("data/work/stray.txt", "x")
     os.utime(private.root / "run/miao/opened", (5, 5))
@@ -347,7 +341,6 @@ def test_closed_again_after_a_failed_lock_the_leak_check_is_made(private, capfd)
     assert "leak check: NOT OK: written to the machine's own disks while c07 was open:" in lines and lines[-1] == CLOSED[-1]
 
 
-@WAITING
 def test_with_no_mark_of_when_it_was_opened_the_leak_check_is_said_not_to_be_made(private, capfd):
     (private.root / "run/miao/opened").unlink()
     lines, _ = close(capfd, left=1)
@@ -364,14 +357,12 @@ def with_a_faulty_service(box):  # noqa: F811
     box.write(STATE, json.dumps({"next": 9, "jobs": [], "reservation": None, "ended": [], "loaded": {"broken": {"since": 1, "job": None}}}))
 
 
-@WAITING
 def test_close_names_it_and_goes_on(private, capfd):
     with_a_faulty_service(private)
     lines, _ = close(capfd)
     assert any(line.startswith("card has broken loaded, and cannot stop it: its service file cannot be used (") for line in lines) and lines[-1] == CLOSED[-1]
 
 
-@WAITING
 def test_open_refuses_it_and_puts_all_back(ready, capfd):  # noqa: F811
     with_a_faulty_service(ready)
     assert cleanroom("open", "c07") == 3

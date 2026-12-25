@@ -11,7 +11,7 @@ from time import sleep
 
 from servertools import cardload, serverreadonly
 from servertools.cardbase import CardError
-from servertools.cardservices import get_services_list
+from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import Folder, looking
 from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
 from servertools.serverreadonly import Failed, Machine
@@ -212,8 +212,12 @@ class ServicesUnlistable(Failed):
     """Card cannot list its services (its SERVICES folder is not there, or is not safe): none can be stopped."""
 
 
+class ServicesLeft(Failed):
+    """Card has a service loaded that it cannot stop, as its file has a fault or is gone; the others are stopped."""
+
+
 def stop_services(card, stopped):
-    """Stop every service that card has loaded, and put the name of each in stopped as it stops; as the owner of card's folder."""
+    """Stop every service that card has loaded, and put the name of each in stopped as it stops; as the owner of card's folder. A ServicesLeft if one is loaded that card cannot stop."""
     try:
         with as_owner(at(card)):
             _stop_loaded(Folder(at(card)), stopped)
@@ -223,7 +227,7 @@ def stop_services(card, stopped):
 
 def _stop_loaded(folder, stopped):
     """Stop each service that card has loaded, and say so in card's state."""
-    usable, _, wrong = get_services_list(folder)
+    usable, unusable, wrong = get_services_list(folder)
     if wrong:
         raise ServicesUnlistable(wrong.message[len("card: "):])
     loaded = looking(folder, time.time()).get("loaded", {})
@@ -233,6 +237,9 @@ def _stop_loaded(folder, stopped):
             with folder.changing(time.time()) as state:
                 state.setdefault("loaded", {}).pop(service["name"], None)
             stopped.append(service["name"])
+    faulty = loaded_and_faulty(loaded, usable, unusable)
+    if faulty:
+        raise ServicesLeft("; ".join(faulty))
 
 
 # The logs

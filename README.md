@@ -1362,7 +1362,7 @@ program writes on `/data/work`; and, where `EMPTY` lines name folders, a tenth: 
 
 If a step fails, or Ctrl-C is pressed, all is put back, last first, and the drive is locked. `/run/miao/open` goes before any program is started again, so that a page added with `--not-if-exists /run/miao/open` starts too. `all is as it was` is said only when every program that ran before runs again; one that does not is named, with `restart the machine before anything else`, and the exit code is 4. What `cleanroom` keeps on the drive is in its folder `cleanroom/`: `log/audit`, `boot`, `work-upper` (what the sessions wrote, at the paths under `/data/work`), `work-wd` (the overlay's own) and `code`.
 
-**`close`** locks the drive. It never unmounts by force, and never says "unplug it" before the drive is locked.
+**`close`** locks the drive. It never unmounts by force, and never says "unplug it" before **every** private drive is locked: after a `backup` that was cut off two are open, and it closes both, naming each. `status`, `open` and `backup` name each drive that is open, one that is only unlocked and mounted nowhere too (3). A closing that could not make its leak check says `leak check: NOT made (why)` and ends with 1. If card has a service loaded whose file has a fault or is gone, card cannot stop it: `open` and `backup` refuse and name it, `close` names it and goes on.
 
 - **Plain:** refused while a job of card runs or waits, or a program has a file open on the drive or on `/data/work` or stands in one of its folders: it names them, and the drive stays open. Services that card has loaded may have been stopped by then, which it says.
 - **`--when-done`:** nothing new starts (`/run/miao/closing` says so to programs that look, and card is held), jobs that wait are taken off the queue, and what runs is let finish. Ctrl-C leaves the drive open.
@@ -1490,7 +1490,7 @@ cleanroom: c07 is closed and locked: you can unplug it. Restart the machine befo
 | Exit code | What |
 |---|---|
 | 0 | all is well |
-| 1 | `open`: the drive is open, but a program did not start again, or another account can reach something at its top; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the drive had been pulled out |
+| 1 | `open`: the drive is open, but a program did not start again, or another account can reach something at its top; `backup`: the two are not the same after the copy, or something was written to the machine; `close`: closed, but something was written to the machine's own disks, or the leak check could not be made, or the drive had been pulled out |
 | 2 | bad arguments |
 | 3 | refused, not opened, not closed, or not backed up: all is as it was; `status`: a drive was opened only half way (cleanroom was killed): close it, and restart |
 | 4 | stopped half way (`backup`: the copy stopped, or something could not be put back or locked; restart). `open`: restart the machine. `close`: the drive is **not locked yet**: run it again |
@@ -1556,7 +1556,7 @@ somebody changes it.
 
 **Limits.** On a Mac it looks at every external disk, but only USB gives a serial number here: a drive on Thunderbolt, or a card in a reader of the Mac's own, is "not known". On Linux it looks at USB drives only. A
 disk image is no external drive. What it says was so when it looked: run it again after a drive has been changed. Tried for real on Linux with pretend USB drives (25 December 2026: each byte of the drive the same
-before and after); **on a Mac the form of the answers was checked, but no real USB drive has been looked at yet.** If macOS names the serial number otherwise, every drive is "not known". **What it cannot find out:** a dock that somebody has listed as `one piece`, with another disk of the same size in it. On Linux the disk's own number
+before and after); **on a Mac with one real drive, a Samsung T7** (25 December 2026: its maker, size, serial number and volumes were right, and nothing on it was changed). If macOS names the serial number otherwise, every drive is "not known". **What it cannot find out:** a dock that somebody has listed as `one piece`, with another disk of the same size in it. On Linux the disk's own number
 is known only where the kernel reads that page of the disk; for many cases and docks it does not, and the line says so. "None that can be read here" is also said of a volume that has no name.
 
 ## server-boot
@@ -2406,6 +2406,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 25 December 2026: **`cleanroom` leaves no private drive open unsaid:** after a backup that was cut off, `close` closed the first of the two drives, said that it could be unplugged and ended with 0, with no word of the second; now it closes both. `status` names a drive that is unlocked and mounted nowhere, where it said that none was open. `close` run again after a failed lock makes the leak check, or says that it was NOT made (exit 1). `open`, `backup`, `close` and `card free` name a service that card has loaded and cannot stop, as its file has a fault or is gone; `card free` no longer says that the card is free then (130).
 - 25 December 2026: **`which-drive`: a yes in the list now needs the drive's size and the words `one piece`** (`... | yes, Ana, 2026-12-24 | 256.0 GB | one piece`); without them it is "not known: do not erase". The serial number is the USB device's: until now a dock or a card reader listed with a yes got "may be erased" whatever disk was in it. A size that is not the listed one, a name such as `Card Reader`, a volume named as a private drive is, or a disk with another number of its own takes the yes away.
 - 25 December 2026: **new command `which-drive`**: before a drive is erased, it says which one it is, by its serial number and a list of your drives (`~/.which-drive.list`). It only reads. On the Mac, and on Linux from a checkout.
 - 25 December 2026: **`server-copy home` says what came more plainly:** the size as `20.0 MB`, not `20000011 B`; `1 file`; and a server path that is not there is said so, exit **155** (it was 161, with the advice to run it again, which could not help). New: `--verbose` names each file that came, a line each. `after-job --copy` says a missing path so too.
