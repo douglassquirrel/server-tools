@@ -133,3 +133,27 @@ def test_a_folder_that_goes_between_two_looks_is_said_in_words(clock, folder, as
     monkeypatch.setattr(cardjobs, "queue_owner", gone)
     assert card(clock, folder, *verb) == 120
     assert as_root.done == [] and capsys.readouterr().err == f"card: whose the folder {folder} is cannot be told (No such file or directory): root reads nothing of it\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(("verb", "name"), [(["release"], "lock"), (["status"], "state.json")])
+def test_a_folder_that_goes_while_card_works_is_said_in_words(clock, folder, monkeypatch, capsys, verb, name):
+    from servertools import cardstate
+    write_state(folder)
+    def gone(first, *more):
+        raise FileNotFoundError(2, "No such file or directory", str(folder / name))
+    monkeypatch.setattr(*((cardstate, "open_plain") if name == "lock" else (cardstate.Folder, "load")), gone)
+    assert card(clock, folder, *verb) == 120
+    assert capsys.readouterr().err == f"card: {folder}/{name} went away while card was at work (No such file or directory): look at the queue's folder, then run it again\n"
+
+
+def test_a_file_elsewhere_that_is_not_there_is_no_word_about_the_queue(clock, folder, monkeypatch):
+    """A fault of card's own is not told as something else."""
+    from servertools import cardstate
+    write_state(folder)
+
+    def gone(*_args):
+        raise FileNotFoundError(2, "No such file or directory", "/elsewhere/program")
+    monkeypatch.setattr(cardstate.Folder, "load", gone)
+    with pytest.raises(FileNotFoundError):
+        card(clock, folder, "status")
