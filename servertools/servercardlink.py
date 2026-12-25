@@ -10,8 +10,8 @@ from servertools import reconnect, servers
 PROG = "server-card"
 QUEUED = re.compile(rb"card: job ([0-9]+) .*is queued\.")
 OWN_255 = "server-card: 255 is the exit code card gave, not a lost connection."
-MAYBE_QUEUED = (" If the connection was made and then lost, the job may be queued all the same: look at server-card status "
-                "before you run it again.")
+MAYBE_ANYHOW = "the job may be queued all the same: look at server-card status before you run it again."
+MAYBE_QUEUED = f" If the connection was made and then lost, {MAYBE_ANYHOW}"
 
 
 class Clock:
@@ -60,14 +60,17 @@ def pass_on(stream, out):
 
 
 def ask(argv):
-    """Run ssh once, its standard output passed through: (its exit code, or None when the connection was lost; the job's number, or None)."""
+    """Run ssh once, its standard output passed through: (its exit code, or None when the connection was lost; the job's number, or None; whether a signal ended ssh here, which loses the connection too, and is said)."""
     sys.stderr.flush()
     proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE)
     number, marked = pass_on(proc.stderr, sys.stderr.buffer)
     code = proc.wait()
+    if code < 0:
+        say(f"{PROG}: ssh was ended here, by signal {-code}: that is no end of the job.")
+        return (None, number, True)
     if code == 255 and not marked:
-        return (None, number)
-    return (code, number)
+        return (None, number, False)
+    return (code, number, False)
 
 
 def answers(settings, server, quiet=False):
@@ -75,7 +78,7 @@ def answers(settings, server, quiet=False):
     argv = servers.ssh_argv(settings, server, "true")
     stderr = subprocess.DEVNULL if quiet else None
     res = subprocess.run(argv, stdin=subprocess.DEVNULL, check=False, stderr=stderr)
-    return res.returncode != 255
+    return res.returncode != 255 and res.returncode >= 0          # below 0: a signal ended ssh here
 
 
 def collect(settings, server, words, link):
@@ -84,7 +87,7 @@ def collect(settings, server, words, link):
         if not answers(settings, server, quiet=True):
             continue
         link.back()
-        code, _ = ask(ssh_line(settings, server, words))
+        code, _, _ = ask(ssh_line(settings, server, words))
         if code is not None:
             return code
     return None
@@ -114,11 +117,11 @@ def _go_on(settings, name, server, words, number, clock):
 def run(settings, name, server, words, unreachable, clock=None):
     """`card run`, given whole in `words`; the job's exit code, whatever became of the connection meanwhile, or 143."""
     clock = clock or Clock
-    code, number = ask(ssh_line(settings, server, words))
+    code, number, ended_here = ask(ssh_line(settings, server, words))
     if code is not None:
         return code
     if number is None:
-        say(unreachable + MAYBE_QUEUED)
+        say(f"{PROG}: {MAYBE_ANYHOW}" if ended_here else unreachable + MAYBE_QUEUED)
         return 143
     return _go_on(settings, name, server, words, number, clock)
 
@@ -129,7 +132,7 @@ def wait(settings, name, server, words, unreachable, clock=None):
     if not answers(settings, server):
         say(unreachable)
         return 143
-    code, _ = ask(ssh_line(settings, server, words))
+    code, _, _ = ask(ssh_line(settings, server, words))
     if code is not None:
         return code
     link = reconnect.Link(PROG, name, clock, say)
