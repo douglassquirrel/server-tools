@@ -1090,7 +1090,7 @@ def read_card(text, started, prog="vmiao-server"):
         running, held, waiting = answer["running"], answer["reservation"], answer["waiting"]
         ended = [float(entry["ended"]) for entry in answer["ended"]]
         jobs = [] if running is None else [{"id": int(job["id"]), "who": str(job["who"])} for job in [running, *answer.get("running_beside", [])]]
-        card = {"running": jobs[0] if jobs else None, "running_beside": jobs[1:],
+        card = {"running": jobs[0] if jobs else None, **({"running_beside": jobs[1:]} if len(jobs) > 1 else {}),
                 "waiting": len(waiting),
                 "reserved": None if held is None else {"who": str(held["who"]), "until": float(held["until"])}}
     except (ValueError, TypeError, KeyError, AttributeError):
@@ -1107,7 +1107,7 @@ def card_parts(card):
     """What is on a card that is not idle, in a few words."""
     parts = []
     if card["running"]:
-        parts += [f"job {job['id']} running for {job['who']}" for job in (card["running"], *card["running_beside"])]
+        parts += [f"job {job['id']} running for {job['who']}" for job in (card["running"], *card.get("running_beside", []))]
     if card["waiting"]:
         parts.append(f"{card['waiting']} waiting")
     if card["reserved"]:
@@ -1144,7 +1144,7 @@ def card_json(card, now):
     if "problem" in card:
         return {"problem": card["problem"]}
     idle = card["idle_since"]
-    return {"running": card["running"], **({"running_beside": card["running_beside"]} if card["running_beside"] else {}), "waiting": card["waiting"],
+    return {"running": card["running"], **({"running_beside": card["running_beside"]} if "running_beside" in card else {}), "waiting": card["waiting"],
             "reserved": None if card["reserved"] is None else {
                 "who": card["reserved"]["who"], "until": utc(card["reserved"]["until"], "%Y-%m-%dT%H:%M:%SZ")},
             "idle_since": None if idle is None else utc(idle, "%Y-%m-%dT%H:%M:%SZ"),
