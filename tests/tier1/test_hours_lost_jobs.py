@@ -67,3 +67,10 @@ def test_from_the_server_s_answer_to_the_words():
     answer = hoursread.read_answer(answer_text(usage=usage_text(*USES, lost(lost=True))), "/data/card-queue")
     said = hourswords.words("gex", hourssum.count(answer, None, None, 2.0), "USD")
     assert "Job 7 (film) has no known end, as the server or card stopped while it ran: none of that time is counted, so it is among the idle hours.\n" in said
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_called_running_that_began_before_the_machine_s_last_start_is_lost_and_not_running():
+    left = job(5, "voices", "14 02:30", "15 08:00", name="try it", uses=[], taken=at("14 02:30"))
+    said = hourssum.count(dict(example(), uses=[], running=left), None, None, 2.0)
+    assert (said["running"], said["unended"], said["total"]["busy"]) == (None, [{"id": 5, "who": "voices"}], 0)
