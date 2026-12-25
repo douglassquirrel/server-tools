@@ -6,6 +6,7 @@ import os
 import pytest
 from test_cleanroom_checks import (  # noqa: F401
     NO_PAGE,
+    ROOTS,
     WELL,
     box,
     everything,
@@ -41,12 +42,13 @@ def folder(machine, path=PRIVATE):
 
 # Right
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("there", [False, True])
 def test_a_folder_that_is_empty_or_not_there_is_right(named, capfd, there):
     if there:
         folder(named)
     before = everything(named)
-    assert look(capfd) == (0, [*WELL, RIGHT, NO_PAGE, "open c07 passed: 10 ok, 1 to note", "--dry-run: nothing was changed"])
+    assert look(capfd) == (0, [*WELL, RIGHT, NO_PAGE, ROOTS, "open c07 passed: 11 ok, 1 to note", "--dry-run: nothing was changed"])
     assert everything(named) == before
 
 

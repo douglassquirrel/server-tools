@@ -25,6 +25,7 @@ WELL = ["ok: the system disk: read-only, under a layer in memory (expected read-
         "ok: the card's jobs: none (expected none)",
         "ok: programs writing on /data/work: none (expected none)"]
 NO_PAGE = "to note: pages that must not run: no PAGE line of /etc/cleanroom.conf names one, so none was looked for"
+ROOTS = "ok: the machine's own folders: root's alone (expected root's alone)"
 AUDIT = "log_file = /data/work/log/audit/audit.log\nlog_group = adm\nmax_log_file = 200\n"
 UNCHANGED = "--dry-run: nothing was changed"
 
@@ -101,7 +102,7 @@ def refused_for(capfd, line, *args, code="c07"):
     """The look is refused for this one line alone."""
     left, lines = look(capfd, *args, code=code)
     assert (left, [said for said in lines if said.startswith("NOT OK")]) == (3, [f"NOT OK: {line}"])
-    assert lines[-2:] == [f"open {code} NOT passed: 1 not ok, 8 ok, 1 to note", UNCHANGED]
+    assert lines[-2].startswith(f"open {code} NOT passed: 1 not ok, ") and lines[-1] == UNCHANGED
 
 
 def refused(capfd, words, *args):
@@ -113,9 +114,10 @@ def refused(capfd, words, *args):
 
 # A machine that is ready
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_ready_machine_passes_and_nothing_is_changed(box, capfd):
     before = everything(box)
-    assert look(capfd) == (0, [*WELL, NO_PAGE, "open c07 passed: 9 ok, 1 to note", UNCHANGED])
+    assert look(capfd) == (0, [*WELL, NO_PAGE, ROOTS, "open c07 passed: 10 ok, 1 to note", UNCHANGED])
     assert everything(box) == before
 
 

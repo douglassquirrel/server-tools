@@ -64,12 +64,18 @@ def kept_on_the_drive(box, name, text):  # noqa: F811
     (box.root / HELD.lstrip("/")).chmod(0o700)
 
 
+def after_the_look(lines):
+    """What was said after the line that ends the look at the machine; all, if there was none."""
+    ends = [number for number, line in enumerate(lines) if " passed: " in line]
+    return lines[ends[0] + 1:] if ends else lines
+
+
 def opened(capfd, code="c07", left=0, more=()):
     """Open it; what was said after the checks."""
     assert cleanroom("open", code, *more) == left
     heard = capfd.readouterr()
     lines = [line[len("cleanroom: "):] for line in heard.out.splitlines()]
-    return lines[11:], heard.err
+    return after_the_look(lines), heard.err
 
 
 # Opened

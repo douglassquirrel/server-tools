@@ -1,7 +1,7 @@
 """Tier 2: while a private drive is open, neither the everyday page nor the voice page runs (Squirrel, 25 December 2026: "Stop both"; PLAN.md, Settled 263): a program of server-boot's added with --not-if-exists /run/miao/open is
 left stopped, and a page started by hand, whose file with its process number a PAGE= line of /etc/cleanroom.conf names, keeps the drive from being opened: it is named, never stopped."""
 import pytest
-from test_cleanroom_checks import WELL, box, look, refused  # noqa: F401
+from test_cleanroom_checks import ROOTS, WELL, box, look, refused  # noqa: F401
 from test_cleanroom_open import (  # noqa: F401
     OPENING,
     PAGE,
@@ -55,11 +55,12 @@ def test_a_page_that_runs_is_refused_and_named(named, capfd):
     assert left == 3 and wrong(f"python3 (812), of {VOICE}: end it first") in lines
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("left_over", [None, "812\n"])
 def test_a_file_that_is_not_there_or_left_over_by_a_page_that_ended_is_right(named, capfd, left_over):
     if left_over:
         named.write(VOICE.lstrip("/"), left_over)
-    assert look(capfd) == (0, [*WELL, "ok: pages that must not run: none (expected none)", "open c07 passed: 10 ok, 0 to note", "--dry-run: nothing was changed"])
+    assert look(capfd) == (0, [*WELL, "ok: pages that must not run: none (expected none)", ROOTS, "open c07 passed: 11 ok, 0 to note", "--dry-run: nothing was changed"])
 
 
 def of_server_boot(box, condition):  # noqa: F811

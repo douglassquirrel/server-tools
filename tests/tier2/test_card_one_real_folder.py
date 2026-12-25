@@ -116,8 +116,20 @@ def test_a_command_of_card_conf_has_a_session_of_its_own(clock, folder, capsys):
 
 def test_ctrl_c_still_ends_a_command_of_card_conf_that_hangs(monkeypatch):
     """It does not hear the terminal any more, so card hands it on."""
-    monkeypatch.setitem(cardbase.STOPPED, "signal", None)
-    timer, began = threading.Timer(0.3, lambda: cardbase.STOPPED.update(signal=signal.SIGINT)), time.monotonic()
+    monkeypatch.setattr(cardbase, "STOPPED", {**cardbase.STOPPED, "signal": None})
+    timer, began = threading.Timer(0.3, lambda: cardbase.on_signal(signal.SIGINT, None)), time.monotonic()
+    timer.start()
+    code, _lines = cardbase.run_setting(["/bin/sleep", "4"], "MEMORY")
+    timer.join()
+    assert code != 0 and time.monotonic() < began + 3
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_second_ctrl_c_ends_it_as_the_first_does(monkeypatch):
+    """The number of the signal is the same, so the stops are counted (gardener's first small one, 25 December 2026, 22:41Z)."""
+    monkeypatch.setattr(cardbase, "STOPPED", {**cardbase.STOPPED, "signal": None})
+    cardbase.on_signal(signal.SIGINT, None)          # heard before the command began, which runs all the same
+    timer, began = threading.Timer(0.3, lambda: cardbase.on_signal(signal.SIGINT, None)), time.monotonic()
     timer.start()
     code, _lines = cardbase.run_setting(["/bin/sleep", "4"], "MEMORY")
     timer.join()
