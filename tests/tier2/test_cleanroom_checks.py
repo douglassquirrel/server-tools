@@ -262,7 +262,8 @@ def test_without_settings_it_is_refused(box, capfd):
     refused(capfd, "there is no /etc/cleanroom.conf: it names the card's folder (CARD=/data/work/card-queue, say)", "open", "c07", "--dry-run")
 
 
-@pytest.mark.parametrize("line, why", [("COLOUR=red", "line 1: 'COLOUR' is no setting: the settings are CARD and FOLDER"),
+@pytest.mark.parametrize("line, why", [pytest.param("COLOUR=red", "line 1: 'COLOUR' is no setting: the settings are CARD, EMPTY and FOLDER",
+                                                    marks=pytest.mark.xfail(strict=True, reason="waiting for the code")),
                                        ("FOLDER", "line 1: not KEY=value: 'FOLDER'"),
                                        ("FOLDER=/home/ana", "line 1: FOLDER: /home/ana is not a folder under /data/work"),
                                        ("FOLDER=/data/work/../../etc", "line 1: FOLDER: /data/work/../../etc is not a folder under /data/work"),
