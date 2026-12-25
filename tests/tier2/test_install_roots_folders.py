@@ -286,7 +286,26 @@ def test_root_does_not_switch_to_a_release_that_is_there_and_not_roots(site, ins
     assert not_roots(there, f"{there}/card") in capfd.readouterr().err and os.readlink(install / "current") == f"releases/{FIRST[:12]}"
 
 
-def test_nor_does_card_install_it_or_go_back_to_it(projects, monkeypatch):  # noqa: F811
+def in_use(folder, first):
+    return (f"{folder} is the release in use, and it is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
+            "Leave it where it is until another is in use, or nothing of this project runs any more: install another release first, "
+            f"then take this one out of the way: sudo mv {folder} {folder.parent.parent}/{folder.name}.not-roots; after that it can be installed again")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_the_release_in_use_is_not_told_to_be_moved_away(site, install, as_root, monkeypatch, capfd, flags):
+    """current would point nowhere from then on: no card and no server-job."""
+    assert server_card() == 0
+    monkeypatch.setenv("ROOTFOLDER_THEIRS", f"releases/{FIRST[:12]}")
+    capfd.readouterr()
+    assert server_card(*flags) == 144
+    there = install / "releases" / FIRST[:12]
+    assert in_use(there, f"{there}/card") in capfd.readouterr().err and (install / "current/INSTALLED").exists()
+
+
+def two_releases_of_which_one_is_not_roots(projects, monkeypatch, id_):  # noqa: F811
+    """A and B installed by card, B in use, as if by root; but the file run of the one named is another account's. That release's folder."""
     put(projects, release())
     put(projects, release(B, T2), NOW2)
     for folder, names, files in os.walk(projects):
@@ -294,21 +313,53 @@ def test_nor_does_card_install_it_or_go_back_to_it(projects, monkeypatch):  # no
             if not os.path.islink(os.path.join(folder, name)):
                 os.chmod(os.path.join(folder, name), 0o755)
     owned_by_root(monkeypatch)
-    there, real = projects / NAME / "releases" / A, os.lstat
+    there, real = projects / NAME / "releases" / id_, os.lstat
 
     def look(path, *args, **more):
         found = list(real(path, *args, **more))
         found[4] = 999 if str(path) == str(there / "run") else 0
         return os.stat_result(found)
     monkeypatch.setattr(os, "lstat", look)
-    words = f"card: install-release: {not_roots(there, there / 'run')}; nothing was changed"
+    return there
+
+
+def test_nor_does_card_install_it(projects, monkeypatch):  # noqa: F811
+    there = two_releases_of_which_one_is_not_roots(projects, monkeypatch, A)
     for flags in ({"allow_older": True}, {"allow_older": True, "dry_run": True}):
-        assert refusal(projects, release(), **flags) == words
-    for dry_run in (False, True):
-        with pytest.raises(releaseinstall.CardError) as caught:
-            releaseinstall.go_back(NAME, projects, dry_run)
-        assert (caught.value.code, caught.value.message) == (132, words)
+        assert refusal(projects, release(), **flags) == f"card: install-release: {not_roots(there, there / 'run')}; nothing was changed"
     assert current(projects) == f"releases/{B}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_nor_does_card_go_back_to_it_and_it_says_the_way_back_that_there_is(projects, monkeypatch, dry_run):  # noqa: F811
+    there = two_releases_of_which_one_is_not_roots(projects, monkeypatch, A)
+    with pytest.raises(releaseinstall.CardError) as caught:
+        releaseinstall.go_back(NAME, projects, dry_run)
+    assert (caught.value.code, caught.value.message) == (132, f"card: install-release: {not_roots(there, there / 'run')}; then install it anew from its release file: card install-release FILE --allow-older; nothing was changed")
+    assert current(projects) == f"releases/{B}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_the_release_in_use_that_is_not_roots_is_said_where_there_is_nothing_else_to_do(projects, monkeypatch, dry_run):  # noqa: F811
+    there = two_releases_of_which_one_is_not_roots(projects, monkeypatch, B)
+    assert refusal(projects, release(B, T2), dry_run=dry_run) == f"card: install-release: {in_use(there, there / 'run')}; nothing was changed"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("mask", [0o002, 0o077])
+def test_a_release_has_its_own_rights_whatever_the_umask_of_whoever_installs_it(projects, mask):  # noqa: F811
+    """One that root's group may write in was refused by --back as another account's; one that is shut to others runs for nobody else."""
+    before = os.umask(mask)
+    try:
+        put(projects, release())
+        assert os.umask(mask) == mask                # put back
+    finally:
+        os.umask(before)
+    top = projects / NAME / "releases"
+    found = {str(path.relative_to(top)): path.stat().st_mode & 0o777 for path in (top, top / A, top / A / "film", top / A / "film/main.py", top / A / "INSTALLED", top / A / "run")}
+    assert found == {".": 0o755, A: 0o755, f"{A}/film": 0o755, f"{A}/film/main.py": 0o644, f"{A}/INSTALLED": 0o644, f"{A}/run": 0o755}
 
 
 # On the disk before it has its name (gardener's M2): a power cut would else leave half a release that the next install takes for a whole one
