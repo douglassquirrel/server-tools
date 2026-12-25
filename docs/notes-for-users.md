@@ -1,4 +1,4 @@
-# Notes for users: 6 to 16 December 2026
+# Notes for users: 6 to 19 December 2026
 
 What changed for those who use the commands, moved here from the README word for word. The newer notes are in the [README](../README.md#notes-for-users).
 
@@ -345,3 +345,43 @@ What changed for those who use the commands, moved here from the README word for
   or said. Tried on virtual Miao on 16 December 2026 with linger switched off for root: card said `linger was off for 0: turned it on,
   so a service's tmux panes outlive the ssh sessions`, started a test service, and its tmux session was still there 20 seconds after the
   last ssh session ended. Written by Miao through `lmt-code` (tasks 94 and 95, one round each).
+
+Those of 19 December 2026, the newest first:
+
+- 19 December 2026: `accept` and `network status` end with six more lines, read only: ssh logins with a password (a fault only after a login with a key is shown), ssh login as root, what listens on the network (ssh only), what listens on this machine only, the firewall, and the time in UTC with the time zone and network time (to note). Miao's tasks 125 to 129, tests first. `first-boot` has the firewall step (ufw, ssh from the home network only; Miao's task 130), not yet tried on a machine. Squirrel's yes, 10:35Z.
+- 19 December 2026: `server-card bundle` and `card install-release` are new (qiang's Request 14): a project's committed files as one checked release file for the T7 and, at the box, by hand, its install with the old release kept, `--allow-older` and `--back NAME`; they work with the read-only root on (only `/data/work` is written) and need no card folder. Written by Miao through `lmt-code` (tasks 119 to 124, tests first; one mending round). Tried on a throwaway Ubuntu machine with a second disk as the stick, across two restarts with the read-only root on (`kept-scripts/try-install-release.sh`); not yet on the real box or a real stick. `server-card install` is unchanged.
+- 19 December 2026: `server-setup folder-links` is new: folders on `/data/work` and links to them (`/data/hf`, `/data/card-queue`), so that what is written there is kept under the read-only root. `read-only on` is refused where `/data/work` is not a disk of its own (`--work-on-the-system-disk` for a test machine). Written by Miao through `lmt-code` (tasks 116 to 118; 116 in three rounds, the others in one), tried across two restarts on a throwaway Ubuntu machine.
+- 19 December 2026: `server-setup network open` run again on a window that is open now moves its limit (counted from now; the start stays), and takes 1 to 365 days (it was 1 to 14); it used to refuse with 241. Written by Miao through `lmt-code` (tasks 114 and 115, one round each, adopted as they were); tried on a throwaway Ubuntu machine.
+- 19 December 2026: `server-card install` carries `server-boot` too, with `card`, `server-job` and `servertools/` (Miao's task 113, one round).
+- 19 December 2026: `server-boot` is new: a program of a project's kept running from the machine's start (`add`, `list`, `status`, `stop`, `start`, `restart`, `log`, `remove`), asked for by
+  in-house-tools for its page on Miao. The flags were written by Miao through `lmt-code` (task 112, two rounds) and its module begun the same way (task 111, three rounds) and finished by hand
+  (Squirrel, question 105: "finish it"). Tried across a restart on a throwaway Ubuntu 26.04 machine; not yet on Miao.
+- 19 December 2026: `server-setup first-boot` is new: a fresh Ubuntu server upgraded, its automatic updates off, snapd removed and kept out
+  unless a snap needs it, and the packages you name installed. Tried on the throwaway Ubuntu machine.
+- 19 December 2026: `server-setup accept --here --burn-in` is new: a new machine's memory, disks and graphics card under load, at the machine
+  itself, judged by what was held, written and drawn. Memory and disks tried on the throwaway Ubuntu machine, the card on virtual Miao.
+- 19 December 2026: `server-setup network off --here` is new: every radio blocked and every link down, kept so at every later start, at the
+  machine's own keyboard only. Tried on a throwaway Ubuntu machine across a restart, and undone; not yet on one with Wi-Fi.
+- 19 December 2026: **card keeps the boot's id with each job and each reservation waiting**, and takes off the queue what was queued before
+  the machine last started, even if another process now has its number. A job queued by an older card has no boot id and is judged by its
+  process alone, as before, so installing this card drops no running job. Written by Miao through `lmt-code` (tasks 100 to 102, one round
+  each).
+- 19 December 2026: `server-setup check` says when a machine's set-up window is open (a `note`), and fails (204) once it is past its
+  limit: it reads the window's record, `/etc/server-tools/network-window`. With no record, or a closed window, it says what it always said.
+  Written by Miao through `lmt-code` (task 105, one round).
+- 19 December 2026: `server-setup accept` is new: a new machine looked over beside what is expected of it, over ssh or with `--here` at the machine.
+  `server-setup network open` and `network status` are new: the set-up window's record, and one report that shows a machine's network is closed.
+  Written by Miao through `lmt-code` (tasks 96 to 99, 103, 104 and 106); tried on a throwaway Ubuntu machine and on virtual Miao.
+- 19 December 2026: `server-setup stick fill` and `stick check` are new: these tools, the expected values and the burn-in's packages on a USB drive,
+  with a list of sums, for a machine with no network. Written by Miao through `lmt-code` (tasks 107 and 108).
+- 19 December 2026: `accept --burn-in --programs FOLDER` passes over the `._NAME.deb` files macOS leaves beside packages on an exFAT drive; before, one
+  of them stopped it.
+- 19 December 2026: the memory part of `accept --burn-in` runs from a read-only drive too: `stress-ng` is given the machine's own temporary folder. Before,
+  it failed at once there (`temp-path '.' must be readable and writeable`).
+- 19 December 2026: `accept --burn-in card` and `all` stop the card's load when the card comes within 5 degrees of its own limit, or no longer answers; the line with its
+  temperature says the limit too. Not yet seen to happen on a real card: 69 C was the most on a rented server, whose limit is 85 C.
+- 19 December 2026: `server-setup read-only on`, `status` and `off` are new: the system disk read-only at every start, under a layer in memory. Begun by Miao through `lmt-code`
+  (tasks 109 and 110), the first finished by hand; tried across restarts on a throwaway Ubuntu 26.04 machine.
+- 19 December 2026: `server-setup network off` is refused (238) while the system disk is read-only: what keeps the network closed would be gone at the next start.
+- 19 December 2026: `server-setup log-folders` is new: it keeps the command log (auditd's) and the journal (tlog's recordings) on `/data/work`, so that they last through a restart under the read-only root. Run it after `log on` and before `read-only on`. Tried on Lima: it found that auditd gave up at the start where the disk is mounted late, and that the boot's journal stayed in memory where systemd flushed it before the mount; both are mended by its drop-ins (README, "log-folders"). `/data/work` must be in `/etc/fstab`.
+- 19 December 2026: `server-setup log-folders status --here` is new (read-only; 251 when the log is not kept as it should be). The exposure read of `accept` and `network status` now finds the logins by key by the program that logs them (`sshd` or `sshd-session`): on Ubuntu 26.04 each ssh connection is a unit of its own and the old read found none, so a box with ssh passwords on was never judged a fault.
