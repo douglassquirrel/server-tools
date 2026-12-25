@@ -110,6 +110,7 @@ def test_the_link_folder_is_removed_when_the_copy_fails_too(site, rsync, tmp_pat
     assert not ssh_folder(rsync.calls()[0]).exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_check_dry_run_and_excludes_go_in_that_order(site, rsync, tmp_path, capfd):
     rsync.answer(1, ">f.s..... results/a.txt\n\nNumber of files: 4\nTotal transferred file size: 10 B\n")
     local = tmp_path / "home"
@@ -117,7 +118,7 @@ def test_check_dry_run_and_excludes_go_in_that_order(site, rsync, tmp_path, capf
     [call] = rsync.calls()
     assert call[0:7] == ["-a", "--partial", "--itemize-changes", "--stats", "-c", "-n", "--exclude=*.safetensors"]
     assert call[7:9] == ["--exclude=big dir/", "-e"]
-    assert capfd.readouterr().out == (f"server-copy: would bring home from gex: 1 files of 4 files and folders "
+    assert capfd.readouterr().out == (f"server-copy: would bring home from gex: 1 file of 4 files and folders "
                                       f"in {SOURCE}; nothing was copied\n")
     assert not local.exists()
 
@@ -181,13 +182,13 @@ def test_no_rsync_on_the_mac_is_160(site, rsync, tmp_path, monkeypatch):
 
 
 def test_a_copy_not_complete_is_161_and_the_next_source_is_not_tried(site, rsync, tmp_path):
-    rsync.answer(1, err='rsync: [sender] link_stat "/data/work/x" failed: No such file or directory (2)\n'
-                        "rsync(1): warning: receiver has empty file list: exiting\n", code=23)
+    rsync.answer(1, err='rsync: [sender] send_files failed to open "/data/work/x/a": Permission denied (13)\n'
+                        "rsync error: some files/attrs were not transferred (code 23)\n", code=23)
     with pytest.raises(Refused) as refused:
         home(site, ["/data/work/x", SOURCE], tmp_path / "home")
     assert (refused.value.code, refused.value.message) == (
-        161, ("server-copy: the copy of /data/work/x from gex is not complete (rsync exit 23): rsync(1): warning: "
-             "receiver has empty file list: exiting; run it again to carry on"))
+        161, ("server-copy: the copy of /data/work/x from gex is not complete (rsync exit 23): rsync error: "
+             "some files/attrs were not transferred (code 23); run it again to carry on"))
     assert len(rsync.calls()) == 1
 
 

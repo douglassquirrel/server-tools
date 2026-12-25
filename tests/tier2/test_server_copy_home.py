@@ -137,11 +137,12 @@ def test_a_verb_that_is_none_of_them_names_home_among_them(site, capfd):
     assert capfd.readouterr().err == "server-copy: 'send' is not put, get, home, ls or rm\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_gives_homes_form_its_flags_and_its_exit_codes(capfd):
     assert server_copy("--help") == 0
     out = capfd.readouterr().out
     assert ("server-copy [--settings FILE] [--server NAME] [--dry-run] home [--exclude PATTERN]... [--check] "
-            "SERVER_PATH... LOCAL_FOLDER") in out
+            "[--verbose] SERVER_PATH... LOCAL_FOLDER") in out
     assert "--exclude PATTERN" in out
     assert "--check" in out
     assert "  160  home: there is no rsync on this Mac (/usr/bin/rsync)\n" in out
