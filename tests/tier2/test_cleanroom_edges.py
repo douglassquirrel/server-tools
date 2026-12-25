@@ -86,7 +86,6 @@ def test_when_the_first_cannot_be_unmounted_the_second_is_closed_and_the_first_i
     assert not any("you can unplug" in line for line in lines) and marks(cut_off)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_both_are_in_use_both_are_named(cut_off, capfd):  # noqa: F811
     cut_off.program(812, "rsync", f"{COPIES}/main/letter.txt", "0100000")
     os.symlink(f"{COPIES}/copy/letter.txt", cut_off.root / "proc/812/fd/4")
@@ -351,7 +350,6 @@ def test_a_page_that_must_not_run_keeps_a_backup_from_being_made(pair, capfd, mo
     assert said in (heard.err if late else heard.out) and unlocked(pair) == [] and (late or calls(pair) == [])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_close_whose_settings_cannot_be_used_says_what_it_did_not_look_at(private, capfd):  # noqa: F811
     private.write("etc/cleanroom.conf", "nonsense\n")
     lines, _ = close(capfd, left=1)

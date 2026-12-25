@@ -138,7 +138,6 @@ CLOSED = "c07 is closed and locked: you can unplug it. Restart the machine befor
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", [(), ("--stop-now",), ("--when-done",)])
 @pytest.mark.parametrize("what, why", [(b"OWNER\n", "card.conf line 1: not KEY=value: 'OWNER'"), (b"\xff\xfe", "/data/work/card-queue/card.conf cannot be read: it is not text"),
                                        (None, "there is no card.conf in /data/work/card-queue: write one with a line OWNER=NAME"), ("a link", "/data/work/card-queue/card.conf is a link: put the file itself in its place")])

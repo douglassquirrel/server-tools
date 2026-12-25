@@ -28,6 +28,7 @@ LOCK_TRIES = 10                                 # seconds for which card's lock 
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 OFF = "shut the machine down: once it is off, the drive is locked"
 OR_OFF = f"; if it says the same again, {OFF}"          # after a fault that may come back each time
+AGAIN = f"and close again, or {OFF}"                    # after a program that has to be ended: not everybody at the screen can
 WELL, UNSURE, GONE ="closed", "closed, but not all is known to be well", "pulled out"      # how the closing of one drive ended
 
 
@@ -64,10 +65,12 @@ class _Closing:
         self.heard = quiet.heard
         self.mounted = _mounts_of(code, place)
         over = cleanroomchecks.WORK in self.mounted
+        self.card_unasked = False                                    # its services may run on then, with what they read in memory
         try:
             settings = cleanroomchecks.read_settings()
         except Failed as failed:
             settings = cleanroomchecks.Settings(None, [])
+            self.card_unasked = True
             say(f"{failed}: {NOT_ASKED}")
         self.card_path = settings.card
         self.card = settings.card if over else None
@@ -97,7 +100,7 @@ class _Closing:
 
     def _without_card(self, why):
         """Card is not asked any more: a card.conf that cannot be used keeps no drive open. Whatever still uses the drive does, whoever started it."""
-        self.card = None
+        self.card, self.card_unasked = None, True
         self.say(f"{why}: {NOT_ASKED}")
 
     def others(self):
@@ -185,7 +188,7 @@ class _Closing:
         jobs = self.jobs()
         for job in jobs:
             if not self._ask_to_stop(job):
-                raise StaysOpen(f"{label(job)} runs, and card cannot ask it to stop: end it by hand, and close again")
+                raise StaysOpen(f"{label(job)} runs, and card cannot ask it to stop: end it by hand, {AGAIN}")
         self._wait(self.jobs, lambda left: ", ".join(map(label, left)), f"; if it does not end within some minutes, {OFF}")
         for job in jobs:
             self.say(f"{label(job)} is stopped")
@@ -223,7 +226,7 @@ class _Closing:
             self._wait(self.others, cleanroomchecks.in_words)
         held = self.others()
         if held:
-            raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, and close again")
+            raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}")
 
     def _wait(self, ask, words, way_on=""):
         """Wait until there is nothing left of what is asked for, saying what it is each time that changes, and the way on if it never ends; a _PulledOut if the drive goes meanwhile."""
@@ -399,7 +402,7 @@ def _close_one(code, place, way, say):
         except _PulledOut:
             _pulled_out(closing)
             return GONE
-    return UNSURE if closing.unwritten else WELL
+    return UNSURE if closing.unwritten or closing.card_unasked else WELL
 
 
 def _close_whatever_comes(code, place, way, say):
