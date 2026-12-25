@@ -10,7 +10,6 @@ from conftest import FIRST, git_calls
 
 from servertools import servercard, serverrelease
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ID = FIRST[:12]
 LEFT_OUT = f"server-card: commit {ID} is from before leak-check and work-backup: it goes out without them.\n"
 
@@ -33,7 +32,6 @@ def bundled(out):
         return {name.removeprefix("./").split("/")[0] for name in tar.getnames()} - {"", "."}
 
 
-@WAITS
 def test_an_older_commit_is_installed_with_the_commands_it_has_and_the_others_are_named(site, older, capfd):
     assert server_card("install", "--commit", "HEAD~9") == 0
     release = older / "releases" / ID
@@ -42,13 +40,11 @@ def test_an_older_commit_is_installed_with_the_commands_it_has_and_the_others_ar
     assert capfd.readouterr().out.startswith(LEFT_OUT)
 
 
-@WAITS
 def test_a_dry_run_names_them_too(site, older, capfd):
     assert server_card("install", "--commit", "HEAD~9", "--dry-run") == 0
     assert capfd.readouterr().out.startswith(LEFT_OUT)
 
 
-@WAITS
 def test_an_older_commit_is_bundled_with_the_commands_it_has(site, older, tmp_path, capfd):
     assert server_card("bundle", "--commit", "HEAD~9", "--out", str(tmp_path)) == 0
     assert bundled(tmp_path) >= {"card", "servertools", "server-setup"} and not {"leak-check", "work-backup"} & bundled(tmp_path)
@@ -60,7 +56,6 @@ def test_of_a_commit_that_has_them_all_nothing_is_said(site, install, capfd):
     assert "from before" not in capfd.readouterr().out
 
 
-@WAITS
 @pytest.mark.parametrize("name", ["card", "servertools"])
 def test_a_commit_without_card_itself_is_none_of_ours(site, install, tmp_path, capfd, name):
     path = tmp_path / "tree" / name
@@ -70,7 +65,6 @@ def test_a_commit_without_card_itself_is_none_of_ours(site, install, tmp_path, c
     assert site.ssh_calls() == []
 
 
-@WAITS
 def test_a_commit_whose_files_git_cannot_list_is_refused(site, install, monkeypatch, capfd):
     monkeypatch.setenv("AFTER_TEST_GIT_FAIL", "ls-tree")
     assert server_card("install", "--commit", "HEAD~9") == 144
@@ -89,7 +83,6 @@ def test_another_projects_commit_goes_out_whole_as_before(site, claw, tmp_path):
     assert "ls-tree" not in [call[2] for call in git_calls(tmp_path)]
 
 
-@WAITS
 def test_which_drive_goes_out_with_a_release(site, install, tmp_path):
     assert server_card("bundle", "--out", str(tmp_path)) == 0
     assert "which-drive" in bundled(tmp_path)

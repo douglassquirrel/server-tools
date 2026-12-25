@@ -27,7 +27,8 @@ def test_commit_installs_that_commit_with_no_look_at_changes_not_committed(site,
     checkout = str(tmp_path / "the checkout")
     assert git_calls(tmp_path) == [
         ["-C", checkout, "rev-parse", "--verify", "HEAD~1^{commit}"],
-        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "servertools"]]
+        ["-C", checkout, "ls-tree", "--name-only", FIRST, "--", "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"],
+        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"]]
 
 
 def test_changes_not_committed_do_not_stop_an_install_of_a_named_commit(site, install, tmp_path, monkeypatch):
@@ -69,7 +70,7 @@ def test_a_dry_run_of_a_named_commit_says_what_it_would_install(site, install, t
         "points nowhere); nothing was copied.\n")
     assert not install.exists()
     assert len(site.ssh_calls()) == 1
-    assert [call[2:] for call in git_calls(tmp_path)] == [["rev-parse", "--verify", "v1^{commit}"]]
+    assert [call[2] for call in git_calls(tmp_path)] == ["rev-parse", "ls-tree"]
 
 
 def test_the_ref_goes_to_git_as_one_argument_as_given(site, install, tmp_path):

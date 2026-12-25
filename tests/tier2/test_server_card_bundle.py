@@ -17,7 +17,7 @@ USAGE = ("server-card: bundle takes only --out FOLDER, --dry-run, --commit REF a
          "bundle --out FOLDER [--who PROJECT --checkout FOLDER] [--commit REF] [--dry-run]\n")
 WHO = "model-bench-tools"
 ID = FIRST[:12]
-OWN = ["card", "cleanroom", "leak-check", "server-boot", "server-job", "server-setup", "servertools", "servertools/__init__.py", "servertools/card.py", "work-backup"]
+OWN = ["card", "cleanroom", "leak-check", "server-boot", "server-job", "server-setup", "servertools", "servertools/__init__.py", "servertools/card.py", "which-drive", "work-backup"]
 
 
 def server_card(*args):
@@ -58,8 +58,8 @@ def test_the_own_tools_are_written_as_a_release_file_named_for_the_project_and_t
     checkout = str(tmp_path / "the checkout")
     assert git_calls(tmp_path) == [
         ["-C", checkout, "rev-parse", "--verify", "HEAD^{commit}"],
-        ["-C", checkout, "status", "--porcelain", "--", "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "servertools"],
-        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "servertools"]]
+        ["-C", checkout, "status", "--porcelain", "--", "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"],
+        ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"]]
 
 
 def test_the_sha256_said_is_that_of_the_whole_file(site, install, out, capfd):
@@ -85,7 +85,7 @@ def test_a_named_commit_is_bundled_without_looking_for_changes_not_committed(sit
     monkeypatch.setenv("AFTER_TEST_GIT_COMMIT", SECOND)
     assert server_card("bundle", "--commit", "v2", "--out", str(out)) == 0
     assert (out / f"server-tools-{SECOND[:12]}.release").is_file()
-    assert [call[2] for call in git_calls(tmp_path)] == ["rev-parse", "archive"]
+    assert [call[2] for call in git_calls(tmp_path)] == ["rev-parse", "ls-tree", "archive"]
 
 
 def test_nothing_goes_through_ssh(site, install, out):

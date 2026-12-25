@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from servertools import servercardbundle, servercarddelta, servercardlink, servers
+from servertools.cardbase import format_name_list
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
@@ -147,10 +148,26 @@ def check_clean(checkout, paths=None):
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if proc.stdout:
         if paths:
-            raise Refused(f"server-card: card, server-job, server-boot, server-setup, leak-check, cleanroom, work-backup or servertools/ has changes not committed in {checkout}: "
+            raise Refused(f"server-card: {', '.join(servercardbundle.OWN_PATHS[:-1])} or servertools/ has changes not committed in {checkout}: "
                           "commit them first; nothing was installed", 144)
         raise Refused(f"server-card: {checkout} has changes not committed: commit them first; "
                       "nothing was installed", 144)
+
+
+def paths_at(checkout, commit, paths):
+    """Those of our own paths that an older commit has, the others named: git archive ends at a path that the commit has not. Refused without card or servertools, which every release has."""
+    proc = subprocess.run(["git", "-C", str(checkout), "ls-tree", "--name-only", commit, "--", *paths],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise Refused(f"server-card: git could not list the files of commit {commit[:12]} (exit {proc.returncode}): {proc.stderr.strip()}; nothing was installed", 144)
+    there = proc.stdout.splitlines()
+    for name in ("card", "servertools"):
+        if name not in there:
+            raise Refused(f"server-card: commit {commit[:12]} has no {name}: it is no release of server-tools; nothing was installed", 144)
+    left_out = [name for name in paths if name not in there]
+    if left_out:
+        print(f"server-card: commit {commit[:12]} is from before {format_name_list(left_out)}: it goes out without {'it' if len(left_out) == 1 else 'them'}.")
+    return tuple(name for name in paths if name in there)
 
 
 def make_archive(checkout, commit, paths):
@@ -335,13 +352,15 @@ def install(settings, name, server, args):
     if who is None:
         projects = get_projects_folder(name, server)
         base = projects + "/server-tools"
-        checkout, project, paths = CHECKOUT, "server-tools", ("card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "servertools")
+        checkout, project, paths = CHECKOUT, "server-tools", servercardbundle.OWN_PATHS
     else:
         base, checkout = setup_project(name, server, who, checkout_arg)
         project, paths = who, ()
     commit = get_commit(checkout, ref, own=(who is None))
     if ref is None:
         check_clean(checkout, paths if who is None else None)
+    elif who is None:
+        paths = paths_at(checkout, commit, paths)
     id_ = commit[:12]
     if dry_run:
         return do_dry_run(settings, server, name, base, id_, project, sudo)
