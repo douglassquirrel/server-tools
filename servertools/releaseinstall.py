@@ -76,6 +76,7 @@ def _unpack_release(release, base, id_, when):
     target = base / f"releases/{id_}"
     if partial.exists():
         shutil.rmtree(partial, ignore_errors=True)
+    before = os.umask(0o022)             # a release's rights are its own: --back refuses one that a group may write in, and one shut to others runs for nobody else
     try:
         os.makedirs(base / "releases", exist_ok=True)
         os.makedirs(partial, exist_ok=True)
@@ -90,6 +91,8 @@ def _unpack_release(release, base, id_, when):
     except OSError as error:
         shutil.rmtree(partial, ignore_errors=True)
         raise CardError(f"card: install-release: the release could not be put in {base}/releases/{id_}: {error.strerror}; current was not changed", FAILED)
+    finally:
+        os.umask(before)
 
 
 def _check_roots_own(base):
@@ -99,11 +102,11 @@ def _check_roots_own(base):
         raise CardError(f"card: install-release: {why}; nothing was changed", REFUSED)
 
 
-def _check_release_roots_own(base, id_):
-    """A CardError where root would switch to a release that is there already and that another account could change."""
+def _check_release_roots_own(base, id_, way_on=""):
+    """A CardError where root would switch to a release that is there already and that another account could change, or leave it in use. way_on: what can be done once it is out of the way."""
     why = rootsown.why_not_release(str(base), id_)
     if why:
-        raise CardError(f"card: install-release: {why}; nothing was changed", REFUSED)
+        raise CardError(f"card: install-release: {why}{way_on}; nothing was changed", REFUSED)
 
 
 def _switch_current(projects, name, id_, before):
@@ -143,6 +146,7 @@ def install_release(data, projects, when, dry_run=False, allow_older=False):
     before = _read_current(proj_path, name)
 
     if before == f"releases/{id_}":
+        _check_release_roots_own(base, id_)
         print(f"card: nothing to do: {name} {id_} is the current release already.")
         return 0
 
@@ -224,7 +228,7 @@ def go_back(name, projects, dry_run=False):
 
     candidates.sort(key=lambda x: x[1], reverse=True)
     prev_id, prev_time = candidates[0]
-    _check_release_roots_own(base, prev_id)
+    _check_release_roots_own(base, prev_id, "; then install it anew from its release file: card install-release FILE --allow-older")
 
     if dry_run:
         print(f"card: would go back: {base}/current to releases/{prev_id} ({name} {prev_id}, installed {prev_time}; it points to releases/{cur_id}); nothing was changed.")

@@ -13,6 +13,10 @@ WORDS = ("{folder} can be changed by another account than root ({says}), who cou
          "On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 RELEASE_WORDS = ("{release} is a release that is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
                  "Take it out of the way: sudo mv {release} {base}/{id}.not-roots")
+# The same where current points to it: once it is moved away the project has no release at all, and with it no card or no server-job.
+IN_USE_WORDS = ("{release} is the release in use, and it is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
+                "Leave it where it is until another is in use, or nothing of this project runs any more: install another release first, "
+                "then take this one out of the way: sudo mv {release} {base}/{id}.not-roots; after that it can be installed again")
 
 # only_roots FOLDER...: fails at the first of these that is there and is not root's alone, with the words. The patterns: root's own group may write, no other group and nobody else.
 SH = f"""only_roots() {{
@@ -33,7 +37,11 @@ RELEASE_SH = f"""only_roots_release() {{
   first=$(find "$1/releases/$2" \\( ! -user 0 -o ! -type l \\( -perm -020 -o -perm -002 \\) \\) -print) || first="{NOT_KNOWN}"
   [ -n "$first" ] || return 0
   first=$(echo "$first" | head -1)
-  echo "{RELEASE_WORDS.format(release="$1/releases/$2", base="$1", id="$2", first="$first")}" >&2
+  if [ "$(readlink "$1/current" 2>/dev/null)" = "releases/$2" ]; then
+    echo "{IN_USE_WORDS.format(release="$1/releases/$2", base="$1", id="$2", first="$first")}" >&2
+  else
+    echo "{RELEASE_WORDS.format(release="$1/releases/$2", base="$1", id="$2", first="$first")}" >&2
+  fi
   return 1
 }}
 """
@@ -78,7 +86,18 @@ def why_not_release(base, id_):
         first = next(filter(_could_be_changed, _all_in(release)), None)
     except OSError:
         first = NOT_KNOWN
-    return RELEASE_WORDS.format(release=release, base=base, id=id_, first=first) if first else ""
+    if not first:
+        return ""
+    words = IN_USE_WORDS if _current(base) == f"releases/{id_}" else RELEASE_WORDS
+    return words.format(release=release, base=base, id=id_, first=first)
+
+
+def _current(base):
+    """Where a project's current points to, None if there is none."""
+    try:
+        return os.readlink(f"{base}/current")
+    except OSError:
+        return None
 
 
 def _all_in(folder):

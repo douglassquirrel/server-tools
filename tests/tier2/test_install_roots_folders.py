@@ -292,7 +292,6 @@ def in_use(folder, first):
             f"then take this one out of the way: sudo mv {folder} {folder.parent.parent}/{folder.name}.not-roots; after that it can be installed again")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])
 def test_the_release_in_use_is_not_told_to_be_moved_away(site, install, as_root, monkeypatch, capfd, flags):
     """current would point nowhere from then on: no card and no server-job."""
@@ -330,7 +329,6 @@ def test_nor_does_card_install_it(projects, monkeypatch):  # noqa: F811
     assert current(projects) == f"releases/{B}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_nor_does_card_go_back_to_it_and_it_says_the_way_back_that_there_is(projects, monkeypatch, dry_run):  # noqa: F811
     there = two_releases_of_which_one_is_not_roots(projects, monkeypatch, A)
@@ -340,14 +338,12 @@ def test_nor_does_card_go_back_to_it_and_it_says_the_way_back_that_there_is(proj
     assert current(projects) == f"releases/{B}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_the_release_in_use_that_is_not_roots_is_said_where_there_is_nothing_else_to_do(projects, monkeypatch, dry_run):  # noqa: F811
     there = two_releases_of_which_one_is_not_roots(projects, monkeypatch, B)
     assert refusal(projects, release(B, T2), dry_run=dry_run) == f"card: install-release: {in_use(there, there / 'run')}; nothing was changed"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("mask", [0o002, 0o077])
 def test_a_release_has_its_own_rights_whatever_the_umask_of_whoever_installs_it(projects, mask):  # noqa: F811
     """One that root's group may write in was refused by --back as another account's; one that is shut to others runs for nobody else."""
