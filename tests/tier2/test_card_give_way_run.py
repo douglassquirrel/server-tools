@@ -50,7 +50,6 @@ def test_a_bad_time_is_refused(clock, folder, record, capsys, given):
     assert not record.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_flag_cannot_be_shortened(clock, folder, record):
     assert run(clock, folder, "--give", "15m") == 2
 

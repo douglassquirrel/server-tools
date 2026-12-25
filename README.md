@@ -130,7 +130,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--give-way DURATION] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -221,6 +221,9 @@ card: job 1 ended with exit 0 after 0s.
   and started again from the beginning when the reservation ends. Carrying on from where it got
   is the command's own business. Without it, `card` says before the job starts that it cannot be
   stopped, and a reservation waits for it.
+- `--give-way DURATION`: for work that can wait for everybody else's. The job starts only when no job **without** this flag runs, waits, or has ended within that time (`15m`; at most `24h`), so that it does not
+  slip in between another project's jobs and unload the models they share. While it waits, card says why: `it gives way, and job 5 waits`, or `it gives way until 14:00Z, as job 7 ended at 13:45Z`. A long job that only
+  waits for the long-jobs window is not waited for. Jobs with the flag keep card's usual order among themselves. It decides only when the job **starts**: once it runs, it is not stopped for another job.
 - `--idle-check COMMAND`, with `--stoppable`: for a job that holds the card while what it serves may be doing nothing (a chat model
   waiting for the next message). COMMAND is one argument, a program and its arguments as you would type them
   (`--idle-check "llama-swap-job idle q27-fp8"`); card splits it into words and runs it **with no shell**, so nothing in it is
@@ -361,6 +364,8 @@ Each job that ran, and each reservation when it ends, adds a line to `usage.log`
 who, from, to, and for a job its name, the services it uses and when card took it off the queue. A job that is stopped and put back in the queue (for a reservation, or for a short job by day) adds a
 line for each time it ran; its times are added, and it is counted once. `usage [--since YYYY-MM-DD] [--json]` sums the finished use by name, to share the
 server's cost; a job run during its own project's reservation counts under both. Reads only.
+A job whose `card run` was killed, or that ran when the machine crashed, has no known end: its line has `"lost": true`, its `to` is only when card noticed, and `usage` names it and counts none of its time
+(`Not counted, as its end is not known: job 5 (film)`; `--json`: `lost`, a list).
 
 ```
 $ ./card usage
@@ -1094,6 +1099,7 @@ Not counted: disks, and whatever else the provider bills for. Only its bill says
 - **Busy** is the time of the jobs' own commands, and **loading** the time from when card took a job off the queue to when its command started, both from
   `usage.log` in card's folder, which the settings file's `card` line names with `--dir`. The job running now is counted to now. A job stopped and put back
   counts once, with all its times; one stopped while its services were still loading has that time as busy.
+- **A job with no known end** (card marked it as lost, or the server started again while it ran) is named, and none of its time is counted: it is among the idle hours. `--json`: `unended`, a list of `id` and `who`.
 - **Idle** is the rest of the hours up. A reservation during which no job ran is idle too; its length is said.
 - **The cost** is `hourly_cost` in the settings file for every hour up, so it is reckoned, not read from a bill. With no `hourly_cost` there are hours only.
 - **By service:** a job that uses two services is under both names together, so that nothing is counted twice; `no service` is a job that uses none.
@@ -2280,6 +2286,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 The notes of 6 to 16 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
 - 24 December 2026: **`server-hours` no longer counts a job that a crash of the server left "running"**: it says that the job's end is not known, and counts none of its time. `--json` has it as `unended`.
+- 25 December 2026: **`card run --give-way DURATION` is new**: the job starts only when no job without this flag runs, waits, or has ended within that time, for work that is lower in the order. See "card run".
+- 25 December 2026: **a job lost in a crash is no longer counted as an ordinary one.** card marks its line in `usage.log` with `"lost": true`; `card usage` and `server-hours` name it and count none of its time, and `server-hours`
+  does so too for an older line in whose time the server started again. **Earlier reports may have counted such hours as busy.** In `server-hours --json`, `unended` is now a list (it was one job or null); `card usage --json` has `lost`.
+- 25 December 2026: **card refuses a shortened flag** (`--stop` for `--stoppable`), exit 2, as the other commands do; it used to take one. Write each flag out in full.
 - 25 December 2026: **`server-setup inspect`, `check` and `baseline` also refuse an answer that is not whole** (exit 220): one that was cut short, or that says nothing where a server always says something (its system, kernel,
   processor, memory or drives). The message names what is missing; `baseline` then writes no file. What a whole answer prints is as before.
 - 25 December 2026: **`leak-check watch` names the right paths on machines with an Intel or AMD processor.** There, a file or folder made by a name with no folder (`mkdir clips`)

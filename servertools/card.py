@@ -85,11 +85,12 @@ def build_parser():
                     "state.",
         epilog=EXIT_CODES,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("--dir", help="the folder holding card.conf and card's state "
                                       "(default: CARD_DIR)")
     verbs = parser.add_subparsers(dest="verb", required=True, metavar="VERB")
-    run = verbs.add_parser("run", help="queue a command, wait its turn, run it")
+    run = verbs.add_parser("run", help="queue a command, wait its turn, run it", allow_abbrev=False)
     run.add_argument("--who", required=True, help="whose job this is")
     run.add_argument("--limit", required=True, help="the longest it may run: 90s, 45m, 2h")
     run.add_argument("--expect", metavar="DURATION",
@@ -113,9 +114,9 @@ def build_parser():
     run.add_argument("--no-output", action="store_true", help="the job's output goes nowhere: nothing of it is kept "
                                                               "or copied (for jobs that serve private words); card's own lines about the job are kept as for any job")
     run.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
-    status = verbs.add_parser("status", help="what runs, what waits, what is reserved")
+    status = verbs.add_parser("status", help="what runs, what waits, what is reserved", allow_abbrev=False)
     status.add_argument("--json", action="store_true", help="the same facts as JSON, for programs")
-    reserve = verbs.add_parser("reserve", help="hold the card for a name for a while")
+    reserve = verbs.add_parser("reserve", help="hold the card for a name for a while", allow_abbrev=False)
     reserve.add_argument("duration", help="for how long: 90s, 45m, 2h")
     reserve.add_argument("--who", help="for whom (default: OWNER in card.conf)")
     reserve.add_argument("--wait", action="store_true",
@@ -123,39 +124,39 @@ def build_parser():
     reserve.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     reserve.add_argument("--after-current", action="store_true",
                          help="do not stop the job running now: the reservation begins when it ends")
-    release = verbs.add_parser("release", help="end the reservation now")
+    release = verbs.add_parser("release", help="end the reservation now", allow_abbrev=False)
     release.add_argument("--who", help="end it only if this name holds it")
     release.add_argument("--free", action="store_true",
                          help="then empty the card, with the FREE command in card.conf")
     release.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     wait = verbs.add_parser("wait", help="return when a job has ended, saying how, with the code "
-                                         "run gave it")
+                                         "run gave it", allow_abbrev=False)
     wait.add_argument("job", type=int, help="the job's number")
     wait.add_argument("--output", action="store_true",
                       help="print the job's kept output on stdout, and the line on stderr")
-    log = verbs.add_parser("log", help="print a job's kept output, whether it waits, runs or has ended; never waits")
+    log = verbs.add_parser("log", help="print a job's kept output, whether it waits, runs or has ended; never waits", allow_abbrev=False)
     log.add_argument("job", type=int, help="the job's number")
-    stop_verb = verbs.add_parser("stop", help="take a job off the queue, or stop it if it runs")
+    stop_verb = verbs.add_parser("stop", help="take a job off the queue, or stop it if it runs", allow_abbrev=False)
     stop_verb.add_argument("job", type=int, help="the job's number")
     stop_verb.add_argument("--who", help="stop it only if it is this name's")
     stop_after = verbs.add_parser("stop-after", help="plan that the server stops itself after this job, once "
-                                                     "the card is empty (SHUTDOWN in card.conf)")
+                                                     "the card is empty (SHUTDOWN in card.conf)", allow_abbrev=False)
     stop_after.add_argument("job", type=int, help="the job's number")
     stop_after.add_argument("--who", required=True, help="who asks for the stop")
     stop_after.add_argument("--within", default="12h", help="the plan lapses after this long: 90m, 12h; at most 24h")
     stop_after.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
-    cancel_stop = verbs.add_parser("cancel-stop", help="end the planned server stop, calling it off if asked")
+    cancel_stop = verbs.add_parser("cancel-stop", help="end the planned server stop, calling it off if asked", allow_abbrev=False)
     cancel_stop.add_argument("--who", help="cancel it only if it is this name's")
-    usage = verbs.add_parser("usage", help="who has used the card, and for how long")
+    usage = verbs.add_parser("usage", help="who has used the card, and for how long", allow_abbrev=False)
     usage.add_argument("--since", metavar="YYYY-MM-DD", help="count only use after this day began")
     usage.add_argument("--json", action="store_true", help="the same as JSON, for programs")
 
-    services = verbs.add_parser("services", help="list services or check one")
+    services = verbs.add_parser("services", help="list services or check one", allow_abbrev=False)
     services.add_argument("--json", action="store_true", help="the same facts as JSON, for programs")
     services.add_argument("--check", metavar="NAME", help="check if a service is correct and its programs exist")
 
     window = verbs.add_parser("window", help="open or shut the long-jobs window (LONG_WINDOW in card.conf) until its "
-                                             "next edge; the owner only")
+                                             "next edge; the owner only", allow_abbrev=False)
     window.add_argument("how", choices=("open", "close"), help="open or close")
     window.add_argument("--who", help="who asks (default: OWNER in card.conf); only the owner may")
 
@@ -164,7 +165,7 @@ def build_parser():
     free.add_argument("--reserve", metavar="DURATION", help="afterwards hold the card for NAME for DURATION: 90s, 45m, 2h")
     free.add_argument("--who", metavar="NAME", help="for whom the card is reserved (default: OWNER in card.conf); needs --reserve")
 
-    install_release = verbs.add_parser("install-release", help="put a release file from a stick on this machine, or go back to the release before (needs no folder of card's state)")
+    install_release = verbs.add_parser("install-release", help="put a release file from a stick on this machine, or go back to the release before (needs no folder of card's state)", allow_abbrev=False)
     install_release.add_argument("file", nargs="?", metavar="FILE", help="the release file, on the stick")
     install_release.add_argument("--projects", metavar="FOLDER", help="the folder that holds the projects (default: the one card is installed in)")
     install_release.add_argument("--allow-older", action="store_true", help="install a release made before the current one")
@@ -194,6 +195,24 @@ def _check_run_expect(args):
     args.expect = expect_seconds
 
 
+def _check_run(args):
+    """Read what `run` was given: the command without its --, the times in seconds, the check's words, the name."""
+    if args.command[:1] == ["--"]:
+        args.command = args.command[1:]
+    if not args.command:
+        raise CardError("card: give the command to run after --: "
+                        "card run --who NAME --name TEXT --limit DURATION -- COMMAND", 2)
+    args.limit = parse_duration(args.limit)
+    _check_run_expect(args)
+    args.idle_check = parse_check(args.idle_check, args.stoppable)
+    args.give_way = parse_give_way(args.give_way)
+    if args.name is None:
+        raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
+                        'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '
+                        "COMMAND", 2)
+    check_name(args.name)
+
+
 def parse(argv):
     """The parsed arguments, with the limit read and the command's -- taken off."""
     parser = build_parser()
@@ -202,20 +221,7 @@ def parse(argv):
     except SystemExit as stop:
         raise CardError("", 0 if stop.code == 0 else 2) from None
     if args.verb == "run":
-        if args.command[:1] == ["--"]:
-            args.command = args.command[1:]
-        if not args.command:
-            raise CardError("card: give the command to run after --: "
-                            "card run --who NAME --name TEXT --limit DURATION -- COMMAND", 2)
-        args.limit = parse_duration(args.limit)
-        _check_run_expect(args)
-        args.idle_check = parse_check(args.idle_check, args.stoppable)
-        args.give_way = parse_give_way(args.give_way)
-        if args.name is None:
-            raise CardError(f"card: give the job a short name with --name, 1 to {NAME_LONGEST} characters on one "
-                            'line, such as "edit-video test": card run --who NAME --name TEXT --limit DURATION -- '
-                            "COMMAND", 2)
-        check_name(args.name)
+        _check_run(args)
     if args.verb == "stop-after":
         args.within = parse_duration(args.within)
         if args.within > 86400:
