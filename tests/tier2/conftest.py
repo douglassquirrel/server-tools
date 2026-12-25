@@ -588,6 +588,7 @@ def _cleanroom_tests_stay_the_test_user(request, monkeypatch):
 
         from servertools import cleanroomsteps
         monkeypatch.setattr(cleanroomsteps, "as_owner", lambda folder: contextlib.nullcontext())
+        monkeypatch.setattr(cleanroomsteps, "sleep", lambda _seconds: None, raising=False)      # the moment that a program is given to end
 
 
 @pytest.fixture(autouse=True)

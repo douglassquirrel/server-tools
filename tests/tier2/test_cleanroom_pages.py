@@ -15,6 +15,7 @@ from test_cleanroom_open import (  # noqa: F401
 
 from servertools import cleanroomopen, cleanroomsteps
 
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
@@ -62,10 +63,37 @@ def test_a_file_that_is_not_there_or_left_over_by_a_page_that_ended_is_right(nam
     assert look(capfd) == (0, [*WELL, "ok: pages that must not run: none (expected none)", "open c07 passed: 10 ok, 0 to note", "--dry-run: nothing was changed"])
 
 
-def test_a_page_that_server_boot_started_is_no_hindrance_since_open_stops_it(named, capfd):
-    named.write(VOICE.lstrip("/"), "812\n")
-    named.program(812, "python3", "/run/x", group="system.slice/server-boot-model-manager-tools.casual.service")
+def of_server_boot(box, condition):  # noqa: F811
+    """The everyday page runs as a program of server-boot's, its unit added with this condition or, for None, with none; a PAGE line names its file."""
+    box.write(VOICE.lstrip("/"), "812\n")
+    box.program(812, "python3", "/run/x", group=f"system.slice/{PAGE}")
+    box.write(f"etc/systemd/system/{PAGE}", EVERYDAY.format(condition) if condition else "# server-boot {}\n[Service]\n")
+
+
+def test_a_page_of_server_boots_that_open_leaves_stopped_is_no_hindrance(named, capfd):
+    of_server_boot(named, "/run/miao/open")
     assert look(capfd)[0] == 0
+
+
+ADD_AGAIN = (f"in-house-tools/page (812), of {VOICE}: open stops it, but would start it again: add it again, once, as it was and with the condition: "
+             "sudo ./server-boot --here add --who in-house-tools --name page ... --not-if-exists /run/miao/open")
+
+
+@pytest.mark.parametrize("condition", [None, "/run/other"])
+@waiting
+def test_one_that_open_would_start_again_is_refused_and_what_is_missing_is_named(named, capfd, condition):
+    of_server_boot(named, condition)
+    left, lines = look(capfd)
+    assert left == 3 and wrong(ADD_AGAIN) in lines
+
+
+@waiting
+def test_it_is_refused_before_the_passphrase_and_goes_on_running(ready, capfd):  # noqa: F811
+    ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
+    of_server_boot(ready, None)
+    assert cleanroom("open", "c07") == 3
+    assert "type the drive's passphrase" not in capfd.readouterr().out
+    assert calls(ready) == [] and PAGE in active(ready)
 
 
 @pytest.mark.parametrize("text", ["", "eight\n", "-1\n"])
@@ -167,6 +195,27 @@ def test_a_program_that_does_not_run_again_is_named_and_all_is_as_it_was_is_not_
     assert cleanroom("open", "c07") == 4
     assert capfd.readouterr().err == f"{LATE}; and not all could be put back ({why}): restart the machine before anything else\n"
     assert OTHER in active(everyday) and PAGE not in active(everyday) and calls(everyday)[-1] == "cryptsetup close c07"
+
+
+# A program that open starts again and that does not run (Request 46)
+
+@waiting
+def test_a_program_that_ends_at_once_is_named_and_the_drive_stays_open(everyday, capfd, monkeypatch):
+    def ends(_seconds):
+        left = [unit for unit in active(everyday) if unit != OTHER]
+        (everyday.folder / "active").write_text("".join(f"{unit}\n" for unit in left), encoding="utf-8")
+    monkeypatch.setattr(cleanroomsteps, "sleep", ends, raising=False)
+    lines, err = opened(capfd, left=1)
+    assert err == "cleanroom: in-house-tools/other does not run again\n"
+    assert not any("started again" in line for line in lines) and lines[-1].startswith("c07 is open at ")
+
+
+@waiting
+def test_a_program_that_systemd_passes_over_is_named_too(everyday, capfd):
+    everyday.write(f"etc/systemd/system/{OTHER}", "[Unit]\nConditionPathExists=!/run/other\n")
+    everyday.write("run/other", "")
+    _, err = opened(capfd, left=1)
+    assert err == "cleanroom: in-house-tools/other does not run again\n"
 
 
 # The words after the file: what the page's command line holds, so that another program that was given the number of a page long gone is not taken for it
