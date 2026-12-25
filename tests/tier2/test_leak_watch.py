@@ -1,11 +1,13 @@
 """Tier 2: leak-check watch (PLAN.md, "leak-check watch"): a command run under a stand-in strace on an invented machine, and what is said of where it wrote, though it took it away again."""
 import os
+import select
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 from test_leak_check import LAYER, OTHERS, ROOT, machine  # noqa: F401
 
-from servertools import leakcheck
+from servertools import leakcheck, leakwatch
 
 DRIVE = "80 49 252:9 / /mnt/client/c07 rw shared:95 - ext4 /dev/mapper/c07 rw\n44 42 0:29 / /dev/pts rw shared:4 - devpts devpts rw\n"
 READ = '9 openat(AT_FDCWD</>, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3</etc/ld.so.cache>\n'        # how every real record begins
@@ -13,8 +15,10 @@ WROTE = '9 openat(AT_FDCWD</>, "{0}", O_WRONLY|O_CREAT, 0666) = 3<{0}>\n'
 
 
 @pytest.fixture
-def watched(machine):  # noqa: F811
+def watched(machine, monkeypatch):  # noqa: F811
     """The machine with a private drive open, and nothing written yet."""
+    # On a Mac a look at a pipe that nobody has opened yet lasts its whole time: short looks here, so that no test waits for one.
+    monkeypatch.setattr(leakwatch, "select", SimpleNamespace(select=lambda reading, writing, broken, most: select.select(reading, writing, broken, min(most, 0.01))))
     machine.mounts(ROOT + OTHERS + DRIVE)
     (machine.root / "mnt/client/c07").mkdir(parents=True)
     for device in ("null", "nvidia0"):
