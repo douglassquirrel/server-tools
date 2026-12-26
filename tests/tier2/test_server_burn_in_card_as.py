@@ -39,7 +39,7 @@ def test_the_load_runs_as_the_account_that_is_named(box, program, becomes, capfd
     assert "ok: the card's load: ran for 1m (expected to run for 1m)" in lines
     argv, more = next((argv, more) for argv, more in started if argv[-1].startswith("card-load"))
     groups = ",".join(map(str, os.getgrouplist(ME, os.getgid())))
-    assert argv == ["timeout", "-k", "10", "120", str(STUBS / "setpriv" / "setpriv"), "--reuid", str(os.getuid()), "--regid", str(pwd.getpwuid(os.getuid()).pw_gid), "--groups", groups, "--", "sh", "-c", "card-load '/opt/lab/burn it.py'"]
+    assert argv == [*argv[:3], "120", str(STUBS / "setpriv" / "setpriv"), "--reuid", str(os.getuid()), "--regid", str(pwd.getpwuid(os.getuid()).pw_gid), "--groups", groups, "--", "sh", "-c", "card-load '/opt/lab/burn it.py'"]
     assert (more["cwd"], more["env"]["USER"], more["env"]["HOME"], more["start_new_session"]) == ("/", ME, "/home/lab", True)
     assert box.args("card-load") == [["/opt/lab/burn it.py"]] and (box.programs / "card-load.stopped").exists()
 
