@@ -22,9 +22,9 @@ RELEASE_USAGE = ("card install-release FILE [--projects FOLDER] [--allow-older] 
 
 
 def _get_projects(args):
-    """Determine the projects folder from args or OWN_FILE."""
+    """Determine the projects folder from args or OWN_FILE: a whole path, by which root looks at each folder on the way to it."""
     if args.projects is not None:
-        return Path(args.projects)
+        return Path(os.path.abspath(args.projects))
 
     own = OWN_FILE
 

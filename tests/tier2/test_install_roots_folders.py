@@ -422,7 +422,6 @@ def test_a_dry_run_that_could_not_ask_does_not_say_that_current_points_nowhere(s
 
 # A projects folder that is given by a relative name (gardener's M4 of its reading of 27cd707, 26 December 2026): its way was looked at from / on, where no such folder is, so nothing was refused
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_projects_folder_given_by_a_relative_name_is_looked_at_where_it_is(tmp_path, projects, clock, monkeypatch):  # noqa: F811
     (projects / NAME).mkdir()
     monkeypatch.chdir(projects)

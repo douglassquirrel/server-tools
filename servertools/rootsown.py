@@ -13,6 +13,7 @@ from servertools import whoseplace
 NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder or release
 NOT_KNOWN = "whose it is cannot be read"
 NO_FOLDER = "no folder"                # a link, or a file
+NOT_WHOLE = "{folder} is no whole path (it does not begin at /), so whether another account than root could change it is not known"
 WORDS = ("{folder} can be changed by another account than root ({says}), who could put another release in the place of the one installed. "
          "On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 RELEASE_WORDS = ("{release} is a release that is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
@@ -45,6 +46,7 @@ WAY_SH = r"""way() (
 SH = f"""{WAY_SH}only_roots() {{
   [ "$(id -u)" = 0 ] || return 0
   for folder in "$@"; do
+    case $folder in /*) ;; *) echo "{NOT_WHOLE.format(folder="$folder")}" >&2; return 1 ;; esac
     [ -e "$folder" ] || continue
     if [ "$(readlink -f "$folder")" = "$folder" ]; then places=$folder; else places=$(way "$folder"); fi
     while IFS= read -r place; do
@@ -165,7 +167,10 @@ def _way(folder):
 
 
 def why_not(folders):
-    """The words for the first of these folders that is not root's alone, "" if there is none, or if we are not root."""
+    """The words for the first of these folders that is not root's alone, or that is given by no whole path, "" if there is none, or if we are not root."""
+    partly = [folder for folder in folders if not os.path.isabs(folder)]
+    if partly and os.geteuid() == 0:
+        return NOT_WHOLE.format(folder=partly[0])
     first = _first_not_roots([place for folder in folders for place in _way(folder)])
     return WORDS.format(folder=first[0], says=first[1]) if first else ""
 
