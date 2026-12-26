@@ -232,13 +232,22 @@ def test_a_pipe_or_a_socket_is_removed_and_named_as_what_it_is(site, disk, capfd
     assert capfd.readouterr().out == f"server-copy: removed {jobs / 'odd'} on gex ({what})\n"
 
 
-@pytest.mark.parametrize("answer, code, said", [
-    ({"error": "shared", "why": "/w may be written in by a group"}, 158, "/w may be written in by a group; nothing was removed"),
-    ({"error": "remove_failed", "path": "/w/film/J 1", "strerror": "Permission denied", "removed_before": [], "remaining": ["/w/film/J 1"], "as": "ana"}, 159,
-     "removing /w/film/J 1 on gex failed (Permission denied; it works as ana there, who could change the way to film's folder, and removes only what ana may: sudo chown -R ana: '/w/film/J 1' there, then again); removed before it: nothing; not removed: /w/film/J 1"),
-])
-def test_what_the_server_answers_about_another_account_is_said_with_the_way_on(site, disk, capfd, monkeypatch, answer, code, said):
-    jobs, _clips, _other = disk
+def answered(site, monkeypatch, path, answer):
     monkeypatch.setattr(copyremove, "_run_ssh", lambda *_args: subprocess.CompletedProcess([], 0, json.dumps(answer) + "\n"))
-    assert rm(site, "film", jobs / "J1") == code
-    assert capfd.readouterr().err == f"server-copy: {said}\n"
+    return rm(site, "film", path)
+
+
+def test_a_folder_of_the_projects_that_many_may_write_in_is_158(site, disk, capfd, monkeypatch):
+    jobs, _clips, _other = disk
+    assert answered(site, monkeypatch, jobs / "J1", {"error": "shared", "why": "/w may be written in by a group"}) == 158
+    assert capfd.readouterr().err == "server-copy: /w may be written in by a group; nothing was removed\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_another_account_may_not_remove_is_said_with_a_line_that_only_looks(site, disk, capfd, monkeypatch):
+    """Not with one that gives the path to the account: that would give it what a link of its own leads to."""
+    jobs, _clips, _other = disk
+    answer = {"error": "remove_failed", "path": "/w/film/J 1", "strerror": "Permission denied", "removed_before": [], "remaining": ["/w/film/J 1"], "as": "ana"}
+    assert answered(site, monkeypatch, jobs / "J1", answer) == 159
+    assert capfd.readouterr().err == ("server-copy: removing /w/film/J 1 on gex failed (Permission denied; it works as ana there, who could change the way to film's folder, and removes only what ana may: "
+                                      "look there whose it is, and where it lies: ls -ld \"$(readlink -f '/w/film/J 1')\"); removed before it: nothing; not removed: /w/film/J 1\n")
