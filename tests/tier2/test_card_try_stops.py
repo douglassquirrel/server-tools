@@ -8,8 +8,9 @@ import subprocess
 import time
 
 import pytest
-from test_card_try import PROGRAM, Clock, heard_until, lose, quick, started, trying  # noqa: F401
+from test_card_try import ID, PROGRAM, Clock, heard_until, lose, quick, started, trying  # noqa: F401
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LONG = ("HEAD", "--", "sh", "-c", "echo begun; exec sleep 40")
 
 
@@ -208,3 +209,125 @@ def test_stopped_by_hand_when_all_was_home_only_the_folder_is_named(trying, monk
     assert trying.shell("exit 3") == 226
     assert capfd.readouterr().err.splitlines()[-1] == f"card-try: stopped by hand when all was home: the command ended with exit 3, but {trying.folder} on gex may still be there: {trying.take_away()}"
     assert shlex.split(trying.take_away())[-1] == str(trying.folder)
+
+
+# The window closed once the clearing up has begun (gardener's reading of 0eef736, 26 December 2026, mend 2; Settled 307)
+
+@WAITING
+def test_a_window_closed_after_ctrl_c_does_not_break_the_clearing_up_off(trying, monkeypatch):  # noqa: F811
+    lose(trying, monkeypatch, "stop", 0)
+    process, window = in_a_window(trying, *LONG)
+    shown_until(window, b"starts:")
+    time.sleep(0.5)
+    trying.site.ssh_fails.write_text("1\n", encoding="utf-8")
+    os.write(window, b"\x03")
+    shown_until(window, b"is ended then")
+    os.close(window)
+    os.waitpid(process, 0)
+    assert left(trying) == ([], False)
+
+
+@WAITING
+@pytest.mark.parametrize("step", ["get", "rm"])
+def test_a_step_that_lost_its_ssh_to_a_closed_window_is_made_once_more(trying, monkeypatch, capfd, step):  # noqa: F811
+    """The kernel's hangup ends the ssh and the tar of that moment too, here when they had done their work and could not say so."""
+    from servertools import servercopy
+    real, made = servercopy.main, []
+
+    def hung_up(argv, **more):
+        code = real(argv, **more)
+        if step in argv:
+            made.append(argv)
+            if len(made) == 1:
+                os.kill(os.getpid(), signal.SIGHUP)
+                return 156
+        return code
+    monkeypatch.setattr(servercopy, "main", hung_up)
+    assert trying.shell("exit 3") == 3
+    assert len(made) == 2 and trying.brought() == ["output.log"] and not trying.folder.exists()
+    assert capfd.readouterr().err.splitlines()[-1] == "card-try: the command ended with exit 3"
+
+
+def test_a_step_that_fails_with_no_window_closed_is_not_made_again(trying, monkeypatch):  # noqa: F811
+    from servertools import servercopy
+    made = []
+    monkeypatch.setattr(servercopy, "main", lambda argv, **_more: made.append(argv) or 156)
+    assert trying.shell("exit 3") == 226 and len(made) == 1
+
+
+# The runner of a command without the card is gone (mend 3): nothing is ended by a number alone
+
+def runner_of(trying):  # noqa: F811
+    """The numbers that the runner noted: its own, and the command's."""
+    lines = (trying.folder / "runner").read_text(encoding="utf-8").splitlines()
+    return int(lines[0]), int(lines[2])
+
+
+GONE = "card-try: what ran the command on gex is gone (it was killed, or gex was restarted), so how the command ended is not known. "
+
+
+@WAITING
+def test_where_the_runner_alone_was_killed_what_goes_on_is_named_and_the_line_ends_it(trying, tmp_path):  # noqa: F811
+    child = begun(trying, "--no-card")
+    runner, command = runner_of(trying)
+    os.kill(runner, signal.SIGKILL)
+    said = heard_until(child, "what ran the command")[-1]
+    assert child.wait() == 227
+    assert said.startswith(f"{GONE}Of the command there still runs: {command} sleep 40. All of it stays in {trying.folder} there. To end it: ")
+    end, _, rest = said.partition("To end it: ")[2].partition(" Once it has ended, bring it home: ")
+    assert trying.shell("true") == 223          # and the folder is not offered for removal while it runs
+    assert typed(end, tmp_path) == 0
+    with pytest.raises(ProcessLookupError):
+        os.kill(command, 0)
+    assert typed(end, tmp_path) == 0
+    get, away = rest.strip().split(", then take it away: ")
+    assert (typed(get, tmp_path), typed(away, tmp_path)) == (0, 0) and not trying.folder.exists()
+
+
+@WAITING
+def test_where_the_runner_is_gone_and_the_command_too_no_line_ends_anything(trying):  # noqa: F811
+    child = begun(trying, "--no-card")
+    runner, command = runner_of(trying)
+    os.kill(runner, signal.SIGKILL)
+    os.kill(command, signal.SIGKILL)
+    said = heard_until(child, "what ran the command")[-1]
+    assert child.wait() == 227
+    assert said.startswith(f"{GONE}Nothing of it runs there any more. All of it stays in {trying.folder} there. Bring it home: ") and "To end it" not in said
+
+
+@WAITING
+def test_stopped_by_hand_what_the_dead_runner_left_running_is_ended_too(trying, monkeypatch):  # noqa: F811
+    lose(trying, monkeypatch, '"do": "gather"', 0)
+    child = begun(trying, "--no-card")
+    runner, command = runner_of(trying)
+    trying.site.ssh_fails.write_text("1\n", encoding="utf-8")
+    os.kill(runner, signal.SIGKILL)
+    heard_until(child, "was lost: trying again")
+    child.send_signal(signal.SIGINT)
+    assert heard_until(child, "what ran the command")[-1].startswith(f"{GONE}Nothing of it runs there any more. ") and child.wait() == 227
+    with pytest.raises(ProcessLookupError):
+        os.kill(command, 0)
+
+
+@WAITING
+def test_a_folder_that_a_try_may_be_bringing_home_is_said_to_be_so(trying, capfd):  # noqa: F811
+    home = f"{ID}-20261226T200000Z"
+    (trying.folder / home).mkdir(parents=True)
+    assert trying.shell("true") == 223
+    assert capfd.readouterr().err == (f"card-try: {trying.folder} is on gex already, and a try may be bringing it home just now ({home} lies in it): wait until that has ended; if none does, bring home what is wanted, then take it away: "
+                                      f"{trying.take_away()}. Nothing was sent\n")
+
+
+@WAITING
+@pytest.mark.parametrize("silent, code", [(2, 3), (3, 227)])
+def test_a_card_that_does_not_say_how_it_ended_is_asked_again_before_that_is_final(trying, quick, monkeypatch, silent, code):  # noqa: F811
+    from servertools import cardtry
+    there, asked = cardtry.Trial.there, []
+
+    def answered(self, what, **words):
+        if what == "gather" and len(asked) < silent:
+            asked.append(what)
+            return {"how": "not known", "exit": None, "number": None}
+        return there(self, what, **words)
+    monkeypatch.setattr(cardtry.Trial, "there", answered)
+    assert trying.shell("exit 3", clock=quick) == code and len(asked) == silent

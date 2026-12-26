@@ -36,7 +36,7 @@ def test_a_pattern_fits_a_file_at_any_depth_or_all_below_a_folder(path, pattern,
 
 def look(capsys, tmp_path, **more):
     (tmp_path / "work").mkdir(exist_ok=True)
-    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "open": str(tmp_path / "open"), "card": None, "queue": ["false"], **more})
+    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "card": None, "queue": ["false"], **more})
 
 
 def test_a_look_at_a_server_with_nothing_in_the_way(capsys, tmp_path):

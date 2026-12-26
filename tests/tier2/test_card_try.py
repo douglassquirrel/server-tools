@@ -65,8 +65,7 @@ def trying(site, install, tmp_path, monkeypatch):
     from servertools import cardtry
     miao = tmp_path / "miao's $marks"
     miao.mkdir()
-    monkeypatch.setattr(cardtry, "DRIVE_OPEN", miao / "open", raising=False)
-    monkeypatch.setattr(cardtry, "MARKS", {str(miao / Path(path).name): words for path, words in getattr(cardtry, "MARKS", {}).items()}, raising=False)
+    monkeypatch.setattr(cardtry, "MARKS", {str(miao / Path(path).name): words for path, words in cardtry.MARKS.items()})
     made = Try(site, install, tmp_path)
     made.miao = miao
     return made
@@ -463,3 +462,11 @@ def test_without_the_card_what_the_command_left_running_ends_with_it(trying, tmp
     begun = time.monotonic()
     assert trying.shell("sleep 50 & echo begun", "--no-card") == 0
     assert time.monotonic() - begun < 20 and (trying.home() / "output.log").read_text(encoding="utf-8") == "begun\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_help_names_every_drive_that_stops_it_and_a_service_that_did_not_start(capfd):
+    from servertools import cardtry
+    assert cardtry.main(["--help"]) == 0
+    words = " ".join(capfd.readouterr().out.split())
+    assert "a private drive is open, being closed or being backed up there, or was since its last start" in words and "a service of its own did not start" in words
