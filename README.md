@@ -552,6 +552,9 @@ NEEDS=40G
 WAIT=20m
 ```
 
+**`STOP` ends with 0 where there is nothing to stop,** as when the service has died or was stopped by hand (for tmux, for example: `sh -c "tmux -S FILE kill-session -t NAME 2>/dev/null || ! tmux -S FILE has-session -t NAME 2>/dev/null"`).
+`card` runs it for each service on its record, whether that still lives or not, and takes any other exit for a service that could not be stopped: then a job is refused, and a private drive stays open at `cleanroom close`.
+
 A service that answers over HTTP, a language model above all, may also say where and how, so that a job using it can
 learn that from `card services --json`; each line is optional:
 
@@ -2529,6 +2532,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 
 ## Notes for users
 The notes of 6 to 25 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
+- 26 December 2026, 12:36Z: **for whoever writes service files:** a `STOP` ends with 0 where there is nothing to stop (a service that has died, too): one that fails keeps a private drive from being closed. `services --check` reads all of tmux's own options now: a `-S` or `-L` after `-f FILE` is seen.
 - 26 December 2026, afternoon: **safety and privacy: `cleanroom open` and `backup` refuse while the mark of a closing is there that was cut off** (3): what the session before left on the machine's own disks was never told. **Every message of `cleanroom`, and of `card` about a planned stop, names our commands by their whole path, with `sudo`:** whoever reads those messages by program should look. A plain `close` spares a film also where a service has died, and where `card` cannot be asked. **For whoever writes service files:** a START with `tmux` needs a socket of its own (`-S FILE` or `-L NAME`), or what else runs in that tmux counts as the service's; `services --check` notes it.
 - 26 December 2026, noon: **a plain `cleanroom close` is no longer refused for as long as ComfyUI is loaded** (what a service's `tmux` started counts as the service's). **`cleanroom open` notes a `card.conf` without `SCOPE`** before it opens, with `--dry-run` too, as a plain close may end a film there. **Lines to type work as they stand:** `sudo`, and `card` or `cleanroom` by its whole path. `cleanroom status` ends with 3 also where no drive is open but a closing was cut off before its leak check. `/run/miao/closing` has a second line, the closing's process: go by whether the file is there.
 - 26 December 2026, noon: **safety: `card install-release --projects .`** (a relative folder), typed by root, is refused where an account could change that folder (132), as a whole path was before.

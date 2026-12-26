@@ -1,4 +1,5 @@
 """card's services: service files read and checked, `card services`, and the services a job names."""
+import getopt
 import json
 import os
 import re
@@ -421,9 +422,16 @@ def _note_a_shared_tmux(name, start):
 def _shares_a_tmux(start):
     """Whether a START's words begin a tmux in the server that every program of the account shares; the words of an sh -c among them."""
     words = [word for part in start for word in part.split()]
-    begins = [number for number, word in enumerate(words) if word.rpartition("/")[2] == "tmux"]
-    options = [words[number + 1:number + 1 + next((at for at, word in enumerate(words[number + 1:]) if not word.startswith("-")), 0)] for number in begins]
-    return any(not any(word.startswith(("-S", "-L")) for word in given) for given in options)
+    return any(not _names_a_socket(words[number + 1:]) for number, word in enumerate(words) if word.rpartition("/")[2] == "tmux")
+
+
+def _names_a_socket(words):
+    """Whether tmux's own options, which end where its command begins, name a socket; an option that tmux's manual does not have counts as none named."""
+    try:
+        options, _command = getopt.getopt(words, "2CDhlNquVvc:f:L:S:T:")
+    except getopt.GetoptError:
+        return False
+    return any(option in ("-S", "-L") for option, _value in options)
 
 
 def find_service_file(folder, name):
