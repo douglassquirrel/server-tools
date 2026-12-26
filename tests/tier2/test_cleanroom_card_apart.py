@@ -89,6 +89,22 @@ def test_notes_that_cannot_be_written_are_told_in_words(machine, apart):
         apart.reserve(QUEUE, "24h")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("ask", [("reserve", "24h"), ("release",)])
+def test_a_queue_that_its_account_may_not_write_is_told_in_cards_words(machine, apart, ask):
+    """Files of root's, left on a drive by an older session: `close` had no reservation then, and said nothing (seen with a real drive on cr-box, 26 December 2026)."""
+    jobs(machine)
+    (machine.folder / "lock").touch()
+    (machine.folder / "lock").chmod(0o400)
+    with pytest.raises(apart.Unwritten, match=r"^cannot write the queue in .*\(permission denied\)"):
+        getattr(apart, ask[0])(QUEUE, *ask[1:])
+
+
+def test_a_card_that_is_reserved_by_somebody_else_is_no_fault_of_its_notes(machine, apart):
+    assert apart.reserve(QUEUE, "24h") is True
+    assert apart.reserve(QUEUE, "24h") in (True, False)
+
+
 def test_whether_the_lock_is_free(machine, apart):
     assert apart.lock_is_free(QUEUE)
     with open(machine.folder / "lock", "w", encoding="utf-8") as lock:
