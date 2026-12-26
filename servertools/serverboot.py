@@ -7,7 +7,7 @@ import sys
 from collections import deque, namedtuple
 from time import sleep
 
-from servertools import sandboxset, serverbootlog
+from servertools import sandboxset, serverbootlog, serverbootroots
 from servertools.serverbootbase import (
     AGAIN,
     NOT_MOUNTED,
@@ -168,7 +168,7 @@ def add(program, dry_run):
         raise _refused("it is there already: server-boot --here restart starts it anew; to change it, remove it first")
     _why_not(program)
     sset = _check_sandbox(program) if program.sandbox else None
-    serverbootlog.check_folder_of_roots_program(program, _output_path(program, sset), in_memory=bool(sset))
+    serverbootroots.check(program, _output_path(program, sset), in_memory=bool(sset))
     if not sset:
         serverbootlog.check_folders(program, _output_path(program, sset))
     text = _unit_text(program, sset)

@@ -147,11 +147,30 @@ def first_not_ours(top, inside=False):
             return f"{top}: {NO_FOLDER}"
         for path in all_in(top) if inside else [top]:
             held = os.lstat(path)
-            if held.st_uid != ours() or (not stat.S_ISLNK(held.st_mode) and held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+            if _is_not_ours(held):
                 return f"{path}: {in_words(held)}"
     except OSError as error:
         return f"{top}: {NOT_KNOWN} ({error.strerror})"
     return None
+
+
+def first_of_these_not_ours(paths):
+    """The same for these files and folders themselves, links followed: each is judged alone. What is not there is passed over."""
+    for path in paths:
+        try:
+            held = os.stat(path)
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            return f"{path}: {NOT_KNOWN} ({error.strerror})"
+        if _is_not_ours(held):
+            return f"{path}: {in_words(held)}"
+    return None
+
+
+def _is_not_ours(held):
+    """Whether another account than ours could change a file, a folder or a link, from its facts."""
+    return held.st_uid != ours() or (not stat.S_ISLNK(held.st_mode) and bool(held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)))
 
 
 def in_words(found):

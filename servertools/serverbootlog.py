@@ -32,18 +32,6 @@ def is_opened_as_root(unit_file):
     return any(line.startswith("StandardOutput=append:") for line in unit_file.read_text(encoding="utf-8").splitlines())
 
 
-def check_folder_of_roots_program(program, log, in_memory):
-    """Refuse a program that runs as root itself where the folder of its log is another's: it would follow a link as root whoever opens the log."""
-    if pwd.getpwnam(program.user).pw_uid != 0:
-        return
-    for folder in [log.parent] if in_memory else [log.parent.parent, log.parent]:
-        try:
-            owner = os.lstat(folder).st_uid
-        except FileNotFoundError:
-            continue
-        if owner != 0:
-            raise _refused(f"{_shown(folder)} belongs to {_name(owner)}, who could put a link in the log's place, and this program would open it as root: run it as another user, or give the folder to root")
-
 
 def check_folders(program, log):
     """Refuse, before anything is written, where hand_over would not make the folder of a log on the disk, or not give it away."""

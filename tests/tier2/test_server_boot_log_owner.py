@@ -149,10 +149,6 @@ def test_a_folder_that_cannot_be_given_takes_the_unit_back(machine, capfd, monke
     assert not machine.unit().exists()
 
 
-# A program that runs as root itself
-
-
-
 # What an older release added
 
 def test_status_says_that_a_unit_of_an_older_release_has_its_log_opened_as_root(machine, capfd):
