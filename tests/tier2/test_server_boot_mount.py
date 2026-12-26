@@ -144,7 +144,6 @@ def test_something_else_mounted_there_is_refused(machine, capfd):
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_cleanrooms_own_folder_is_refused_there_or_not(machine, capfd, dry_run):
     """A3 of gardener's reading of 25 December 2026: with --owner miao the marks, the lock and the command log in memory would lie in a folder of miao's, and root writes there."""
@@ -153,7 +152,6 @@ def test_cleanrooms_own_folder_is_refused_there_or_not(machine, capfd, dry_run):
     assert not unit_file(machine, "run-miao.mount").exists() and machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("kind", ["empty folder", "folder", "file", "link that points nowhere"])
 def test_a_folder_of_the_machines_that_is_there_already_is_refused(machine, capfd, kind):
     """/run/sshd is empty, and must be root's: with a disk of another's in its place nobody could log in any more."""
@@ -215,7 +213,6 @@ def test_remove_unmounts_and_takes_the_unit_away(added, capfd):
     assert added.calls() == [f"disable --now {MOUNT}", "daemon-reload", f"reset-failed {MOUNT}"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_empty_folder_that_a_memory_disk_leaves_is_taken_away_so_that_it_can_be_added_again(added):
     """systemd makes the folder at the mount, and leaves it."""
     (added.root / "run/casual").mkdir(parents=True)

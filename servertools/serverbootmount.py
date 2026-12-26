@@ -2,6 +2,7 @@
 
 `server-boot --here mount add|remove|list|status`. The machine's folders are taken from `serverbootbase.ROOT` each time, so the tests can put them
 elsewhere."""
+import contextlib
 import functools
 import grp
 import json
@@ -10,7 +11,7 @@ import pwd
 import re
 import sys
 
-from servertools import serverbootbase
+from servertools import cleanroomlock, serverbootbase
 
 PREFIX = "# server-boot mount "
 
@@ -170,6 +171,15 @@ def _check_mounted(path):
             raise serverbootbase._refused(f"something else is mounted at {path} already")
 
 
+def _check_place(path):
+    """Refuse cleanroom's own folder, there or not, and any place that something of the machine's has: a disk of another account's over it would hide it, and give that account what root or a service writes there."""
+    if path == cleanroomlock.FOLDER:
+        raise serverbootbase._refused("it is cleanroom's own folder, where its marks and its lock lie: give another name")
+    if os.path.lexists(serverbootbase.ROOT / path.lstrip("/")):
+        raise serverbootbase._refused("it is there already, and is no memory disk of server-boot's: a program of the machine may need it as it is: give another name; "
+                                      f"if it is only left over from a memory disk, take it away first: sudo rmdir {path}")
+
+
 def _unit_text(path, size, mode, owner, uid, gid, group=None):
     """Generate unit content."""
     meta = {"path": path, "size": size, "mode": mode, "owner": owner}
@@ -210,6 +220,7 @@ def _check_add(path, size, mode, owner, group=None):
     if unit_file.exists():
         raise serverbootbase._refused(f"it is there already: server-boot --here mount remove --path {path} first")
     _check_mounted(path)
+    _check_place(path)
     return user_info, group_info, unit_name, unit_file
 
 
@@ -280,6 +291,8 @@ def remove(path, dry_run):
         raise serverbootbase._Failed(f"{serverbootbase._shown(unit_file)} cannot be taken away: {error.strerror}; nothing was taken away") from None
     serverbootbase._quiet("daemon-reload")
     serverbootbase._quiet("reset-failed", unit_name)
+    with contextlib.suppress(OSError):          # systemd made the folder, and leaves it; one with something in it stays
+        os.rmdir(serverbootbase.ROOT / path.lstrip("/"))
     _say("remove", path, f"took away {serverbootbase._shown(unit_file)}: it is unmounted, and what was in it is gone, and it is made no more at a start")
     return 0
 

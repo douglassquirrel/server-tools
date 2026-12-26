@@ -146,7 +146,6 @@ def test_a_folder_of_the_machines_that_others_may_write_in_is_seen_before_the_pa
     assert cleanroom("open", "c07") == 3 and calls(installed) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_of_cleanrooms_marks_that_others_may_write_in_is_seen_before_the_passphrase(installed, capfd):
     """A memory disk of an account's in its place, say: root writes its marks there, and would follow a link (A3 of gardener's reading of 25 December 2026)."""
     marks = installed.root / "run/miao"

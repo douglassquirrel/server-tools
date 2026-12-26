@@ -5,11 +5,14 @@ import stat
 
 from servertools import cleanroomchecks
 from servertools.cleanroomchecks import at
+from servertools.cleanroomlock import FOLDER as MARKS
 from servertools.rootsown import IN_USE_WORDS, NOT_KNOWN, WORDS, all_in, in_words
 from servertools.serverreport import Check
 
 ADD_ONS = "add-ons"                  # the one folder that is another account's, for a private training
 ROOT_ID = 0
+MARKS_WORDS = ("{folder} can be changed by another account than root ({says}), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk (sudo ./server-boot --here mount list), take that away: "
+               "sudo ./server-boot --here mount remove --path {folder}; if not: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 
 
 def reachable(top, entries):
@@ -124,6 +127,9 @@ def _why_not_machines_own():
         found = first_not_ours(at(folder)) if os.path.lexists(at(folder)) else None
         if found:
             return WORDS.format(folder=folder, says=found.partition(": ")[2])
+    found = first_not_ours(at(MARKS)) if os.path.lexists(at(MARKS)) else None
+    if found:
+        return MARKS_WORDS.format(folder=MARKS, says=found.partition(": ")[2])
     if not os.path.islink(at(f"{base}/current")):
         return ""
     release = os.path.join(base, os.readlink(at(f"{base}/current")))
