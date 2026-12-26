@@ -3,6 +3,7 @@ import bz2
 import gzip
 import io
 import lzma
+import os
 import zipfile
 
 import pytest
@@ -68,3 +69,33 @@ def test_a_file_that_cannot_be_unpacked_is_said(tmp_path, data):
 def test_what_a_broken_packed_file_gave_before_its_end_counts(tmp_path):
     packed = gzip.compress(TEXT + bytes(range(256)) * 4000)
     assert look(tmp_path, packed[:-100]) == ([(0, "unpacked")], False)
+
+
+# What an account may put before root (finding 15 of the table of what runs as root)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_or_a_pipe_that_took_the_files_place_is_neither_followed_nor_waited_at(tmp_path):
+    (tmp_path / "other").write_bytes(TEXT)
+    (tmp_path / "link").symlink_to(tmp_path / "other")
+    os.mkfifo(tmp_path / "pipe")
+    for name in ("link", "pipe"):
+        with pytest.raises(leaksearch.Unread, match="^it is not a plain file$"):
+            leaksearch.look(tmp_path / name, [WORD])
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_of_an_accounts_that_begins_as_a_journal_is_not_given_to_journalctl(tmp_path, monkeypatch):
+    """journalctl would read as root whatever that account wrote for it: it is looked at as it is, and said as packed."""
+    monkeypatch.setenv("PATH", "/no such folder")
+    monkeypatch.setattr(leaksearch, "is_ours", lambda file: False)
+    assert look(tmp_path, b"LPKSHHRH" + TEXT) == ([(0, "")], False)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_unpacks_without_end_is_looked_at_up_to_a_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(leaksearch, "UNPACKED_AT_MOST", 1000)
+    monkeypatch.setattr(leaksearch, "BLOCK", 100)
+    assert look(tmp_path, gzip.compress(TEXT + bytes(5000))) == ([(0, "unpacked")], False)
+    assert look(tmp_path, gzip.compress(bytes(5000) + TEXT)) == ([], False)
+    assert look(tmp_path, zipped("a.txt", bytes(700)) ) == ([], True)
+    assert look(tmp_path, bytes(5000) + TEXT) == ([(0, "")], True)
