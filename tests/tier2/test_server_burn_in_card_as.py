@@ -104,13 +104,11 @@ def test_a_dry_run_says_as_whom(box, program, capfd):  # noqa: F811
     assert f"would run: card-load (as {ME})" in said(capfd)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_so_of_root_too(box, program, capfd):  # noqa: F811
     assert burn_in("card", "--time", "60s", "--card-load", "card-load", *AS_ROOT, "--dry-run") == 0
     assert "would run: card-load (as root)" in said(capfd)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("part", ["card", "all"])
 @pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
 def test_a_load_without_an_account_is_refused(box, scratch, program, capfd, part, dry_run):  # noqa: F811

@@ -1,5 +1,5 @@
-"""As whom accept's burn-in runs the card's load. The burn-in itself needs root, and the load is often an account's own program: as root it would be whatever that account puts there. So it runs as the account that is named, or as root only where nobody but root could change what the command names.
-PLAN.md, Settled 302 (finding 4 of the table of what runs as root)."""
+"""As whom accept's burn-in runs the card's load. The burn-in itself needs root, and the load is often an account's own program: as root it would be whatever that account puts there. So the account is always named, root too: what the look below misses would else run as root with nobody told. As root it runs only where nobody but root could change what the command names.
+PLAN.md, Settled 302 and 304 (finding 4 of the table of what runs as root)."""
 import os
 import pwd
 import re
@@ -14,8 +14,6 @@ WHOLE = re.compile(r"""(?:^|[\s'"=:;&|(<>`])(/[^\s'";&|()<>`]+)""")          # a
 
 def account_named(name):
     """(the account that the load is to run as, None for root; why it cannot, in words, or None)."""
-    if name is None:
-        return None, None
     try:
         account = pwd.getpwnam(name)
     except KeyError:

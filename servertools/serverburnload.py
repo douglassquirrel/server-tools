@@ -210,7 +210,7 @@ class Card(Load):
         super().__init__([*become, "sh", "-c", command], cardowner.environment(account) if account else None, seconds)
 
     def command(self):
-        return self.argv[-1] + (f" (as {self.account.pw_name})" if self.account else "")
+        return f"{self.argv[-1]} (as {self.account.pw_name if self.account else 'root'})"
 
     def still_running(self, gone):
         if gone >= self.seconds:

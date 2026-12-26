@@ -2585,6 +2585,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 26 December 2026, 18:49Z: **safety: `server-setup accept --burn-in card` (and `all`) always wants `--card-load-as ACCOUNT` beside `--card-load`,** root by its name too; without it exit 2, nothing started. (The note of 18:35Z below still let root run the load unnamed.) `--dry-run` says as whom, root too.
 - 26 December 2026, 18:36Z: **safety: `server-boot status`, asked by root, says of a program that runs as root whether another account could change what it runs** (`NOT SAFE: ...`), also of one added long ago. Its exit code is as before.
 - 26 December 2026, 18:35Z: **safety: `server-setup accept --burn-in card` (and `all`) no longer runs an account's program as root.** Name whom the load runs as: `--card-load-as ACCOUNT`. Without it root runs it only where nobody but root could change what the command names; else 237, nothing started. The load runs in `/`: name files by their whole path. docs/server-setup.md, "accept --burn-in".
 - 26 December 2026, 18:13Z: **new: `card-try`** (model-manager-tools' Request 78): a commit tried on a server's card in one command, with nothing installed; its output and what `--keep` asks for come home before the scratch folder goes. "card-try" above says how. And **`server-card run` stopped with Ctrl-C** while the connection holds now says that the job goes on and how to collect or stop it (exit 130); before, it ended with a traceback.

@@ -31,7 +31,7 @@ DEVICE = re.compile(r"/dev/[A-Za-z0-9]+")
 USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--packages FOLDER] [--dry-run]\n"
          "server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]\n"
          "server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...\n"
-         "             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND [--card-load-as ACCOUNT]]\n"
+         "             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND --card-load-as ACCOUNT]\n"
          "             [--programs FOLDER] [--out FOLDER] [--dry-run]\n"
          "server-setup [--settings FILE] [--server NAME] network status [--here]\n"
          "server-setup [--settings FILE] [--server NAME] network open --days N [--here]\n"
@@ -95,7 +95,7 @@ def _add_burn_in_flags(parser):
                         help="test a whole blank disk by writing over it, once its name is typed")
     parser.add_argument("--read-disk", metavar="DEVICE", action="append", default=[], help="test a whole disk by reading it only")
     parser.add_argument("--card-load", metavar="COMMAND", help="a program that keeps the card busy until it is stopped")
-    parser.add_argument("--card-load-as", metavar="ACCOUNT", help="run that program as this account (without it as root, if nobody but root could change what the command names)")
+    parser.add_argument("--card-load-as", metavar="ACCOUNT", help="whom that program runs as, always to be named (root only if nobody but root could change what the command names)")
     parser.add_argument("--programs", metavar="FOLDER",
                         help="a folder of Ubuntu packages (.deb) to take missing programs from, without installing them")
 
@@ -235,6 +235,9 @@ def _wrong_burn_in(args):
             return "--card-load-as is for --burn-in card and all"
     elif not (args.card_load or "").strip():
         return f"--burn-in {args.burn_in} needs --card-load COMMAND: a program that keeps the card busy"
+    elif args.card_load_as is None:
+        return ("--card-load needs --card-load-as ACCOUNT: whom the program runs as, one that may use the card, such as the one whose program it is "
+                "(root by its name too)")
     if args.time is not None:
         try:
             args.time = parse_duration(args.time)
