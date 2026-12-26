@@ -18,6 +18,7 @@ from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import Folder, looking, open_plain
 
 CONF_AT_MOST = 1 << 20             # bytes: no card.conf is as long
+MAY_NOT_WRITE = 131                # card's exit where its user may not read or write the queue
 
 
 class Told(Exception):
@@ -123,12 +124,16 @@ def _nobody_keeps_the_lock(folder):
 
 
 def _by_card(folder, *argv):
-    """Have card do something, without its words; whether it did it."""
+    """Have card do something, without its words; whether it did it. Where it may not write the queue it is told in its words: files of root's, say, left there before the queue was the account's."""
+    words = io.StringIO()
     try:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return card.main(["--dir", str(folder), *argv], own_signals=False) == 0
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(words):
+            code = card.main(["--dir", str(folder), *argv], own_signals=False)
     except OSError as error:
         raise Told("unwritten", why_unwritten(error)) from None
+    if code == MAY_NOT_WRITE:
+        raise Told("unwritten", words.getvalue().strip().removeprefix("card: "))
+    return code == 0
 
 
 def _reserve(folder, _tell, how_long):

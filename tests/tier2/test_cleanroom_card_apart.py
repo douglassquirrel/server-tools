@@ -89,7 +89,6 @@ def test_notes_that_cannot_be_written_are_told_in_words(machine, apart):
         apart.reserve(QUEUE, "24h")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ask", [("reserve", "24h"), ("release",)])
 def test_a_queue_that_its_account_may_not_write_is_told_in_cards_words(machine, apart, ask):
     """Files of root's, left on a drive by an older session: `close` had no reservation then, and said nothing (seen with a real drive on cr-box, 26 December 2026)."""
@@ -101,8 +100,10 @@ def test_a_queue_that_its_account_may_not_write_is_told_in_cards_words(machine, 
 
 
 def test_a_card_that_is_reserved_by_somebody_else_is_no_fault_of_its_notes(machine, apart):
-    assert apart.reserve(QUEUE, "24h") is True
-    assert apart.reserve(QUEUE, "24h") in (True, False)
+    apart.reserve(QUEUE, "24h")
+    now = machine.read("state.json")
+    machine.write("state.json", {**now, "reservation": {**now["reservation"], "who": "film"}})
+    assert apart.reserve(QUEUE, "24h") is False and machine.read("state.json")["reservation"]["who"] == "film"
 
 
 def test_whether_the_lock_is_free(machine, apart):
