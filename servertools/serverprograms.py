@@ -77,16 +77,21 @@ class Programs:
         if found is None:
             return None
         program, environment = found
-        child = subprocess.Popen([program, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL, env=environment)
-        try:
-            out, err = child.communicate(timeout=within)
-        except subprocess.TimeoutExpired:
-            _leave(child)
-            return None
-        except BaseException:          # Ctrl-C, say
-            _leave(child)
-            raise
-        return subprocess.CompletedProcess(child.args, child.returncode, out, err)
+        return answer([program, *args], environment, within)
+
+
+def answer(argv, environment=None, within=None):
+    """What a program says, its exit code and its stderr; None when it has not ended within so many seconds: then it is killed. In a session of its own, so that a Ctrl-C at the keyboard ends us alone."""
+    child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL, env=environment, start_new_session=True)
+    try:
+        out, err = child.communicate(timeout=within)
+    except subprocess.TimeoutExpired:
+        _leave(child)
+        return None
+    except BaseException:          # Ctrl-C, say
+        _leave(child)
+        raise
+    return subprocess.CompletedProcess(argv, child.returncode, out, err)
 
 
 def _leave(child):

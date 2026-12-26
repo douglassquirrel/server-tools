@@ -6,6 +6,7 @@ import re
 import shutil
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -33,6 +34,7 @@ POLL = 1                 # seconds between two looks at the programs
 SAMPLE = 5               # seconds between two looks at the sensors
 HEAT_MARGIN = 5          # degrees below the card's own limit at which its load is stopped; it slows itself 2 above, and goes off 5 above
 HOT = 80                 # the same, in degrees, for a card that does not say its limit
+SENSORS_WITHIN = 1       # seconds that anybody waits for the sensors at one look
 SILENT = 3               # looks in a row without an answer from the card after which its load is stopped
 CARD_ANSWERS_WITHIN = 10          # seconds that nvidia-smi has: one that hangs must not keep the load going
 HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
@@ -85,15 +87,22 @@ def on_card(programs):
     done = programs.read("nvidia-smi", "--query-compute-apps=pid,process_name", "--format=csv,noheader", within=CARD_ANSWERS_WITHIN)
     if done is None or done.returncode != 0:
         return None
-    rows = [line.partition(",") for line in done.stdout.splitlines()]
-    return {int(number): name.strip() for number, _, name in rows if number.strip().isdigit()}
+    rows = [line.partition(",") for line in done.stdout.splitlines() if line.strip()]
+    if not all(number.strip().isdigit() for number, _, _ in rows):          # an error in words, say, though its exit is 0
+        return None
+    return {int(number): name.strip() for number, _, name in rows}
+
+
+def not_the_cards(load):
+    """For a sorting that puts the card's load first."""
+    return not isinstance(load, serverburnload.Card)
 
 
 def stop_all(loads):
     """Stop each of these loads, whatever stopping another brings: what went wrong is raised after the last. The card's first, as it must not wait for a disk that hangs."""
     if not loads:
         return
-    first, *others = sorted(loads, key=lambda load: not isinstance(load, serverburnload.Card))
+    first, *others = sorted(loads, key=not_the_cards)
     try:
         first.stop()
     except KeyboardInterrupt:          # it comes once (_Signals): what it broke off is done anew
@@ -111,19 +120,28 @@ class _Seen:
         self.least, self.hottest = None, {}
         self.power = self.temperature = self.limit = self.heat_limit = None
         self.now, self.silent = None, 0
+        self.sensors = None          # the thread that reads them
 
     def look(self):
+        """The card first; and nobody waits for a sensor for long, as a disk's own asks the disk, which may hang."""
+        if self.card:
+            self.look_at_card()
         available = serversensors.available(ROOT)
         if available is not None:
             self.least = available if self.least is None else min(self.least, available)
+        if self.sensors is None or not self.sensors.is_alive():
+            self.sensors = threading.Thread(target=self.look_at_sensors, daemon=True)
+            self.sensors.start()
+            self.sensors.join(SENSORS_WITHIN)
+
+    def look_at_sensors(self):
         for name, value in serversensors.temperatures(ROOT).items():
             self.hottest[name] = max(value, self.hottest.get(name, value))
-        if self.card:
-            self.look_at_card()
 
     def look_at_card(self):
         found = self.now = read_card(self.programs)
-        self.silent = 0 if found else self.silent + 1
+        says_heat = found and (found["temperature"] is not None or self.temperature is None)          # one that never said it is judged by the rest
+        self.silent = 0 if says_heat else self.silent + 1
         if found:
             self.power = _most(self.power, found["power"])
             self.temperature = _most(self.temperature, found["temperature"])
@@ -357,7 +375,7 @@ class _BurnIn:
         try:
             for load in loads:
                 load.start()
-            running = list(loads)
+            running = sorted(loads, key=not_the_cards)
             while running:
                 if CLOCK.wait_for(running[0].child, POLL) is not None:
                     CLOCK.sleep(POLL)
@@ -368,8 +386,10 @@ class _BurnIn:
                 for load in running:
                     if load.running():
                         load.step(CLOCK.now() - started)
-                    if not load.running():
+                    if not load.running() and isinstance(load, serverburnload.Card):
                         load.stop()
+                    elif not load.running():          # it is not waited for while the card is under load: `stop_all` does that, when the card's has ended
+                        load.ask_to_end()
                 running = [load for load in running if load.running()]
             through = True
         finally:

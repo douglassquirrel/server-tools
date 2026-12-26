@@ -12,12 +12,13 @@ from pathlib import Path
 from servertools import cardapart, cardowner
 from servertools.cardbase import format_duration
 from servertools.serverplace import last_line
+from servertools.serverprograms import answer
 from servertools.serverreport import Check
 
 GRACE = 300       # how long stress-ng may go on past its time
 SLACK = 2         # how much sooner than its time it may end
 STOP_WAIT = 10    # how long a program has to stop when asked
-GONE_WITHIN = 1   # and how long, once it was killed, before it is left behind: the kernel holds one that waits for a disk that hangs
+REMOVED_WITHIN = 10          # how long the removal of the scratch file may take
 CARD_FREE = 10    # how long the card has to be free of the load once that has ended
 PASS_BYTES = 100 * 1000 ** 3
 BLOCK = 1024 ** 2
@@ -72,18 +73,21 @@ class Load:
         else:
             self.has_ended(gone, code)
 
+    def ask_to_end(self):
+        """Have the program and what it started in its group end, and wait for nothing: `stop` comes later."""
+        if self.child is not None:
+            try:
+                os.killpg(self.child.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+
     def stop(self):
-        """Stop the program and all it started in its group, if it runs; back once they are gone, or after half a minute at most."""
+        """Stop the program and all it started in its group, if it runs; back once they are gone, or after two STOP_WAITs at most."""
         self.ended = True
         if self.child is None:
             return
-        for number in (signal.SIGTERM, signal.SIGKILL):
-            if self._signalled(number):
-                break
-        try:
-            self.child.wait(timeout=GONE_WITHIN)
-        except subprocess.TimeoutExpired:
-            self.left.append(Check(f"{self.looked} once it was stopped", "to end", f"does not end, though it was killed (process {self.child.pid})", "not ok"))
+        if not (self._signalled(signal.SIGTERM) or self._signalled(signal.SIGKILL)):          # the kernel holds what waits for a disk that hangs, and that need not be the first of its group
+            self.left.append(Check(f"{self.looked} once it was stopped", "to end", f"something of it does not end, though it was killed (process group {self.child.pid})", "not ok"))
         self.output.close()
         self.child = None
 
@@ -193,11 +197,11 @@ class Disk(Load):
     def stop(self):
         super().stop()
         if self.scratch and not self.scratch_stays:
-            try:
-                self.scratch.unlink(missing_ok=True)
-            except OSError as error:          # the disk that is tested may have turned read-only: that must keep no other load going
+            done = answer(["rm", "-f", "--", str(self.scratch)], within=REMOVED_WITHIN)          # a program of its own: where the disk hangs the kernel would hold ours, and no Ctrl-C reach it
+            if done is None or done.returncode != 0:
                 self.scratch_stays = True
-                self.left.append(Check("the scratch file of the disk test", "to be removed", f"{self.scratch} cannot be removed: {error.strerror}", "not ok"))
+                why_not = last_line(done.stderr).rpartition(": ")[2] if done else f"no answer within {format_duration(REMOVED_WITHIN)}"
+                self.left.append(Check("the scratch file of the disk test", "to be removed", f"{self.scratch} cannot be removed: {why_not}", "not ok"))
 
     def checks(self):
         done = "read" if self.only_read else "written and read back"
@@ -233,17 +237,21 @@ class Card(Load):
             self.left += found
 
     def _left_on_card(self):
-        looked = "what the load left on the card"
+        looked, expected = "what the load left on the card", "nothing that was not there before"
+        if self.before is None:
+            return [Check(looked, "", "not looked at: nvidia-smi does not say", "to note")]
         end = time.monotonic() + CARD_FREE
         while True:
             now = self.on_card()
-            if now is None or self.before is None:
-                return [Check(looked, "", "not looked at: nvidia-smi does not say", "to note")]
+            if now is None:
+                now = self.on_card()          # once more: it answered before the load
+            if now is None:
+                return [Check(looked, expected, "the card no longer answers nvidia-smi", "not ok")]
             new = {number: name for number, name in now.items() if number not in self.before}
             if not new:
                 return []
             if time.monotonic() >= end:
-                return [Check(looked, "nothing that was not there before", f"still there: {', '.join(f'{number} {name}' for number, name in new.items())}: it was not killed, as it may be another's", "not ok")]
+                return [Check(looked, expected, f"still there: {', '.join(f'{number} {name}' for number, name in new.items())}: it was not killed, as it may be another's", "not ok")]
             time.sleep(0.1)
 
     def command(self):
