@@ -394,7 +394,6 @@ def changes(private, *steps):
     return sleep
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_done_says_a_program_once_though_it_opens_one_file_after_another(private, capfd, monkeypatch):
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
 

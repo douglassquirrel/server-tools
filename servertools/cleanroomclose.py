@@ -306,7 +306,7 @@ class _Closing:
         self.call_stop_off()
         self.stop_services()
         if way == "when done":
-            self._wait(self.others, cleanroomchecks.in_words)
+            self._wait(self.others, cleanroomchecks.in_words, which=lambda held: sorted({(number, name) for number, name, _, _ in held}))     # a program that opens one file after another is said once
         self._nothing_open(self.others())
 
     def _no_job(self):
@@ -346,16 +346,17 @@ class _Closing:
         except Failed as failed:
             self.say(f"{failed}: programs that look for it may start something new, and a stop of the machine that is planned may come in the midst of the closing")
 
-    def _wait(self, ask, words, way_on=""):
-        """Wait until there is nothing left of what is asked for, saying what it is each time that changes, and the way on if it never ends; a _PulledOut if the drive goes meanwhile."""
+    def _wait(self, ask, words, way_on="", which=None):
+        """Wait until there is nothing left of what is asked for, saying what it is each time that changes (which: what counts as a change; by default the words), and the way on
+        if it never ends; a _PulledOut if the drive goes meanwhile."""
         said = None
         while True:
             left = ask()
             if not left:
                 return
-            if words(left) != said:
-                said = words(left)
-                self.say(f"waiting for {said} to end; Ctrl-C leaves the drive open{way_on}")
+            if (which or words)(left) != said:
+                said = (which or words)(left)
+                self.say(f"waiting for {words(left)} to end; Ctrl-C leaves the drive open{way_on}")
             sleep(1)
             self.heard()
             if self.gone():
