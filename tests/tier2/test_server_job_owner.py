@@ -42,11 +42,15 @@ def test_a_folder_with_a_release_in_it_keeps_its_owner(start, installed):
     assert start() == GIVEN
 
 
-@pytest.mark.parametrize("there", [True, False])
-def test_a_folder_with_no_release_in_it_is_the_accounts_as_before(start, there):
-    if there:
-        (start.work / "lab").mkdir()
+def test_a_projects_folder_that_the_start_itself_makes_is_the_accounts(start):
     assert start() == ["lab", *GIVEN]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_of_roots_that_was_there_already_is_not_given_away_with_no_release_in_it_either(start):
+    """The models' folder, the logs', a queue: whoever typed its name as --who had root give it to the run's account (finding 7 of the table of what runs as root, 25 December 2026)."""
+    (start.work / "lab").mkdir()
+    assert start() == GIVEN
 
 
 # What root writes in the folder of the runs, which is the account's own: nothing. It would follow a link that the account put there, and make or change a file anywhere on the machine
@@ -65,6 +69,31 @@ def jobs(tmp_path):
 
 
 AS_MIAO = ("60", "5", "miao", "true")
+
+
+OWN = {"JOBOWNER_WORK": "miao"}
+OF_ITS_GROUP = {"JOBOWNER_OPEN": "/work", "JOBOWNER_SAYS": "miao drwxrwxr-x"}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("work", [OWN, OF_ITS_GROUP])
+@pytest.mark.parametrize("there", [True, False])
+def test_where_the_account_could_change_the_folder_of_all_projects_it_makes_its_own_and_root_gives_nothing(tmp_path, work, there):
+    """It could put another folder in the place of the one that root just made, or a link on the way to it."""
+    (tmp_path / "work").mkdir()
+    if there:
+        (tmp_path / "work/lab").mkdir()
+    done, calls = script(tmp_path, serverjob.START, *AS_MIAO, **work, JOBOWNER_TOP="root" if there else "miao")
+    assert done.returncode == 0 and f"runuser -u miao -- mkdir -p {tmp_path}/work/lab/jobs" in calls
+    assert not any(call.startswith("chown") for call in calls)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_account_that_cannot_make_the_folder_of_its_runs_is_told_the_way(tmp_path):
+    (tmp_path / "work/lab").mkdir(parents=True)
+    done, calls = script(tmp_path, serverjob.START, *AS_MIAO, **OWN, JOBOWNER_TOP="root", JOBOWNER_ACCOUNT_FAILS="1")
+    assert (done.returncode, done.stderr) == (3, f"miao cannot make {tmp_path}/work/lab/jobs: give it {tmp_path}/work/lab, or start the run under another --who\n")
+    assert not any(call.startswith(("chown", "systemd-run")) for call in calls)
 
 
 def test_all_files_of_a_start_are_written_as_the_account(tmp_path, jobs):
