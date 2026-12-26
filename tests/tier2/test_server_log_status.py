@@ -20,6 +20,7 @@ OK_LINES = [
     "ok: the drop-ins: all three as written (expected all three as written)",
     "ok: auditd and journald: both running (expected both running)",
     "ok: /data/work: /dev/nvme1n1p1 (expected a disk of its own)",
+    "ok: the folders of the logs: root's alone (expected root's alone)",
 ]
 
 
@@ -54,14 +55,16 @@ def status():
     return serverlogstatus.status()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_log_folders_has_done_passes(box, capfd):
     run()
     capfd.readouterr()
     assert status() == 0
     assert capfd.readouterr() == (said(*OK_LINES, "to note: kept there: audit log 2 files, 32 bytes; journal 1 file, 14 bytes",
-                                       "log-folders status passed: 7 ok, 1 to note"), "")
+                                       "log-folders status passed: 8 ok, 1 to note"), "")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
     assert status() == 251
     assert capfd.readouterr() == (said(
@@ -71,8 +74,19 @@ def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
         OK_LINES[2],
         "NOT OK: the journal's place: a folder on the system disk (expected a link to /data/work/log/journal)",
         f"NOT OK: the drop-ins: missing or changed: {DROPINS} (expected all three as written)",
-        OK_LINES[5], OK_LINES[6], "to note: kept there: nothing yet",
-        "log-folders status NOT passed: 4 not ok, 3 ok, 1 to note"), "")
+        OK_LINES[5], OK_LINES[6], OK_LINES[7], "to note: kept there: nothing yet",
+        "log-folders status NOT passed: 4 not ok, 4 ok, 1 to note"), "")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("folder", ["data/work", "data/work/log", "data/work/log/audit", "data/work/log/journal"])
+def test_a_folder_of_the_logs_that_another_account_could_change_is_said(box, capfd, folder):
+    run()
+    box.path(folder).chmod(0o775)
+    capfd.readouterr()
+    assert status() == 251
+    [line] = [line for line in capfd.readouterr().out.splitlines() if "NOT OK" in line]
+    assert line.startswith(f"{PREFIX}NOT OK: the folders of the logs: /{folder} can be changed by another account than root (") and line.endswith(f"sudo chmod go-w /{folder} (expected root's alone)")
 
 
 @pytest.mark.parametrize("down,words", [({"auditd"}, "auditd is not running"), ({"systemd-journald"}, "systemd-journald is not running"),

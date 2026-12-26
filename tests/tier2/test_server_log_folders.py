@@ -160,6 +160,40 @@ def test_a_journal_link_to_another_place_is_refused(machine, capfd):
         f"server-setup: here: log-folders: /var/log/journal is a link to /somewhere/else, not to /data/work/log/journal: take it away first{NOTHING}\n")
 
 
+LOGS = ["data/work", "data/work/log", "data/work/log/audit", "data/work/log/journal"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("done_before", [False, True])
+@pytest.mark.parametrize("folder", LOGS)
+def test_a_folder_of_the_logs_that_another_account_could_change_is_refused(machine, capfd, folder, done_before):
+    """Finding 7 of the table of what runs as root (25 December 2026): whoever could change one of them could read, forge or hide the logs, and lead root's chmod elsewhere by a link. Said also where there is nothing else to do."""
+    if done_before:
+        assert run() == 0
+    machine.path(folder).mkdir(parents=True, exist_ok=True)
+    machine.path(folder).chmod(0o775)
+    machine.calls.clear()
+    before, conf = sorted(machine.root.rglob("*")), machine.text("etc/audit/auditd.conf")
+    capfd.readouterr()
+    assert run() == 249
+    said = capfd.readouterr().err
+    assert said.startswith(f"server-setup: here: log-folders: /{folder} can be changed by another account than root (")
+    assert said.endswith(f" drwxrwxr-x), who could read, forge or take away the logs there, or lead root elsewhere. Look at what lies in it, then: sudo chown root:root /{folder}; sudo chmod go-w /{folder}; nothing was changed\n")
+    assert sorted(machine.root.rglob("*")) == before and machine.calls == [] and machine.text("etc/audit/auditd.conf") == conf
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("folder", LOGS[1:])
+def test_a_link_in_the_place_of_a_folder_of_the_logs_is_refused(machine, capfd, folder):
+    other = machine.path("etc/of the machine")
+    other.mkdir(mode=0o700)
+    machine.path(folder).parent.mkdir(parents=True, exist_ok=True)
+    machine.path(folder).symlink_to(other)
+    assert run() == 249
+    assert capfd.readouterr().err == f"server-setup: here: log-folders: /{folder} is a link or a file, and no folder: the logs are kept through none: look at it, and take it out of the way; nothing was changed\n"
+    assert list(other.iterdir()) == [] and other.stat().st_mode & 0o7777 == 0o700 and machine.calls == []
+
+
 def test_a_file_that_is_there_already_is_never_written_over(machine, capfd):
     machine.path("data/work/log/audit").mkdir(parents=True)
     machine.path("data/work/log/audit/audit.log").write_text("what was there\n", encoding="utf-8")
