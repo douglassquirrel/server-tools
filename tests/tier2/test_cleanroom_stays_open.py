@@ -169,6 +169,7 @@ def talk(private):  # noqa: F811
     private.write("data/work/services/talk.conf", "START=true\nSTOP=true\nHEALTH=true\nMAINTAINER=us\n")
     (services / "talk.conf").chmod(0o600)
     private.write("data/work/card-queue/card.conf", f"OWNER=ana\nSCOPE=user\nSERVICES={services}\n")
+    private.program(700, "tmux: server", "/dev/null", "0100000", "user.slice/user-999.slice/user@999.service/app.slice/card-service-talk.scope")
     return private
 
 
@@ -242,6 +243,7 @@ def test_what_card_starts_for_it_hears_a_stop_though_cleanroom_holds_them_back(p
 def no_scope(talk, health="true", more=""):
     talk.write("data/work/services/talk.conf", f"START=true\nSTOP=true\nHEALTH={health}\nMAINTAINER=us\n{more}")
     talk.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={talk.root / 'data/work/services'}\n")
+    talk.write("proc/700/cgroup", "0::/user.slice\n")
 
 
 def test_without_groups_of_their_own_a_service_that_is_not_loaded_hinders_no_look(talk, capfd, steps):
