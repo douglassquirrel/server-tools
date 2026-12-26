@@ -51,6 +51,13 @@ class Try:
         """Whether anything was made on the server."""
         return any("mkdir" in call[-1] for call in self.site.ssh_calls())
 
+    def line(self, program, *words, run_as=()):
+        """A line that a person is told to type, whole: from any folder, with nothing set."""
+        return shlex.join([str(CARD.parent / program), "--settings", str(self.site.settings), "--server", "gex", *run_as, *words])
+
+    def take_away(self, **more):
+        return self.line("server-copy", "--who", "film", "rm", str(self.folder), **more)
+
 
 @pytest.fixture
 def trying(site, install, tmp_path, monkeypatch):
@@ -151,12 +158,13 @@ def test_beside_an_open_private_drive_nothing_is_sent(trying, capfd):
     assert not trying.sent()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_left_from_before_is_refused_and_is_as_it_was(trying, capfd):
     trying.folder.mkdir()
     (trying.folder / "log").write_text("the one thing\n", encoding="utf-8")
     assert trying.shell("true") == 223
     assert capfd.readouterr().err == (f"card-try: {trying.folder} is on gex already, left by an earlier try or made by one that goes on: look at it, bring home what is wanted, then take it away: "
-                                      f"server-copy --server gex --who film rm {shlex.quote(str(trying.folder))}. Nothing was sent\n")
+                                      f"{trying.take_away()}. Nothing was sent\n")
     assert (trying.folder / "log").exists() and not trying.sent()
 
 
@@ -240,18 +248,35 @@ def lose(trying, monkeypatch, where, times):
     trying.site.ssh_fails.write_text(f"{times}\n", encoding="utf-8")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_cannot_be_brought_home_leaves_the_folder_and_says_where(trying, quick, monkeypatch, capfd):
     lose(trying, monkeypatch, "tar -C", 99)
     assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log", clock=quick) == 226
     assert (trying.folder / "files" / "a.log").exists()
     assert capfd.readouterr().err.splitlines()[-1] == (f"card-try: the command ended with exit 3, but what it left could not be brought home (above): it stays in {trying.folder} on gex. "
-                                                       f"Bring it home with server-copy get, then take it away: server-copy --server gex --who film rm {shlex.quote(str(trying.folder))}")
+                                                       f"Bring it home: {trying.line('server-copy', 'get', str(trying.folder), str(trying.out))}, then take it away: {trying.take_away()}")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_lines_to_type_do_what_they_say_from_any_folder_and_as_the_account_of_the_try(trying, monkeypatch, tmp_path, capfd):
+    monkeypatch.setenv("RUNAS_TEST_SUDO_LOG", str(tmp_path / "sudo"))
+    monkeypatch.setenv("PATH", f"{STUBS / 'sudo-as'}:{os.environ['PATH']}")
+    from servertools import cardtry
+    monkeypatch.setattr(cardtry.Trial, "bring_home", lambda *_: False)
+    assert trying.shell("echo x > a.log; exit 3", "--run-as", "miao") == 226
+    said = capfd.readouterr().err.splitlines()[-1]
+    home, away = said.partition("Bring it home: ")[2].split(", then take it away: ")
+    assert away == trying.take_away(run_as=("--run-as", "miao"))
+    for line in (home, away):
+        assert subprocess.run(line, shell=True, cwd=tmp_path, capture_output=True, check=False).returncode == 0
+    assert (trying.out / trying.folder.name / "files" / "a.log").exists() and not trying.folder.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_cannot_be_taken_away_is_said(trying, capfd):
     assert trying.shell("mkdir shut; echo x > shut/a; chmod 500 shut; exit 3") == 226
     (trying.folder / "files" / "shut").chmod(0o700)
-    assert capfd.readouterr().err.splitlines()[-1] == f"card-try: the command ended with exit 3, but {trying.folder} on gex could not be taken away (above): server-copy --server gex --who film rm {shlex.quote(str(trying.folder))}"
+    assert capfd.readouterr().err.splitlines()[-1] == f"card-try: the command ended with exit 3, but {trying.folder} on gex could not be taken away (above): {trying.take_away()}"
     assert (trying.home() / "output.log").exists()
 
 
