@@ -177,6 +177,15 @@ def test_a_folder_inside_another_in_the_settings_is_refused(box, capfd, inner):
     refused(capfd, f"/etc/cleanroom.conf: line 2: FOLDER: {inner} is in /data/work/card-queue, which is named already", "open", "c07", "--dry-run")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_card_folder_deeper_than_directly_in_the_work_folder_is_refused(box, capfd):
+    """In the drive's layer the folders on the way to it are made root's: the account could write nothing beside its queue in a session."""
+    (box.root / "data/work/film/queue").mkdir(parents=True)
+    box.write("etc/cleanroom.conf", "EMPTY=/data/work/film/private\nCARD=/data/work/film/queue\n")
+    refused(capfd, "/etc/cleanroom.conf: line 2: CARD: /data/work/film/queue is not directly in /data/work: in a session /data/work/film would be root's, "
+                   "and nobody else could write in it: give card a folder such as /data/work/card-queue", "open", "c07", "--dry-run")
+
+
 # The drives
 
 def test_a_drive_that_is_not_in_is_refused(box, capfd):

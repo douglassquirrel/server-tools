@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for util-linux's setpriv that may not become the account: its words and its exit code are the real one's (tests/tier2/test_cleanroom_card_apart.py).
+echo "setpriv: setresuid failed: Operation not permitted" >&2
+exit 127

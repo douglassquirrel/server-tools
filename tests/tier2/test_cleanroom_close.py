@@ -171,6 +171,16 @@ def test_when_done_waits_for_the_job_and_starts_no_other(private, capfd):
     assert state(private)["reservation"] is None and calls(private) == CLOSING
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_when_done_says_that_a_card_which_somebody_else_has_reserved_is_not_held(private, capfd):
+    """The README promises that nothing new starts: whoever has the reservation still may."""
+    theirs = {"who": "film", "until": 4000000000}
+    private.write(STATE, json.dumps({"next": 9, "jobs": [], "reservation": theirs, "ended": []}))
+    lines, err = close(capfd, "--when-done")
+    assert err == "" and lines == ["card did not let itself be reserved for this closing (somebody else has reserved it, it seems): a job of theirs may still start", *CLOSED]
+    assert state(private)["reservation"] == theirs
+
+
 def test_when_done_waits_for_other_programs_too(private, capfd):
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
     from servertools import cleanroomclose
