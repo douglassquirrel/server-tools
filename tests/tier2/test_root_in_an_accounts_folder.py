@@ -360,3 +360,42 @@ def test_packages_fetch_as_root_in_an_accounts_folder_is_refused(tmp_path, monke
     assert serverpackages.fetch(f"{top}/debs", "resolute", "amd64", ["tlog"], [], True, 1) == 186
     assert f"packages: {top} can be changed by another account than root (" in (err := capfd.readouterr().err)
     assert err.endswith(f"who could have apt, whose settings lie beside {top}/debs, run something as root: fetch needs no root: run it as yourself\n") and list(top.iterdir()) == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_into_a_folder_that_is_there_and_an_accounts_though_the_one_above_is_roots(tmp_path, monkeypatch, capfd):
+    """An empty OUT may be another's: a link MANIFEST that it puts there while the packages come would have root write over what that leads to (gardener's I1 of its reading of 8859d83)."""
+    out = tmp_path.resolve() / "debs"
+    out.mkdir()
+    out.chmod(0o777)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    assert serverpackages.fetch(str(out), "resolute", "amd64", ["tlog"], [], True, 1) == 186
+    assert f"packages: {out} can be changed by another account than root (" in capfd.readouterr().err and list(out.iterdir()) == []
+
+
+# folder-links, the words (gardener's I3 of its reading of 8859d83)
+
+@pytest.fixture
+def linked(tmp_path, monkeypatch, owners):
+    root = tmp_path.resolve() / "root"
+    (root / "proc").mkdir(parents=True)
+    (root / "data/work").mkdir(parents=True)
+    (root / "proc/mounts").write_text("/dev/nvme1n1p1 /data/work ext4 rw 0 0\n", encoding="utf-8")
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(serverfolderlinks, "ROOT", root)
+    return root
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_folder_links_says_in_words_that_a_file_is_on_the_way(linked, capfd):
+    (linked / "data/work/file").write_text("x\n", encoding="utf-8")
+    assert serverfolderlinks.folder_links(["/data/hf=/data/work/file/hf"], False, False) == 248
+    assert "/data/work/file/hf cannot be made: Not a directory; what was made before is kept" in capfd.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_folder_links_gives_the_line_that_takes_the_right_to_write_away(linked, capfd):
+    (linked / "data/work/my things").mkdir()
+    (linked / "data/work/my things").chmod(0o775)
+    assert serverfolderlinks.folder_links(["/data/hf=/data/work/my things/hf"], False, False) == 247
+    assert capfd.readouterr().err.endswith("so it is not known whose what is made there is to be: sudo chmod go-w '/data/work/my things'; nothing was changed\n")
