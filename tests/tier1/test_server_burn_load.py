@@ -57,6 +57,13 @@ def test_a_colon_in_a_folder_s_name_does_not_part_fio_s_file_name():
     assert "--filename=/mnt/a\\:b/server-tools-burn-in" in load.argv
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("only_read", [False, True])
+def test_fio_works_in_the_process_that_is_waited_for(only_read):
+    """Without --thread its worker is a process in a session of its own: where the disk hangs, nobody would see that it does not end."""
+    assert "--thread" in loads().Disk(("fio", None), "/dev/nvme1n1", 60, 1024 ** 2, only_read=only_read).argv
+
+
 def test_each_pass_on_a_whole_disk_takes_the_next_stretch_and_goes_round():
     size = 1024 ** 2
     load = loads().Disk(("fio", None), "/dev/nvme1n1", 60, size, whole=2 * size + 7)

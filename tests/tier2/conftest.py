@@ -24,8 +24,12 @@ class FakeClock:
         self.time = START
         self.actions = []
         self.real_wait = 0.005  # how long, really, a wait gives a child to end before fake time moves
+        self.set_by = 0  # by how many seconds somebody has set the machine's clock
 
     def now(self):
+        return self.time + self.set_by
+
+    def steady(self):
         return self.time
 
     def at(self, seconds_after_start, action):
