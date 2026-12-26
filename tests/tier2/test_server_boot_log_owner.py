@@ -91,6 +91,7 @@ def test_the_folder_of_the_log_is_given_to_the_account(machine):
 
 def test_a_log_that_an_older_release_left_is_handed_over_with_what_is_in_it(machine):
     machine.write(LOG, "an older line\n")
+    machine.owned(BOOT, NOBODY.pw_uid)
     assert serverboot.add(page(), False) == 0
     assert machine.given_to(LOG) == [(NOBODY.pw_uid, NOBODY.pw_gid)] and (machine.root / LOG).read_text(encoding="utf-8") == "an older line\n"
 
@@ -106,6 +107,7 @@ def test_what_lies_in_the_logs_place_and_is_no_plain_file_is_never_handed_over(m
     other = machine.write("etc/shadow", "the machine's\n")
     place = machine.root / LOG
     place.parent.mkdir()
+    machine.owned(BOOT, NOBODY.pw_uid)
     {"link": lambda: place.symlink_to(other), "hard link": lambda: os.link(other, place), "folder": place.mkdir}[kind]()
     assert serverboot.add(page(), False) == 0
     assert machine.given_to("etc/shadow") == [] and machine.given_to(LOG) == []
@@ -118,20 +120,22 @@ def groups(monkeypatch):
     monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("group", [None, "miao-logs"])
 def test_a_folder_boot_that_is_a_link_is_refused_and_what_it_points_to_is_as_it_was(machine, groups, capfd, group):
     other = machine.root / "etc/of the machine"
     other.mkdir()
     before = other.stat().st_mode
     (machine.root / BOOT).symlink_to(other)
-    assert serverboot.add(page(log_group=group), False) == 248
-    assert capfd.readouterr() == ("", said("add", f"/{BOOT} is a link: no log is kept through one: take it away{TAKEN_BACK}"))
+    assert serverboot.add(page(log_group=group), False) == 247
+    assert capfd.readouterr() == ("", said("add", f"/{BOOT} is a link: no log is kept through one: take it away; nothing was changed"))
     assert not machine.unit().exists() and machine.given == [] and other.stat().st_mode == before
     assert machine.calls() == []
 
 
 def test_with_a_log_group_the_folder_and_an_older_log_get_the_group_and_no_others_may_read_them(machine, groups):
     machine.write(LOG, "an older line\n").chmod(0o644)
+    machine.owned(BOOT, NOBODY.pw_uid)
     assert serverboot.add(page(log_group="miao-logs"), False) == 0
     assert machine.given_to(BOOT) == machine.given_to(LOG) == [(NOBODY.pw_uid, 4242)]
     assert ((machine.root / BOOT).stat().st_mode & 0o7777, (machine.root / LOG).stat().st_mode & 0o7777) == (0o2750, 0o640)

@@ -23,7 +23,12 @@ from test_server_boot import (
     page,
 )
 
-from servertools import serverboot, serverbootbase, servernetworkoff
+from servertools import (
+    serverboot,
+    serverbootbase,
+    serverbootlog,
+    servernetworkoff,
+)
 
 SET = "MEMORY=/run/casual\nALLOW=/data/work/model-manager-tools/cache\nALLOW=/data/card-queue\nALLOW=/data/hf/modules\n"
 MOUNT_UNIT = '# server-boot mount {"path": "/run/casual", "size": "4G", "mode": "0700", "owner": "root"}\n[Mount]\nWhere=/run/casual\n'
@@ -80,6 +85,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(serverbootbase, "ROOT", found.root)
     monkeypatch.setattr(servernetworkoff, "ROOT", found.root)
     monkeypatch.setattr(os, "fchown", found.give)
+    monkeypatch.setattr(serverbootlog, "facts_of", found.facts, raising=False)
     monkeypatch.setattr(serverboot, "sleep", found.slept.append, raising=False)
     return found
 

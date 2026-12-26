@@ -1,0 +1,101 @@
+"""Tier 2: whose the folders are in which `server-boot add` makes the folder of a program's log, and gives it to the program's account (finding A1 of gardener's reading of the table of what runs as root, 25 December 2026; PLAN.md, Settled 278a). Whoever could
+change /data/work could put a link in the project's place, and root gave the folder `boot` behind it away: for a link to /, the machine's own, with the kernel in it. So no link is followed, the folders on the way are root's or the program's account's,
+and a `boot` that was there already is given to nobody: it is the account's, or the add is refused. The machine is that of test_server_boot.py, where everything is root's until a test says otherwise."""
+import os
+import pwd
+
+import pytest
+from test_server_boot import machine, page, said
+from test_server_boot_sandbox import machine as sandbox_machine
+from test_server_boot_sandbox import sandboxed
+
+from servertools import serverboot
+
+__all__ = ["machine", "sandbox_machine"]
+NOBODY = pwd.getpwnam("nobody")
+WORK, WHO, BOOT = "data/work", "data/work/in-house-tools", "data/work/in-house-tools/boot"
+OTHER = 4711                                      # an account's number that this machine has no name for
+NOTHING = "; nothing was changed"
+
+
+def refused(machine, capfd, why):
+    """Whether add, tried and for real, says this and changes nothing."""
+    for dry_run in (True, False):
+        assert serverboot.add(page(), dry_run) == 247
+        assert capfd.readouterr() == ("", said("add", why + NOTHING))
+    return not machine.unit().exists() and machine.given == [] and machine.calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_in_the_projects_place_is_not_followed_to_the_boot_behind_it(machine, capfd):
+    """/data/work/WHO -> /: the folder boot there is the machine's own."""
+    (machine.root / "boot").mkdir()
+    (machine.root / WHO).rmdir()
+    (machine.root / WHO).symlink_to(machine.root)
+    assert refused(machine, capfd, f"/{WHO} is a link: no log is kept through one: take it away")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_in_the_place_of_the_work_folder_is_not_followed(machine, capfd):
+    (machine.root / WORK).rename(machine.root / "data/elsewhere")
+    (machine.root / WORK).symlink_to(machine.root / "data/elsewhere")
+    assert refused(machine, capfd, f"/{WORK} is a link: no log is kept through one: take it away")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_work_folder_that_is_an_accounts_is_refused(machine, capfd):
+    machine.owned(WORK, OTHER)
+    assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (4711 root drwxr-xr-x), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_work_folder_that_others_may_write_in_is_refused(machine, capfd):
+    (machine.root / WORK).chmod(0o757)
+    assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (root root drwxr-xrwx), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_projects_folder_of_a_third_account_is_refused(machine, capfd):
+    machine.owned(WHO, OTHER)
+    assert refused(machine, capfd, f"/{WHO} belongs to user 4711, and is neither root's nor nobody's, who runs this program: run it as user 4711, or give the folder to one of the two")
+
+
+def test_a_projects_folder_of_the_programs_own_account_is_right(machine):
+    machine.owned(WHO, NOBODY.pw_uid)
+    assert serverboot.add(page(), False) == 0
+    assert machine.given_to(BOOT) == [(NOBODY.pw_uid, NOBODY.pw_gid)]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(("owner", "whose"), [(0, "root"), (OTHER, "user 4711")])
+def test_a_folder_boot_that_is_there_and_is_another_accounts_is_given_to_nobody(machine, capfd, owner, whose):
+    (machine.root / BOOT).mkdir()
+    machine.owned(BOOT, owner)
+    assert refused(machine, capfd, f"/{BOOT} is there already and belongs to {whose}, not to nobody, and only a folder that server-boot makes itself is given away: "
+                                   f"look at what is in it, then: sudo chown nobody: /{BOOT}")
+
+
+def test_a_folder_boot_that_is_there_and_is_the_programs_account_s_is_right(machine):
+    (machine.root / BOOT).mkdir()
+    machine.owned(BOOT, NOBODY.pw_uid)
+    assert serverboot.add(page(), False) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_that_took_the_place_of_the_one_just_made_is_not_given_away(machine, capfd, monkeypatch):
+    """The account owns the project's folder: between the making and the opening it moves another folder of root's there, one with something in it."""
+    machine.owned(WHO, NOBODY.pw_uid)
+    make = os.mkdir
+
+    def and_filled(name, *args, dir_fd=None, **more):
+        make(name, *args, dir_fd=dir_fd, **more)
+        os.close(os.open(f"{name}/releases", os.O_CREAT | os.O_WRONLY, dir_fd=dir_fd))
+    monkeypatch.setattr(os, "mkdir", and_filled)
+    assert serverboot.add(page(), False) == 248
+    assert capfd.readouterr() == ("", said("add", f"/{BOOT} is not the folder that was just made there: somebody else put another in its place; the unit was taken back, so nothing is changed"))
+    assert machine.given == [] and not machine.unit().exists()
+
+
+def test_a_program_whose_log_is_in_memory_needs_none_of_these_folders(sandbox_machine):
+    sandbox_machine.owned(WORK, OTHER)
+    assert serverboot.add(sandboxed(), False) == 0

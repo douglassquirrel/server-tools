@@ -6,11 +6,17 @@ import io
 import json
 import os
 import shlex
+import types
 
 import pytest
 from conftest import STUBS
 
-from servertools import serverboot, serverbootbase, servernetworkoff
+from servertools import (
+    serverboot,
+    serverbootbase,
+    serverbootlog,
+    servernetworkoff,
+)
 
 UNITS = "etc/systemd/system"
 PAGE = "server-boot-in-house-tools.page.service"
@@ -36,7 +42,7 @@ SINCE = "running since 2027-01-15T08:00:00Z (process 4321)"
 class Machine:
     def __init__(self, folder):
         self.folder, self.root = folder, folder / "root"
-        self.slept, self.given = [], []
+        self.slept, self.given, self.owners = [], [], {}
         for path in (UNITS, "data/work/in-house-tools", "data/work/film"):
             (self.root / path).mkdir(parents=True)
         self.write("proc/mounts", PLAIN)
@@ -53,6 +59,16 @@ class Machine:
     def give(self, handle, uid, gid):
         """In place of os.fchown: which file or folder was given to whom."""
         self.given.append((os.fstat(handle).st_ino, uid, gid))
+
+    def owned(self, path, uid):
+        """A file or folder that is there is this account's."""
+        self.owners[(self.root / path).lstat().st_ino] = uid
+
+    def facts(self, handle):
+        """In place of os.fstat: what the tests' own user made is root's, until it was given away or a test says whose it is."""
+        found = os.fstat(handle)
+        gifts = [uid for number, uid, _ in self.given if number == found.st_ino]
+        return types.SimpleNamespace(st_uid=self.owners.get(found.st_ino, gifts[-1] if gifts else 0), st_gid=0, st_mode=found.st_mode, st_nlink=found.st_nlink)
 
     def given_to(self, path):
         """Whom this path itself, not what it points to, was given to: (uid, gid) each time."""
@@ -91,6 +107,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(serverbootbase, "ROOT", found.root)
     monkeypatch.setattr(servernetworkoff, "ROOT", found.root)
     monkeypatch.setattr(os, "fchown", found.give)
+    monkeypatch.setattr(serverbootlog, "facts_of", found.facts, raising=False)
     monkeypatch.setattr(serverboot, "sleep", found.slept.append, raising=False)
     return found
 
@@ -551,8 +568,16 @@ def test_remove_whose_unit_cannot_be_taken_away(added, capfd):
 
 def test_remove_then_add_again(added):
     assert serverboot.remove("in-house-tools", "page", False) == 0
-    assert serverboot.add(page(user="daemon"), False) == 0
-    assert "User=daemon" in added.unit().read_text(encoding="utf-8")
+    assert serverboot.add(page(argv=[PROGRAM, "--port", "8191"]), False) == 0
+    assert '"8191"' in added.unit().read_text(encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_add_as_another_user_is_refused_while_the_folder_of_the_log_is_the_first_ones(added, capfd):
+    assert serverboot.remove("in-house-tools", "page", False) == 0
+    capfd.readouterr()
+    assert serverboot.add(page(user="daemon"), False) == 247
+    assert "/data/work/in-house-tools/boot is there already and belongs to nobody, not to daemon" in capfd.readouterr().err
 
 
 # add --only-if-exists PATH and --log-group GROUP (model-manager's and qiang's asks of 21 December 2026, Settled 191; qiang's Request 22, the survey, fix (d); PLAN.md, "The service
