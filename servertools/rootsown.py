@@ -21,13 +21,16 @@ IN_USE_WORDS = ("{release} is the release in use, and it is not root's alone ({f
                 "Leave it where it is until another is in use, or nothing of this project runs any more: install another release first, "
                 "then take this one out of the way: sudo mv {release} {base}/{id}.not-roots; after that it can be installed again")
 
-# only_roots FOLDER...: fails at the first of these that is there and is not root's alone, with the words. The patterns: root's own group may write, no other group and nobody else.
+# The rule, one for all: a file or a folder is root's alone if it is root's, and neither a group nor everybody may write in it. Root's own group neither: an access rule (setfacl) that lets another account write shows as just that right.
+SAYS_ROOTS = '"root "*" "?????-??-?'          # in sh, what stat -c '%U %G %A' says then
+
+# only_roots FOLDER...: fails at the first of these that is there and is not root's alone, with the words.
 SH = f"""only_roots() {{
   [ "$(id -u)" = 0 ] || return 0
   for folder in "$@"; do
     [ -e "$folder" ] || continue
     says=$(stat -L -c '%U %G %A' "$folder" 2>/dev/null)
-    case $says in "root root "????????-?|"root "*" "?????-??-?) continue ;; esac
+    case $says in {SAYS_ROOTS}) continue ;; esac
     echo "{WORDS.format(folder="$folder", says="${says:-" + NOT_KNOWN + "}")}" >&2
     return 1
   done
@@ -58,7 +61,7 @@ TREE_SH = f"""only_roots_tree() (
   [ "$(id -u)" = 0 ] || {{ printf '%s\\n' "$1"; exit 0; }}
   real=$(readlink -f "$1") && [ -e "$real" ] || {{ printf '%s is not there\\n' "$1" >&2; exit 1; }}
   no() {{ says=${{2:+ ($2)}}; printf '%s\\n' "{TREE_WORDS.format(found="$1", says="$says", folder="$folder")}" >&2; exit 1; }}
-  look() {{ says=$(stat -L -c '%U %G %A' "$1" 2>/dev/null) || no "$1" "{NOT_KNOWN}"; case $says in "root root "????????-?|"root "*" "?????-??-?|"root "*" "?????????[tT]) ;; *) no "$1" "$says" ;; esac; }}
+  look() {{ says=$(stat -L -c '%U %G %A' "$1" 2>/dev/null) || no "$1" "{NOT_KNOWN}"; case $says in {SAYS_ROOTS}|"root "*" "?????????[tT]) ;; *) no "$1" "$says" ;; esac; }}
   folder=$1 up=$real still=
   case ",$(findmnt -no OPTIONS -T "$real" 2>/dev/null)," in
     *,user_id=[1-9]*) ;;
@@ -99,8 +102,15 @@ def release_guard(base, id_):
 
 
 def of_release(base):
-    """The folders that must be root's alone for a project's release, base being the project's: the one that holds it, itself and its releases'."""
-    return os.path.dirname(base), base, f"{base}/releases"
+    """The folders that must be root's alone for a project's release, base being the project's: the one that holds it, itself and its releases', and those above them, whose owner could put another in their place."""
+    projects = os.path.dirname(base)
+    return projects, base, f"{base}/releases", *down_to(os.path.dirname(projects))
+
+
+def down_to(path):
+    """The folders from / down to this one, which is a whole path."""
+    parts = path.strip("/").split("/")
+    return ["/", *("/" + "/".join(parts[:count]) for count in range(1, len(parts) + 1) if parts[0])]
 
 
 def _first_not_roots(folders):
@@ -118,9 +128,13 @@ def _first_not_roots(folders):
 
 
 def is_roots_alone(found):
-    """Whether nobody but root could change a file or a folder, from its facts: root's own group may write, no other group and nobody else."""
-    others = stat.S_IWOTH if found.st_gid == 0 else stat.S_IWOTH | stat.S_IWGRP
-    return found.st_uid == 0 and not found.st_mode & others
+    """Whether nobody but root could change a file, a folder or a link, from its facts."""
+    return found.st_uid == 0 and not _others_may_write(found)
+
+
+def _others_may_write(found):
+    """Whether a group or everybody may write in a file or a folder; a link has no rights of its own."""
+    return not stat.S_ISLNK(found.st_mode) and bool(found.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
 
 
 def why_not(folders):
@@ -170,8 +184,7 @@ def all_in(folder):
 
 def _could_be_changed(path):
     """Whether another account than root could change a file or a folder itself."""
-    found = os.lstat(path)
-    return found.st_uid != 0 or (not stat.S_ISLNK(found.st_mode) and bool(found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)))
+    return not is_roots_alone(os.lstat(path))
 
 
 def ours():
@@ -181,7 +194,7 @@ def ours():
 
 def first_not_ours(top, inside=False):
     """The first path, of a folder and (inside) all that is in it, that another account than root could change, and whose it is: PATH: USER GROUP MODE; None if there is none. A link in the folder is judged by its owner alone; the folder
-    itself must be one. Access rules (setfacl) show as rights of the group, so no group may write, root's own neither."""
+    itself must be one."""
     try:
         if not stat.S_ISDIR(os.lstat(top).st_mode):
             return f"{top}: {NO_FOLDER}"
@@ -228,7 +241,7 @@ def shown(found, top="/"):
 
 def _is_not_ours(held):
     """Whether another account than ours could change a file, a folder or a link, from its facts."""
-    return held.st_uid != ours() or (not stat.S_ISLNK(held.st_mode) and bool(held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)))
+    return held.st_uid != ours() or _others_may_write(held)
 
 
 def in_words(found):

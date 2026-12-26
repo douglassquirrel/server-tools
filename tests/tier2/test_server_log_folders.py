@@ -181,7 +181,6 @@ def test_a_folder_of_the_logs_that_another_account_could_change_is_refused(machi
     assert sorted(machine.root.rglob("*")) == before and machine.calls == [] and machine.text("etc/audit/auditd.conf") == conf
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("done_before", [False, True])
 def test_nor_where_another_account_could_change_the_folder_above_the_work_folder(machine, capfd, done_before):
     """Whoever could change /data could put another folder in the place of /data/work (gardener's I2 of its reading of da5126d, 26 December 2026)."""

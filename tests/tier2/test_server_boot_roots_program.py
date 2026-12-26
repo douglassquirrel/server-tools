@@ -36,14 +36,12 @@ def test_a_program_of_roots_where_all_is_roots_alone_is_added(machine):
     assert "User=root" in machine.unit().read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("path", ["opt", "opt/in-house-tools", "opt/in-house-tools/current", PROGRAM.lstrip("/")])
 def test_a_program_or_a_folder_above_it_that_others_may_write_in_is_refused(machine, capfd, path):
     (machine.root / path).chmod(0o775)
     assert refused(machine, capfd, path, runs(PROGRAM))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_program_that_a_link_leads_to_counts_with_the_folders_above_it(machine, capfd):
     machine.write("srv/real/page", "#!/bin/sh\n").chmod(0o755)
     (machine.root / "srv/real").chmod(0o777)
@@ -51,14 +49,12 @@ def test_the_program_that_a_link_leads_to_counts_with_the_folders_above_it(machi
     assert refused(machine, capfd, "srv/real", runs("/opt/page"), argv=["/opt/page"])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_among_its_arguments_counts_as_the_program_may_run_it(machine, capfd):
     """/usr/bin/python3 /somewhere/page.py: the program is root's, and what it runs may not be."""
     machine.write("srv/page.py", "").chmod(0o666)
     assert refused(machine, capfd, "srv/page.py", runs("/srv/page.py"), argv=[PROGRAM, "/srv/page.py"])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("word", "path"), [("page.py", "srv/lab/page.py"), ("./page.py", "srv/lab/page.py"), ("more/it's one.py", "srv/lab/more/it's one.py"), ("../page.py", "srv/page.py")])
 def test_a_file_that_is_named_from_the_folder_that_it_runs_in_counts_too(machine, capfd, word, path):
     """python3 page.py, in a folder of root's: the file may be another's (gardener's I3 of its reading of da5126d, 26 December 2026)."""
@@ -78,7 +74,6 @@ def test_an_argument_that_names_no_file_is_no_hindrance(machine):
     assert serverboot.add(page(user="root", argv=[PROGRAM, "--port", "8190", "/srv", "/not/there"]), False) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_folder_that_it_runs_in_counts(machine, capfd):
     """python3 -m NAME takes NAME from there."""
     (machine.root / "data/work/film").chmod(0o775)

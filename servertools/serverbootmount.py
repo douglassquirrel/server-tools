@@ -2,7 +2,6 @@
 
 `server-boot --here mount add|remove|list|status`. The machine's folders are taken from `serverbootbase.ROOT` each time, so the tests can put them
 elsewhere."""
-import contextlib
 import functools
 import grp
 import json
@@ -246,11 +245,24 @@ def add(path, size, mode, owner, dry_run, group=None):
         serverbootbase._quiet("disable", "--now", unit_name)
         unit_file.unlink(missing_ok=True)
         serverbootbase._quiet("daemon-reload")
-        raise serverbootbase._Failed(f"{failed.words}; the unit was taken back, so nothing is changed") from None
+        left = _take_folder_away(path)          # it was not there before (_check_place), and the next add would be refused for it
+        what_is_left = f"but the folder {path} was made and could not be taken away: {left}" if left else "so nothing is changed"
+        raise serverbootbase._Failed(f"{failed.words}; the unit was taken back, {what_is_left}") from None
     group_part = f"group {group}, " if group else ""
     _say("add", path, f"wrote {serverbootbase._shown(unit_file)}: a memory disk of {size}, mode {mode}, owner {owner}, {group_part}made at each start")
     _say("add", path, "mounted now: what is written in it is gone when the machine stops, or when mount remove runs")
     return 0
+
+
+def _take_folder_away(path):
+    """Take away the folder that systemd made for the mount, and leaves; why it is still there, in the system's words, or None."""
+    try:
+        os.rmdir(serverbootbase.ROOT / path.lstrip("/"))
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return error.strerror
+    return None
 
 
 def _find_needing_mounts(path):
@@ -291,8 +303,7 @@ def remove(path, dry_run):
         raise serverbootbase._Failed(f"{serverbootbase._shown(unit_file)} cannot be taken away: {error.strerror}; nothing was taken away") from None
     serverbootbase._quiet("daemon-reload")
     serverbootbase._quiet("reset-failed", unit_name)
-    with contextlib.suppress(OSError):          # systemd made the folder, and leaves it; one with something in it stays
-        os.rmdir(serverbootbase.ROOT / path.lstrip("/"))
+    _take_folder_away(path)          # one with something in it stays
     _say("remove", path, f"took away {serverbootbase._shown(unit_file)}: it is unmounted, and what was in it is gone, and it is made no more at a start")
     return 0
 

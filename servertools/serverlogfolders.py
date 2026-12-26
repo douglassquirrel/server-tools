@@ -13,6 +13,7 @@ WORK = "/data/work"
 LOG_DIR = WORK + "/log"
 AUDIT_DIR = LOG_DIR + "/audit"
 JOURNAL_DIR = LOG_DIR + "/journal"
+KEPT_IN = (LOG_DIR, AUDIT_DIR, JOURNAL_DIR)
 AUDIT_CONF = "/etc/audit/auditd.conf"
 AUDIT_RULES = "/etc/audit/rules.d/60-server-tools.rules"
 AUDIT_DROPIN = "/etc/systemd/system/auditd.service.d/server-tools-work.conf"
@@ -79,8 +80,11 @@ def _check_mounts(work_on_system):
 
 
 def why_not_roots():
-    """Why the folders of the logs are not root's alone, from /data/work down, in words; None if they are, or are not there yet. Whoever could change one could read, forge or hide the logs, and lead root elsewhere by a link."""
-    for folder in (WORK, LOG_DIR, AUDIT_DIR, JOURNAL_DIR):
+    """Why the folders of the logs are not root's alone, from the first folder down, in words; None if they are, or are not there yet. Whoever could change one could read, forge or hide the logs, and lead root elsewhere by a link."""
+    above = rootsown.first_of_these_not_ours(rootsown.on_the_way(os.path.dirname(WORK), ROOT))
+    if above:
+        return _not_roots(*rootsown.shown(above, ROOT))
+    for folder in (WORK, *KEPT_IN):
         place = ROOT / folder.lstrip("/")
         found = rootsown.first_not_ours(place) if os.path.lexists(place) else None
         if not found:
@@ -88,9 +92,19 @@ def why_not_roots():
         says = found.partition(": ")[2]
         if says == rootsown.NO_FOLDER:
             return f"{folder} is a link or a file, and no folder: the logs are kept through none: look at it, and take it out of the way"
-        return (f"{folder} can be changed by another account than root ({says}), who could read, forge or take away the logs there, or lead root elsewhere. "
-                f"Look at what lies in it, then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+        return _not_roots(folder, says)
     return None
+
+
+def _not_roots(folder, says):
+    """The words for a folder that another account than root could change."""
+    return (f"{folder} can be changed by another account than root ({says}), who could read, forge or take away the logs there, or lead root elsewhere. "
+            f"Look at what lies in it, then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+
+
+def not_there_yet():
+    """The folders of the logs that are not there."""
+    return [folder for folder in KEPT_IN if not os.path.lexists(ROOT / folder.lstrip("/"))]
 
 
 def _check_audit_setup():

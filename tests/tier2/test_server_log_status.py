@@ -64,7 +64,6 @@ def test_a_machine_log_folders_has_done_passes(box, capfd):
                                        "log-folders status passed: 8 ok, 1 to note"), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
     assert status() == 251
     assert capfd.readouterr() == (said(
@@ -78,7 +77,6 @@ def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
         "log-folders status NOT passed: 4 not ok, 3 ok, 2 to note"), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_of_the_logs_that_is_gone_is_said(box, capfd):
     run()
     shutil.rmtree(box.path("data/work/log/audit"))

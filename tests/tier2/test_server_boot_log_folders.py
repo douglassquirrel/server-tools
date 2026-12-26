@@ -54,7 +54,6 @@ def test_a_work_folder_that_others_may_write_in_is_refused(machine, capfd):
     assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (root {GROUP} drwxr-xrwx), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("folder", ["data", WORK])
 def test_a_folder_above_the_projects_that_roots_own_group_may_write_in_is_refused(machine, capfd, folder):
     """An access rule (setfacl) for another account shows as a right of root's own group; and whoever could change /data could put another folder in the place of /data/work (gardener's I1 and I2 of its reading of da5126d, 26 December 2026)."""

@@ -194,7 +194,6 @@ def test_a_unit_systemd_will_not_take_is_taken_back(machine, capfd):
     assert machine.calls() == ["daemon-reload", f"enable --now {MOUNT}", f"disable --now {MOUNT}", "daemon-reload"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("filled, words", [(False, "so nothing is changed"), (True, "but the folder /run/casual was made and could not be taken away: Directory not empty")])
 def test_the_folder_that_systemd_made_before_the_mount_failed_is_taken_away_too(machine, capfd, monkeypatch, filled, words):
     """Left there, the next add would be refused, as something is there already (gardener's reading of da5126d, 26 December 2026)."""

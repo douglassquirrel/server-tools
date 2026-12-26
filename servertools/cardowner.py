@@ -8,7 +8,7 @@ import pwd
 import shlex
 
 from servertools.cardbase import CardError
-from servertools.rootsown import not_roots
+from servertools.rootsown import down_to, not_roots
 
 REFUSED = 134
 KEPT_THERE = ("card.conf", "state.json", "lock", "usage.log", "output")          # what card itself goes by in a queue's folder
@@ -75,16 +75,10 @@ def environment(account):
 def only_roots(where):
     """A CardError unless nobody but root could change the queue or what card keeps in it, or any folder on the way to it, and so put another in its place. `where` is a whole path with no link in it: it is asked about as it is,
     from / down, so that once a folder is found to be root's alone nobody can change what lies in it."""
-    changeable = not_roots([*_down_to(where), *(os.path.join(where, name) for name in KEPT_THERE)])
+    changeable = not_roots([*down_to(where), *(os.path.join(where, name) for name in KEPT_THERE)])
     if changeable:
         raise CardError(f"card: the queue in {where} is root's, but another account could change it, or put another in its place ({changeable}): root runs nothing from it: give the queue to "
                         f"the account that uses it (sudo chown -R NAME {where}), or make it, all in it and each folder above it root's alone", REFUSED)
-
-
-def _down_to(path):
-    """The folders from / down to this one."""
-    parts = path.strip("/").split("/")
-    return ["/", *("/" + "/".join(parts[:count]) for count in range(1, len(parts) + 1))]
 
 
 def owner_of_open(file):

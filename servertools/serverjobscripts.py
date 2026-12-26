@@ -2,12 +2,13 @@
 
 The folder of the runs, /data/work/WHO/jobs, is often an account's own, and START and STOP run as root. An account can put a link, or a file of its own, in the place of any name there, or its whole folder in the place of that one. So root runs no file of it,
 and reads and writes there only as its owner."""
+from servertools.rootsown import SAYS_ROOTS
 
-# owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, by its own folder or one above it, or root if no other could. Links are followed: what counts is whose the folder is.
+# work, above: the folder that holds all projects, /data/work, and the one that holds it. owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, by its own folder or one above it, or root if no other could. Links are followed: what counts is whose the folder is.
 # as_owner COMMAND: run it as that account where root would run it. show FILE: its text, nothing if it is not there; never through a link, as one may have been left in a folder that is root's now.
 AS_ITS_OWNER = r"""
-owner=root
-for folder in /data/work "$top" "$dir"; do
+owner=root; work=${top%/*}; above=${work%/*}
+for folder in "$above" "$work" "$top" "$dir"; do
   theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
   if [ "$theirs" != root ]; then owner=$theirs; break; fi
 done
@@ -34,7 +35,7 @@ whose_managers() {
   near=$(stat -L -c %U "$dir" 2>/dev/null); marked=$(show "$dir/$1.user-unit")
   [ "$near" = root ] || echo "$near"
   case $marked in ""|root|"$near") return ;; esac
-  for folder in "$top" /data/work; do
+  for folder in "$top" "$work" "$above"; do
     if [ "$(stat -L -c %U "$folder" 2>/dev/null)" = "$marked" ]; then echo "$marked"; return; fi
   done
 }
@@ -91,24 +92,24 @@ rm -f "$dir/$name.end.sh"          # an older release's
 echo "$now" > "$dir/$name.started" || exit 1
 """
 
-# Refused, before anything is changed: a run in a folder that a third account could change, by owning it or by a right to write in it (root's own group and the account's may: rootsown.py has the same rule for the installs), and one that would give its account the folder in which another's run goes on writing.
+# Refused, before anything is changed: a run in a folder that a third account could change, by owning it or by a right to write in it (the account's own group may; an access rule that names a third account shows as a right of the folder's group: rootsown.py), and one that would give its account the folder in which another's run goes on writing.
 WHOSE_FOLDERS = r"""
-for folder in /data/work "$top" "$dir"; do
+for folder in "$above" "$work" "$top" "$dir"; do
   theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
   case $theirs in
     root|"$user") continue ;;
     UNKNOWN) way="start it under another --who" ;;
     *) way="start it with --run-as $theirs, or under another --who" ;;
   esac
-  if [ "$folder" = /data/work ]; then way="start it with --run-as $theirs, or give that folder to root"; fi
+  case $folder in "$work"|"$above") way="start it with --run-as $theirs, or give that folder to root" ;; esac
   echo "$folder belongs to $theirs, who could put anything in the place of what $user's run writes there: $way" >&2; exit 3
 done
-for folder in /data/work "$top" "$dir"; do
+for folder in "$above" "$work" "$top" "$dir"; do
   facts=$(stat -L -c '%U %G %A' "$folder" 2>/dev/null) || continue
   group=${facts#* }; group=${group%% *}
   case ${facts##* } in
     ????????w*) may=everybody ;;
-    ?????w*) case $group in root|"$(id -gn "$user")") continue ;; esac; may="the group $group" ;;
+    ?????w*) case $group in root) may="the group root, or an account that an access rule (setfacl) names" ;; "$(id -gn "$user")") continue ;; *) may="the group $group" ;; esac ;;
     *) continue ;;
   esac
   echo "$folder may be written in by $may, who could put anything in the place of what $user's run writes there; first: sudo chmod go-w $folder" >&2; exit 3
@@ -151,15 +152,16 @@ for folder in "$top" "$dir"; do
   [ ! -L "$folder" ] || { echo "$folder is a link: no run is started through one" >&2; exit 3; }
 done
 """ + WHOSE_FOLDERS + r"""
-is_roots() { case $(stat -c '%U %G %A' "$1") in "root root "????????-?|"root "*" "?????-??-?) ;; *) false ;; esac; }
-if { [ -e /data/work ] && ! is_roots /data/work; } || { [ -e "$top" ] && [ "$(stat -c %U "$top")" != root ]; }; then
+is_roots() { case $(stat -L -c '%U %G %A' "$1") in """ + SAYS_ROOTS + r""") ;; *) false ;; esac; }
+could_move_it() { [ -e "$1" ] && ! is_roots "$1"; }
+if could_move_it "$above" || could_move_it "$work" || { [ -e "$top" ] && [ "$(stat -c %U "$top")" != root ]; }; then
   # The account's own folder, or one that it could move away: it makes the folder of its runs itself, and is given nothing, as what lies there may have been put in that place by it.
   runuser -u "$user" -- mkdir -p "$dir" || { echo "$user cannot make $dir: give it $top, or start the run under another --who" >&2; exit 3; }
   [ "$(stat -c %U "$dir")" = "$user" ] || { echo "$dir is not $user's, in a folder that is: look at what lies in it, and move it aside first" >&2; exit 3; }
 else
   # Only a folder that this start makes is given away whole. One of root's that was there may be the models', the logs' or a project's with a release in it: there the account gets only the folder of its runs.
   made=
-  [ -d "$top" ] || { mkdir -p /data/work && mkdir "$top" && made=yes; } || exit 3
+  [ -d "$top" ] || { mkdir -p "$work" && mkdir "$top" && made=yes; } || exit 3
   mkdir -p "$dir" || exit 3
   chown -h "$user" "$dir" || exit 3
   [ -z "$made" ] || chown -h "$user" "$top" || exit 3

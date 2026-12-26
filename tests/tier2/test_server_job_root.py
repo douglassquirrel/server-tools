@@ -64,7 +64,6 @@ def test_nor_where_another_account_could_put_another_project_in_the_place_of_thi
     assert not called(calls, "chown", "systemd-run", "runuser")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_where_another_account_could_put_another_folder_in_the_place_of_all_projects(tmp_path, jobs):  # noqa: F811
     """/data, above /data/work (gardener's I2 of its reading of da5126d, 26 December 2026)."""
     done, calls = script(tmp_path, serverjob.START, *AS_ROOT, **ROOTS, JOBOWNER_ABOVE="film")
@@ -77,7 +76,6 @@ def test_what_lies_below_it_is_read_as_its_owner(tmp_path, old_run):
     assert called(calls, "runuser -u film -- ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_as_the_owner_of_the_folder_above_all_projects(tmp_path, old_run):
     _, calls = read(tmp_path, "STATUS", (), **ROOTS, JOBOWNER_ABOVE="film")
     assert called(calls, "runuser -u film -- ")

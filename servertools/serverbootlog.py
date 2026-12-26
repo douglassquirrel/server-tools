@@ -13,7 +13,7 @@ import pwd
 import re
 import stat
 
-from servertools import rootsown
+from servertools import rootsown, serverbootbase
 from servertools.serverbootbase import (
     _Failed,
     _listed,
@@ -135,14 +135,21 @@ def _no_link(folder, inside=None):
         yield handle
 
 
+def _lead_elsewhere(path, says):
+    """The refusal of a folder on the way that another account than root could change."""
+    return _Failed(f"{path} can be changed by another account than root ({says}), who could lead root elsewhere: sudo chown root:root {path}; sudo chmod go-w {path}")
+
+
 @contextlib.contextmanager
 def _project_folder(account, folder):
-    """/data/work/WHO, open. A _Failed unless /data/work is root's alone, so that nobody else could put another folder there, and this one is root's or the program's account's."""
+    """/data/work/WHO, open. A _Failed unless /data/work and the folders above it are root's alone, so that nobody else could put another folder there, and this one is root's or the program's account's."""
+    above = rootsown.first_of_these_not_ours(rootsown.on_the_way(_shown(folder.parent.parent), serverbootbase.ROOT))
+    if above:
+        raise _lead_elsewhere(*rootsown.shown(above, serverbootbase.ROOT))
     with _no_link(folder.parent) as work:
         found = facts_of(work)
         if not rootsown.is_roots_alone(found):
-            shown = _shown(folder.parent)
-            raise _Failed(f"{shown} can be changed by another account than root ({rootsown.in_words(found)}), who could lead root elsewhere: sudo chown root:root {shown}; sudo chmod go-w {shown}")
+            raise _lead_elsewhere(_shown(folder.parent), rootsown.in_words(found))
         with _no_link(folder, work) as whole:
             owner = facts_of(whole).st_uid
             if owner not in (0, account.pw_uid):

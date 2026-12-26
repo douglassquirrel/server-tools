@@ -86,7 +86,6 @@ def test_where_the_account_could_change_the_folder_of_all_projects_it_makes_its_
     assert not any(call.startswith("chown") for call in calls)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("there", [True, False])
 def test_nor_where_it_could_change_the_folder_above_that_one(tmp_path, there):
     """/data (gardener's I2 of its reading of da5126d, 26 December 2026)."""

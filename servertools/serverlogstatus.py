@@ -222,6 +222,9 @@ def _fmt_stat(count, size):
 def _check_whose():
     """Check that nobody but root could change the folders of the logs."""
     why, wanted = serverlogfolders.why_not_roots(), "root's alone"
+    missing = serverlogfolders.not_there_yet()
+    if missing and not why:
+        return serverreport.Check("the folders of the logs", "", f"not there yet: {', '.join(missing)}", "to note")
     return serverreport.Check("the folders of the logs", wanted, why or wanted, "not ok" if why else "ok")
 
 

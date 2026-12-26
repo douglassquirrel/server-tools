@@ -25,7 +25,7 @@ def line(when, what, name, why):
 def write_here(projects, words):
     """Add a line to the record on this machine, and make its folder in the projects folder if it is not there; an OSError if it cannot be written, if there is no projects folder, if it is a link, or if root would write where another account could put one."""
     p = Path(path_in(projects))
-    why = rootsown.why_not([projects, str(p.parent)])
+    why = rootsown.why_not(rootsown.of_release(str(p.parent)))
     if why:
         raise PermissionError(errno.EPERM, why)
     p.parent.mkdir(exist_ok=True)
@@ -40,5 +40,5 @@ def script(projects, words):
     q_dir = shlex.quote(dir_path)
     q_file = shlex.quote(full_path)
     q_words = shlex.quote(words)
-    return (f"{rootsown.guard(projects, dir_path)}file={q_file}\n[ ! -L \"$file\" ] || {{ echo \"$file is a link: nothing is written through one\" >&2; exit 1; }}\n"
+    return (f"{rootsown.guard(*rootsown.of_release(dir_path))}file={q_file}\n[ ! -L \"$file\" ] || {{ echo \"$file is a link: nothing is written through one\" >&2; exit 1; }}\n"
             f"mkdir -p {q_dir} && printf '%s\\n' {q_words} >> \"$file\"")
