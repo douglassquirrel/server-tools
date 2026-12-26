@@ -222,7 +222,6 @@ def test_a_never_that_is_not_there_is_told(root):
     assert workbackuplists.Work().absent(NEVER) == ["chat/data"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_that_runs_as_its_owner_is_copied_without_that(root):
     """Finding 13 of the table of what runs as root: the copy is root's, so an account's own 4755 file would be root's 4755 on the drive, with the account's content, and root's again once somebody restored it as root."""
     for name, mode in (("film/user", 0o4755), ("film/group", 0o2755), ("film/sticky", 0o1644)):

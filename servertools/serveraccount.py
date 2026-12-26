@@ -7,6 +7,7 @@ import stat
 import subprocess
 from pathlib import Path
 
+from servertools import rootsown
 from servertools.serverplace import Place, last_line
 
 ROOT = Path("/")
@@ -20,6 +21,7 @@ SHELL = "/usr/sbin/nologin"
 NO_SIGN_IN = ("/nologin", "/false")
 REFUSED, FAILED = 229, 230
 JOURNAL_GROUP = "systemd-journal"
+AS_GOOD_AS_ROOT = ("root", "sudo", "admin", "wheel", "docker", "lxd", "incus-admin", "disk", "shadow")          # who is in one of these can make itself root, or read every disk
 TIME_LIMIT = 120
 PLACE = Place("here")
 
@@ -96,6 +98,9 @@ def _bad_account(user, home=None):
     password = next((row[1] for row in _table("shadow") if row[0] == user), "!")
     if not password.startswith(("!", "*")):
         return "it has a password"
+    for row in _table("group"):
+        if len(row) > 3 and row[0] in AS_GOOD_AS_ROOT and (row[2] == entry[3] or user in row[3].split(",")):
+            return f"it is in the group {row[0]}, which is as good as root"
     if home is not None:
         if entry[5] not in (HOME, home):
             return f"its home is {entry[5]}, not {home}"
@@ -104,7 +109,17 @@ def _bad_account(user, home=None):
     return None
 
 
-def _refusal(user, group, login, card, read_journal=False, home=None):
+def _bad_owner(user, login, card):
+    """Why the login should not run this card as the account, in words; None if only root could change it, or it is not there yet."""
+    found = rootsown.first_of_these_not_ours(rootsown.on_the_way(card, ROOT))
+    if not found:
+        return None
+    path, says = rootsown.shown(found, ROOT)
+    return (f"{path} can be changed by another account than root ({says}), who could put another program in the place of {card}, which {login} would run as {user}: "
+            f"sudo chown root:root {path}; sudo chmod go-w {path}")
+
+
+def _refusal(user, group, login, card, read_journal=False, home=None, any_command=False):
     """The first reason to refuse, in words; None if there is none."""
     if os.geteuid() != 0:
         return "it needs root: run it with sudo in front"
@@ -122,7 +137,7 @@ def _refusal(user, group, login, card, read_journal=False, home=None):
     why = _bad_account(user, home)
     if why:
         return f"the account {user} is there, but {why}: it is not changed; mend it by hand or pick another name"
-    return None
+    return None if any_command else _bad_owner(user, login, card)
 
 
 def _bad_home(home):
@@ -211,7 +226,7 @@ def _rule_words(user, login, card, rule, dry_run, any_command=False):
 
 def service_account(user, group, login, card, dry_run, read_journal=False, any_command=False, home=None):
     """Make the account, the group, the membership and the rule that are not there; the exit code."""
-    why = _refusal(user, group, login, card, read_journal, home)
+    why = _refusal(user, group, login, card, read_journal, home, any_command)
     if why:
         return _fail(f"{why}; nothing was changed", REFUSED)
     text = rule_text(user, login, card, any_command)

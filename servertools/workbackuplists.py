@@ -239,7 +239,7 @@ class Work:
         elif disk_of(facts) != self.disk:
             found.elsewhere.append(path)
         elif stat.S_ISREG(facts.st_mode):
-            seen[path] = Item(path, facts.st_size, facts.st_mtime_ns, stat.S_IMODE(facts.st_mode))
+            seen[path] = Item(path, facts.st_size, facts.st_mtime_ns, facts.st_mode & 0o777)          # no setuid, setgid or sticky bit: the copy is root's, and would run as root
         elif stat.S_ISDIR(facts.st_mode):
             try:
                 with self._folder(path) as folder:

@@ -24,7 +24,7 @@ systemctl reset-failed server-tools-names.service 2>/dev/null || true
 echo 'date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.ended' > /run/server-tools-names-ended.sh
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.since
 rm -f /run/server-tools-names.ended
-systemd-run --quiet --unit server-tools-names --property=RuntimeMaxSec="${minutes}m" --property=ExecStopPost="/bin/sh /run/server-tools-names-ended.sh" sh -c 'exec stdbuf -oL resolvectl monitor > /run/server-tools-names.txt 2>&1'
+systemd-run --quiet --unit server-tools-names --property=RuntimeMaxSec="${minutes}m" --property=ExecStopPost="/bin/sh /run/server-tools-names-ended.sh" sh -c 'umask 077; rm -f /run/server-tools-names.txt; exec stdbuf -oL resolvectl monitor > /run/server-tools-names.txt 2>&1'
 echo @@started@@
 """
 STOP = """\
@@ -243,7 +243,6 @@ def test_messages_name_the_server_they_are_given(site, answers, capfd, verb, ans
     assert (out + err).startswith("server-setup: lab")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_names_that_were_looked_up_are_written_where_only_root_reads_them():
     """Finding 16 of the table of what runs as root: which names the machine asks for says what is done on it."""
     assert " sh -c 'umask 077; rm -f /run/server-tools-names.txt; exec stdbuf " in servernames.START

@@ -7,6 +7,7 @@ import pwd
 import shlex
 import stat
 import subprocess
+from pathlib import Path
 
 NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder or release
 NOT_KNOWN = "whose it is cannot be read"
@@ -205,6 +206,24 @@ def first_of_these_not_ours(paths):
         if _is_not_ours(held):
             return f"{path}: {in_words(held)}"
     return None
+
+
+def on_the_way(named, top="/"):
+    """The folders from / down to a path of the machine and the path itself, as it is named and as it is where links are followed. top: where the machine's / is."""
+    top = Path(os.path.realpath(top))
+    place = top / named.lstrip("/")
+    found = []
+    for path in (Path(os.path.normpath(place)), Path(os.path.realpath(place))):
+        found += [folder for folder in [*reversed(path.parents), path] if top in folder.parents]
+    return found
+
+
+def shown(found, top="/"):
+    """What first_of_these_not_ours found, as the path that the machine itself says, and whose it is."""
+    path, _, says = found.partition(": ")
+    for one in (os.path.realpath(top), str(top)):
+        path = path.removeprefix(one.rstrip("/"))
+    return path, says
 
 
 def _is_not_ours(held):

@@ -355,14 +355,14 @@ def test_a_card_that_only_root_could_change_is_right(machine, a_card):
     assert run() == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-@pytest.mark.parametrize("path", ["opt", "opt/server-tools", "opt/server-tools/releases", "opt/server-tools/releases/abc", "opt/server-tools/releases/abc/card"])
-def test_a_card_that_another_account_could_change_is_refused(machine, a_card, capfd, path):
+@pytest.mark.parametrize("path, named", [("opt", "opt"), ("opt/server-tools", "opt/server-tools"), ("opt/server-tools/releases", "opt/server-tools/releases"),
+                                         ("opt/server-tools/releases/abc", "opt/server-tools/current"), ("opt/server-tools/releases/abc/card", "opt/server-tools/current/card")])
+def test_a_card_that_another_account_could_change_is_refused(machine, a_card, capfd, path, named):
     a_card(path)
     assert run() == 229
     err = capfd.readouterr().err
-    assert err.startswith(f"server-setup: here: service-account: /{path} can be changed by another account than root (") and err.endswith(
-        f"rwxrwxrwx), who could put another program in the place of {CARD}, which squirrel would run as miao: sudo chown root:root /{path}; sudo chmod go-w /{path}{NOTHING}\n")
+    assert err.startswith(f"server-setup: here: service-account: /{named} can be changed by another account than root (") and err.endswith(
+        f"rwxrwxrwx), who could put another program in the place of {CARD}, which squirrel would run as miao: sudo chown root:root /{named}; sudo chmod go-w /{named}{NOTHING}\n")
     assert machine.calls() == []
 
 
@@ -375,7 +375,6 @@ def test_with_any_command_allowed_the_card_is_not_asked_about(machine, a_card):
     assert run_any() == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("group, line", [("docker", "docker:x:990:ana,miao\n"), ("sudo", "sudo:x:27:miao\n"), ("disk", "disk:x:998:\n")])
 def test_an_account_that_is_in_a_group_as_good_as_root_is_refused(machine, capfd, group, line):
     """disk here is the account's own first group: its number is that of the account's entry."""

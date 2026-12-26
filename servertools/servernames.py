@@ -18,7 +18,7 @@ systemctl reset-failed server-tools-names.service 2>/dev/null || true
 echo 'date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.ended' > /run/server-tools-names-ended.sh
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.since
 rm -f /run/server-tools-names.ended
-systemd-run --quiet --unit server-tools-names --property=RuntimeMaxSec="${minutes}m" --property=ExecStopPost="/bin/sh /run/server-tools-names-ended.sh" sh -c 'exec stdbuf -oL resolvectl monitor > /run/server-tools-names.txt 2>&1'
+systemd-run --quiet --unit server-tools-names --property=RuntimeMaxSec="${minutes}m" --property=ExecStopPost="/bin/sh /run/server-tools-names-ended.sh" sh -c 'umask 077; rm -f /run/server-tools-names.txt; exec stdbuf -oL resolvectl monitor > /run/server-tools-names.txt 2>&1'
 echo @@started@@
 """
 

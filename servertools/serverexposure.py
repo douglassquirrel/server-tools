@@ -7,7 +7,7 @@ READ = r"""
 echo @@sshd@@
 sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin) ' || true
 echo @@keylogins@@
-journalctl --no-pager -o cat _COMM=sshd _COMM=sshd-session 2>/dev/null | grep -c 'Accepted publickey' || true
+journalctl --no-pager -o cat _UID=0 _COMM=sshd _COMM=sshd-session 2>/dev/null | grep -c 'Accepted publickey' || true
 echo @@listening@@
 ss -H -ltnup 2>/dev/null || true
 echo @@firewall@@
