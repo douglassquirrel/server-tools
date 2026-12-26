@@ -156,9 +156,10 @@ class _Closing:
             self._without_card(failed)
             return False
         except cardapart.Unwritten as error:
-            if not self.card or any(other["id"] == job["id"] for other in self.jobs()):           # else it has ended by itself meanwhile
+            there = any(other["id"] == job["id"] for other in self.jobs())           # else it has ended by itself meanwhile
+            if there:
                 self._not_written(error)
-                return False
+            return not there and self.card is not None           # where card gave no answer to that, nobody knows
         return True
 
     def hold_card(self):
@@ -215,9 +216,13 @@ class _Closing:
         if self._card_answers():
             try:
                 cardapart.stop_services(self.card, self.services, self.stopping)
+            except cardapart.Unwritten as stopped:           # all are stopped, and that could not be noted
+                self.say(str(stopped))
             except cardapart.ServicesLeft as left:
+                self.card_unasked = True
                 self.say(str(left))
             except cardapart.ServicesUnlistable as failed:
+                self.card_unasked = True
                 self.say(f"the card's services could not be listed, so none was stopped by cleanroom: {failed}")
             except cardapart.CardUnusable as failed:
                 self._without_card(failed)

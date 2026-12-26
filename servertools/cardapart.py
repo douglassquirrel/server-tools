@@ -43,7 +43,7 @@ class ServicesUnlistable(Failed):
 
 
 class ServicesLeft(Failed):
-    """Card has a service loaded that it cannot stop, as its file has a fault or is gone, or it could not write down that one was stopped; the others are stopped."""
+    """Card has a service loaded that it cannot stop, as its file has a fault or is gone: it may run on; the others are stopped."""
 
 
 KINDS = {"unusable": CardUnusable, "fault": Failed, "unwritten": Unwritten, "unlistable": ServicesUnlistable, "left": ServicesLeft}

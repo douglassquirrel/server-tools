@@ -166,9 +166,9 @@ def _services(folder, tell):
                 unwritten += _stop_service(queue, service, tell)
     except CardError as error:
         raise Told("fault", words_of(error)) from None
-    left = [*loaded_and_faulty(loaded, usable, unusable), *unwritten]
-    if left:
-        raise Told("left", "; ".join(left))
+    left = loaded_and_faulty(loaded, usable, unusable)
+    if left or unwritten:
+        raise Told("left" if left else "unwritten", "; ".join([*left, *unwritten]))
 
 
 def _stop_service(queue, service, tell):
