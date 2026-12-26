@@ -70,6 +70,20 @@ def _folder(value):
     return value
 
 
+def _card_folder(value):
+    """Card's folder; a Failed if it is not directly in /data/work: the drive's layer has the folders on the way to it made anew, root's, and the account could write nothing beside its queue in a session."""
+    folder = _folder(value)
+    parent = posixpath.dirname(folder)
+    if parent != WORK:
+        raise Failed(f"{folder} is not directly in {WORK}: in a session {parent} would be root's, and nobody else could write in it: give card a folder such as {WORK}/card-queue")
+    return folder
+
+
+def _setting(key, value):
+    """What a line of the settings names; a Failed if it cannot be that."""
+    return {"PAGE": _page, "EMPTY": _under_work, "CARD": _card_folder, "FOLDER": _folder}[key](value)
+
+
 def read_settings():
     """The card's folder (CARD), the folders that must hold nothing on the machine's own disk (EMPTY), the files with the process number of a page that must not run (PAGE) and the folders of older files (FOLDER, not used any more); a Failed that names a wrong line."""
     try:
@@ -88,7 +102,7 @@ def read_settings():
         if key not in ("CARD", "EMPTY", "FOLDER", "PAGE"):
             raise Failed(f"{SETTINGS}: line {number}: '{key}' is no setting: the settings are CARD, EMPTY, FOLDER and PAGE")
         try:
-            folder = _page(value) if key == "PAGE" else _under_work(value) if key == "EMPTY" else _folder(value)
+            folder = _setting(key, value)
         except Failed as failed:
             raise Failed(f"{SETTINGS}: line {number}: {key}: {failed}") from None
         if key in ("EMPTY", "PAGE"):

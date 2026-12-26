@@ -23,6 +23,7 @@ ENDS_WITHIN = 5                    # seconds that it has to be gone, once it has
 SAID_AT_MOST = 1 << 22             # bytes of answer
 WORDS_AT_MOST = 1000               # characters of a fault that are told
 YEAR_10000 = 253402300800          # seconds: no clock of ours shows a moment from then on
+SETPRIV = "/usr/bin/setpriv"       # by its whole path: root looks for it in no PATH
 RELEASE = Path(__file__).resolve().parents[1]
 START = "import sys; sys.path.insert(0, sys.argv.pop(1)); from servertools import cardasked; cardasked.main(sys.argv[1:])"
 
@@ -197,7 +198,7 @@ def _queue(card):
 def _becomes(account):
     """The program of root's that becomes the account and then begins what comes after it. Not Popen's user=: that makes a copy of ourselves the account's before anything begins, where the account can freeze it, and Popen waits for it without any limit."""
     groups = os.getgrouplist(account.pw_name, account.pw_gid)
-    return ["setpriv", "--reuid", str(account.pw_uid), "--regid", str(account.pw_gid), "--groups", ",".join(map(str, groups)), "--"]
+    return [SETPRIV, "--reuid", str(account.pw_uid), "--regid", str(account.pw_gid), "--groups", ",".join(map(str, groups)), "--"]
 
 
 def _started(queue, words):
@@ -207,17 +208,21 @@ def _started(queue, words):
     try:
         child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/", umask=0o022, env=cardowner.environment(ours))
     except (OSError, subprocess.SubprocessError) as error:
-        raise CardUnusable(f"card cannot be asked: no process of {ours.pw_name}'s could be started ({getattr(error, 'strerror', None) or error})") from None
+        why = getattr(error, "strerror", None) or error
+        program = getattr(error, "filename", None)               # what could not be begun, where that is known
+        raise CardUnusable(f"card cannot be asked: no process of {ours.pw_name}'s could be started ({f'{program}: ' if program else ''}{why})") from None
     return child, ours.pw_name
 
 
-def _why_ended(code, said, name):
-    """Why an end that is not a good one means that card cannot be asked."""
+def _why_ended(code, said, name, became):
+    """Why an end that is not a good one means that card cannot be asked. became: whether the process had to become the account first."""
     if code is None:
         return "its process did not end"
     if code < 0:
         return f"its process was ended by signal {-code}"
-    return f"its process ended with {code}" + ("" if said else f" before it said anything: may {name} read {RELEASE}?")
+    if said:
+        return f"its process ended with {code}"
+    return f"its process ended with {code} before it said anything: may {name} read {RELEASE}{f', and can {SETPRIV} become {name}' if became else ''}?"
 
 
 def converse(queue, words, within, hear):
@@ -236,7 +241,7 @@ def converse(queue, words, within, hear):
             code = None
         if code != 0:
             _end(child)
-            raise CardUnusable(f"card cannot be asked: {_why_ended(code, said, name)}")
+            raise CardUnusable(f"card cannot be asked: {_why_ended(code, said, name, bool(queue.account))}")
 
 
 def _hear_all(pipe, within, hear):

@@ -355,7 +355,6 @@ def started(machine, apart, monkeypatch):
     real = subprocess.Popen
     found.setpriv = apart.SETPRIV if hasattr(apart, "SETPRIV") else None
     monkeypatch.setattr(apart, "SETPRIV", f"{STUBS}/setpriv/setpriv", raising=False)
-    monkeypatch.setattr(apart.cardowner, "PATH", f"{STUBS}/setpriv:/usr/bin:/bin")
 
     def popen(argv, **how):
         found.calls.append((argv, how))
@@ -371,7 +370,6 @@ def started(machine, apart, monkeypatch):
     return found
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_roots_own_program_becomes_the_account_with_its_groups_before_card_begins(started, apart):
     """gardener's M1: a copy of cleanroom that was the account's before the program began could be frozen there, and Popen waits for it without any limit, as root, with cleanroom's lock in the copy."""
     apart.jobs_of(QUEUE)
@@ -380,13 +378,11 @@ def test_roots_own_program_becomes_the_account_with_its_groups_before_card_begin
     assert not {"user", "group", "extra_groups", "preexec_fn"} & set(how)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_program_that_becomes_the_account_is_named_by_its_whole_path(started):
     """Not looked for in a PATH, by root."""
     assert started.setpriv == "/usr/bin/setpriv"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_process_that_is_frozen_before_it_begins_is_ended_when_its_time_is_over(started, apart, monkeypatch):
     monkeypatch.setattr(apart, "SETPRIV", f"{STUBS}/setpriv-still/setpriv", raising=False)
     monkeypatch.setattr(apart, "ANSWERS_WITHIN", 1)
@@ -396,14 +392,12 @@ def test_a_process_that_is_frozen_before_it_begins_is_ended_when_its_time_is_ove
     assert time.monotonic() < began + 10
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_with_no_setpriv_is_told(started, apart, monkeypatch):
     monkeypatch.setattr(apart, "SETPRIV", "/nowhere/setpriv", raising=False)
     with pytest.raises(apart.CardUnusable, match="^card cannot be asked: no process of miao's could be started \\(/nowhere/setpriv: No such file or directory\\)$"):
         apart.jobs_of(QUEUE)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_setpriv_that_fails_is_named(started, apart, monkeypatch):
     """The real one ends with 127 where it may not become the account, and where it cannot begin the program after it (cr-box, 26 December 2026)."""
     monkeypatch.setattr(apart, "SETPRIV", f"{STUBS}/setpriv-fails/setpriv", raising=False)
@@ -477,7 +471,6 @@ def test_cleanroom_has_no_way_left_to_take_an_accounts_place():
     assert not hasattr(cleanroomsteps, "as_owner")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_that_the_account_may_not_read_is_named(started, apart, monkeypatch, tmp_path):
     """cleanroom typed from a stick, or from a folder of root's alone: the account's process cannot begin."""
     monkeypatch.setattr(apart, "RELEASE", tmp_path / "nothing-here")

@@ -168,7 +168,9 @@ class _Closing:
             return
         self.held_card = "is still"          # before it is asked: a stop may come when it is done and nobody has said so
         try:
-            self.held_card = "is still" if self._ask(cardapart.reserve, HOLD) else None
+            if not self._ask(cardapart.reserve, HOLD):
+                self.held_card = None
+                self.say("card did not let itself be reserved for this closing (somebody else has reserved it, it seems): a job of theirs may still start")
         except cardapart.Unwritten as error:
             self.held_card = None
             self._not_written(error)
