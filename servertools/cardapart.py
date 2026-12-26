@@ -227,7 +227,7 @@ def _queue(card):
     raise CardUnusable(f"card cannot be asked: {words.replace(str(serverreadonly.ROOT).rstrip('/'), '')}")
 
 
-def _becomes(account):
+def becomes(account):
     """The program of root's that becomes the account and then begins what comes after it. Not Popen's user=: that makes a copy of ourselves the account's before anything begins, where the account can freeze it, and Popen waits for it without any limit."""
     groups = os.getgrouplist(account.pw_name, account.pw_gid)
     return [SETPRIV, "--reuid", str(account.pw_uid), "--regid", str(account.pw_gid), "--groups", ",".join(map(str, groups)), "--"]
@@ -236,7 +236,7 @@ def _becomes(account):
 def _started(queue, words):
     """Card's process, and the name of its account: the account's in all things before anything of card's begins, in a session of its own, with nothing of ours but the pipe for its answer."""
     ours = queue.account or cardowner.pwd.getpwuid(os.getuid())
-    argv = [*(_becomes(queue.account) if queue.account else []), sys.executable, "-I", "-c", START, str(RELEASE), str(queue.folder), *words]
+    argv = [*(becomes(queue.account) if queue.account else []), sys.executable, "-I", "-c", START, str(RELEASE), str(queue.folder), *words]
     try:
         child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/", umask=0o022, env=cardowner.environment(ours))
     except (OSError, subprocess.SubprocessError) as error:
