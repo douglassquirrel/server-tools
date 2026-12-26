@@ -8,7 +8,7 @@ import shlex
 import subprocess
 
 from servertools import copyput, servers
-from servertools.copybase import Refused, unreachable
+from servertools.copybase import Refused, check_first, unreachable
 
 
 def own_folder(server, who):
@@ -226,6 +226,7 @@ def remove(settings, server, who, paths, dry_run):
 
     if result.returncode == 255:
         raise unreachable(name)
+    check_first(name, result.returncode)
     if result.returncode != 0:
         raise Refused(f"server-copy: the removal on {name} failed (python3 there: exit {result.returncode})", 156)
 

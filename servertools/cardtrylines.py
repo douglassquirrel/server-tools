@@ -39,9 +39,9 @@ class Lines:
     def _home_and_away(self):
         return f"ring it home: {self._line('server-copy', 'get', self.folder, str(self.out))}, then take it away: {self.take_away()}"
 
-    def of_an_ended(self):
-        """What a person does with the folder of a command that has ended."""
-        return "B" + self._home_and_away()
+    def of_an_ended(self, once=None):
+        """What a person does with the folder of a command that has ended. once: what must have come first."""
+        return f"Once {once}, b{self._home_and_away()}" if once else "B" + self._home_and_away()
 
     def of_one_that_may_go_on(self, number, with_card):
         """The same where the command may still run. number: its job's, or None."""

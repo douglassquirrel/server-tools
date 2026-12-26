@@ -14,7 +14,7 @@ import time
 from pathlib import Path, PurePosixPath
 
 from servertools import copyagain, copyhome, copyput, copyremove, servercardlink, servers
-from servertools.copybase import Refused, unreachable
+from servertools.copybase import Refused, check_first, unreachable
 from servertools.copyprogress import ProgressTracker
 
 DIRECTIONS = ("put", "get", "home", "ls", "rm")
@@ -298,6 +298,7 @@ def ask_server(settings, server, question):
                           stdout=subprocess.PIPE, check=False)
     if done.returncode == 255:
         raise unreachable(server["name"])
+    check_first(server["name"], done.returncode)
     if done.returncode:
         raise Refused(f"server-copy: the check on {server['name']} failed (python3 there: exit "
                       f"{done.returncode})", 156)
@@ -377,6 +378,7 @@ def pipe(first, second, source, name, server_side, progress):
         raise Refused(f"server-copy: the connection to {name} was lost while copying {source}: the "
                       "copy is not complete. Run it again with --replace once the server can be "
                       "reached.", 153)
+    check_first(name, ssh_code)
     if server_side == "second" and ssh_code == copyput.REFUSED:
         raise Refused(f"server-copy: {name} refused {source}, as said above: nothing of it was copied", 156)
     if ssh_code or here_code:
@@ -505,8 +507,9 @@ def remove_there(args, settings, name, server, paths):
     copyremove.remove(settings, server, args.who, paths, args.dry_run)
 
 
-def main(argv, clock=time.monotonic):
-    """Run server-copy with these arguments; returns the exit code."""
+def main(argv, clock=time.monotonic, first=None):
+    """Run server-copy with these arguments; returns the exit code. first: words that are run on the server before each thing done there, in the same command (servers.ssh_argv; not for home, whose rsync has an ssh of its own); where they do not go
+    on to it, nothing more is done, and the code is servers.NOT_FIRST."""
     try:
         args = build_parser().parse_intermixed_args(argv)
     except SystemExit as stop:
@@ -514,6 +517,7 @@ def main(argv, clock=time.monotonic):
     try:
         check_arguments(args)
         settings, name, server = server_for(args)
+        server["first"] = first
         if args.direction == "ls":
             do_ls(args, settings, name, server)
             return 0

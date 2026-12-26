@@ -70,14 +70,16 @@ class Away(Exception):
 
 
 class Drive(Exception):
-    """A private drive on the server: nothing is sent, begun, read or taken away there. words: what is known of it; until: until when that holds, to follow what is not done."""
+    """A private drive on the server: nothing is sent, begun, read or taken away there. words: what is known of it; until: until when that holds, to follow what is not done; once: what must have come first, for what is done then."""
 
     def __init__(self, found, name):
-        super().__init__(found["mark"])
-        if found["why"]:
-            self.words, self.until = f"whether a private drive is open on {name} cannot be told ({found['mark']}: {found['why']})", ""
+        """found: the mark that is there, and why it cannot be looked at (cardtrythere.drive); None where the server said no, and then no more."""
+        super().__init__(name)
+        if found and found["why"]:
+            self.words, self.until, self.once = f"whether a private drive is open on {name} cannot be told ({found['mark']}: {found['why']})", "", "it can be told and there is none"
         else:
-            self.words, self.until = MARKS[found["mark"]].format(name), f" before it is closed and {name} has been restarted"
+            self.words = MARKS[found["mark"]].format(name) if found else f"a private drive is open on {name}, or was just now"
+            self.until, self.once = f" before it is closed and {name} has been restarted", f"the drive is closed and {name} has been restarted"
 
 
 def _to_nowhere(number):
@@ -257,7 +259,7 @@ def read_status(answer, name):
 
 NO_DRIVE = """no_drive() {
   [ ! -e "$1" ] && [ ! -L "$1" ] && { [ ! -e "${1%/*}" ] || { [ -d "${1%/*}" ] && [ -x "${1%/*}" ]; }; } && return
-  echo "card-try: a private drive ($1 is there, or cannot be looked at): nothing is done beside it" >&2; exit 223
+  echo "card-try: a private drive ($1 is there, or cannot be looked at): nothing is done beside it" >&2; exit """ + str(servers.NOT_FIRST) + """
 }
 at=$1; shift
 while [ "$1" != -- ]; do no_drive "$1"; shift; done
@@ -270,7 +272,7 @@ mkdir -- "$at/files"
 printf '%s\\n' "$1" > "$at/""" + cardtrythere.BEGIN + """"
 tar -xzf - -C "$at/files"
 trap - EXIT"""
-ASK_CARD = NO_DRIVE + 'cd "$at" && exec "$@"'
+ASK_FIRST = NO_DRIVE + 'cd "$at" && exec "$@"'
 # What the job runs, given the command: it lies in the scratch folder, so that card's record of the job is no other try's
 BEGIN = """# card-try's: it begins the command in the commit's files, and notes that it did
 at=${0%/*}
@@ -359,16 +361,26 @@ class Trial:
         code = subprocess.run(argv, input=packed, stdout=subprocess.DEVNULL, check=False).returncode
         if code == 255 or code < 0:
             raise Refused(f"the connection to {self.name} was lost while the files were sent. If {self.folder} is there: {self.lines.take_away()}", NOT_SENT)
-        if code == NOT_NOW:          # a private drive was opened since the look: which mark it is, this says
-            self.there("drive")
+        if code == servers.NOT_FIRST:          # a private drive was opened since the look
+            raise self._drive_there()
         if code != 0:
             raise Refused(f"the commit could not be unpacked on {self.name} (exit {code}, its words are above); nothing of it is left there", NOT_SENT)
+
+    def _drive_there(self):
+        """The Drive for which the server's shell did not go on (NO_DRIVE): which mark it is, is asked anew."""
+        try:
+            self.there("drive")
+        except Drive as drive:
+            return drive
+        except (Away, Refused):
+            pass
+        return Drive(None, self.name)
 
     # The command
 
     def _as_a_job(self):
         flags = [word for flag, values in (("--expect", [self.args.expect] if self.args.expect else []), ("--uses", self.args.uses)) for value in values for word in (flag, value)]
-        words = ["sh", "-c", ASK_CARD, "sh", self.folder + "/files", *MARKS, "--", *self.card, "run", "--who", self.args.who, "--name", self.args.name, "--limit", self.args.limit, "--stoppable", *flags, "--", *self.command]
+        words = ["sh", "-c", ASK_FIRST, "sh", self.folder + "/files", *MARKS, "--", *self.card, "run", "--who", self.args.who, "--name", self.args.name, "--limit", self.args.limit, "--stoppable", *flags, "--", *self.command]
 
         def heard(number):
             self.number = number
@@ -427,9 +439,13 @@ class Trial:
     # What comes home, and the folder's end
 
     def _copy(self, *words):
-        """server-copy, whose own checks and new tries these are; whether it did it. What goes wrong it says itself; what goes well is said here, in fewer words."""
+        """server-copy, whose own checks and new tries these are; whether it did it. What goes wrong it says itself; what goes well is said here, in fewer words. A Drive if one is there by then: each of its calls looks for the marks itself, as it may
+        come long after our last question."""
         with contextlib.redirect_stdout(io.StringIO()):
-            return servercopy.main([*self.given, *words]) == 0
+            code = servercopy.main([*self.given, *words], first=["sh", "-c", ASK_FIRST, "sh", ".", *MARKS, "--"])
+        if code == servers.NOT_FIRST:
+            raise self._drive_there()
+        return code == 0
 
     def bring_home(self, end):
         """Bring home what was gathered; whether all of it came. What did not is said."""
@@ -493,8 +509,9 @@ def _wait_for_the_end(trial, by_hand):
     try:
         end = {**trial.end(by_hand), "with_card": bool(trial.card)}
     except Drive as drive:
-        job = f"Its job's end and output, then: {trial.lines.wait(trial.number)} " if trial.number else ""
-        say(f"{drive.words}: what the command left there is neither read nor taken away{drive.until}. How it ended is not known. All of it stays in {trial.folder} there. {job}{trial.lines.of_an_ended()}")
+        goes_on = "The command was not ended from here. " if by_hand else ""          # an opening that finds it at work is undone, and it goes on
+        say(f"{drive.words}: what the command left there is neither read nor taken away{drive.until}. How it ended is not known. All of it stays in {trial.folder} there. {goes_on}Once {drive.once}: "
+            f"{trial.lines.of_one_that_may_go_on(trial.number, trial.card)}")
         return None
     except Away:
         end, why = {"how": "not known"}, f"{trial.name} does not answer: {why}"
@@ -513,7 +530,12 @@ def finish(trial, by_hand):
     if end is None:
         return UNKNOWN
     code, words = _ended(end, by_hand)
-    if end["how"] != "no job" and not trial.bring_home(end):
+    try:
+        came = end["how"] == "no job" or trial.bring_home(end)
+    except Drive as drive:
+        say(f"{words}, but {drive.words}: what it left is neither brought home nor taken away. It stays in {trial.folder} there. {trial.lines.of_an_ended(drive.once)}")
+        return STAYS
+    if not came:
         say(f"{words}, but what it left could not be brought home (above): it stays in {trial.folder} on {trial.name}. {trial.lines.of_an_ended()}")
         return STAYS
     trial.is_home = True

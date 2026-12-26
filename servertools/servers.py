@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+NOT_FIRST = 223          # what the words that are run first on a server end with where the rest is not to be done now (ssh_argv): no program that we start there ends so
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
@@ -281,7 +282,9 @@ def check_server(settings, name, program, need_all=True):
 
 
 def ssh_argv(settings, server, command):
-    """ssh's arguments for one command on the server, as the server-run task gives them."""
+    """ssh's arguments for one command on the server, as the server-run task gives them. Where the server has `first`, those words are run there with the command after them: they go on to it, or end with NOT_FIRST."""
+    if server.get("first"):
+        command = remote([*server["first"], "sh", "-c", command])
     if server.get("run_as"):
         user = server["run_as"]
         command = f"sudo -n -u {shlex.quote(user)} -- sh -c {shlex.quote(command)}"

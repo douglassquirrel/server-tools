@@ -7,7 +7,6 @@ from servertools import servercopy
 NOT_FIRST = 223          # what they end with where they do not agree
 NO = ("sh", "-c", f"echo 'not now' >&2; exit {NOT_FIRST}", "sh")
 YES = ("sh", "-c", 'exec "$@"', "the first words")
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -19,7 +18,6 @@ def words(site, disk, tmp_path):
             "rm": ["--who", "film", "rm", str(disk[0] / "J1")]}
 
 
-@WAITING
 @pytest.mark.parametrize("what", ["get", "put", "replace", "ls", "rm"])
 def test_where_the_first_words_do_not_agree_nothing_is_done_nor_tried_again(site, disk, words, tmp_path, capfd, what):
     assert servercopy.main(words[what], first=NO) == NOT_FIRST
@@ -28,7 +26,6 @@ def test_where_the_first_words_do_not_agree_nothing_is_done_nor_tried_again(site
     assert not (tmp_path / "home").exists() and not (site.results.parent / "new").exists() and (disk[0] / "J1").exists()
 
 
-@WAITING
 def test_where_they_agree_all_is_as_without_them_and_every_call_carries_them(site, words, tmp_path):
     assert [servercopy.main(words[what], first=YES) for what in ("get", "put", "replace", "ls", "rm")] == [0, 0, 0, 0, 0]
     assert (site.results.parent / "new" / "mine").exists() and len(list((tmp_path / "home" / site.results.name).rglob("*"))) == len(list(site.results.rglob("*")))
