@@ -79,3 +79,13 @@ def test_a_path_that_does_not_begin_at_the_top_is_refused_in_python(monkeypatch)
 
 def test_and_in_sh():
     assert guard("lab/x") == (4, f"{NOT_WHOLE}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_run_in_a_folder_that_the_account_could_lead_elsewhere_by_a_link_further_up_is_given_nothing(tmp_path):
+    """/data is root's own link to big/data, and big is the run's own account's: it was asked of /data and /data/work alone, and root made and gave away folders by path in a tree that the account can turn (gardener's I2 of its reading of 27cd707)."""
+    top = tmp_path.resolve()
+    (top / "big/work").mkdir(parents=True)
+    (top / "work").symlink_to(top / "big/work")
+    done, calls = script(top, serverjob.START, "60", "5", "miao", "true", JOBOWNER_TOP="root", JOBOWNER_OPEN="/big", JOBOWNER_SAYS="miao drwxrwxr-x")
+    assert done.returncode == 0 and f"runuser -u miao -- mkdir -p {top}/work/lab/jobs" in calls and not any(call.startswith("chown") for call in calls)

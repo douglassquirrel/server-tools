@@ -115,6 +115,7 @@ def test_a_folder_whose_owner_has_no_name_there_is_refused_with_the_line_that_me
     assert str(caught.value) == f"{folder} belongs to user {NOBODYS}, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from={NOBODYS} {owner}: '{folder}'"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_an_accounts_link_is_on_the_way_the_line_only_looks(tmp_path, owners):
     """clips is ana's link to a folder of root's, in which an older copy's clips lie: a line that gave those to ana would give her root's (gardener's N1 of its reading of 5384b2b)."""
     top = tmp_path.resolve()
@@ -125,7 +126,7 @@ def test_where_an_accounts_link_is_on_the_way_the_line_only_looks(tmp_path, owne
     with pytest.raises(whoseplace.Nameless) as caught:
         whoseplace.account_of(f"{top}/lab/clips/x")
     assert str(caught.value) == (f"{top}/plain/clips belongs to user {NOBODYS}, whom this machine does not know, as an older copy from the Mac left it; a link on the way is not root's, so look first where that lies, and whose it is: "
-                                 f"ls -ld \"$(readlink -f {top}/plain/clips)\"")
+                                 f"ls -ld \"$(readlink -f {top}/plain/clips)\"; then give it to whoever is to have it: sudo chown -R --from={NOBODYS} NAME: \"$(readlink -f {top}/plain/clips)\"")
 
 
 def test_where_roots_own_link_is_on_the_way_the_owner_is_that_of_the_folder_which_holds_the_place(tmp_path, owners):
@@ -427,3 +428,13 @@ def test_folder_links_gives_the_line_that_takes_the_right_to_write_away(linked, 
     (linked / "data/work/my things").chmod(0o775)
     assert serverfolderlinks.folder_links(["/data/hf=/data/work/my things/hf"], False, False) == 247
     assert capfd.readouterr().err.endswith("so it is not known whose what is made there is to be: sudo chmod go-w '/data/work/my things'; nothing was changed\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_folder_links_looks_at_each_pair_though_one_before_it_has_a_file_on_its_way(linked, capfd):
+    """The pairs after it were refused only once others were made (gardener's small one of its reading of 27cd707)."""
+    (linked / "data/work/file").write_text("x\n", encoding="utf-8")
+    (linked / "data/work/open").mkdir()
+    (linked / "data/work/open").chmod(0o775)
+    assert serverfolderlinks.folder_links(["/data/hf=/data/work/file/hf", "/data/q=/data/work/open/q"], False, False) == 247
+    assert "sudo chmod go-w /data/work/open; nothing was changed" in capfd.readouterr().err
