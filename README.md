@@ -2041,7 +2041,7 @@ server-copy --json ls /data/clips
   folder goes whole (`shutil.rmtree`, which removes a link inside as a link, never what it leads
   to); anything else (a file, a link, a pipe, a socket) with `os.remove`. One line each: `server-copy: removed /data/work/film/jobs/J1
   on gex (a folder: 2 files, 10 bytes)`. **Where the login is root and another account could put something else in the place of the project's folder** (the folder of the projects is its own), `rm` works as that account, and removes
-  only what that account may (159, with the line to type, where it may not); where a group or everybody could, it refuses (158: `--run-as`). `--dry-run` makes every check and says `would remove ...`,
+  only what that account may (159, with a line that shows what lies there, where it may not); where a group or everybody could, it refuses (158: `--run-as`). `--dry-run` makes every check and says `would remove ...`,
   then `nothing was removed (a dry run)`. What is removed lies in the very folder that was looked at: whoever puts
   another, or a link, in a place on the way meanwhile leads it nowhere (158 if that is seen at the look). A removal failing part way is 159, naming what was removed
   and what was not. Any name is data: quotes, `%`, newlines. A server whose settings have no

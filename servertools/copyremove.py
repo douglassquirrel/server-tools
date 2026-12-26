@@ -206,7 +206,7 @@ def _raise_refusal(out, name, who):
         account = out.get("as")
         if account:
             strerror += (f"; it works as {account} there, who could change the way to {who}'s folder, and removes only what {account} may: "
-                         f"sudo chown -R {account}: {shlex.quote(path)} there, then again")
+                         f'look there whose it is, and where it lies: ls -ld "$(readlink -f {shlex.quote(path)})"')
         removed_before = out.get("removed_before", [])
         remaining = out.get("remaining", [])
         rb_str = ", ".join(removed_before) if removed_before else "nothing"

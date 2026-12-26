@@ -243,7 +243,6 @@ def test_a_folder_of_the_projects_that_many_may_write_in_is_158(site, disk, capf
     assert capfd.readouterr().err == "server-copy: /w may be written in by a group; nothing was removed\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_another_account_may_not_remove_is_said_with_a_line_that_only_looks(site, disk, capfd, monkeypatch):
     """Not with one that gives the path to the account: that would give it what a link of its own leads to."""
     jobs, _clips, _other = disk
