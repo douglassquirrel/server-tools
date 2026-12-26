@@ -51,7 +51,6 @@ def refused(ready, capfd, *words):  # noqa: F811
 
 
 @pytest.mark.parametrize(("rights", "mode"), [(0o775, "drwxrwxr-x"), (0o757, "drwxr-xrwx"), (0o1777, "drwxrwxrwt")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, rights, mode):  # noqa: F811
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
     (ready.root / PLACE.lstrip("/")).chmod(rights)
@@ -59,7 +58,6 @@ def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, right
     assert f"mount -o remount,rw {PLACE}" not in did and not (ready.root / HELD.lstrip("/")).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_top_is_another_accounts_is_not_opened(ready, capfd, monkeypatch):  # noqa: F811
     from servertools import cleanroomtop
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -84,7 +82,6 @@ def layer_words(first):
 
 
 @pytest.mark.parametrize("which", ["", "/releases/aaa/cleanroom", "/releases"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_opened(ready, capfd, which):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
     path = ready.root / f"{OURS}{which}"
@@ -93,7 +90,6 @@ def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_
 
 
 @pytest.mark.parametrize("what", ["a link", "a file"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, what):  # noqa: F811
     """The commands of this machine would be another's, or there would be none to close the drive with."""
     kept_on_the_drive(ready, "work-upper/film.txt", "words\n")
@@ -104,7 +100,6 @@ def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, 
     refused(ready, capfd, *layer_words(f"{LAYER}/server-tools: no folder"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_tools_in_the_layer_that_cannot_be_looked_at_is_refused(ready, capfd, monkeypatch):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
     folder = ready.root / f"{OURS}/releases"
@@ -205,7 +200,6 @@ def test_no_drive_is_kept_open_for_it(private, capfd):  # noqa: F811
 AT = {"c07": "/mnt/cleanroom-backup/main", "c08": "/mnt/cleanroom-backup/copy"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", ["c07", "c08"])
 def test_a_backup_with_a_drive_whose_top_others_may_write_in_is_refused(pair, capfd, code):  # noqa: F811
     top = pair.root / AT[code].lstrip("/")
@@ -216,7 +210,6 @@ def test_a_backup_with_a_drive_whose_top_others_may_write_in_is_refused(pair, ca
     assert err.endswith("; c08 and c07 are locked, and all is as it was\n") and not [one for one in calls(pair) if one.startswith(("rsync", "systemctl"))]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a link", "a file in it", "the folder"])
 def test_a_backup_onto_a_drive_whose_log_folder_is_not_roots_alone_is_refused(pair, capfd, what):  # noqa: F811
     log = pair.root / AT["c08"].lstrip("/") / ".cleanroom-backup-log"

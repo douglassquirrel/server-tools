@@ -30,7 +30,6 @@ def fills_the_disk(folder, monkeypatch):
     return made
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", [0, 3])
 def test_a_job_that_filled_the_disk_ends_with_its_own_code(clock, folder, monkeypatch, capsys, code):
     made = fills_the_disk(folder, monkeypatch)
@@ -40,7 +39,6 @@ def test_a_job_that_filled_the_disk_ends_with_its_own_code(clock, folder, monkey
     assert f"card: job 1 ended with exit {code} after " in err and "run it again" not in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @NOT_ROOT
 def test_a_log_of_use_that_is_anothers_does_not_change_the_code_of_a_job(clock, folder, capsys):
     (folder / "usage.log").write_text("", encoding="utf-8")
@@ -52,7 +50,6 @@ def test_a_log_of_use_that_is_anothers_does_not_change_the_code_of_a_job(clock, 
     assert [(one["id"], one["exit"]) for one in read_state(folder)["ended"]] == [(1, 0)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @NOT_ROOT
 def test_a_queue_that_may_not_be_written_any_more_does_not_change_it_either(clock, folder, capsys):
     try:
@@ -62,13 +59,11 @@ def test_a_queue_that_may_not_be_written_any_more_does_not_change_it_either(cloc
     assert "card: job 1 has ended, and not all of that could be noted: cannot write the queue in " in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_queue_that_went_away_with_its_drive_does_not_change_it_either(clock, folder, capsys):
     assert run(clock, folder, "sh", "-c", f"mv '{folder}' '{folder}.away'; exit 7") == 7
     assert "card: job 1 has ended, and that may not be noted: " in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_stopped_at_its_limit_ends_as_such_with_no_note_of_it(clock, folder, monkeypatch, capsys):
     made = fills_the_disk(folder, monkeypatch)
     stop = cardjobs.stop
@@ -88,7 +83,6 @@ def test_a_job_that_cannot_be_queued_is_refused_as_before(clock, folder, monkeyp
     assert "ended with exit" not in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_planned_stop_that_cannot_be_noted_at_the_jobs_end_does_not_change_it(clock, folder, shutdown, monkeypatch, capsys):
     """The stop is due at that very end: it is asked for, and the job's code stands."""
     copied = cardjobs.finish_copying

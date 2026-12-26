@@ -13,6 +13,7 @@ ADD_ONS = "add-ons"                  # the one folder that is another account's,
 ROOT_ID = 0
 MARKS_WORDS = ("{folder} can be changed by another account than root ({says}), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk (sudo ./server-boot --here mount list), take that away: "
                "sudo ./server-boot --here mount remove --path {folder}; if not: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+BY_HAND = "/run/by-hand"             # root's alone (700): where a person mounts a drive to mend it
 
 
 def reachable(top, entries):
@@ -57,9 +58,19 @@ def _in_the_folder(top):
     return first_not_ours(at(top), inside=True) if os.path.lexists(at(top)) else None
 
 
-def _by_hand(code, place, *lines):
-    """The lines that mend a drive by hand: unlocked and mounted, mended, unmounted and locked."""
-    return "; ".join([f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/{code} {code}", f"sudo mkdir -p {place}", f"sudo mount -o nosuid,nodev /dev/mapper/{code} {place}", *lines, cleanroomchecks.by_hand(code, [place])])
+def _by_hand(code, look_at, mend):
+    """The lines that mend a drive by hand. A program of the account that owns its top may be running, no mark tells other programs of the drive, and the machine's own command log keeps what is typed: so the drive lies where only root reaches it, the look
+    shows whose things are and their rights, and no name; and the machine is restarted."""
+    hand = _at_hand(code)
+    return (f"by hand, with no name of a file typed, as the command log keeps it. (1) Unlock it where only root reaches it, and see whose the things on it are: sudo cryptsetup open /dev/disk/by-label/{code} {code} && "
+            f"sudo install -d -m 700 {BY_HAND} && sudo mkdir -p {hand} && sudo mount -o nosuid,nodev,noexec /dev/mapper/{code} {hand} && "
+            f"sudo find {look_at} -xdev \\( ! -user root -o ! -type l -perm /022 \\) -printf '%u %g %m\\n' | sort | uniq -c (2) If that is as you know it: {mend} "
+            f"(3) {cleanroomchecks.by_hand(code, [hand])} (4) sudo reboot")
+
+
+def _at_hand(code):
+    """Where a drive lies that is mended by hand."""
+    return f"{BY_HAND}/{code}"
 
 
 def _out_of_the_way(path, to):
@@ -72,8 +83,9 @@ def why_not_roots_top(code, place):
     top = first_not_ours(at(place))
     if not top:
         return ""
+    hand = _at_hand(code)
     return (f"its top folder can be changed by another account than root ({top.partition(': ')[2]}), who could put another folder in the place of cleanroom's, where root writes. "
-            f"Look at what lies on it, and give it to root: {_by_hand(code, place, f'sudo chown root:root {place}', f'sudo chmod go-w {place}')}")
+            f"Give it to root, {_by_hand(code, hand, f'sudo chown root {hand} && sudo chmod go-w {hand}')}")          # its group stays: it may let an account through to add-ons
 
 
 def why_not_roots_alone(code, place):
@@ -82,11 +94,12 @@ def why_not_roots_alone(code, place):
     top = why_not_roots_top(code, place)
     if top:
         return top
-    tools = f"{place}/cleanroom/work-upper/server-tools"
-    found = _in_the_folder(tools)
+    tools = "cleanroom/work-upper/server-tools"
+    found = _in_the_folder(f"{place}/{tools}")
     if found:
+        hand = _at_hand(code)
         return (f"what it holds of server-tools, which would stand in the place of the machine's own while it is open, is not root's alone ({_named(found)}): "
-                f"what root runs from there could be another account's. Take it out of the layer: {_by_hand(code, place, _out_of_the_way(tools, f'{place}/cleanroom/server-tools'))}")
+                f"what root runs from there could be another account's. Take it out of the layer, {_by_hand(code, f'{hand}/{tools}', _out_of_the_way(f'{hand}/{tools}', f'{hand}/cleanroom/server-tools'))}")
     return ""
 
 
@@ -96,8 +109,9 @@ def why_not_roots_record(code, place, name):
     found = _in_the_folder(f"{place}/{name}")
     if not found:
         return ""
+    hand = _at_hand(code)
     return (f"the folder of its record, {name}, in which root writes, is not root's alone ({_named(found)}), and could lead root elsewhere. "
-            f"Look at what lies in it, and take it out of the way: {_by_hand(code, place, _out_of_the_way(f'{place}/{name}', f'{place}/backup-log'))}")
+            f"Take it out of the way, {_by_hand(code, f'{hand}/{name}', _out_of_the_way(f'{hand}/{name}', f'{hand}/backup-log'))}")
 
 
 def _why_not_machines_own():
