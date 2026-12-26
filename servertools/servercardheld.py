@@ -10,15 +10,36 @@ class CannotReach(Exception):
     """ssh itself failed at the question (exit 255): nothing is known of the server."""
 
 
-def ask(settings, server):
-    """(the holds that stand, None); ([], why) where there can be none, as no card there knows of them; (None, why) where it cannot be told. A CannotReach if ssh itself failed."""
-    words = server["card"] + ["status", "--json"]
+def _asked(settings, server, words):
+    """What the server answered to this command. A CannotReach if ssh itself failed."""
     argv = servers.ssh_argv(settings, server, servers.remote(words))
     result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     if result.returncode == 255:
         raise CannotReach()
-    if result.returncode == 127:
+    return result
+
+
+def _not_started(settings, server):
+    """ask's answer where card's command was not found (exit 127). Card's own python3 or the path in the settings may be what is missing, so no hold can stand only where no card has ever kept its state."""
+    cannot = "card there cannot be started (exit 127), "
+    folder = servers.card_folder(server["card"])
+    if folder is None:
+        return (None, f"{cannot}and whether one has worked there cannot be told: the settings' card line names no --dir")
+    state = folder + "/state.json"
+    result = _asked(settings, server, ["env", "LC_ALL=C", "ls", "-d", "--", state])
+    if result.returncode == 0:
+        return (None, f"{cannot}but one has worked there: {state} is there")
+    said = (result.stderr.strip().splitlines() or [f"ls ended with exit {result.returncode}"])[-1]
+    if said.startswith("ls: ") and said.endswith(": No such file or directory"):
         return ([], "there is no card there yet")
+    return (None, f"{cannot}and whether one has worked there cannot be told: {said}")
+
+
+def ask(settings, server):
+    """(the holds that stand, None); ([], why) where there can be none, as no card there knows of them; (None, why) where it cannot be told. A CannotReach if ssh itself failed."""
+    result = _asked(settings, server, server["card"] + ["status", "--json"])
+    if result.returncode == 127:
+        return _not_started(settings, server)
     if result.returncode != 0:
         return (None, f"card status there ended with exit {result.returncode}")
     try:

@@ -132,7 +132,6 @@ FIRST = ("cleanroom: this has taken over a minute: not all that was written may 
          "switch the machine off then, and look at its files when it is open again")
 
 
-not_built = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def waiting(monkeypatch, *amounts):
@@ -148,7 +147,6 @@ def watch_writing(quiet, screen):
     return watched
 
 
-@not_built
 def test_while_a_drive_is_written_out_what_still_waits_is_said_again_and_again(quiet, screen, monkeypatch):
     waiting(monkeypatch, 3 * 1024 ** 3, 2 * 1024 ** 3 + 512 * 1024 ** 2, 700 * 1024 ** 2)
     monkeypatch.setattr(quiet, "AGAIN", 0.01, raising=False)
@@ -161,7 +159,6 @@ def test_while_a_drive_is_written_out_what_still_waits_is_said_again_and_again(q
         "cleanroom: 700.0 MiB still wait in memory to be written (2.5 GiB the last time): as long as it goes down, the drive takes it: go on waiting"]
 
 
-@not_built
 def test_a_new_step_begins_with_the_whole_line_again(quiet, screen, monkeypatch):
     waiting(monkeypatch, 3 * 1024 ** 3)
     monkeypatch.setattr(quiet, "AGAIN", 60, raising=False)
@@ -172,7 +169,6 @@ def test_a_new_step_begins_with_the_whole_line_again(quiet, screen, monkeypatch)
     assert screen.getvalue().splitlines() == [FIRST, FIRST]
 
 
-@not_built
 def test_a_machine_that_stops_saying_how_much_waits_is_not_asked_again(quiet, screen, monkeypatch):
     waiting(monkeypatch, 3 * 1024 ** 3, None)
     monkeypatch.setattr(quiet, "AGAIN", 0.01, raising=False)
@@ -191,6 +187,5 @@ def test_what_waits_is_no_matter_of_the_other_steps(quiet, screen, monkeypatch):
     assert screen.getvalue() == LINE
 
 
-@not_built
 def test_it_is_said_every_five_minutes():
     assert cleanroomquiet.AGAIN == 300

@@ -8,14 +8,26 @@ from pathlib import Path
 CARD = ["--query-gpu=power.draw,temperature.gpu,power.limit,temperature.gpu.tlimit", "--format=csv,noheader,nounits"]
 
 
-def available(root=Path("/")):
-    """The memory a program could still have, in MiB; None if the machine does not say."""
+def _memory(root, name):
+    """This line of the machine's /proc/meminfo, in KiB; None if the machine does not say."""
     try:
         text = (Path(root) / "proc/meminfo").read_text(encoding="utf-8")
     except OSError:
         return None
-    found = re.search(r"^MemAvailable:\s+(\d+) kB", text, re.MULTILINE)
-    return int(found[1]) // 1024 if found else None
+    found = re.search(rf"^{name}:\s+(\d+) kB", text, re.MULTILINE)
+    return int(found[1]) if found else None
+
+
+def available(root=Path("/")):
+    """The memory a program could still have, in MiB; None if the machine does not say."""
+    free = _memory(root, "MemAvailable")
+    return None if free is None else free // 1024
+
+
+def unwritten(root=Path("/")):
+    """What waits in memory to be written, to any disk, in bytes; None if the machine does not say."""
+    parts = [_memory(root, name) for name in ("Dirty", "Writeback")]          # given to no disk yet; being taken by one
+    return None if None in parts else sum(parts) * 1024
 
 
 def _number(text, kind=float):

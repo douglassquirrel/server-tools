@@ -135,7 +135,6 @@ def test_with_a_card_older_than_holds_that_is_said_and_the_install_goes_on(site,
     goes_on(install, capfd, "its card is older than holds")
 
 
-not_built = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def no_program(site, folder=""):
@@ -160,14 +159,12 @@ def refused(site, install, capfd, why):
     assert "--although-held NAME" in err and nothing_sent(site, install)
 
 
-@not_built
 def test_a_card_that_cannot_be_started_where_one_has_worked_stops_the_install(site, install, capfd):
     """127 is also the exit where card is there and its python3, or the path in the settings, is not: a hold may stand."""
     no_program(site, site.queue)
     refused(site, install, capfd, f"but one has worked there: {site.queue}/state.json is there). ")
 
 
-@not_built
 def test_a_folder_that_cannot_be_looked_into_is_not_one_where_no_card_worked(site, install, capfd):
     no_program(site, site.queue)
     site.queue.chmod(0)
@@ -177,13 +174,11 @@ def test_a_folder_that_cannot_be_looked_into_is_not_one_where_no_card_worked(sit
         site.queue.chmod(0o755)
 
 
-@not_built
 def test_a_card_line_that_names_no_folder_leaves_nowhere_to_look(site, install, capfd):
     no_program(site)
     refused(site, install, capfd, "and whether one has worked there cannot be told: the settings' card line names no --dir). ")
 
 
-@not_built
 def test_a_connection_lost_at_the_look_for_an_earlier_card_stops_the_install(site, install, capfd, monkeypatch):
     no_program(site, site.queue)
     monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", "ls -d")
