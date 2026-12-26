@@ -8,7 +8,6 @@ import time
 import pytest
 from test_card_try_there import ask, folder, gather, look, there  # noqa: F401
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOBODY = 999999          # a number that no process has
 
 
@@ -42,7 +41,6 @@ def stop(capsys, folder):  # noqa: F811
     return ask(capsys, "stop", folder=str(folder), card=None)
 
 
-@WAITING
 def test_what_goes_on_without_its_runner_is_named_is_seen_and_is_ended(capsys, folder, tmp_path, monkeypatch, group):  # noqa: F811
     command = group("sleep", "31")
     known_as(monkeypatch, "boot 1")
@@ -56,7 +54,6 @@ def test_what_goes_on_without_its_runner_is_named_is_seen_and_is_ended(capsys, f
     assert gather(capsys, folder)["left"] == []
 
 
-@WAITING
 @pytest.mark.parametrize("now", ["boot 2", "other 1"])
 def test_another_program_with_the_runners_number_or_the_commands_is_never_ended(capsys, folder, monkeypatch, group, now):  # noqa: F811
     """After a restart of the server, or once the numbers have gone round."""
@@ -68,7 +65,6 @@ def test_another_program_with_the_runners_number_or_the_commands_is_never_ended(
     assert other.poll() is None
 
 
-@WAITING
 def test_what_is_left_of_a_group_whose_first_program_has_ended_is_named_and_not_ended(capsys, folder, monkeypatch, group):  # noqa: F811
     """It may be another's by now: a person looks."""
     first = group("sh", "-c", "sleep 33 > /dev/null & echo $!")
@@ -81,7 +77,6 @@ def test_what_is_left_of_a_group_whose_first_program_has_ended_is_named_and_not_
     os.kill(second, 0)
 
 
-@WAITING
 def test_a_runner_that_noted_no_command_has_left_nothing(capsys, folder):  # noqa: F811
     (folder / "runner").write_text(f"{NOBODY}\n\n", encoding="utf-8")
     assert gather(capsys, folder)["left"] == []
@@ -93,7 +88,6 @@ def typed(folder, what, marks=()):  # noqa: F811
     return there().main([json.dumps({"do": what, "folder": str(folder), "marks": list(marks), "card": None})])
 
 
-@WAITING
 def test_the_line_that_ends_a_command_says_what_it_did(capsys, folder, monkeypatch, group):  # noqa: F811
     command = group("sleep", "34")
     known_as(monkeypatch, "boot 1")
@@ -102,7 +96,6 @@ def test_the_line_that_ends_a_command_says_what_it_did(capsys, folder, monkeypat
     assert command.wait(5) == -15
 
 
-@WAITING
 @pytest.mark.parametrize("what", ["end", "open"])
 def test_beside_a_private_drive_the_lines_do_nothing(capsys, folder, tmp_path, monkeypatch, group, what):  # noqa: F811
     command = group("sleep", "35")
@@ -113,7 +106,6 @@ def test_beside_a_private_drive_the_lines_do_nothing(capsys, folder, tmp_path, m
     assert capsys.readouterr().out == f"card-try: a private drive ({tmp_path}/opened is there, or cannot be looked at): nothing is done beside it\n" and command.poll() is None
 
 
-@WAITING
 def test_what_has_a_folder_open_is_told_by_where_a_process_works_and_what_it_has_open(folder, tmp_path, group):  # noqa: F811
     proc, near = tmp_path / "proc", group("sleep", "36")
     for number, links in ((near.pid, {"cwd": folder / "files"}), (7, {"cwd": "/", "fd/3": f"{folder}/files/out/a.png (deleted)"}), (8, {"cwd": "/", "exe": "/bin/sh", "fd/0": f"{folder}-more/x"}), (9, {})):
@@ -125,14 +117,12 @@ def test_what_has_a_folder_open_is_told_by_where_a_process_works_and_what_it_has
     assert there()._has_open(str(folder), proc=str(tmp_path / "none")) is None
 
 
-@WAITING
 @pytest.mark.parametrize("found, code, words", [([], 0, "card-try: nothing that this account may look at has {} open\n"), (["7 sleep 9", "8 x"], 1, "7 sleep 9\n8 x\n"), (None, 1, "card-try: what has {} open cannot be told on this system\n")])
 def test_the_line_that_looks_names_what_has_the_folder_open(capsys, folder, monkeypatch, found, code, words):  # noqa: F811
     monkeypatch.setattr(there(), "_has_open", lambda _folder: found)
     assert typed(folder, "open") == code and capsys.readouterr().out == words.format(folder)
 
 
-@WAITING
 def test_a_gathering_that_fails_says_all_the_same_that_something_still_writes(capsys, folder):  # noqa: F811
     (folder / "end.json").write_text(json.dumps({"how": "ended", "exit": 0, "not_whole": "it goes on"}), encoding="utf-8")
     folder.chmod(0o500)

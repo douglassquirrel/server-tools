@@ -3,6 +3,7 @@ PLAN.md, "card-try"."""
 import fnmatch
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -11,8 +12,11 @@ import sys
 import threading
 import time
 
-FILES, OUTPUT, END, RUNNER = "files", "output.log", "end.json", "runner"          # in the scratch folder: the commit's files, the command's output, how it ended, and the number of the process that runs it (the last three without the card only)
+FILES, OUTPUT, END, RUNNER = "files", "output.log", "end.json", "runner"          # in the scratch folder: the commit's files, the command's output, how it ended, and the processes that run it (the last three without the card only)
 BEGIN, BEGUN = "begin", "begun"          # there too: the job's own shell script, whose path in card's record tells this try's job from any other; and what it makes just before the command begins
+PROGRAM = "there.py"          # and this file itself, for the lines that a person types there
+HOME = re.compile(r"-[0-9]{8}T[0-9]{6}Z$")          # how the name ends of the folder in it that is brought home
+STILL_WRITES = "something that the command started apart from itself goes on, and may still write"
 PATIENCE = 10         # seconds from the asking of a command to stop to its killing
 
 
@@ -53,17 +57,39 @@ def look(ask):
 
 
 def busy(ask):
-    """What still goes on in a try's folder: RUNNER for a command without the card, a job of card's (its number, and whose it is), None, or "not known". Card is asked by a try without the card too: the folder may be another's."""
-    if _runner(ask["folder"]) is not None:
+    """What still goes on in a try's folder: RUNNER for a command without the card, a job of card's (its number, and whose it is), "not known", the folder that a try may be bringing home, or None. Card is asked by a try without the card too: the folder may be another's."""
+    if _runner(ask["folder"]) is not None or _left(ask["folder"]):
         return RUNNER
     status = _status(ask["queue"])
     if status is None:
         return "not known"
     job = next((job for job in _jobs(status)[0] if job["command"][1:2] == [os.path.join(ask["folder"], BEGIN)]), None)
-    return job and {"job": job["id"], "who": job["who"]}
+    if job:
+        return {"job": job["id"], "who": job["who"]}
+    home = next((name for name in sorted(os.listdir(ask["folder"])) if HOME.search(name)), None) if os.path.isdir(ask["folder"]) else None
+    return home and {"home": home}
 
 
 # The command without the card
+
+def _tell(group, number):
+    """Send this signal to a command and all that it started; whether anything of it is left. group: the number of the command's own process, which leads it."""
+    try:
+        os.killpg(group, number)
+    except (ProcessLookupError, PermissionError):          # the second: all that is left has ended, on a Mac
+        return False
+    return True
+
+
+def _leave_nothing(group):
+    """End what is left of a command and of what it started in its group: asked first, killed after PATIENCE."""
+    last = time.monotonic() + PATIENCE
+    left = _tell(group, signal.SIGTERM)
+    while left and time.monotonic() < last:
+        time.sleep(0.05)
+        left = _tell(group, 0)
+    _tell(group, signal.SIGKILL)
+
 
 class _Run:
     """One command in a group of its own, at the lowest priority and with the card hidden. Its output is kept in the scratch folder and passed on for as long as anybody is there to hear it."""
@@ -77,31 +103,14 @@ class _Run:
         with open(os.path.join(self.folder, name), "w", encoding="utf-8") as file:
             file.write(text)
 
-    def _tell(self, number):
-        """Send this signal to the command and all that it started; whether anything of it is left."""
-        try:
-            os.killpg(self.child.pid, number)
-        except (ProcessLookupError, PermissionError):          # the second: all that is left has ended, on a Mac
-            return False
-        return True
-
-    def _leave_nothing(self):
-        """The command has ended: so does what it started and left in its group."""
-        last = time.monotonic() + PATIENCE
-        left = self._tell(signal.SIGTERM)
-        while left and time.monotonic() < last:
-            time.sleep(0.05)
-            left = self._tell(0)
-        self._tell(signal.SIGKILL)
-
     def _end(self, how):
         """Ask the command and all that it started to stop, and kill what has not after PATIENCE."""
         if self.how == "ended":
             self.how = how
         if self.child is None:          # asked before it was started: `go` looks once it is
             return
-        self._tell(signal.SIGTERM)
-        killer = threading.Timer(PATIENCE, self._tell, (signal.SIGKILL,))
+        _tell(self.child.pid, signal.SIGTERM)
+        killer = threading.Timer(PATIENCE, _tell, (self.child.pid, signal.SIGKILL))
         killer.daemon = True
         killer.start()
 
@@ -147,6 +156,8 @@ class _Run:
         except OSError as error:
             self._write(END, json.dumps({"how": f"could not start ({error.strerror})", "exit": None, "not_whole": None}))
             return
+        with open(os.path.join(self.folder, RUNNER), "a", encoding="utf-8") as file:          # added, never written anew: somebody may read it just now
+            file.write(f"{self.child.pid}\n{_identity(self.child.pid)}\n")
         if self.how != "ended":
             self._end(self.how)
         limit = threading.Timer(self.ask["limit"], self._end, ("stopped at limit",))
@@ -158,10 +169,10 @@ class _Run:
         passing.start()
         code = self.child.wait()
         limit.cancel()
-        self._leave_nothing()
+        _leave_nothing(self.child.pid)
         keeping.join(PATIENCE)
         if keeping.is_alive():
-            self.not_kept = "something that the command started apart from itself goes on, and may still write"
+            self.not_kept = STILL_WRITES
         self._write(END, json.dumps({"how": self.how, "exit": code if code >= 0 else 128 - code, "not_whole": self.not_kept}))
         passing.join(PATIENCE)          # after the end is written: whoever listens may never go on
 
@@ -176,13 +187,27 @@ def _stop_runner(folder):
     begun, told = time.monotonic(), None
     while _end_written(folder) is None and time.monotonic() < begun + 3 * PATIENCE:
         number = _runner(folder)
-        if number is None and (told or time.monotonic() > begun + PATIENCE):          # else it may be about to begin
+        if number is None and (_noted(folder)[0][0] or time.monotonic() > begun + PATIENCE):          # else it may be about to begin
             break
         if number is not None and told is None:
             told = number
             os.kill(number, signal.SIGTERM)
         time.sleep(0.1)
-    return None if _end_written(folder) or _runner(folder) is None else "it was asked to stop and has not"
+    if _end_written(folder):
+        return None
+    return _stop_what_is_left(folder) if _runner(folder) is None else "it was asked to stop and has not"
+
+
+def _stop_what_is_left(folder):
+    """End the command whose runner is gone; why not, or None. Only where the process that leads its group is still the one that was noted."""
+    left = _left(folder)
+    if not left:
+        return None
+    number, identity = _noted(folder)[1]
+    if not _is_still(number, identity):
+        return f"{'; '.join(left)} may be of the command, whose first program has ended: look at it, and end it by its number"
+    _leave_nothing(number)
+    return None
 
 
 def _identity(number, proc="/proc"):
@@ -196,15 +221,44 @@ def _identity(number, proc="/proc"):
         return ""
 
 
-def _runner(folder):
-    """The number of the process that runs the command, while there is one."""
+def _noted(folder):
+    """What is noted in RUNNER of the process that runs the command, and of the command's own: each (its number, its identity), or (None, "")."""
     try:
         with open(os.path.join(folder, RUNNER), encoding="utf-8") as file:
-            number, identity = [*file.read().splitlines(), ""][:2]
-        os.kill(int(number), 0)
+            lines = [*file.read().splitlines(), "", "", "", ""]
     except (OSError, ValueError):
-        return None
-    return int(number) if identity in ("", _identity(int(number))) else None
+        lines = [""] * 4
+    return [(int(number), identity) if number.isdigit() else (None, "") for number, identity in (lines[0:2], lines[2:4])]
+
+
+def _is_still(number, identity):
+    """Whether the process that was noted so still runs: another that has its number now is not it."""
+    try:
+        os.kill(number, 0)
+    except OSError:
+        return False
+    return identity in ("", _identity(number))
+
+
+def _runner(folder):
+    """The number of the process that runs the command, while there is one."""
+    number, identity = _noted(folder)[0]
+    return number if number is not None and _is_still(number, identity) else None
+
+
+def _processes():
+    """All processes that run: by its number, (its group, its command in one line)."""
+    said = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,stat=,args="], stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False).stdout
+    rows = [line.split(None, 3) for line in said.splitlines()]
+    return {int(row[0]): (int(row[1]), row[3]) for row in rows if len(row) == 4 and row[0].isdigit() and row[1].isdigit() and not row[2].startswith("Z")}
+
+
+def _left(folder):
+    """What still runs in the command's group, for one whose runner is gone: each as its number and its command. Nothing where the server was restarted since, or the number is another's by now."""
+    number, identity = _noted(folder)[1]
+    if number is None or _identity(number) not in ("", identity) or _identity(os.getpid()).split(" ")[0] != identity.split(" ")[0]:
+        return []
+    return [f"{one} {command}" for one, (group, command) in sorted(_processes().items()) if group == number]
 
 
 def _end_written(folder):
@@ -220,7 +274,7 @@ def _end_without_card(folder):
     written = _end_written(folder)
     if written or alive is not None:
         return written or {"how": "goes on", "exit": None}
-    return {"how": "gone" if os.path.lexists(os.path.join(folder, RUNNER)) else "no job", "exit": None}
+    return {"how": "gone", "exit": None, "left": _left(folder)} if os.path.lexists(os.path.join(folder, RUNNER)) else {"how": "no job", "exit": None}
 
 
 # The job of card
@@ -363,26 +417,73 @@ def gather(ask):
         output = os.path.join(home, OUTPUT)
         found["bytes"] += os.path.getsize(output) if os.path.exists(output) else 0
     except OSError as error:
-        return {"how": end["how"], "exit": end["exit"], "number": end["number"], "not_gathered": f"{error.filename or home}: {error.strerror}"}
+        not_whole = None if ask["card"] else (_end_written(ask["folder"]) or {}).get("not_whole")
+        return {"how": end["how"], "exit": end["exit"], "number": end["number"], "not_gathered": f"{error.filename or home}: {error.strerror}", **({"not_whole": not_whole} if not_whole else {})}
     return {**end, **found}
 
 
+# What a person types there (cardtrylines): this file lies in the scratch folder for it, as PROGRAM
+
+def _to(place):
+    """Where a link leads, or "" where it cannot be read or is not there."""
+    try:
+        return os.readlink(place)
+    except OSError:
+        return ""
+
+
+def _has_open(folder, proc="/proc"):
+    """The processes that work in a folder, were started from a file in it or have one open, of those that this account may look at: each as its number and its command; None where the system does not say."""
+    if not os.path.isdir(os.path.join(proc, "self")):
+        return None
+    top, commands, found = os.path.realpath(folder), _processes(), []
+    for number in sorted(int(name) for name in os.listdir(proc) if name.isdigit()):
+        place = os.path.join(proc, str(number))
+        try:
+            files = [os.path.join("fd", name) for name in os.listdir(os.path.join(place, "fd"))]
+        except OSError:          # another account's, or it has ended
+            files = []
+        if any((_to(os.path.join(place, name)) + "/").startswith(top + "/") for name in ("cwd", "exe", *files)):
+            found.append(f"{number} {commands.get(number, (None, '(its command is not known)'))[1]}")
+    return found
+
+
+def _end_it(ask):
+    why = _stop_runner(ask["folder"])
+    return f"card-try: {why}" if why else "card-try: nothing of the command runs here any more", why is None
+
+
+def _say_what_is_open(ask):
+    found = _has_open(ask["folder"])
+    if found is None:
+        return f"card-try: what has {ask['folder']} open cannot be told on this system", False
+    return "\n".join(found) or f"card-try: nothing that this account may look at has {ask['folder']} open", not found
+
+
+FOR_A_PERSON = {"end": _end_it, "open": _say_what_is_open}          # each: (its words; whether all is well)
+
+
 def main(argv):
-    """Do what the one argument asks, and print the answer as JSON (`run` prints the command's output instead)."""
+    """Do what the one argument asks, and print the answer as JSON (`run` prints the command's output instead, and FOR_A_PERSON words); the exit code."""
     ask = json.loads(argv[0])
     beside = drive(ask)
+    if beside and (ask["do"] == "run" or ask["do"] in FOR_A_PERSON):
+        print(f"card-try: a private drive ({beside['mark']} is there, or cannot be looked at): nothing is done beside it", file=sys.stderr if ask["do"] == "run" else sys.stdout)
+        return 1
     if ask["do"] == "run":
-        if beside:
-            print(f"card-try: a private drive ({beside['mark']} is there, or cannot be looked at): nothing is begun beside it", file=sys.stderr)
-        else:
-            _Run(ask).go()
-        return
+        _Run(ask).go()
+        return 0
+    if ask["do"] in FOR_A_PERSON:
+        words, well = FOR_A_PERSON[ask["do"]](ask)
+        print(words)
+        return 0 if well else 1
     try:
         answer = {"drive": beside} if beside else {"look": look, "stop": stop, "gather": gather, "drive": lambda _ask: {}}[ask["do"]](ask)
     except OSError as error:
         answer = {"failed": f"{error.filename or ask['folder']}: {error.strerror}"}
     print(json.dumps(answer))
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

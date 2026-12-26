@@ -280,7 +280,7 @@ def test_what_could_not_be_looked_into_was_not_brought_home(trying, capfd):
 
 
 def test_a_job_goes_on_when_the_connection_is_lost_and_its_end_comes_home(trying, quick, monkeypatch, capfd):
-    lose(trying, monkeypatch, " run ", 1)
+    lose(trying, monkeypatch, "run --who", 1)
     monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9999")
     assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log", clock=quick) == 3
     assert trying.brought() == ["files/a.log", "output.log"] and not trying.folder.exists()
@@ -464,7 +464,6 @@ def test_without_the_card_what_the_command_left_running_ends_with_it(trying, tmp
     assert time.monotonic() - begun < 20 and (trying.home() / "output.log").read_text(encoding="utf-8") == "begun\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_help_names_every_drive_that_stops_it_and_a_service_that_did_not_start(capfd):
     from servertools import cardtry
     assert cardtry.main(["--help"]) == 0

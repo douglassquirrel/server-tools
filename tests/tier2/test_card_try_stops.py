@@ -1,5 +1,6 @@
 """Tier 2: `card-try` stopped by hand, its window closed or its connection lost (gardener's reading of 5138ef8, 26 December 2026, mends 4, 5 and 9; PLAN.md, Settled 305): a stop that did not arrive is asked for again, a lost terminal
 keeps nothing from being ended and cleared up, and no line that a person is told to type takes the folder from under a command that still runs. The jobs are real, short programs of the invented queue's real card."""
+import json
 import os
 import pty
 import shlex
@@ -10,7 +11,6 @@ import time
 import pytest
 from test_card_try import ID, PROGRAM, Clock, heard_until, lose, quick, started, trying  # noqa: F401
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LONG = ("HEAD", "--", "sh", "-c", "echo begun; exec sleep 40")
 
 
@@ -76,7 +76,7 @@ def test_the_first_ctrl_c_while_the_end_is_waited_for_ends_the_command_too(tryin
             super().sleep(seconds)
             if self.time == seconds:
                 raise KeyboardInterrupt
-    lose(trying, monkeypatch, '"gather"', 1)
+    lose(trying, monkeypatch, '"do": "gather"', 1)
     assert trying.shell("exit 3", clock=Pressed()) == 229
     assert capfd.readouterr().err.splitlines()[-1] == "card-try: stopped by hand: the command had ended with exit 3" and not trying.folder.exists()
 
@@ -165,7 +165,8 @@ def test_without_the_card_the_first_line_ends_the_command(trying, monkeypatch, t
     said = heard_until(child, "before the command had ended")[-1]          # not to the pipe's end: the command still holds it here
     assert child.wait() == 227
     end = said.partition("To end it: ")[2].partition(" Once it has ended, bring it home: ")[0]
-    assert end == trying.line("server-run", "--args", "sh", "-c", 'kill "$(head -n 1 "$0")"', str(trying.folder / "runner"))
+    ask = json.dumps({"do": "end", "folder": str(trying.folder), "marks": [f"/run/miao/{name}" for name in ("open", "closing", "backup", "opened")], "card": None})
+    assert end == trying.line("server-run", "--args", "python3", "-I", str(trying.folder / "there.py"), ask)
     trying.site.ssh_fails.write_text("0\n", encoding="utf-8")
     assert typed(end, tmp_path) == 0
     until = time.monotonic() + 15
@@ -213,7 +214,6 @@ def test_stopped_by_hand_when_all_was_home_only_the_folder_is_named(trying, monk
 
 # The window closed once the clearing up has begun (gardener's reading of 0eef736, 26 December 2026, mend 2; Settled 307)
 
-@WAITING
 def test_a_window_closed_after_ctrl_c_does_not_break_the_clearing_up_off(trying, monkeypatch):  # noqa: F811
     lose(trying, monkeypatch, "stop", 0)
     process, window = in_a_window(trying, *LONG)
@@ -227,7 +227,6 @@ def test_a_window_closed_after_ctrl_c_does_not_break_the_clearing_up_off(trying,
     assert left(trying) == ([], False)
 
 
-@WAITING
 @pytest.mark.parametrize("step", ["get", "rm"])
 def test_a_step_that_lost_its_ssh_to_a_closed_window_is_made_once_more(trying, monkeypatch, capfd, step):  # noqa: F811
     """The kernel's hangup ends the ssh and the tar of that moment too, here when they had done their work and could not say so."""
@@ -266,7 +265,6 @@ def runner_of(trying):  # noqa: F811
 GONE = "card-try: what ran the command on gex is gone (it was killed, or gex was restarted), so how the command ended is not known. "
 
 
-@WAITING
 def test_where_the_runner_alone_was_killed_what_goes_on_is_named_and_the_line_ends_it(trying, tmp_path):  # noqa: F811
     child = begun(trying, "--no-card")
     runner, command = runner_of(trying)
@@ -284,7 +282,6 @@ def test_where_the_runner_alone_was_killed_what_goes_on_is_named_and_the_line_en
     assert (typed(get, tmp_path), typed(away, tmp_path)) == (0, 0) and not trying.folder.exists()
 
 
-@WAITING
 def test_where_the_runner_is_gone_and_the_command_too_no_line_ends_anything(trying):  # noqa: F811
     child = begun(trying, "--no-card")
     runner, command = runner_of(trying)
@@ -295,7 +292,6 @@ def test_where_the_runner_is_gone_and_the_command_too_no_line_ends_anything(tryi
     assert said.startswith(f"{GONE}Nothing of it runs there any more. All of it stays in {trying.folder} there. Bring it home: ") and "To end it" not in said
 
 
-@WAITING
 def test_stopped_by_hand_what_the_dead_runner_left_running_is_ended_too(trying, monkeypatch):  # noqa: F811
     lose(trying, monkeypatch, '"do": "gather"', 0)
     child = begun(trying, "--no-card")
@@ -309,7 +305,6 @@ def test_stopped_by_hand_what_the_dead_runner_left_running_is_ended_too(trying, 
         os.kill(command, 0)
 
 
-@WAITING
 def test_a_folder_that_a_try_may_be_bringing_home_is_said_to_be_so(trying, capfd):  # noqa: F811
     home = f"{ID}-20261226T200000Z"
     (trying.folder / home).mkdir(parents=True)
@@ -318,7 +313,6 @@ def test_a_folder_that_a_try_may_be_bringing_home_is_said_to_be_so(trying, capfd
                                       f"{trying.take_away()}. Nothing was sent\n")
 
 
-@WAITING
 @pytest.mark.parametrize("silent, code", [(2, 3), (3, 227)])
 def test_a_card_that_does_not_say_how_it_ended_is_asked_again_before_that_is_final(trying, quick, monkeypatch, silent, code):  # noqa: F811
     from servertools import cardtry

@@ -84,7 +84,7 @@ def test_a_drive_opened_while_the_connection_was_away_keeps_its_jobs_to_itself(t
         def sleep(self, seconds):
             super().sleep(seconds)
             mark()
-    lose(trying, monkeypatch, " run ", 1)
+    lose(trying, monkeypatch, "run --who", 1)
     monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9999")
     assert trying.shell("echo of-this-number; exit 3", clock=Slept()) == 227
     heard = capfd.readouterr()
@@ -118,7 +118,7 @@ def test_a_job_that_card_was_about_to_queue_when_the_connection_was_lost_is_wait
     from servertools import cardtry
     there, answers = cardtry.Trial.there, [{"how": "no job", "exit": None, "number": None}, {"how": "no job", "exit": None, "number": None}]
     monkeypatch.setattr(cardtry.Trial, "there", lambda self, what, **words: answers.pop() if what == "gather" and answers else there(self, what, **words))
-    lose(trying, monkeypatch, " run ", 1)
+    lose(trying, monkeypatch, "run --who", 1)
     monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9999")
     monkeypatch.setattr("servertools.servercardlink.QUEUED", re.compile(rb"no such line"))          # its number was not heard
     assert trying.shell("exit 3", clock=quick) == 3
@@ -189,7 +189,7 @@ def test_a_drive_opened_between_the_question_and_the_removal_keeps_the_folder(tr
 
 def test_a_drive_that_stopped_the_sending_is_said_also_where_the_server_answers_no_more(trying, mark, monkeypatch, capfd):  # noqa: F811
     after(monkeypatch, "look", mark)
-    lose(trying, monkeypatch, '"drive"', 9)
+    lose(trying, monkeypatch, '"do": "drive"', 9)
     assert trying.shell("true") == 223
     err = capfd.readouterr().err
     assert err.splitlines()[-1] == f"card-try: a private drive is open on gex, or was just now: nothing is tried there {NOT_BEFORE}. Nothing was sent" and "Traceback" not in err

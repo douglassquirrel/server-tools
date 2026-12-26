@@ -7,8 +7,6 @@ import pytest
 from test_card_try import ID, lose, quick, trying  # noqa: F401
 from test_card_try_stops import typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def last(capfd):
     return capfd.readouterr().err.splitlines()
@@ -112,7 +110,6 @@ def get(trying, *path, to=None):  # noqa: F811
     return trying.line("server-copy", "get", "/".join([str(trying.folder), *path]), str(to or trying.out))
 
 
-@WAITING
 def test_what_does_not_fit_on_this_disk_is_for_one_with_room_and_no_more_than_was_asked_for(trying, monkeypatch, capfd, tmp_path):  # noqa: F811
     from servertools import cardtry
     monkeypatch.setattr(cardtry.shutil, "disk_usage", lambda _path: Usage(10, 9, 1200))
@@ -125,7 +122,6 @@ def test_what_does_not_fit_on_this_disk_is_for_one_with_room_and_no_more_than_wa
     assert (typed(line, tmp_path), typed(away, tmp_path)) == (0, 0) and (room / home / "files" / "a.log").exists() and not trying.folder.exists()
 
 
-@WAITING
 @pytest.mark.parametrize("script, keep", [("echo x > a.log; chmod 0 a.log", "a.log"), ("mkdir out; echo x > out/a.log; chmod 0 out", "out")])
 def test_what_cannot_be_read_is_made_readable_first(trying, capfd, tmp_path, script, keep):  # noqa: F811
     assert trying.shell(f"{script}; exit 3", "--keep", keep) == 226
@@ -136,7 +132,6 @@ def test_what_cannot_be_read_is_made_readable_first(trying, capfd, tmp_path, scr
     assert (trying.out / trying.folder.name / "files" / ("a.log" if keep == "a.log" else "out/a.log")).read_text(encoding="utf-8") == "x\n" and not trying.folder.exists()
 
 
-@WAITING
 def test_a_folder_in_which_nothing_can_be_made_is_mended_before_it_is_taken_away(trying, capfd, tmp_path):  # noqa: F811
     assert trying.shell("chmod 500 ..; exit 3") == 226
     writable = trying.line("server-run", "--args", "chmod", "-R", "u+rwX", str(trying.folder))
@@ -144,7 +139,6 @@ def test_a_folder_in_which_nothing_can_be_made_is_mended_before_it_is_taken_away
     assert [typed(line, tmp_path) for line in (get(trying), writable, trying.take_away())] == [0, 0, 0] and not trying.folder.exists()
 
 
-@WAITING
 @pytest.mark.parametrize("too_big", [False, True])
 def test_where_something_still_writes_what_has_the_folder_open_is_looked_at_before_all_else(trying, monkeypatch, capfd, tmp_path, too_big):  # noqa: F811
     from servertools import cardtry
@@ -163,7 +157,6 @@ def test_where_something_still_writes_what_has_the_folder_open_is_looked_at_befo
     assert rest.startswith("Bring what was asked for to a disk with room" if too_big else "Bring it home: ") and rest.endswith(f", then take it away: {trying.take_away()}")
 
 
-@WAITING
 def test_an_output_that_card_did_not_give_is_asked_of_card_again(trying, capfd):  # noqa: F811
     assert trying.shell(f"echo x > a.log; chmod 0 {shlex.quote(str(trying.site.queue))}/output/* ; exit 3", "--keep", "*.log") == 226
     for path in (trying.site.queue / "output").iterdir():
