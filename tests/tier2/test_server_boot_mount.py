@@ -144,6 +144,28 @@ def test_something_else_mounted_there_is_refused(machine, capfd):
     assert machine.calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_cleanrooms_own_folder_is_refused_there_or_not(machine, capfd, dry_run):
+    """A3 of gardener's reading of 25 December 2026: with --owner miao the marks, the lock and the command log in memory would lie in a folder of miao's, and root writes there."""
+    assert add(path="/run/miao", owner="nobody", dry_run=dry_run) == 247
+    assert capfd.readouterr() == ("", said("add", "it is cleanroom's own folder, where its marks and its lock lie: give another name; nothing was changed", path="/run/miao"))
+    assert not unit_file(machine, "run-miao.mount").exists() and machine.calls() == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("kind", ["empty folder", "folder", "file", "link that points nowhere"])
+def test_a_folder_of_the_machines_that_is_there_already_is_refused(machine, capfd, kind):
+    """/run/sshd is empty, and must be root's: with a disk of another's in its place nobody could log in any more."""
+    place = machine.root / "run/sshd"
+    place.parent.mkdir()
+    {"empty folder": place.mkdir, "folder": lambda: machine.write("run/sshd/a", ""), "file": lambda: machine.write("run/sshd", ""), "link that points nowhere": lambda: place.symlink_to("nowhere")}[kind]()
+    assert add(path="/run/sshd") == 247
+    assert capfd.readouterr() == ("", said("add", "it is there already, and is no memory disk of server-boot's: a program of the machine may need it as it is: give another name; "
+                                                  "if it is only left over from a memory disk, take it away first: sudo rmdir /run/sshd; nothing was changed", path="/run/sshd"))
+    assert not unit_file(machine, "run-sshd.mount").exists() and machine.calls() == []
+
+
 def test_a_user_that_is_not_there_is_refused(machine, capfd):
     assert add(owner="nosuchuser-x") == 247
     assert capfd.readouterr() == ("", said("add", "there is no user nosuchuser-x on this machine; nothing was changed"))
@@ -191,6 +213,19 @@ def test_remove_unmounts_and_takes_the_unit_away(added, capfd):
         "remove", f"took away /{UNITS}/{MOUNT}: it is unmounted, and what was in it is gone, and it is made no more at a start"), "")
     assert not unit_file(added).exists()
     assert added.calls() == [f"disable --now {MOUNT}", "daemon-reload", f"reset-failed {MOUNT}"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_empty_folder_that_a_memory_disk_leaves_is_taken_away_so_that_it_can_be_added_again(added):
+    """systemd makes the folder at the mount, and leaves it."""
+    (added.root / "run/casual").mkdir(parents=True)
+    assert mounts().remove("/run/casual", False) == 0
+    assert not (added.root / "run/casual").exists() and add() == 0
+
+
+def test_a_folder_that_is_not_empty_after_a_remove_stays(added):
+    left = added.write("run/casual/words", "something\n")
+    assert mounts().remove("/run/casual", False) == 0 and left.exists()
 
 
 def test_remove_dry_run_changes_nothing(added, capfd):

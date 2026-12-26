@@ -146,6 +146,20 @@ def test_a_folder_of_the_machines_that_others_may_write_in_is_seen_before_the_pa
     assert cleanroom("open", "c07") == 3 and calls(installed) == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_of_cleanrooms_marks_that_others_may_write_in_is_seen_before_the_passphrase(installed, capfd):
+    """A memory disk of an account's in its place, say: root writes its marks there, and would follow a link (A3 of gardener's reading of 25 December 2026)."""
+    marks = installed.root / "run/miao"
+    marks.mkdir(parents=True, exist_ok=True)
+    marks.chmod(0o775)
+    left, lines = looked(capfd, "open", "c07")
+    [line] = [line for line in lines if line.startswith("NOT OK")]
+    assert left == 3 and line.startswith("NOT OK: the machine's own folders: /run/miao can be changed by another account than root (")
+    assert line.endswith(" drwxrwxr-x), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk (sudo ./server-boot --here mount list), take that away: sudo ./server-boot --here mount remove --path /run/miao; "
+                         "if not: sudo chown root:root /run/miao; sudo chmod go-w /run/miao (expected root's alone)")
+    assert cleanroom("open", "c07") == 3 and calls(installed) == []
+
+
 def test_a_file_of_the_release_in_use_that_others_may_write_in_is_seen(installed, capfd):
     (installed.root / MACHINES / "releases/bbb/cleanroom").chmod(0o666)
     left, lines = looked(capfd, "open", "c07")
