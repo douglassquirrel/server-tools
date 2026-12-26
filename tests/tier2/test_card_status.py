@@ -132,7 +132,7 @@ def test_status_as_json_gives_the_same_facts_for_programs(clock, folder, stand_i
     assert json.loads(capsys.readouterr().out) == {
         "reservation": {"who": "ana", "until": START + 600},
         "running": dict(running, short=False),   # its limit, 1h, against card's own SHORT, 30m (Request 68)
-        "waiting": [dict(short_wait, short=True), dict(long_wait, short=False)],
+        "waiting": [dict(short_wait, short=True, passed_over=None), dict(long_wait, short=False, passed_over=None)],
         "ended": [ended(number) for number in range(3, 13)],
         "reservations_waiting": [],
         "memory": None,
