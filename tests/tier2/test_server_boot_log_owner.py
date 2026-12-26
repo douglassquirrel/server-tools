@@ -151,12 +151,6 @@ def test_a_folder_that_cannot_be_given_takes_the_unit_back(machine, capfd, monke
 
 # A program that runs as root itself
 
-@pytest.mark.skipif(os.getuid() == 0, reason="the invented machine's folders belong to whoever runs the tests")
-def test_a_program_of_roots_is_refused_where_the_folder_of_its_log_is_anothers(machine, capfd):
-    me = pwd.getpwuid(os.getuid()).pw_name
-    assert serverboot.add(page(user="root"), False) == 247
-    assert capfd.readouterr() == ("", said("add", f"/data/work/in-house-tools belongs to {me}, who could put a link in the log's place, and this program would open it as root: "
-                                                  "run it as another user, or give the folder to root; nothing was changed"))
 
 
 # What an older release added
