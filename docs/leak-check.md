@@ -1,7 +1,7 @@
 # leak-check
 
 ```
-leak-check search [--not-in FOLDER]... [--raw DEVICE]...
+leak-check search [--not-in FOLDER]... [--raw DEVICE]... [--since TIME]
 leak-check written [--not-in FOLDER]...
 leak-check watch --only-in FOLDER [--only-in FOLDER]... -- COMMAND [ARGUMENT]...
 ```
@@ -21,6 +21,7 @@ Run at a machine itself, as root, after a private session. Nothing is installed,
 - **`--raw DEVICE`** also reads a whole disk from end to end, for what deleted files left. It cannot unpack what it reads that
   way, and on an encrypted drive it finds nothing, rightly. It takes as long as the disk takes to read.
 - **`--not-in FOLDER`** leaves a folder out, and says so: the open private drive, where the word belongs, or the models, which are large and never change.
+- **`--since TIME`** (`2026-12-26T13:00:00Z`, UTC with its Z) looks into a path only where its change time (ctime) is later: for a word made up at that time, as at the start of a trial, it saves reading what has not changed (on Ning, eleven minutes became two). The ctime, never the modification time, which a program can set back: a file whose time was set back is still looked into. Folders are still gone through, since a new file can lie in an old folder. **What it left out is always said** (`to note: not looked into, as asked: N paths that changed before TIME by their ctime, M of them files of X GiB: this search says nothing of them`), and the last line is `search passed for what changed since TIME`: it is no word on anything older. A time later than now is refused (4). `--raw` and swap are read whole all the same. **Not used where private material is searched for until gardener has read it** (Settled 298).
 
 **`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`; a disk that is read-only by now is looked at too, for what was written there before;
 each file is listed with its time. `/boot/grub/grubenv` is there after every start: GRUB writes it.

@@ -1,6 +1,7 @@
 """leak-check: whether a word is anywhere on this machine after a private session, in its memory or on its disks, and what was written to the disks that are kept since the machine
 started. It proves itself each time: it puts a word of its own in each place, and the search counts only if it finds them all. PLAN.md, Settled 180."""
 import argparse
+import calendar
 import gzip
 import io
 import lzma
@@ -31,7 +32,7 @@ NOTED = 5                    # how many files that could not be unpacked are nam
 USED_A_RING = "used io_uring, through which it can write files that strace does not see"
 
 DESCRIPTION = """\
-leak-check search [--not-in FOLDER]... [--raw DEVICE]...
+leak-check search [--not-in FOLDER]... [--raw DEVICE]... [--since TIME]
 leak-check written [--not-in FOLDER]...
 leak-check watch --only-in FOLDER [--only-in FOLDER]... -- COMMAND [ARGUMENT]...
 
@@ -137,17 +138,37 @@ def walk(place, mounts, left_out, unread):
 class _Search:
     """One search: the words, what was found and what could not be looked at."""
 
-    def __init__(self, words, source):
-        self.words, self.source = words, source
+    def __init__(self, words, source, since=None):
+        self.words, self.source, self.since = words, source, since
         self.hits, self.unread, self.packed = {}, [], []
         self.files, self.size = 0, 0
+        self.older = [0, 0, 0]                # left out for --since: paths, of them files, their bytes
 
     def found(self, path, hits):
         for number, how in hits:
             self.hits.setdefault(path, {}).setdefault(number, set()).add(how)
 
+    def is_older(self, entry):
+        """Whether --since leaves this path out: its change time (ctime), which no program can set as it can the modification time, is before the moment given. Counted."""
+        if self.since is None:
+            return False
+        held = os.lstat(entry.path)
+        if held.st_ctime >= self.since:
+            return False
+        is_file = stat.S_ISREG(held.st_mode)
+        self.older = [self.older[0] + 1, self.older[1] + is_file, self.older[2] + (held.st_size if is_file else 0)]
+        return True
+
+    def left_out(self):
+        """What --since left out, in words."""
+        paths, files, size = self.older
+        return (f"not looked into, as asked: {counted(paths, 'path')} that changed before {_moment(self.since)} by {'its' if paths == 1 else 'their'} ctime, "
+                f"{files} of them {'a file' if files == 1 else 'files'} of {size / 2**30:.1f} GiB: this search says nothing of them")
+
     def look_at(self, path, entry):
         """Look at one path: its name, where it leads if it is a link, and what it holds if it is a file."""
+        if self.is_older(entry):
+            return
         names = entry.name + (os.readlink(entry.path) if entry.is_symlink() else "")
         self.found(path, [(number, "in its name") for number, word in enumerate(self.words) if word in names])
         if not entry.is_file(follow_symlinks=False):
@@ -291,7 +312,8 @@ def _report(search, own, notes):
     if missed or search.unread:
         say(f"search NOT complete: {the_word} was not found, but not everything could be looked at")
         return 3
-    say(f"search passed: {'the word is' if len(words) == 1 else 'the words are'} nowhere in the {counted(search.files, 'file')} and {search.size / 2**30:.1f} GiB looked at")
+    limit = "" if search.since is None else f" for what changed since {_moment(search.since)}"
+    say(f"search passed{limit}: {'the word is' if len(words) == 1 else 'the words are'} nowhere in the {counted(search.files, 'file')} and {search.size / 2**30:.1f} GiB looked at")
     return 0
 
 
@@ -321,14 +343,14 @@ def swap_disks():
     return [row[0] for row in rows if len(row) > 1 and row[1] == "partition"]
 
 
-def do_search(left_out, raw):
+def do_search(left_out, raw, since=None):
     """Look for the words everywhere; the exit code."""
     mounts = read_mounts()
     looked, strange = choose(mounts, left_out)
     disks = [*raw, *(disk for disk in swap_disks() if disk not in raw)]
     words, source = read_words()
     own = _OwnWord()
-    search = _Search([*words, own.word], source)
+    search = _Search([*words, own.word], source, since)
     places = [mount.place for mount in looked if not is_in(mount.place, [SMALL])]
     small = len(looked) - len(places)
     say(f"looking in {', '.join(places)}" + (f", and {counted(small, 'place')} under {SMALL}" if small else "") + (f", and at the whole of {', '.join(disks)}" if disks else ""))
@@ -343,7 +365,7 @@ def do_search(left_out, raw):
         return 3
     finally:
         own.take_away()
-    return _report(search, own, [f"not looked at, as asked: {folder}" for folder in left_out] + strange)
+    return _report(search, own, [f"not looked at, as asked: {folder}" for folder in left_out] + strange + ([search.left_out()] if since is not None else []))
 
 
 def _moment(seconds):
@@ -494,7 +516,7 @@ def _check_only(only):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="leak-check", usage="leak-check search|written [--not-in FOLDER]... [--raw DEVICE]... | watch --only-in FOLDER... -- COMMAND", description=DESCRIPTION, epilog=EXIT_CODES,
+    parser = argparse.ArgumentParser(prog="leak-check", usage="leak-check search|written [--not-in FOLDER]... [--raw DEVICE]... [--since TIME] | watch --only-in FOLDER... -- COMMAND", description=DESCRIPTION, epilog=EXIT_CODES,
                                      formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     verbs = parser.add_subparsers(dest="verb", required=True)
     for verb, words in (("search", "whether a word is anywhere on this machine"), ("written", "what was written since the start to the disks that are kept")):
@@ -502,9 +524,20 @@ def build_parser():
         one.add_argument("--not-in", metavar="FOLDER", action="append", default=[], help="a folder, or a whole disk by its place, to leave out, such as the private drive's")
         if verb == "search":
             one.add_argument("--raw", metavar="DEVICE", action="append", default=[], help="read a whole disk too, such as /dev/nvme1n1, for what deleted files left; it takes long")
+            one.add_argument("--since", metavar="TIME", type=_since, help="look only into what changed since then, by its change time (ctime): for a word made up at that time; what is older is counted and said")
     one = verbs.add_parser("watch", help="whether a command writes only in the folders given", allow_abbrev=False)
     one.add_argument("--only-in", metavar="FOLDER", action="append", required=True, help="a folder that the command may write in, such as the private drive's")
     return parser
+
+
+def _since(text):
+    """The moment --since names, in seconds: a whole UTC time with its Z, as the diary writes one."""
+    for form in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%MZ"):
+        try:
+            return calendar.timegm(time.strptime(text, form))
+        except ValueError:
+            pass
+    raise argparse.ArgumentTypeError(f"{text!r} is not a time such as 2026-12-26T13:00:00Z (UTC, with its Z)")
 
 
 def _split_command(argv):
@@ -540,7 +573,10 @@ def main(argv):
             _check_only(args.only_in)
             return do_watch(command, args.only_in)
         _check_places(args.not_in, getattr(args, "raw", []))
-        return do_search(args.not_in, args.raw) if args.verb == "search" else do_written(args.not_in)
+        since = getattr(args, "since", None)
+        if since is not None and since > time.time():
+            raise Refused(f"--since: {_moment(since)} is later than now")
+        return do_search(args.not_in, args.raw, since) if args.verb == "search" else do_written(args.not_in)
     except Refused as refused:
         print(f"leak-check: {refused}; nothing was looked at", file=sys.stderr)
         return 4
