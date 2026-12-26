@@ -237,3 +237,40 @@ def test_what_card_starts_for_it_hears_a_stop_though_cleanroom_holds_them_back(p
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
+
+
+def no_scope(talk, health="true", more=""):
+    talk.write("data/work/services/talk.conf", f"START=true\nSTOP=true\nHEALTH={health}\nMAINTAINER=us\n{more}")
+    talk.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={talk.root / 'data/work/services'}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_without_groups_of_their_own_a_service_that_is_not_loaded_hinders_no_look(talk, capfd, steps):
+    """Seen on a real machine: card.conf had no SCOPE, no service was loaded, and the film's program ended itself all the same."""
+    no_scope(talk, health="false")
+    talk.program(812, "python3", "/data/work/lab/transcript.txt", "0100001")
+    assert close(capfd, left=3)[1] == f"cleanroom: c07 stays open: in use by python3 (812): /data/work/lab/transcript.txt: {AGAIN}\n" and "marked" not in steps
+
+
+def test_one_that_is_loaded_does_as_nobody_can_tell_it_from_another_program(talk, capfd, steps):
+    no_scope(talk)
+    talk.program(812, "python3", "/data/work/lab/transcript.txt", "0100001")
+    assert "(the card's service talk was stopped" in close(capfd, left=3)[1] and "marked" in steps
+
+
+def test_so_does_one_on_cards_record_whose_file_is_gone(talk, capfd, steps):
+    no_scope(talk)
+    (talk.root / "data/work/services/talk.conf").unlink()
+    with_state(talk, loaded={"talk": 1})
+    talk.program(812, "python3", "/data/work/lab/transcript.txt", "0100001")
+    close(capfd, left=3)
+    assert "marked" in steps
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_that_was_called_off_is_not_said_a_third_time(private, capfd, shutdown):  # noqa: F811
+    """Before the mark goes only a stop that may still come is said: there and then nobody may be left to read the last line."""
+    may_stop(private)
+    with_state(private, stop_after=plan())
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+    assert WAS_OFF not in close(capfd, left=3)[0]
