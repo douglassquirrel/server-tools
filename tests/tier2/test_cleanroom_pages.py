@@ -1,5 +1,6 @@
 """Tier 2: while a private drive is open, neither the everyday page nor the voice page runs (Squirrel, 25 December 2026: "Stop both"; PLAN.md, Settled 263): a program of server-boot's added with --not-if-exists /run/miao/open is
 left stopped, and a page started by hand, whose file with its process number a PAGE= line of /etc/cleanroom.conf names, keeps the drive from being opened: it is named, never stopped."""
+import contextlib
 import os
 import threading
 
@@ -329,7 +330,11 @@ def test_a_pipe_in_the_files_place_is_not_waited_at(named, capfd):
     path = named.root / VOICE.lstrip("/")
     path.parent.mkdir(parents=True, exist_ok=True)
     os.mkfifo(path)
-    writer = threading.Thread(target=lambda: path.write_text("4711\n", encoding="utf-8"))          # it waits for a reader, and lets one that waits go on: else the test itself would stand still without the mend
+
+    def writes():          # it waits for a reader, and lets one that waits go on: else the test itself would stand still without the mend. A reader that looks what it is and goes breaks the pipe
+        with contextlib.suppress(BrokenPipeError):
+            path.write_text("4711\n", encoding="utf-8")
+    writer = threading.Thread(target=writes)
     writer.start()
     try:
         left, lines = look(capfd)
