@@ -2,8 +2,11 @@
 2; film-director's three tests: a cut while the job waits its turn, a cut longer than the window, a job that ended meanwhile). The stand-in ssh gives call
 N the answer in the files N, N.err and N.code; the clock is the test's."""
 import io
+import signal
+import subprocess
 
 import pytest
+from conftest import CARD
 
 from servertools import servercard, servercardlink
 
@@ -268,3 +271,13 @@ def test_one_that_ended_before_the_job_was_queued_does_not_say_that_the_server_w
     assert run_job() == 143
     assert capfd.readouterr().err == ("server-card: ssh was ended here, by signal 9: that is no end of the job.\n"
                                       "server-card: the job may be queued all the same: look at server-card status before you run it again.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_ctrl_c_while_the_connection_holds_says_so_too(site):
+    """Before, the person saw a traceback, and nothing of the job that went on."""
+    program = subprocess.Popen([str(CARD.parent / "server-card"), "run", "--name", "scene 3", "--who", "film", "--limit", "1m", "--", "sleep", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    assert any("starts: sleep 2" in line for line in program.stderr)
+    program.send_signal(signal.SIGINT)
+    rest = program.stderr.read()
+    assert (program.wait(), rest.splitlines()[0]) == (130, "server-card: stopped waiting. Job 100 goes on at gex: server-card wait 100 --output gives its exit code and output, server-card stop 100 stops it.")
