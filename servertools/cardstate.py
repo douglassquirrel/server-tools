@@ -107,7 +107,11 @@ def open_plain(path, flags):
     """Open one of card's own files, a plain one or none: a descriptor. Never through a link, and never waiting at a pipe: whoever may write in card's folder could put either in its place."""
     try:
         return plainfile.open_plain(path, flags)
-    except (plainfile.NotPlain, IsADirectoryError):
+    except plainfile.NotPlain:
+        raise _not_plain(path) from None
+    except IsADirectoryError:
+        if flags & (os.O_WRONLY | os.O_RDWR):          # it could not be written: whoever calls card from inside must know that, as of a full disk
+            raise
         raise _not_plain(path) from None
 
 
