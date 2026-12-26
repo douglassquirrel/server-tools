@@ -143,7 +143,6 @@ def test_adopt_takes_a_drive_that_has_no_name_or_its_main_drives(name):
 
 # gardener, 26 December 2026, 20:04Z: a finished backup carries its main drive's own cleanroom/code, as the copy leaves out the mark and the log alone. One whose mark is lost says so of whom it is the backup
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("mark", [None, cleanroombackup.CUT_OFF])
 def test_adopt_refuses_the_backup_of_another_drive_whose_mark_is_lost(mark):
     with pytest.raises(Failed) as refused:
@@ -153,7 +152,6 @@ def test_adopt_refuses_the_backup_of_another_drive_whose_mark_is_lost(mark):
     assert said.endswith("cleanroom backup c01 c08 --adopt; if it is truly to become the backup of c07, empty it first, by hand")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_that_is_no_code_is_not_repeated_and_refuses_too():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("c07", "c08", None, None, adopt=True, backup_name="c07 \x1b[2J\nand more")

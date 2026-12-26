@@ -55,9 +55,19 @@ def read_mark(place):
 
 # The pair
 
+def _whose_work(main, backup, name):
+    """Why --adopt does not take over a drive with no mark whose cleanroom/code says this name, which is not the main drive's."""
+    if not CODE.fullmatch(name):          # it may be anything: it is not repeated
+        return f"{backup} carries a cleanroom/code that is no drive's code, so it is not known whose work it holds: --adopt does not write over it"
+    if name == backup:
+        return f"{backup} was opened as a main drive of its own (its cleanroom/code says {backup}), so it may hold work of its own: --adopt does not write over such a drive"
+    return (f"{backup} is the backup of {name}, or was opened as {name} (its cleanroom/code says {name}): --adopt does not write over it as the backup of {main}. "
+            f"If it is {name}'s backup and lost its mark, bring it up to date from {name}: {ours.line('cleanroom', 'backup', name, backup, '--adopt')}")
+
+
 def check_pair(main, backup, main_mark, backup_mark, adopt, backup_name=None):
     """Whether the second drive is known to be the backup of the first: "ok", or "adopt" (no mark yet, and told to take it over); a Failed in words if not.
-    backup_name: what the backup's own cleanroom/code says, None where it says nothing: a drive that names itself was opened as a main drive, and is never taken over."""
+    backup_name: what the backup's own cleanroom/code says, None where it says nothing. A copy brings the main drive's along, so any other name says that the drive holds other work, and it is never taken over."""
     if main == backup:
         raise Failed(f"the main drive and its backup must be two drives: {main} was given twice")
     if main_mark is not None:
@@ -67,9 +77,8 @@ def check_pair(main, backup, main_mark, backup_mark, adopt, backup_name=None):
             raise Failed(f"{main} is the backup of {backup}, so it cannot be copied from: the main drive goes first: {ours.line('cleanroom', 'backup', backup, main)}")
         raise Failed(f"{main} is the backup of {main_mark.main}, so it cannot be copied from")
     if backup_mark in (None, CUT_OFF):
-        if adopt and backup_name == backup:
-            raise Failed(f"{backup} was opened as a main drive of its own (its cleanroom/code says {backup}), so it may hold work of its own: --adopt does not write over "
-                         f"such a drive; if it is truly to become the backup of {main}, empty it first, by hand")
+        if adopt and backup_name not in (None, main):
+            raise Failed(f"{_whose_work(main, backup, backup_name)}; if it is truly to become the backup of {main}, empty it first, by hand")
         if adopt:
             return "adopt"
         raise Failed(f"{backup} has no backup mark, so it is not known to be the backup of {main}: if it is, give --adopt")

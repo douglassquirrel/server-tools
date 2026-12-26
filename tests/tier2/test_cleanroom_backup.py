@@ -431,7 +431,6 @@ def test_adopt_refuses_a_drive_that_was_opened_as_a_main_drive_of_its_own(pair, 
                          "if it is truly to become the backup of c07, empty it first, by hand", args=("--adopt",))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_adopt_refuses_the_backup_of_another_drive_that_lost_its_mark(pair, capfd):
     """gardener, 26 December 2026: the copy brings the main drive's cleanroom/code along, so such a backup says whose it is; it was written over with --delete."""
     (pair.root / MARK).unlink()
