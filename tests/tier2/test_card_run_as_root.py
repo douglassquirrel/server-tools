@@ -8,7 +8,7 @@ import os
 import pytest
 from conftest import STUBS, card_main, read_state, write_state
 
-from servertools import cardjobs
+from servertools import cardjobs, typed
 
 MIAO = (999, "miao")
 
@@ -32,7 +32,7 @@ def test_root_is_refused_a_queue_owned_by_miao_with_a_plain_message_and_nothing_
     assert run_film(clock, folder) == 134
     assert capsys.readouterr().err == (
         f"card: card was started by root, but the queue in {folder} belongs to miao: a job started by root runs as "
-        "root and leaves root's files in miao's folders. Run card as miao: sudo -n -u miao card run ... "
+        f"root and leaves root's files in miao's folders. Run card as miao: {typed.card_as('miao', folder, 'run')} ... "
         "(from the Mac: server-card --run-as miao run ...). Nothing was queued.\n")
     assert read_state(folder)["jobs"] == []
     assert read_state(folder)["next"] == 1
@@ -45,7 +45,7 @@ def test_an_owner_without_an_account_is_named_by_its_number(clock, folder, monke
     assert run_film(clock, folder) == 134
     err = capsys.readouterr().err
     assert "belongs to user 4242" in err
-    assert "Run card as user 4242: sudo -n -u '#4242' card run ..." in err
+    assert f"Run card as user 4242: {typed.card_as('#4242', folder, 'run')} ..." in err and "-u '#4242' " in err
 
 
 def test_root_runs_a_job_in_a_queue_owned_by_root_as_before(clock, folder, record, monkeypatch):

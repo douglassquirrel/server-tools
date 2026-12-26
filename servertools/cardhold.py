@@ -1,5 +1,6 @@
 """card hold: a line in the state that says that a piece of work is being done on this server, though the card may be empty just now (PLAN.md, "card hold"; Request 28). It reserves nothing: no rule of the queue looks at it. It ends
 by itself at its time. `card status` shows it, and an install stops at it."""
+from servertools import typed
 from servertools.cardbase import (
     CardError,
     clock_time,
@@ -97,17 +98,17 @@ def what_to_do(holds):
     return f"Wait for {pronoun} end, or ask {who_str}; {WITH_A_YES}"
 
 
-def _own_hold(state, number, who):
+def _own_hold(where, state, number, who):
     """Find the hold with id `number` in `state["holds"]`. Raise CardError if it does not exist or belongs to someone else."""
     found = next((h for h in state["holds"] if h["id"] == number), None)
     if found is None:
-        raise CardError(f"card: there is no hold {number} now: card status shows those that stand.", 121)
+        raise CardError(f"card: there is no hold {number} now: {typed.card(where, 'status')} shows those that stand.", 121)
     if found["who"] != who:
         raise CardError(f"card: hold {number} is {found['who']}'s, not {who}'s: it is as it was.", 121)
     return found
 
 
-def _do_new_hold(state, who, seconds, what_clean, now):
+def _do_new_hold(where, state, who, seconds, what_clean, now):
     """Add a new hold to `state` and return the output line."""
     next_id = state.get("next_hold", 1)
     new_hold = {
@@ -121,19 +122,19 @@ def _do_new_hold(state, who, seconds, what_clean, now):
     state["next_hold"] = next_id + 1
     return (f"card: hold {next_id}: {who} until {clock_time(new_hold['until'])}: {new_hold['what']}. "
             f"It reserves nothing: jobs run as usual. It ends by itself then; sooner with: "
-            f"card hold --end {next_id} --who {who}")
+            f"{typed.card(where, 'hold', '--end', str(next_id), '--who', who)}")
 
 
-def _do_renew_hold(state, number, who, seconds, now):
+def _do_renew_hold(where, state, number, who, seconds, now):
     """Renew the hold with id `number` owned by `who` and return the output line."""
-    found = _own_hold(state, number, who)
+    found = _own_hold(where, state, number, who)
     found["until"] = now + seconds
     return f"card: hold {number}: {who} until {clock_time(found['until'])}: {found['what']}."
 
 
-def _do_end_hold(state, number, who):
+def _do_end_hold(where, state, number, who):
     """End the hold with id `number` owned by `who` and return the output line."""
-    found = _own_hold(state, number, who)
+    found = _own_hold(where, state, number, who)
     state["holds"] = [h for h in state["holds"] if h["id"] != number]
     return f"card: hold {number} ({found['who']}: {found['what']}) is ended."
 
@@ -148,11 +149,11 @@ def command_hold(folder, args, clock):
         state["holds"] = current_holds
 
         if renew is not None:
-            line = _do_renew_hold(state, renew, who, seconds, now)
+            line = _do_renew_hold(folder.path, state, renew, who, seconds, now)
         elif end is not None:
-            line = _do_end_hold(state, end, who)
+            line = _do_end_hold(folder.path, state, end, who)
         else:
-            line = _do_new_hold(state, who, seconds, what_clean, now)
+            line = _do_new_hold(folder.path, state, who, seconds, what_clean, now)
 
     print(line)
     if end is None:

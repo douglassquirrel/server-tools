@@ -193,7 +193,7 @@ def command_wait(folder, args, clock):
         if entry:
             break
         if not any(job["id"] == args.job for job in state["jobs"]):
-            raise no_such_job(args.job)
+            raise no_such_job(folder, args.job)
         clock.sleep(POLL)
     if not args.output:
         print(ending_line(entry))
@@ -213,7 +213,7 @@ def command_log(folder, args, clock):
     """card log: print the kept output of a job on stdout, whether it waits, runs or has ended; never wait for it."""
     state = looking(folder, clock.now())
     if not any(job["id"] == args.job for job in state["jobs"]) and not end_of(state, args.job):
-        raise no_such_job(args.job)
+        raise no_such_job(folder, args.job)
     data = kept_output(folder, args.job)
     if data is not None:
         sys.stdout.flush()

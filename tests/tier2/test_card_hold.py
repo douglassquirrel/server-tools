@@ -7,7 +7,7 @@ import tarfile
 import pytest
 from conftest import START, card_main, read_state
 
-from servertools import serverrelease
+from servertools import serverrelease, typed
 
 WHAT = "the third film"
 LINE = "Work going on: hold 1, film, since 08:00Z until 16:00Z: the third film"
@@ -29,7 +29,7 @@ def going_on(clock, folder, capsys):
 
 def test_a_hold_is_written_and_status_shows_it(clock, folder, capsys):
     assert hold(clock, folder) == 0
-    assert capsys.readouterr().out == ("card: hold 1: film until 16:00Z: the third film. It reserves nothing: jobs run as usual. It ends by itself then; sooner with: card hold --end 1 --who film\n")
+    assert capsys.readouterr().out == (f"card: hold 1: film until 16:00Z: the third film. It reserves nothing: jobs run as usual. It ends by itself then; sooner with: {typed.card(folder, 'hold', '--end', '1', '--who', 'film')}\n")
     assert going_on(clock, folder, capsys) == [LINE]
     assert read_state(folder)["holds"] == [{"id": 1, "who": "film", "what": WHAT, "since": START, "until": START + 28800}]
 
@@ -107,7 +107,7 @@ def test_a_hold_that_is_over_can_be_neither_ended_nor_renewed(clock, folder, cap
     clock.time = START + 3600
     capsys.readouterr()
     assert card(clock, folder, "hold", *change, "--who", "film") == 121
-    assert capsys.readouterr().err == "card: there is no hold 1 now: card status shows those that stand.\n"
+    assert capsys.readouterr().err == f"card: there is no hold 1 now: {typed.card(folder, 'status')} shows those that stand.\n"
 
 
 # The words, and what is refused

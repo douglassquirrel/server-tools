@@ -3,7 +3,7 @@ folders (Settled 280 and 281)."""
 import os
 import stat
 
-from servertools import cleanroomchecks
+from servertools import cleanroomchecks, typed
 from servertools.cleanroomchecks import at
 from servertools.cleanroomlock import FOLDER as MARKS
 from servertools.rootsown import IN_USE_WORDS, NOT_KNOWN, WORDS, first_not_ours
@@ -11,8 +11,8 @@ from servertools.serverreport import Check
 
 ADD_ONS = "add-ons"                  # the one folder that is another account's, for a private training
 ROOT_ID = 0
-MARKS_WORDS = ("{folder} can be changed by another account than root ({says}), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk (sudo ./server-boot --here mount list), take that away: "
-               "sudo ./server-boot --here mount remove --path {folder}; if not: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+MARKS_WORDS = ("{folder} can be changed by another account than root ({says}), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk ({listed}), take that away: "
+               "{removed}; if not: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 BY_HAND = "/run/by-hand"             # root's alone (700): where a person mounts a drive to mend it
 
 
@@ -123,7 +123,8 @@ def _why_not_machines_own():
             return WORDS.format(folder=folder, says=found.partition(": ")[2])
     found = first_not_ours(at(MARKS)) if os.path.lexists(at(MARKS)) else None
     if found:
-        return MARKS_WORDS.format(folder=MARKS, says=found.partition(": ")[2])
+        return MARKS_WORDS.format(folder=MARKS, says=found.partition(": ")[2], listed=typed.line("server-boot", "--here", "mount", "list"),
+                                  removed=typed.line("server-boot", "--here", "mount", "remove", "--path", MARKS))
     if not os.path.islink(at(f"{base}/current")):
         return ""
     release = os.path.join(base, os.readlink(at(f"{base}/current")))

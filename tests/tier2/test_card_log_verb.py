@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from conftest import card_main, write_state
 
-from servertools import card
+from servertools import card, typed
 
 
 def ended(number):
@@ -25,7 +25,7 @@ def test_log_prints_the_output_of_a_job(folder, clock, capfd):
 def test_log_of_a_job_that_is_not_there_is_refused_with_125(folder, clock, capfd):
     write_state(folder, ended=[ended(1)], next_number=2)
     assert card_main(clock, "--dir", str(folder), "log", "4") == 125
-    assert capfd.readouterr() == ("", "card: there is no job 4: card status lists the jobs waiting, running and ended lately.\n")
+    assert capfd.readouterr() == ("", f"card: there is no job 4: {typed.card(folder, 'status')} lists the jobs waiting, running and ended lately.\n")
 
 
 @pytest.mark.parametrize("args", [(), ("one",), ("1", "2")])

@@ -2,6 +2,8 @@
 
 from conftest import START, card_main, end, other_job, read_state, write_state
 
+from servertools import typed
+
 
 def ended(number, who="film", how="ended", code=0, started=START - 2460, at=START - 60):
     return {"id": number, "who": who, "command": ["make", "it now"], "exit": code, "how": how,
@@ -99,7 +101,7 @@ def test_wait_for_no_such_job_is_its_own_error(clock, folder, capsys):
     write_state(folder, ended=[ended(4)], next_number=5)
     assert card_main(clock, "--dir", str(folder), "wait", "9") == 125
     assert capsys.readouterr().err == (
-        "card: there is no job 9: card status lists the jobs waiting, running and ended lately.\n"
+        f"card: there is no job 9: {typed.card(folder, 'status')} lists the jobs waiting, running and ended lately.\n"
     )
 
 

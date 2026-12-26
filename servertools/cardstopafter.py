@@ -127,7 +127,7 @@ def planned_job(folder, state, number):
     if job is None and end_of(state, number):
         raise CardError(f"card: job {number} has already ended: name a job that waits or runs", 121)
     if job is None:
-        raise no_such_job(number)
+        raise no_such_job(folder, number)
     return job
 
 

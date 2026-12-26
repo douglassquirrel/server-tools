@@ -280,7 +280,7 @@ def test_a_program_that_does_not_start_again_is_said_and_the_drive_stays_open(re
 
 # For a private training: the pages left stopped, and what other accounts can reach at the drive's top (question 165)
 
-LEFT_STOPPED = "left stopped, as told: in-house-tools/page; to start one: sudo ./server-boot --here start --who WHO --name NAME"
+LEFT_STOPPED = f"left stopped, as told: in-house-tools/page; to start one: {typed.line('server-boot', '--here', 'start', '--who', 'WHO', '--name', 'NAME')}"
 
 
 def test_the_pages_can_be_left_stopped(ready, capfd):

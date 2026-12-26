@@ -5,7 +5,7 @@ import argparse
 import pytest
 from conftest import other_job, write_state
 
-from servertools import card, cardstatus
+from servertools import card, cardstatus, typed
 
 
 def ended(number, how="ended", code=0):
@@ -52,7 +52,7 @@ def test_a_job_that_is_not_there_is_refused_as_wait_refuses_it(folder, clock, ca
     write_state(folder, ended=[ended(1)], next_number=2)
     with pytest.raises(card.CardError) as caught:
         log(folder, clock, 7)
-    assert (caught.value.message, caught.value.code) == ("card: there is no job 7: card status lists the jobs waiting, running and ended lately.", 125)
+    assert (caught.value.message, caught.value.code) == (f"card: there is no job 7: {typed.card(folder, 'status')} lists the jobs waiting, running and ended lately.", 125)
     assert capfd.readouterr() == ("", "")
 
 

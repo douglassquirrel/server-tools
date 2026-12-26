@@ -273,7 +273,7 @@ def is_active(unit):
 
 def _command_log():
     well = is_active(AUDIT)
-    return _check("the command log", "kept", "kept" if well else "auditd does not run: server-setup log on sets it up", well)
+    return _check("the command log", "kept", "kept" if well else f"auditd does not run: {typed.line('server-setup', 'log', 'on')} sets it up", well)
 
 
 def _work_disk(machine):

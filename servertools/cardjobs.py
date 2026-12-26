@@ -6,7 +6,7 @@ import signal
 import subprocess
 import threading
 
-from servertools import cardshare, cardstate, cardworkdisk
+from servertools import cardshare, cardstate, cardworkdisk, typed
 from servertools.cardbase import (
     KEPT,
     NAME_LONGEST,
@@ -79,11 +79,11 @@ def refuse_root_run(where):
     if uid == 0:
         return
     who = name if name is not None else f"user {uid}"
-    target = name if name is not None else f"'#{uid}'"
+    target = name if name is not None else f"#{uid}"
     mac = name if name is not None else str(uid)
     msg_part1 = f"card: card was started by root, but the queue in {where} belongs to {who}: "
     msg_part2 = f"a job started by root runs as root and leaves root's files in {who}'s folders. "
-    msg_part3 = f"Run card as {who}: sudo -n -u {target} card run ... "
+    msg_part3 = f"Run card as {who}: {typed.card_as(target, where, 'run')} ... "
     msg_part4 = f"(from the Mac: server-card --run-as {mac} run ...). Nothing was queued."
     raise CardError(msg_part1 + msg_part2 + msg_part3 + msg_part4, 134)
 
@@ -490,7 +490,7 @@ def ask_stop(folder, number, now, who=None):
             raise CardError(f"card: job {number} has already ended: nothing to stop. "
                             f"{ending_line(end_of(state, number))}", 125)
         if job is None:
-            raise no_such_job(number)
+            raise no_such_job(folder, number)
         if who and job["who"] != who:
             raise CardError(f"card: job {number} is {job['who']}'s, not {who}'s: it was not "
                             "stopped.", 121)

@@ -8,7 +8,7 @@ import tarfile
 
 import pytest
 
-from servertools import releaseinstall, serverrelease
+from servertools import releaseinstall, serverrelease, typed
 from servertools.cardbase import CardError
 
 NAME = "film-director"
@@ -133,7 +133,7 @@ def test_an_older_release_is_refused_with_the_way_back_and_changes_nothing(proje
     before = snapshot(projects)
     assert refusal(projects, release(A, T1), when=NOW2) == (
         f"card: install-release: {NAME} {A} (made {T1}) is older than the current release {B} (made {T2}): to go back to the "
-        f"release installed before the current one use card install-release --back {NAME}; to install this one all the same, "
+        f"release installed before the current one use {typed.line('card', 'install-release', '--back', NAME)}; to install this one all the same, "
         "add --allow-older; nothing was changed")
     assert snapshot(projects) == before
 

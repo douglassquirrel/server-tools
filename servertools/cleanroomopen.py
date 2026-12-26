@@ -211,7 +211,7 @@ class _Opening:
         self.step(lambda: cleanroomsteps.put_outputs(before), cleanroomsteps.output_to, self.units, f"{self.held}/boot")
         if self.pages_stopped:
             may = [unit for unit in self.units if unit not in [page.unit for page in self.settings.pages]]
-            self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}{'; to start one: sudo ./server-boot --here start --who WHO --name NAME' if may else ''}")
+            self.say(f"left stopped, as told: {', '.join(map(cleanroomsteps.program_name, self.units))}{'; to start one: ' + typed.line('server-boot', '--here', 'start', '--who', 'WHO', '--name', 'NAME') if may else ''}")
             return []
         self.back.append(lambda: cleanroomsteps.stop_programs(self.units))
         left = [unit for unit in cleanroomsteps.programs_to_leave() if unit in self.units]

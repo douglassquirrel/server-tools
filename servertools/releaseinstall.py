@@ -5,7 +5,7 @@ import tarfile
 from io import BytesIO
 from pathlib import Path
 
-from servertools import rootsown, serverrelease, servers
+from servertools import rootsown, serverrelease, servers, typed
 from servertools.cardbase import CardError
 
 INSTALLED = "INSTALLED"
@@ -39,7 +39,7 @@ def _check_older(name, id_, made, before, projects, allow_older):
     if made >= cur_made:
         return
     msg = (f"card: install-release: {name} {id_} (made {made}) is older than the current release {cur_id} "
-           f"(made {cur_made}): to go back to the release installed before the current one use card install-release --back {name}; "
+           f"(made {cur_made}): to go back to the release installed before the current one use {typed.line('card', 'install-release', '--back', name)}; "
            "to install this one all the same, add --allow-older; nothing was changed")
     if not allow_older:
         raise CardError(msg, REFUSED)

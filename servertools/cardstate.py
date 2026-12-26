@@ -8,7 +8,7 @@ import os
 import shlex
 from pathlib import Path
 
-from servertools import cardowner, cardshare, plainfile
+from servertools import cardowner, cardshare, plainfile, typed
 from servertools.cardbase import (
     KEEP_ENDED,
     RUN_CODES,
@@ -645,8 +645,8 @@ def ending_line(entry):
     return f"{head} {middle}: {describe(entry)}"
 
 
-def no_such_job(number):
-    return CardError(f"card: there is no job {number}: card status lists the jobs waiting, "
+def no_such_job(folder, number):
+    return CardError(f"card: there is no job {number}: {typed.card(folder.path, 'status')} lists the jobs waiting, "
                      "running and ended lately.", 125)
 
 

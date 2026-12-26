@@ -18,12 +18,20 @@ def _roots_alone():
         return False
 
 
-def line(command, *words):
+def _release():
     """An account's own copy of a release must not have a person run that copy as root: the installed one is named then, where there is one."""
-    release = RELEASE if _roots_alone() or not CURRENT.exists() else CURRENT
-    return " ".join(["sudo", *map(shlex.quote, [f"{release}/{command}", *words])])
+    return RELEASE if _roots_alone() or not CURRENT.exists() else CURRENT
+
+
+def line(command, *words):
+    return " ".join(["sudo", *map(shlex.quote, [f"{_release()}/{command}", *words])])
 
 
 def card(folder, *words):
     """The same for card, on the queue in this folder."""
     return line("card", "--dir", os.path.abspath(folder), *words)
+
+
+def card_as(account, folder, *words):
+    """card as this account, where root may not run it on the queue in this folder (`#UID` for an account with no name here)."""
+    return " ".join(["sudo", "-n", "-u", *map(shlex.quote, [account, f"{_release()}/card", "--dir", os.path.abspath(folder), *words])])

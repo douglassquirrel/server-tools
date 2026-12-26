@@ -167,7 +167,7 @@ def test_a_work_folder_that_is_no_disk_is_refused(box, capfd):
 
 def test_a_machine_that_keeps_no_command_log_is_refused(box, capfd):
     (box.folder / "active").write_text("systemd-journald\n", encoding="utf-8")
-    refused_for(capfd, "the command log: auditd does not run: server-setup log on sets it up (expected kept)")
+    refused_for(capfd, f"the command log: auditd does not run: {typed.line('server-setup', 'log', 'on')} sets it up (expected kept)")
 
 
 @pytest.mark.parametrize("inner", ["/data/work/card-queue", "/data/work/card-queue/output"])

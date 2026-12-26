@@ -17,7 +17,7 @@ from test_cleanroom_open import (  # noqa: F401
     ready,
 )
 
-from servertools import rootsown
+from servertools import rootsown, typed
 from servertools.serverreport import Check
 
 LAYER = f"{HELD}/work-upper"
@@ -164,7 +164,7 @@ def test_a_folder_of_cleanrooms_marks_that_others_may_write_in_is_seen_before_th
     left, lines = looked(capfd, "open", "c07")
     [line] = [line for line in lines if line.startswith("NOT OK")]
     assert left == 3 and line.startswith("NOT OK: the machine's own folders: /run/miao can be changed by another account than root (")
-    assert line.endswith(" drwxrwxr-x), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk (sudo ./server-boot --here mount list), take that away: sudo ./server-boot --here mount remove --path /run/miao; "
+    assert line.endswith(f" drwxrwxr-x), who could forge cleanroom's marks there, or lead root elsewhere. If it is a memory disk ({typed.line('server-boot', '--here', 'mount', 'list')}), take that away: {typed.line('server-boot', '--here', 'mount', 'remove', '--path', '/run/miao')}; "
                          "if not: sudo chown root:root /run/miao; sudo chmod go-w /run/miao (expected root's alone)")
     assert cleanroom("open", "c07") == 3 and calls(installed) == []
 
