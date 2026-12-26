@@ -110,7 +110,7 @@ def _judge(proc, name, source):
     raise Refused(msg, 162)
 
 
-def _size_words(size):
+def size_words(size):
     """A size as a person says it, in thousands: 999 B, 61.4 KB, 20.0 MB, 1.5 GB."""
     if size < 1000:
         return f"{size} B"
@@ -121,7 +121,7 @@ def _size_words(size):
     return f"{size / 1_000_000_000:.1f} GB"
 
 
-def _counted(number, one, many):
+def counted(number, one, many):
     """A number with its word: 1 file, 2 files."""
     if number == 1:
         return f"1 {one}"
@@ -141,13 +141,13 @@ def _say(name, source, local_folder, found, dry_run, verbose=False):
             else:
                 print(f"server-copy: came: {item}")
 
-    count_str = _counted(k, "file", "files")
-    total_str = _counted(f, "file or folder", "files and folders")
+    count_str = counted(k, "file", "files")
+    total_str = counted(f, "file or folder", "files and folders")
     if dry_run:
         msg = (f"server-copy: would bring home from {name}: {count_str} of {total_str} in {remote};"
                " nothing was copied")
     else:
-        msg = (f"server-copy: home from {name}: {count_str} came ({_size_words(b)}) of {total_str} in {remote},"
+        msg = (f"server-copy: home from {name}: {count_str} came ({size_words(b)}) of {total_str} in {remote},"
                f" into {local_folder}")
     print(msg)
 
