@@ -162,3 +162,19 @@ def test_an_output_that_card_did_not_give_is_asked_of_card_again(trying, capfd):
     for path in (trying.site.queue / "output").iterdir():
         path.chmod(0o600)
     assert way_on(capfd, trying) == f"All else is home. Its job's output, once card gives it: {trying.line('server-card', 'wait', '100', '--output')}, then take it away: {trying.take_away()}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_part_that_came_before_the_copy_was_cut_off_is_never_taken_for_the_whole(trying, quick, monkeypatch, capfd):  # noqa: F811
+    """tar gives a file its full size at once: seen on a real server, 26 December 2026."""
+    lose(trying, monkeypatch, "tar -C", 99)
+    monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9000")
+    assert trying.shell("head -c 500000 /dev/urandom > a.log; exit 3", "--keep", "*.log", clock=quick) == 226
+    said = last(capfd)
+    assert said[-2] == f"card-try: what lies in {trying.home()} is a part of it only: some of its files are not whole" and "brought home" not in said[-1]
+
+
+def test_where_nothing_came_no_part_is_named(trying, quick, monkeypatch, capfd):  # noqa: F811
+    lose(trying, monkeypatch, "tar -C", 99)
+    assert trying.shell("exit 3", clock=quick) == 226
+    assert "a part of it only" not in capfd.readouterr().err
