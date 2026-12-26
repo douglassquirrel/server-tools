@@ -323,6 +323,17 @@ def _read_proc(folder, name):
         return ""
 
 
+def group_of(folder):
+    """The control group of a program, from its folder in /proc; "" if it has ended."""
+    return _read_proc(folder, "cgroup").strip().rpartition("::")[2]
+
+
+def parent_of(folder):
+    """The number of the program that started it, or that it was given to when that one ended; 0 if there is none, or it has ended itself."""
+    found = re.search(r"^PPid:\s*(\d+)$", _read_proc(folder, "status"), re.MULTILINE)
+    return int(found[1]) if found else 0
+
+
 def holders(top, writing=True):
     """The programs that have a file open under a folder, as (number, name, path, control group): those that may write to it, or, if told so, all, and those that stand in it."""
     found = []
@@ -340,7 +351,7 @@ def holders(top, writing=True):
                 continue
             flags = re.search(r"^flags:\s*([0-7]+)$", _read_proc(folder, f"fdinfo/{link.name}"), re.MULTILINE)
             if not writing or (flags and int(flags[1], 8) & 3):
-                found.append((int(folder.name), _read_proc(folder, "comm").strip(), path, _read_proc(folder, "cgroup").strip().rpartition("::")[2]))
+                found.append((int(folder.name), _read_proc(folder, "comm").strip(), path, group_of(folder)))
     return found
 
 

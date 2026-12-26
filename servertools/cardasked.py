@@ -172,15 +172,13 @@ def _stop(folder, _tell, number):
         raise Told("unwritten", why_unwritten(error)) from None
 
 
-def _services_apart(folder, _tell):
-    """Whether each service that is loaded can be told from other programs by its group: a sandboxed one always has one of its own, any other where card.conf has SCOPE; also where none is loaded."""
+def _loaded(folder, _tell):
+    """The name of each service that is loaded, also of one on card's record whose file has a fault or is gone."""
     queue = _queue(folder)
-    if queue.conf.get("SCOPE"):
-        return True
-    usable, unusable, _wrong = get_services_list(queue)
+    usable, _unusable, _wrong = get_services_list(queue)
     loaded = looking(queue, time()).get("loaded", {})
-    mixed = [service for service in usable if "sandbox" not in service and cardload.is_loaded(service["name"], loaded, service)]
-    return not mixed and not loaded_and_faulty(loaded, usable, unusable)
+    found = [service["name"] for service in usable if cardload.is_loaded(service["name"], loaded, service)]
+    return sorted({*found, *loaded})
 
 
 def _services(folder, tell):
@@ -217,7 +215,7 @@ def _stop_service(queue, service, tell):
 
 
 ASKED = {"jobs": _jobs, "holds": _holds, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services,
-         "planned": _planned_stop, "call off": _call_stop_off, "services apart": _services_apart}
+         "planned": _planned_stop, "call off": _call_stop_off, "loaded": _loaded}
 
 if __name__ == "__main__":
     main(sys.argv[1:])

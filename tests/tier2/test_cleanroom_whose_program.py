@@ -24,7 +24,6 @@ def pane(machine, parent):
     child_of(machine, 53761, parent)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_a_services_tmux_started_is_the_services(talk, capfd, steps):  # noqa: F811
     """700 is the tmux server, in the service's scope; the service is stopped, and the stand-in's program goes on after it."""
     pane(talk, 700)
@@ -32,7 +31,6 @@ def test_what_a_services_tmux_started_is_the_services(talk, capfd, steps):  # no
     assert "marked" in steps and "(the card's service talk was stopped" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_is_what_that_started_in_its_turn(talk, capfd, steps):  # noqa: F811
     talk.program(702, "sh", "/dev/null", "0100000", PANE)
     child_of(talk, 702, 700)
@@ -47,7 +45,6 @@ def test_what_somebody_elses_tmux_started_refuses_the_close(talk, capfd, steps, 
     assert close(capfd, left=3) == ([], REFUSED) and "marked" not in steps
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_service_that_was_loaded_before_scope_was_set_is_stopped_first_and_what_that_may_end_is_said(talk, capfd, steps):  # noqa: F811
     """card.conf has SCOPE now, and nothing runs in a group of the service's: nobody can tell its programs from others."""
     talk.write("proc/700/cgroup", "0::/user.slice\n")
@@ -56,7 +53,6 @@ def test_a_service_that_was_loaded_before_scope_was_set_is_stopped_first_and_wha
     assert lines[0] == MAY_END and "marked" in steps and "(the card's service talk was stopped" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_said_where_card_conf_has_no_scope_too(talk, capfd):  # noqa: F811
     no_scope(talk)
     pane(talk, 1)

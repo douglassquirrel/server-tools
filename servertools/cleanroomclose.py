@@ -1,12 +1,12 @@
 """cleanroom close: a private drive closed in one of three ways, so that nothing runs on it, its logs are whole, and it is locked before anyone is told to unplug it. What is mounted from the
 drive is read from the machine, never from notes of ours, so a session that went badly can be closed too. PLAN.md, Settled 183."""
-import re
 from time import monotonic, sleep
 
 from servertools import (
     cardapart,
     cleanroomchecks,
     cleanroomquiet,
+    cleanroomservices,
     cleanroomsteps,
     cleanroomstopwords,
     leakcheck,
@@ -30,7 +30,6 @@ CARD_IN_ALL = 600                               # seconds that card's answers ma
 QUICK = 5                                       # seconds within which the look at its jobs, made each second while one runs, is no time that card takes
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 SOME_STOPPED = "not every service of card's may be stopped"
-SERVICE_GROUP = re.compile(r"/card-(service|svc)-[^/]+")          # the groups that card starts its services in (cardload.py), where it gives them their own
 OFF = "shut the machine down: once it is off, the drive is locked"
 OR_OFF = f"; if it says the same again, {OFF}"          # after a fault that may come back each time
 AGAIN = f"and close again, or {OFF}"                    # after a program that has to be ended: not everybody at the screen can
@@ -309,13 +308,18 @@ class _Closing:
             raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}")
 
     def _others_than_services(self):
-        """The programs that have anything of the drive open and are no service of card's: those are stopped later. None where a service is loaded that has no group of its own, as nobody can tell it from others then."""
+        """The programs that have anything of the drive open and are no service of card's: those are stopped later. None where a service is loaded that has no group of its own, as nobody can tell it from others then: that is said."""
+        if not self.card or not cleanroomservices.none_of_cards(self.others()):
+            return []
         try:
-            apart = self.card and self._ask(cardapart.services_apart)
+            loaded = self._ask(cardapart.loaded_services)
         except cardapart.CardUnusable as failed:
             self._without_card(failed)
             return []
-        return [holder for holder in self.others() if not SERVICE_GROUP.search(holder[3])] if apart else []
+        mixed = sorted(set(loaded) - cleanroomservices.with_groups())
+        if mixed:
+            self.say(cleanroomservices.cannot_be_told(mixed))
+        return [] if mixed else cleanroomservices.none_of_cards(self.others())          # looked at again: card may have taken its time
 
     def _mark(self):
         """Mark that the drive is being closed; that it could not be marked keeps no drive open."""

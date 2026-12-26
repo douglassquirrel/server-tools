@@ -101,9 +101,9 @@ def call_stop_off(card):
     return None if found is None else _in_order(found, int, str, str)
 
 
-def services_apart(card):
-    """Whether the services that card has loaded can be told from other programs, by groups of their own (card-service-NAME, card-svc-NAME); also where none is loaded. It may have to ask each for its health."""
-    return _the(bool, _ask_there(_queue(card), "services apart", within=SERVICES_WITHIN))
+def loaded_services(card):
+    """The names of the services that card has loaded. It may have to ask each for its health."""
+    return [_clean(_the(str, name)) for name in _the(list, _ask_there(_queue(card), "loaded", within=SERVICES_WITHIN))]
 
 
 def ask_stop(card, number):
