@@ -102,8 +102,8 @@ def call_stop_off(card):
 
 
 def services_apart(card):
-    """Whether card starts its services in groups of their own (card-service-NAME, card-svc-NAME), by which they can be told from other programs."""
-    return _the(bool, _ask(card, "services apart"))
+    """Whether the services that card has loaded can be told from other programs, by groups of their own (card-service-NAME, card-svc-NAME); also where none is loaded. It may have to ask each for its health."""
+    return _the(bool, _ask_there(_queue(card), "services apart", within=SERVICES_WITHIN))
 
 
 def ask_stop(card, number):

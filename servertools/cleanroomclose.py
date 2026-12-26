@@ -309,7 +309,7 @@ class _Closing:
             raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}")
 
     def _others_than_services(self):
-        """The programs that have anything of the drive open and are no service of card's: those are stopped later. None where card starts its services in no group of their own, as nobody can tell them from others then."""
+        """The programs that have anything of the drive open and are no service of card's: those are stopped later. None where a service is loaded that has no group of its own, as nobody can tell it from others then."""
         try:
             apart = self.card and self._ask(cardapart.services_apart)
         except cardapart.CardUnusable as failed:
@@ -345,7 +345,8 @@ class _Closing:
         """Leave the drive open, with work able to go on; what is to be said last of a planned stop of the machine, "" if there is nothing. It raises nothing: that the drive is open must still be said."""
         of_the_stop = self._stop_that_may_come()
         steps = [self.let_card_go, lambda: at(CLOSING).unlink(missing_ok=True)]
-        if of_the_stop:
+        may_still_come = self.called_off is None or self.called_off[2]
+        if of_the_stop and may_still_come:
             steps.append(lambda: self.say(of_the_stop))          # the first of them, as the last is done first: without the mark and the reservation the stop may come there and then
         left = cleanroomsteps.undo(steps)
         if left:

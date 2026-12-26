@@ -114,7 +114,7 @@ def test_a_drive_that_stays_open_after_the_stop_was_called_off_says_so_in_the_la
     may_stop(private)
     with_state(private, stop_after=plan())
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
-    lines, err = close(capfd, left=3)
+    lines, err = close(capfd, "--stop-now", left=3)
     assert CALLED_OFF in lines and err == f"cleanroom: c07 stays open: in use by less (812): {PLACE}/letter.txt: {AGAIN}. {WAS_OFF}\n"
 
 
@@ -125,7 +125,7 @@ def test_and_one_that_could_not_be_called_off(private, capfd, shutdown):  # noqa
     now["stop_after"]["shutdown_at"] = now["stop_after"]["given"]
     private.write(STATE, json.dumps(now))
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
-    assert close(capfd, left=3)[1].endswith(f": {AGAIN}. {MAY_COME}\n")
+    assert close(capfd, "--stop-now", left=3)[1].endswith(f": {AGAIN}. {MAY_COME}\n")
 
 
 def test_where_card_gives_no_answer_the_last_line_says_that_a_stop_may_come(private, capfd, monkeypatch):  # noqa: F811
@@ -244,7 +244,6 @@ def no_scope(talk, health="true", more=""):
     talk.write("data/work/card-queue/card.conf", f"OWNER=ana\nSERVICES={talk.root / 'data/work/services'}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_without_groups_of_their_own_a_service_that_is_not_loaded_hinders_no_look(talk, capfd, steps):
     """Seen on a real machine: card.conf had no SCOPE, no service was loaded, and the film's program ended itself all the same."""
     no_scope(talk, health="false")
@@ -267,10 +266,9 @@ def test_so_does_one_on_cards_record_whose_file_is_gone(talk, capfd, steps):
     assert "marked" in steps
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_was_called_off_is_not_said_a_third_time(private, capfd, shutdown):  # noqa: F811
     """Before the mark goes only a stop that may still come is said: there and then nobody may be left to read the last line."""
     may_stop(private)
     with_state(private, stop_after=plan())
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
-    assert WAS_OFF not in close(capfd, left=3)[0]
+    assert WAS_OFF not in close(capfd, "--stop-now", left=3)[0]

@@ -173,8 +173,14 @@ def _stop(folder, _tell, number):
 
 
 def _services_apart(folder, _tell):
-    """Whether card starts its services in groups of their own, by which they can be told from other programs."""
-    return bool(_queue(folder).conf.get("SCOPE"))
+    """Whether each service that is loaded can be told from other programs by its group: a sandboxed one always has one of its own, any other where card.conf has SCOPE; also where none is loaded."""
+    queue = _queue(folder)
+    if queue.conf.get("SCOPE"):
+        return True
+    usable, unusable, _wrong = get_services_list(queue)
+    loaded = looking(queue, time()).get("loaded", {})
+    mixed = [service for service in usable if "sandbox" not in service and cardload.is_loaded(service["name"], loaded, service)]
+    return not mixed and not loaded_and_faulty(loaded, usable, unusable)
 
 
 def _services(folder, tell):
