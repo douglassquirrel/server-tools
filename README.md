@@ -2532,6 +2532,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 26 December 2026, 17:21Z: **`leak-check search --since`, after gardener's reading:** it spares only the reading of old plain files on ext4, ten minutes before TIME; names, memory, swap files and other disks are read always; the last line is `search of what changed since TIME passed`. **For private material only on a machine without a swap file, with TIME taken on that machine** (gardener, on 60c231f); turn no swap off before the search. `leak-check watch` names the rings of a command that fails too.
 - 26 December 2026, 16:36Z: **`card`: a short job for the service that is loaded goes before a short job that would stop it** (model-bench-tools' Request 60), for three jobs or five minutes at most for the one passed over; `card status` and its `--json` (`passed_over`) say it. Not on any server yet.
 The notes of 6 to 25 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 - 26 December 2026, 16:15Z: **new: `leak-check search --since TIME`** (model-manager-tools' wish): looks into what changed since then alone, by its ctime, and always says what it left out. Not where private material is searched for until gardener has read it. docs/leak-check.md says how.
