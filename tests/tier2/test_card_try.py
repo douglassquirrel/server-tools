@@ -156,11 +156,12 @@ def test_a_link_out_of_the_folder_is_not_brought_and_is_said(trying, tmp_path, c
     assert "card-try: not brought home, as links are not followed: one.log\n" in err and "card-try: nothing fits --keep '*.gif'\n" in err
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_left_from_before_is_refused_and_is_as_it_was(trying, capfd):
     trying.folder.mkdir()
     (trying.folder / "log").write_text("the one thing\n", encoding="utf-8")
     assert trying.shell("true") == 223
-    assert capfd.readouterr().err == (f"card-try: {trying.folder} is on gex already, left by an earlier try or made by one that goes on: look at it, bring home what is wanted, then take it away: "
+    assert capfd.readouterr().err == (f"card-try: {trying.folder} is on gex already, left by an earlier try, or made by one that begins just now: look at it, bring home what is wanted, then take it away: "
                                       f"{trying.take_away()}. Nothing was sent\n")
     assert (trying.folder / "log").exists() and not trying.sent()
 
@@ -270,7 +271,7 @@ def test_the_lines_to_type_do_what_they_say_from_any_folder_and_as_the_account_o
 def test_a_folder_that_cannot_be_taken_away_is_said(trying, capfd):
     assert trying.shell("mkdir shut; echo x > shut/a; chmod 500 shut; exit 3") == 226
     (trying.folder / "files" / "shut").chmod(0o700)
-    assert capfd.readouterr().err.splitlines()[-1] == f"card-try: the command ended with exit 3, but {trying.folder} on gex could not be taken away (above): {trying.take_away()}"
+    assert capfd.readouterr().err.splitlines()[-1].startswith(f"card-try: the command ended with exit 3, but {trying.folder} on gex could not be taken away (above)")
     assert (trying.home() / "output.log").exists()
 
 

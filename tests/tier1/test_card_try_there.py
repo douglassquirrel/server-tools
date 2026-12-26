@@ -129,12 +129,12 @@ def test_without_a_job_an_end_not_written_is_going_on_or_gone(capsys, folder):
     assert not (folder / "home").exists()
 
 
-def card(tmp_path, status, output="card: job 7 starts\nsaid\n"):
-    """A card that answers so."""
+def card(tmp_path, status, output="card: job 7 starts\nsaid\n", stops=0):
+    """A card that answers so; it notes what it is asked to stop."""
     (tmp_path / "status.json").write_text(json.dumps({"running": None, "waiting": [], "ended": [], **status}), encoding="utf-8")
     (tmp_path / "output").write_text(output, encoding="utf-8")
     program = tmp_path / "card"
-    program.write_text(f'#!/bin/sh\ncase $1 in status) cat "{tmp_path}/status.json" ;; log) cat "{tmp_path}/output"; echo "of $2" >&2 ;; esac\n', encoding="utf-8")
+    program.write_text(f'#!/bin/sh\ncase $1 in status) cat "{tmp_path}/status.json" ;; log) cat "{tmp_path}/output"; echo "of $2" >&2 ;; stop) echo "$*" > "{tmp_path}/stopped"; echo said; exit {stops} ;; esac\n', encoding="utf-8")
     program.chmod(0o755)
     return [str(program)]
 
@@ -156,10 +156,46 @@ def test_a_job_that_has_not_ended_goes_on_and_nothing_is_gathered(capsys, folder
     assert not (folder / "home").exists()
 
 
-def test_a_job_whose_number_was_lost_is_found_by_whose_and_what_it_is(capsys, folder, tmp_path):
+def stopped(capsys, folder, words, number=None):
+    return ask(capsys, "stop", card=words, folder=str(folder), number=number, **OURS)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_whose_number_was_lost_is_found_by_whose_and_what_it_is_and_stopped(capsys, folder, tmp_path):
     words = card(tmp_path, {"waiting": [{**JOB, "id": 9, "name": "another"}, {**JOB, "id": 8}], "ended": [{**JOB, "how": "ended", "exit": 0, "ended": 1001}]})
-    assert ask(capsys, "find", card=words, **OURS) == 8
-    assert ask(capsys, "find", card=card(tmp_path, {}), **OURS) is None
+    assert stopped(capsys, folder, words) == {"number": 8, "why": None}
+    assert (tmp_path / "stopped").read_text(encoding="utf-8") == "stop 8 --who film\n"
+    assert stopped(capsys, folder, card(tmp_path, {})) == {"number": None, "why": None}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_with_our_number_that_is_not_ours_is_not_stopped(capsys, folder, tmp_path):
+    assert stopped(capsys, folder, card(tmp_path, {"running": {**JOB, "command": ["./t", "of another"]}}), number=7) == {"number": 7, "why": None}
+    assert not (tmp_path / "stopped").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("code, why", [(0, None), (125, None), (120, "card stop ended with exit 120")])
+def test_a_stop_that_card_did_not_make_is_no_stop(capsys, folder, tmp_path, code, why):
+    """125: it had ended just before."""
+    assert stopped(capsys, folder, card(tmp_path, {"running": JOB}, stops=code), number=7) == {"number": 7, "why": why}
+    assert stopped(capsys, folder, ["false"], number=7) == {"number": 7, "why": "card does not say what runs"}
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_goes_on_in_a_folder_that_is_there_is_seen_by_the_look(capsys, folder, tmp_path):
+    def busy(status):
+        return look(capsys, tmp_path, folder=str(folder), queue=card(tmp_path, status) if status is not None else ["false"])["busy"]
+    ours = {**JOB, "who": "lab", "command": ["sh", f"{folder}/begin", "./t"]}
+    assert busy({}) is None and busy({"running": JOB, "ended": [ours]}) is None and busy(None) == "not known"
+    assert busy({"waiting": [ours]}) == {"job": 7, "who": "lab"} and busy({"running": JOB, "running_beside": [ours]}) == {"job": 7, "who": "lab"}
+    (folder / "runner").write_text(f"{os.getpid()}\n", encoding="utf-8")
+    assert busy({}) == "runner"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_command_without_the_card_that_never_began_is_no_job(capsys, folder):
+    assert gather(capsys, folder)["how"] == "no job"
 
 
 def test_a_job_that_card_never_took_is_no_job(capsys, folder, tmp_path):

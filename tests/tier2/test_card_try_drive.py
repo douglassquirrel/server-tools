@@ -1,6 +1,7 @@
 """Tier 2: `card-try` and a private drive (gardener's reading of 5138ef8, 26 December 2026, mends 1 to 3; PLAN.md, Settled 305). While one is open, card's folder on the server is the drive's own, with jobs and numbers of its own: so whatever is asked
 there asks for cleanroom's marks first, each time anew, and beside one nothing is sent, begun, read or taken away. The drive is invented: a mark in a folder of the test's own."""
 import re
+import shlex
 
 import pytest
 from test_card_try import Clock, lose, quick, trying  # noqa: F401
@@ -100,9 +101,11 @@ def test_a_drive_opened_while_the_files_came_home_keeps_the_folder(trying, mark,
     assert trying.folder.exists() and trying.brought() == ["output.log"]
 
 
-def test_the_job_carries_the_folder_so_that_no_other_job_is_taken_for_it(trying):  # noqa: F811
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_job_carries_the_folder_so_that_no_other_job_is_taken_for_it(trying, capfd):  # noqa: F811
     assert trying.shell("exit 3") == 3
-    assert trying.state()["ended"][-1]["command"][-4:] == [str(trying.folder / "files"), "sh", "-c", "exit 3"]
+    assert trying.state()["ended"][-1]["command"] == ["sh", str(trying.folder / "begin"), "sh", "-c", "exit 3"]
+    assert f"starts: sh {shlex.quote(str(trying.folder / 'begin'))} sh -c 'exit 3'\n" in capfd.readouterr().err          # one line, for a person to read
 
 
 def test_the_end_of_another_commits_try_with_the_same_command_is_not_this_ones(trying, capfd):  # noqa: F811
