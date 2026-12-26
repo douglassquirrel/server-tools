@@ -2,6 +2,7 @@
 there asks for cleanroom's marks first, each time anew, and beside one nothing is sent, begun, read or taken away. The drive is invented: a mark in a folder of the test's own."""
 import re
 import shlex
+import subprocess
 
 import pytest
 from test_card_try import Clock, lose, quick, trying  # noqa: F401
@@ -210,3 +211,17 @@ def test_beside_a_drive_the_line_that_ends_the_command_comes_first_as_it_may_go_
     said = capfd.readouterr().err.splitlines()[-1]
     first = "To end it: " if words else f"To stop it: {trying.line('server-card', 'stop', '100', '--who', 'film')} Once it has ended, bring it home: "
     assert "The command was not ended from here. " in said and first in said and said.endswith(f", then take it away: {trying.take_away()}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_question_goes_on_where_the_account_may_not_enter_the_logins_folder(tmp_path):
+    """sudo leaves the account where the login begins, which may be closed to it: seen on a real server, 26 December 2026."""
+    from servertools import cardtry
+    shut = tmp_path / "home of the login"
+    shut.mkdir()
+    asked = ["sh", "-c", cardtry.ASK_FIRST, "sh", ".", str(tmp_path / "none" / "open"), "--", "echo", "went on"]
+    try:
+        done = subprocess.run(["sh", "-c", 'cd "$1" && chmod 0 . && shift && exec "$@"', "sh", str(shut), *asked], capture_output=True, text=True, check=False)
+    finally:
+        shut.chmod(0o755)
+    assert (done.returncode, done.stdout) == (0, "went on\n")
