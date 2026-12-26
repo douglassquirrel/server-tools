@@ -1,6 +1,7 @@
 """Tier 2: server-copy says how far a copy has got, on stderr, at most once a second (PLAN.md, "server-copy,
 temporary", progress). The clock is given to main; the stand-in ssh runs the server's side here, with the real tar.
 """
+import pytest  # noqa: I001  (commit-green: for the marks)
 import re
 
 from servertools import servercopy
@@ -73,6 +74,7 @@ def test_nothing_is_said_within_the_first_second(site, capfd, tmp_path):
     assert capfd.readouterr().err == ""
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unpacking_tar_that_ends_early_is_reported_as_before_with_no_traceback(site, capfd, tmp_path):
     clip = tmp_path / "clip.mov"
     clip.write_bytes(b"c" * 2_000_000)
@@ -80,5 +82,5 @@ def test_an_unpacking_tar_that_ends_early_is_reported_as_before_with_no_tracebac
     not_a_folder.write_text("in the way\n", encoding="utf-8")
     assert server_copy(SteppingClock(10.0), "put", clip, not_a_folder) == 156
     err = capfd.readouterr().err
-    assert f"server-copy: the copy of {clip} failed (tar on gex: exit 1)" in err
+    assert err.endswith(f"server-copy: {not_a_folder} cannot be made: File exists; nothing was unpacked\nserver-copy: gex refused {clip}, as said above: nothing of it was copied\n")
     assert "Traceback" not in err

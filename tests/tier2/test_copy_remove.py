@@ -3,7 +3,11 @@
 `copyremove.remove(settings, server, who, paths, dry_run)` checks every path, then removes them in one ssh call, or
 raises copybase.Refused. The stand-in ssh runs the server's side here, with the real python3, on a folder of the
 test's own standing in for the server's disk (its name has an apostrophe in it)."""
+import json
 import os
+import shlex
+import socket
+import subprocess
 import sys
 
 import pytest
@@ -201,3 +205,43 @@ def test_a_who_that_is_not_a_projects_name_is_refused_before_connecting(site, di
         "or digit; nothing was removed\n")
     assert site.ssh_calls() == []
     assert (jobs / "J1").exists()
+
+
+# ---- gardener's reading of 8859d83 (26 December 2026): what rm sends, and what is neither a file nor a folder ----
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_program_that_is_sent_looks_for_a_module_in_the_folder_it_stands_in(site, disk):
+    """rm stands in an account's folder, as root where the login is root: a traceback.py that lies there would be run (M2). -I leaves that folder out."""
+    jobs, _clips, _other = disk
+    assert rm(site, "film", jobs / "J1") == 0
+    assert servercopy.main(["ls", str(jobs)]) == 0
+    assert [shlex.split(call[-1])[:3] for call in site.ssh_calls()] == [["python3", "-I", "-c"]] * 2
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("what", ["a pipe", "a socket"])
+def test_a_pipe_or_a_socket_is_removed_and_named_as_what_it_is(site, disk, capfd, monkeypatch, what):
+    """It said "removed ... (a file: 0 bytes)" of both, and left them there (M7)."""
+    jobs, _clips, _other = disk
+    monkeypatch.chdir(jobs)          # a socket's whole path may be too long
+    if what == "a pipe":
+        os.mkfifo("odd")
+    else:
+        with socket.socket(socket.AF_UNIX) as made:
+            made.bind("odd")
+    assert rm(site, "film", jobs / "odd") == 0
+    assert not os.path.lexists(jobs / "odd")
+    assert capfd.readouterr().out == f"server-copy: removed {jobs / 'odd'} on gex ({what})\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("answer, code, said", [
+    ({"error": "shared", "why": "/w may be written in by a group"}, 158, "/w may be written in by a group; nothing was removed"),
+    ({"error": "remove_failed", "path": "/w/film/J 1", "strerror": "Permission denied", "removed_before": [], "remaining": ["/w/film/J 1"], "as": "ana"}, 159,
+     "removing /w/film/J 1 on gex failed (Permission denied; it works as ana there, who could change the way to film's folder, and removes only what ana may: sudo chown -R ana: '/w/film/J 1' there, then again); removed before it: nothing; not removed: /w/film/J 1"),
+])
+def test_what_the_server_answers_about_another_account_is_said_with_the_way_on(site, disk, capfd, monkeypatch, answer, code, said):
+    jobs, _clips, _other = disk
+    monkeypatch.setattr(copyremove, "_run_ssh", lambda *_args: subprocess.CompletedProcess([], 0, json.dumps(answer) + "\n"))
+    assert rm(site, "film", jobs / "J1") == code
+    assert capfd.readouterr().err == f"server-copy: {said}\n"
