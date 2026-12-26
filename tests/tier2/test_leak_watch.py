@@ -94,9 +94,10 @@ def test_the_command_has_its_own_output_and_its_words_are_passed_as_they_are(wat
     assert said(capfd)[0][:5] == ["it's $HOME \"q\"", "é", "-o", "--", "leak-check: watch passed: the command wrote no file"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_that_fails_is_said_and_the_watch_is_not_complete(watched, capfd):
     assert watch("sh", "-c", "exit 7") == 3
-    assert said(capfd)[0] == ["leak-check: watch NOT complete: the command ended with 7, so it may not have done all its work; it wrote no file elsewhere"]
+    assert said(capfd)[0] == ["leak-check: watch NOT complete: the command ended with 7, so it may not have done all its work; strace saw it write no file elsewhere"]
 
 
 def test_a_command_that_fails_and_wrote_elsewhere_is_1(watched, capfd):
@@ -277,3 +278,21 @@ def test_so_are_they_where_it_wrote_elsewhere(watched, capfd):
     watched.trace("/tmp/x", more=TWO_KINDS)
     assert watch() == 1
     assert said(capfd)[0][1] == f"leak-check: to note: the command {URING}: {RINGS}"
+
+
+# gardener's reading of ef28ea7, its 6: a command that fails after it set up a ring
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_command_that_fails_after_setting_up_a_ring_has_the_ring_named(watched, capfd):
+    watched.trace("/mnt/client/c07/a", more="9 io_uring_setup(8, {flags=0, sq_entries=8}) = 5<anon_inode:[io_uring]>\n")
+    assert watch("sh", "-c", "exit 7") == 3
+    assert said(capfd)[0] == [f"leak-check: to note: the command {URING}: a ring of 8 entries, no flags",
+                              "leak-check: watch NOT complete: the command ended with 7, so it may not have done all its work; strace saw it write no file elsewhere"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_command_that_fails_after_a_path_not_known_does_not_say_that_it_wrote_nothing_elsewhere(watched, capfd):
+    watched.trace(more='9 fchdir(5) = 0\n9 mkdir("clips", 0777) = 0\n')
+    assert watch("sh", "-c", "exit 7") == 3
+    assert said(capfd)[0] == ["leak-check: NOT KNOWN: clips: written in a folder that is not known",
+                              "leak-check: watch NOT complete: the command ended with 7, so it may not have done all its work; 1 path may lie anywhere on this machine"]

@@ -368,26 +368,99 @@ SINCE = "2026-01-01T00:00:00Z"
 LONG_AGO = 1_700_000_000           # 2023: before SINCE
 
 
-def older(monkeypatch, *marks):
-    """Paths with one of these marks in them changed long ago, by their ctime; all others now."""
+def older(monkeypatch, *marks, at=LONG_AGO):
+    """Paths with one of these marks in them changed at `at`, by their ctime; all others now."""
     real = os.lstat
 
     def lstat(path, **more):
         found = real(path, **more)
-        return os.stat_result((*found[:9], LONG_AGO)) if any(mark in str(path) for mark in marks) else found
+        return os.stat_result((*found[:9], at)) if any(mark in str(path) for mark in marks) else found
     monkeypatch.setattr(os, "lstat", lstat)
 
 
+MARGIN_START = "2025-12-31T23:50:00Z"          # ten minutes before SINCE
+LEFT_OUT_ONE = (f"to note: not read, as asked: 1 file on ext4 whose ctime is before {MARGIN_START} (ten minutes before {SINCE}, for a clock that is behind), 0.0 GiB: "
+                "this search says nothing of what is in it; every name, and all on other kinds of disk and in memory, was looked at")
+SELF_SINCE = f"{SELF_WELL}, in files made just now: this does not prove the choice by time"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_leaves_out_what_changed_before_and_says_what_it_left_out(machine, capfd, monkeypatch):
     machine.write("data/work/old/a", WORD)
     machine.write("data/work/new/b", "nothing")
     older(monkeypatch, "/data/work/old")
     assert search("--since", SINCE) == 0
     said = lines(capfd)
-    assert said[:3] == [f"looking in {PLACES}",
-                        f"to note: not looked into, as asked: 2 paths that changed before {SINCE} by their ctime, 1 of them a file of 0.0 GiB: this search says nothing of them",
-                        SELF_WELL]
-    assert said[3].startswith(f"search passed for what changed since {SINCE}: the word is nowhere in the ") and len(said) == 4
+    assert said[:3] == [f"looking in {PLACES}", LEFT_OUT_ONE, SELF_SINCE]
+    assert said[3].startswith(f"search of what changed since {SINCE} passed: the word is nowhere in the ") and len(said) == 4
+
+
+# gardener's reading of ef28ea7: what --since must never leave out
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_still_looks_at_the_name_of_what_is_older(machine, capfd, monkeypatch):
+    machine.write(f"data/work/old/{WORD}.txt", "nothing")
+    older(monkeypatch, "/data/work/old")
+    assert search("--since", SINCE) == 1
+    assert "NOT OK: word 1: /data/work/old/[word 1].txt, in its name" in lines(capfd)
+
+
+@pytest.mark.parametrize("path", ["dev/shm/segment", "tmp/old"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_reads_all_that_is_in_memory(machine, capfd, monkeypatch, path):
+    machine.write(path, WORD)                            # a map written through after TIME keeps the ctime of its first write
+    older(monkeypatch, path)
+    assert search("--since", SINCE) == 1
+    assert f"NOT OK: word 1: /{path}" in lines(capfd)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_reads_a_swap_file_whole(machine, capfd, monkeypatch):
+    machine.write("proc/swaps", "Filename Type Size Used Priority\n/swap.img file 100 5 -3\n")
+    machine.write("swap.img", WORD)                     # the kernel writes into it and leaves its ctime
+    older(monkeypatch, "swap.img")
+    assert search("--since", SINCE) == 1
+    assert "NOT OK: word 1: /swap.img" in lines(capfd)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_reads_a_disk_that_keeps_no_ctime(machine, capfd, monkeypatch):
+    machine.mounts(ROOT + OTHERS + "61 49 8:15 / /boot/efi rw,relatime shared:91 - vfat /dev/vda15 rw\n")
+    machine.write("boot/efi/grub.cfg", WORD)            # FAT shows its modification time in the place of a ctime: cp -p keeps it old
+    older(monkeypatch, "boot/efi/grub.cfg")
+    assert search("--since", SINCE) == 1
+    assert "NOT OK: word 1: /boot/efi/grub.cfg" in lines(capfd)
+
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@pytest.mark.parametrize("before, found", [pytest.param(1, 1, marks=WAITING), pytest.param(599.5, 1, marks=WAITING), pytest.param(600, 1, marks=WAITING), (600.5, 0)])
+def test_since_leaves_ten_minutes_for_a_clock_that_is_behind(machine, capfd, monkeypatch, before, found):
+    machine.write("data/work/near", WORD)
+    older(monkeypatch, "data/work/near", at=1_767_225_600 - before)          # SINCE, less so many seconds
+    assert search("--since", SINCE) == found
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_without_seconds_is_taken(machine, capfd, monkeypatch):
+    machine.write("data/work/old/a", WORD)
+    older(monkeypatch, "/data/work/old")
+    assert search("--since", "2026-01-01T00:00Z") == 0
+    assert LEFT_OUT_ONE in lines(capfd)
+
+
+def test_since_with_a_file_that_cannot_be_looked_at_is_not_complete(machine, capfd, monkeypatch):
+    machine.write("data/work/locked", "nothing")
+    real = os.lstat
+
+    def lstat(path, **more):
+        if str(path).endswith("/data/work/locked"):
+            raise PermissionError(13, "Permission denied")
+        return real(path, **more)
+    monkeypatch.setattr(os, "lstat", lstat)
+    assert search("--since", SINCE) == 3
+    assert "NOT OK: /data/work/locked cannot be read: Permission denied" in lines(capfd)
 
 
 def test_since_finds_the_word_in_what_changed_after(machine, capfd, monkeypatch):
@@ -412,9 +485,12 @@ def test_without_since_nothing_is_left_out_for_its_age(machine, capfd, monkeypat
     assert "NOT OK: word 1: /data/work/old/a" in lines(capfd)
 
 
-def test_since_later_than_now_is_refused(machine, capfd):
-    assert search("--since", "2099-01-01T00:00:00Z") == 4
-    assert capfd.readouterr() == ("", "leak-check: --since: 2099-01-01T00:00:00Z is later than now; nothing was looked at\n")
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_later_than_this_machines_time_is_refused_with_that_time(machine, capfd, monkeypatch):
+    monkeypatch.setattr(leakcheck.time, "time", lambda: 1_767_225_570.0)        # 30 seconds before SINCE, by this machine's clock
+    assert search("--since", SINCE) == 4
+    assert capfd.readouterr() == ("", (f"leak-check: --since: {SINCE} is later than this machine's own time, 2025-12-31T23:59:30Z: take TIME on this machine, "
+                                       "with date -u +%Y-%m-%dT%H:%M:%SZ, before the word is made up; nothing was looked at\n"))
 
 
 @pytest.mark.parametrize("when", ["yesterday", "2026-01-01 00:00", "2026-01-01T00:00:00", "2026-13-01T00:00:00Z"])
