@@ -383,3 +383,42 @@ def test_open_refuses_it_and_puts_all_back(ready, capfd):  # noqa: F811
     assert cleanroom("open", "c07") == 3
     err = capfd.readouterr().err
     assert err.startswith("cleanroom: card has broken loaded, and cannot stop it: its service file cannot be used (") and "c07 is locked, and all is as it was" in err
+
+
+def changes(private, *steps):
+    """What happens at each of close's waits, in turn; then the program has ended."""
+    left = list(steps)
+
+    def sleep(_seconds):
+        (left.pop(0) if left else lambda: (private.root / "proc/812/fd/3").unlink(missing_ok=True))()
+    return sleep
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_when_done_says_a_program_once_though_it_opens_one_file_after_another(private, capfd, monkeypatch):
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+
+    def next_file():
+        link = private.root / "proc/812/fd/3"
+        link.unlink()
+        link.symlink_to(f"{PLACE}/letter-2.txt")
+    from servertools import cleanroomclose
+    monkeypatch.setattr(cleanroomclose, "sleep", changes(private, next_file))
+    lines, _ = close(capfd, "--when-done")
+    assert lines == [f"waiting for less (812): {PLACE}/letter.txt to end; Ctrl-C leaves the drive open", *CLOSED]
+
+
+def test_when_done_says_a_program_that_comes_while_it_waits(private, capfd, monkeypatch):
+    private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
+
+    def another():
+        (private.root / "proc/812/fd/3").unlink()
+        private.program(813, "vi", f"{PLACE}/notes.txt", "0100001")
+
+    def ends():
+        (private.root / "proc/813/fd/3").unlink()
+    from servertools import cleanroomclose
+    monkeypatch.setattr(cleanroomclose, "sleep", changes(private, another, ends))
+    lines, _ = close(capfd, "--when-done")
+    assert lines == [f"waiting for less (812): {PLACE}/letter.txt to end; Ctrl-C leaves the drive open",
+                     f"waiting for vi (813): {PLACE}/notes.txt to end; Ctrl-C leaves the drive open", *CLOSED]
