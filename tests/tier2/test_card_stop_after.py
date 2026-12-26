@@ -399,7 +399,6 @@ def closing(tmp_path, monkeypatch):
     return mark
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_planned_stop_does_not_come_while_a_private_drive_is_being_closed(clock, folder, shutdown, stand_in_process, looker, closing, monkeypatch):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
@@ -416,7 +415,6 @@ def test_a_planned_stop_does_not_come_while_a_private_drive_is_being_closed(cloc
     assert calls(shutdown) == ["stop shutdown -h +10"] and START + 600 <= read_state(folder)["stop_after"]["shutdown_at"] <= START + 720
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_that_cannot_be_looked_at_counts_as_there(clock, folder, shutdown, stand_in_process, looker, closing):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
@@ -428,7 +426,6 @@ def test_a_mark_that_cannot_be_looked_at_counts_as_there(clock, folder, shutdown
         closing.parent.chmod(0o700)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_and_stop_after_name_the_closing_that_the_stop_waits_for(clock, folder, shutdown, stand_in_process, looker, closing, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)

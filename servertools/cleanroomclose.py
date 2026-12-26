@@ -10,12 +10,11 @@ from servertools import (
     leakcheck,
 )
 from servertools.cardbase import format_name_list
-from servertools.cardstate import label
+from servertools.cardstate import CLOSING, label
 from servertools.cleanroomchecks import OPENED, at
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import hear_stops, ignore_stops, stopping_once
 
-CLOSING = f"{cleanroomsteps.MARKS}/closing"     # programs that know of cleanroom start nothing new while it is there
 MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
 LISTED = 20                                     # files of the machine's that are named when the session changed them
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
@@ -24,6 +23,7 @@ CARD_IN_ALL = 600                               # seconds that card's answers ma
 QUICK = 5                                       # seconds within which the look at its jobs, made each second while one runs, is no time that card takes
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 SOME_STOPPED = "not every service of card's may be stopped"
+STOP_NOT_KNOWN = "whether a stop of the machine is planned is not known: card status, or shutdown --show, says it"
 OFF = "shut the machine down: once it is off, the drive is locked"
 OR_OFF = f"; if it says the same again, {OFF}"          # after a fault that may come back each time
 AGAIN = f"and close again, or {OFF}"                    # after a program that has to be ended: not everybody at the screen can
@@ -77,7 +77,7 @@ class _Closing:
         self.card_time = CARD_IN_ALL
         self.held_card, self.services, self.stopping = None, [], []   # held_card: how sure it is that the card is reserved, in words; None: it is not. stopping: the service whose STOP had begun
         self.notes_failed, self.passed = False, set()                # passed: the numbers of jobs that wait, and that card cannot take off its queue
-        self.stop_stands = False                                     # a planned stop of the machine that could not be called off for want of room for card's notes
+        self.stop_stands = self.stop_not_known = False               # a planned stop of the machine that could not be called off for want of room for card's notes; card was asked to call one off, and has not answered
         self.our_own_stopped = self.unwritten = False                # unwritten: not all that was written reached the drive
 
     def say(self, line):
@@ -192,7 +192,8 @@ class _Closing:
         except cardapart.CardUnusable as failed:         # where nothing is heard any more: it is not waited for longer than its time
             self.say(str(failed))
             held = "may still be"
-        self.say(f"the card {held} reserved on {self.code}, for 24 hours at most: card release frees it")
+        but = ", and lets the machine's planned stop come at once: card cancel-stop before it" if self.stop_stands else ""
+        self.say(f"the card {held} reserved on {self.code}, for 24 hours at most: card release frees it{but}")
 
     def drop_waiting(self):
         """Take the jobs that wait off the queue."""
@@ -216,24 +217,41 @@ class _Closing:
             self.say(f"{label(job)} is stopped" if self.card else f"whether {label(job)} has ended is not known")
 
     def call_stop_off(self):
-        """Call off a stop of the machine that was planned in this session (card stop-after): with no job left it comes as soon as the card is released, before the drive is unmounted and the leak check is made. A plan that could not be taken
-        away is held back by the reservation, which is kept then."""
-        if not self._card_answers():
+        """Call off a stop of the machine that was planned in this session (card stop-after): with no job left it comes as soon as the closing is over, and if the drive stays open then, with the drive open. A plan that could not be taken away is
+        held back by our mark (cardstate.drive_is_closing), and by the reservation, which is kept then."""
+        if not self.card and not self.card_unasked:
             return
+        self.stop_not_known = True           # before it is asked: card may have taken the plan away when nobody has said so
+        planned = None
         try:
-            planned = self._ask(cardapart.call_stop_off)
+            if self._card_answers():
+                planned = self._ask(cardapart.call_stop_off)
         except cardapart.Unwritten as error:
             self.stop_stands = True
             self._not_written(error)
-            return
+            self._name_the_stop(error)
         except cardapart.CardUnusable as failed:
             self._without_card(failed)
-            return
+        if not self.card:
+            self.say(STOP_NOT_KNOWN)
+        self.stop_not_known = False
         if planned:
             number, who, why = planned
             how = (f"could not be called off, so the machine may go off in the midst of the closing: {why}" if why else
                    "is called off, as it would have come in the midst of the closing: stop the machine yourself once the drive is unplugged, if it is wanted still")
             self.say(f"the machine's stop that was planned after job {number} ({who}) {how}")
+
+    def _name_the_stop(self, error):
+        """Say which stop stands, as card could not write that it is called off. A plan may be there or not, for all that a full drive tells: so it is asked for."""
+        try:
+            planned = self._ask(cardapart.planned_stop)
+        except cardapart.CardUnusable as failed:
+            self._without_card(failed)
+            return
+        if planned:
+            number, who = planned
+            self.say(f"the machine's stop that is planned after job {number} ({who}) could not be called off, as card's notes cannot be written ({error}): it is held back until the closing is over. "
+                     "If the drive stays open, it may come at any moment from then on: make room, and type card cancel-stop. If the server was asked to stop already, call that off now, in another window: sudo shutdown -c")
 
     def stop_services(self):
         if self._card_answers():
@@ -254,13 +272,13 @@ class _Closing:
 
     def empty(self, way):
         """See that nothing runs on the drive, in the way asked for; a StaysOpen if something does."""
+        self._mark()
         if way == "plain":
             jobs = self.jobs()
             if jobs:
                 words = ", ".join(f"{label(job)} {'runs' if job['state'] == 'running' else 'waits'}" for job in jobs)
                 raise StaysOpen(f"{words}: let {'it' if len(jobs) == 1 else 'them'} end, or close with --when-done or --stop-now")
         else:
-            cleanroomsteps.write(CLOSING, f"{self.code}\n")
             self.hold_card()
             self.drop_waiting()
         if way == "stop now":
@@ -274,6 +292,13 @@ class _Closing:
         held = self.others()
         if held:
             raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}")
+
+    def _mark(self):
+        """Mark that the drive is being closed; that it could not be marked keeps no drive open."""
+        try:
+            cleanroomsteps.write(CLOSING, f"{self.code}\n")
+        except Failed as failed:
+            self.say(f"{failed}: programs that look for it may start something new, and a stop of the machine that is planned may come in the midst of the closing")
 
     def _wait(self, ask, words, way_on=""):
         """Wait until there is nothing left of what is asked for, saying what it is each time that changes, and the way on if it never ends; a _PulledOut if the drive goes meanwhile."""
@@ -297,6 +322,8 @@ class _Closing:
         left = cleanroomsteps.undo([self.let_card_go, lambda: at(CLOSING).unlink(missing_ok=True)])
         if left:
             self.say(f"not all could be put back: {'; '.join(left)}")
+        if self.stop_not_known:
+            self.say(STOP_NOT_KNOWN)
 
     # Closed
 

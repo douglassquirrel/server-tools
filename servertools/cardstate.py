@@ -311,6 +311,7 @@ class Folder:
 CANCELLED, LAPSED, RESTARTED, NOT_COME, FAILED = "cancelled", "lapsed", "restarted", "did not come", "failed: "      # how a planned server stop was over; FAILED with why after it
 COMES_WITHIN = 3600          # seconds after SHUTDOWN ran: a machine that is still up then was not stopped
 ASKED_WITHIN = 90            # seconds in which it is known how SHUTDOWN ended: more than cardstopcommand gives it
+CLOSING = "/run/miao/closing"  # cleanroom's mark while it closes a private drive: programs that know of it start nothing new, and a planned stop does not come
 
 
 def end_plan(state, now, how):
@@ -347,10 +348,22 @@ def settle_plan(state, now):
 
 
 def stop_is_due(state, now):
-    """Whether a planned stop has yet to be asked for and may come now: its job has ended, nothing runs or waits, there is no reservation, none waits to reserve, and no hold stands."""
+    """Whether a planned stop has yet to be asked for and may come now: its job has ended, nothing runs or waits, there is no reservation, none waits to reserve, no hold stands, and no private drive is being closed."""
     plan = state.get("stop_after")
     return bool(plan) and plan["shutdown_at"] is None and not being_asked(plan, now) and not (
-        state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now))
+        state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now) or drive_is_closing())
+
+
+def drive_is_closing():
+    """Whether cleanroom closes a private drive just now. A stop in its midst would leave the drive open and the leak check unmade, and nothing of card's own can hold it back on a drive that is full: the mark is root's, and in memory.
+    One that cannot be looked at counts as there."""
+    try:
+        os.lstat(CLOSING)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        pass
+    return True
 
 
 def _ask_for_the_stop(folder):

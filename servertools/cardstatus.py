@@ -12,6 +12,7 @@ from servertools.cardservices import services_part
 from servertools.cardstate import (
     active_reservation,
     describe,
+    drive_is_closing,
     end_of,
     ending_line,
     label,
@@ -107,7 +108,7 @@ def loaded_line(record):
 def _stop_line(state, holds, held):
     """The line about a planned server stop, or one that is over with nobody told; None if there is nothing to tell."""
     if state.get("stop_after"):
-        return plan_line(state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"]))
+        return plan_line(state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"], drive_is_closing()))
     return over_line(state["stop_over"]) if state.get("stop_over") else None
 
 

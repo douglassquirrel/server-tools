@@ -158,7 +158,6 @@ def test_a_stop_that_may_still_come_after_the_plan_is_gone_is_said(private, capf
     assert "could not be called off, so the machine may go off in the midst of the closing: the plan of the server stop after job 7 is cancelled, but the server may still stop" in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_the_plan_cannot_be_taken_away_the_card_stays_reserved(private, capfd, monkeypatch, shutdown):  # noqa: F811
     """On a full drive: the reservation is what keeps the stop back."""
     from servertools import cardapart
@@ -186,7 +185,6 @@ def test_a_card_that_gives_no_answer_to_it_keeps_no_drive_open(private, capfd, m
 
 # gardener's M1 and I3 of its reading of 76beb6e, 26 December 2026
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plain_close_is_marked_before_card_is_asked_too(private, capfd, monkeypatch):  # noqa: F811
     """card's planned stop does not come while the mark is there (test_card_stop_after.py)."""
     from servertools import cardapart
@@ -195,7 +193,6 @@ def test_a_plain_close_is_marked_before_card_is_asked_too(private, capfd, monkey
     assert close(capfd)[0] == CLOSED and seen == ["c07\n"] and not (private.root / "run/miao/closing").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_mark_is_where_card_looks_for_it():
     from servertools import cleanroomclose, cleanroomlock
     assert cardstate.CLOSING == cleanroomclose.CLOSING == f"{cleanroomlock.FOLDER}/closing"
@@ -206,7 +203,6 @@ def stands(number, why):
             "If the drive stays open, it may come at any moment from then on: make room, and type card cancel-stop. If the server was asked to stop already, call that off now, in another window: sudo shutdown -c")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", ["", "--when-done"])
 def test_on_a_drive_that_was_full_before_the_closing_the_planned_stop_is_named(private, capfd, shutdown, way):  # noqa: F811
     """No reservation can be noted there, and card's fault was said once already: no line named the stop, and it came in the midst of the closing."""
@@ -219,7 +215,6 @@ def test_on_a_drive_that_was_full_before_the_closing_the_planned_stop_is_named(p
     assert err == "" and lines.count(stands(7, "Is a directory")) == 1 and lines[-1] == CLOSED[-1] and "stop shutdown" not in shutdown()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, capfd, monkeypatch):  # noqa: F811
     from servertools import cardapart
 
@@ -232,13 +227,11 @@ def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, 
 NOT_KNOWN = "whether a stop of the machine is planned is not known: card status, or shutdown --show, says it"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_too_where_card_could_not_be_asked_before_that(private, capfd):  # noqa: F811
     private.write(STATE, "damaged")
     assert close(capfd, left=1)[0].count(NOT_KNOWN) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_where_it_is_stopped_by_hand_while_card_is_asked(private, capfd, monkeypatch):  # noqa: F811
     """card may have taken the plan away already."""
     from servertools import cardapart
@@ -250,7 +243,6 @@ def test_and_where_it_is_stopped_by_hand_while_card_is_asked(private, capfd, mon
     assert lines[-1] == NOT_KNOWN and "stopped by hand" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_that_cannot_be_written_is_said_and_keeps_no_drive_open(private, capfd, monkeypatch):  # noqa: F811
     from servertools import cleanroomsteps
     from servertools.serverreadonly import Failed
