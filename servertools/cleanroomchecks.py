@@ -16,6 +16,7 @@ from servertools import (
     serverreadonly,
     typed,
 )
+from servertools.cardbase import format_name_list
 from servertools.cardhold import going_on
 from servertools.serverplace import Place, last_line
 from servertools.serverreadonly import Failed
@@ -317,6 +318,19 @@ def _besides_its_jobs(card):
     return [*([held] if holds else []), *([planned] if stop else [])]
 
 
+def _no_scope(card):
+    """A note where a plain close could not tell the services that card starts from other programs (cleanroomservices.py). It is told now, as it can be mended: this card.conf is brought along at each opening. Where card cannot be asked, the look at its jobs says it."""
+    try:
+        names = cardapart.without_groups(card) if card else []
+    except Failed:
+        return []
+    one = len(names) == 1
+    words = (f"{format_name_list(names)} would run in no group of {'its' if one else 'their'} own, as card.conf has no SCOPE: "
+             f"a plain close cannot tell {'it' if one else 'them'} from other programs then, and may end a film and leave the drive open all the same: "
+             f"add the line SCOPE=user (SCOPE=yes where card runs as root) to {card}/card.conf") if names else ""
+    return [Check("the card's services", "", words, "to note")] if names else []
+
+
 def _read_proc(folder, name):
     try:
         return (folder / name).read_text(encoding="utf-8", errors="replace")
@@ -467,7 +481,7 @@ def _must_be_empty(folders):
 
 def look(code, settings, machine, network_may_be_open, none_started=False):
     """All that must be so before this drive is opened. none_started: open will start no program of server-boot's again."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), *_card(settings.card), _writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), *_card(settings.card), *_no_scope(settings.card), _writers(),
             *_must_be_empty(settings.empty), _must_not_run(settings.pages, NONE_STARTED if none_started else FIRST)]
 
 

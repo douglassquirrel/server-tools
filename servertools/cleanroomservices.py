@@ -40,11 +40,3 @@ def cannot_be_told(names):
     one = len(names) == 1
     return (f"programs that look for this closing may end their own work now, even if the drive stays open: what belongs to the card's service{'' if one else 's'} {format_name_list(names)} cannot be told from other programs, "
             f"as {'it runs' if one else 'they run'} in no group of {'its' if one else 'their'} own (card.conf has no SCOPE, or had none when {'it was' if one else 'they were'} loaded)")
-
-
-def no_scope(names, card):
-    """The same, told when a drive is opened: it can be mended then."""
-    one = len(names) == 1
-    return (f"to note: the card's service{'' if one else 's'} {format_name_list(names)} would run in no group of {'its' if one else 'their'} own, as {card}/card.conf has no SCOPE: "
-            f"a plain close cannot tell {'it' if one else 'them'} from other programs then, and may end a film and leave the drive open all the same: "
-            "add the line SCOPE=user (SCOPE=yes where card runs as root)")

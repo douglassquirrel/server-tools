@@ -202,7 +202,6 @@ def services(box, conf, more=""):  # noqa: F811
     box.write("data/work/card-queue/card.conf", f"OWNER=ana\n{conf}SERVICES={folder}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_look_before_an_opening_notes_that_card_conf_has_no_scope(box, capfd):  # noqa: F811
     services(box, "")
     left, lines = look(capfd)
@@ -216,7 +215,6 @@ def test_and_nothing_where_it_has_one_or_the_service_a_sandbox(box, capfd, conf,
     assert left == 0 and not any("SCOPE" in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_is_it_said_again_once_the_drive_is_open(ready, capfd):  # noqa: F811
     services(ready, "")
     assert not any("SCOPE" in line for line in opened(capfd)[0])
