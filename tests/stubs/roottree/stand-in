@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stand-in for id, stat, find and findmnt (each a link to this file, on PATH only in test_roots_tree.py): as if run by root. id -u says 0. stat says that a folder is root's, but for the one whose path ends with $TREE_ODD, of which it says $TREE_SAYS (USER GROUP RIGHTS), or fails if that is empty.
+# find, asked for what is not root's alone, names $TREE_FOUND if it is set, and fails if that is the word fails. findmnt gives the options of the disk, $TREE_OPTIONS (rw,relatime), and its place, $TREE_PLACE (/). Each call of find is noted in $TREE_LOG.
+name=${0##*/}
+for last in "$@"; do :; done
+case $name in
+  id) [ "$*" = -u ] && { echo 0; exit 0; }; exec /usr/bin/id "$@" ;;
+  find) [ -z "${TREE_LOG:-}" ] || echo "find $1" >> "$TREE_LOG"; [ "${TREE_FOUND:-}" != fails ] || exit 1; [ -z "${TREE_FOUND:-}" ] || echo "$TREE_FOUND" ;;
+  findmnt) case "$*" in *OPTIONS*) echo "${TREE_OPTIONS:-rw,relatime}" ;; *) echo "${TREE_PLACE:-/}" ;; esac ;;
+  stat) case $last in *"${TREE_ODD:-/no such folder}") [ -n "${TREE_SAYS:-}" ] || exit 1; echo "$TREE_SAYS" ;; *) echo "root root drwxr-xr-x" ;; esac ;;
+esac
