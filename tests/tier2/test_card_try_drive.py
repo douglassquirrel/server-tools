@@ -6,6 +6,7 @@ import shlex
 import pytest
 from test_card_try import Clock, lose, quick, trying  # noqa: F401
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOT_BEFORE = "before it is closed and gex has been restarted"
 WORDS = {"open": "a private drive is open on gex", "closing": "a private drive is being closed on gex", "backup": "a private drive is being backed up on gex", "opened": "a private drive was opened on gex since its last start"}
 
@@ -142,3 +143,76 @@ def test_a_program_that_is_not_there_is_no_end_of_the_command_with_the_card_eith
     err = capfd.readouterr().err
     assert f"card-try: could not start {command}: there is no such program, or it may not be run" in err
     assert err.splitlines()[-1] == "card-try: the command did not end by itself: could not start"
+
+
+# The step itself asks (gardener's reading of 0eef736, 26 December 2026, mend 1): the copy and the removal may wait long for the connection after the last question
+
+@WAITING
+def test_a_drive_opened_after_the_gathering_stops_the_bringing_home(trying, mark, monkeypatch, capfd):  # noqa: F811
+    after(monkeypatch, "end", mark)
+    assert trying.shell("exit 3") == 226
+    get = trying.line("server-copy", "get", str(trying.folder), str(trying.out))
+    assert capfd.readouterr().err.splitlines()[-1] == (f"card-try: the command ended with exit 3, but a private drive is open on gex: what it left is neither brought home nor taken away. It stays in {trying.folder} there. "
+                                                       f"Once the drive is closed and gex has been restarted, bring it home: {get}, then take it away: {trying.take_away()}")
+    assert trying.folder.exists() and list(trying.out.iterdir()) == []
+
+
+@WAITING
+def test_a_copy_that_was_cut_off_is_not_made_again_beside_a_drive(trying, mark, quick, monkeypatch, capfd):  # noqa: F811
+    """The Mac slept while the files came home, and a drive was opened before it woke."""
+    from servertools import copyagain
+
+    class Slept(Clock):
+        def sleep(self, seconds):
+            super().sleep(seconds)
+            mark()
+    monkeypatch.setattr(copyagain, "Clock", Slept())
+    lose(trying, monkeypatch, "tar -C", 1)
+    assert trying.shell("exit 3") == 226
+    assert "but a private drive is open on gex: what it left is neither brought home nor taken away. " in capfd.readouterr().err.splitlines()[-1]
+    assert trying.folder.exists() and list(trying.out.iterdir()) == []
+
+
+@WAITING
+def test_a_drive_opened_between_the_question_and_the_removal_keeps_the_folder(trying, mark, monkeypatch, capfd):  # noqa: F811
+    """Else it would go in the drive's own layer, be told as gone, and be there again after the restart."""
+    from servertools import cardtry
+    there = cardtry.Trial.there
+
+    def then_opened(self, what, **words):
+        answer = there(self, what, **words)
+        if what == "drive":
+            mark()
+        return answer
+    monkeypatch.setattr(cardtry.Trial, "there", then_opened)
+    assert trying.shell("exit 3") == 226
+    said = capfd.readouterr().err
+    assert said.splitlines()[-1] == f"card-try: the command ended with exit 3, but a private drive is open on gex: {trying.folder} there is not taken away {NOT_BEFORE}. Then: {trying.take_away()}"
+    assert (trying.folder / "files" / "card").exists() and "is taken away" not in said
+
+
+@WAITING
+def test_a_drive_that_stopped_the_sending_is_said_also_where_the_server_answers_no_more(trying, mark, monkeypatch, capfd):  # noqa: F811
+    after(monkeypatch, "look", mark)
+    lose(trying, monkeypatch, '"drive"', 9)
+    assert trying.shell("true") == 223
+    err = capfd.readouterr().err
+    assert err.splitlines()[-1] == f"card-try: a private drive is open on gex, or was just now: nothing is tried there {NOT_BEFORE}. Nothing was sent" and "Traceback" not in err
+
+
+@WAITING
+@pytest.mark.parametrize("words", [(), ("--no-card",)])
+def test_beside_a_drive_the_line_that_ends_the_command_comes_first_as_it_may_go_on(trying, mark, monkeypatch, capfd, words):  # noqa: F811
+    """`cleanroom open` finds the job, undoes the opening, and the job runs on."""
+    from servertools import cardtry
+    run = cardtry.Trial.run
+
+    def then_opened(self):
+        run(self)
+        mark()
+        raise KeyboardInterrupt
+    monkeypatch.setattr(cardtry.Trial, "run", then_opened)
+    assert trying.shell("exit 3", *words) == 227
+    said = capfd.readouterr().err.splitlines()[-1]
+    first = "To end it: " if words else f"To stop it: {trying.line('server-card', 'stop', '100', '--who', 'film')} Once it has ended, bring it home: "
+    assert "The command was not ended from here. " in said and first in said and said.endswith(f", then take it away: {trying.take_away()}")
