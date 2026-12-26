@@ -1119,7 +1119,10 @@ card-try --server gex --run-as miao --who film --name "release trial" --limit 10
 
 **For invented material only:** all that is kept comes to this Mac.
 
-**It refuses (223, nothing sent):** beside an open private drive; where the folder of an earlier try of the same commit is still there; where the login is root and no `--run-as` is given; and **while another project is at the card:** a job of theirs runs or waits, the card is reserved for them, a `card hold` of theirs stands, or a
+**Never beside a private drive.** While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, nothing is sent (223). That is asked again before each step, as the connection may have been away for long: if a drive was opened meanwhile, no job is queued, none of card's output is
+read, and nothing is taken away; the last line says what to do once the drive is closed and the server restarted (227, or 226 where all was home already).
+
+**It refuses (223, nothing sent) also** where the folder of an earlier try of the same commit is still there; where the login is root and no `--run-as` is given; and **while another project is at the card:** a job of theirs runs or waits, the card is reserved for them, a `card hold` of theirs stands, or a
 job of theirs ended less than 15 minutes ago (it may be one of a chain). It says whose; `--join` queues the job all the same.
 
 **`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running ends with it. `--uses`,
@@ -1138,7 +1141,7 @@ It needs `python3` (3.9 or later) and `tar` there, and with `--run-as` a sudo ru
 | 222 | the server cannot be reached; nothing was sent |
 | 223 | not now (above), or what stands against it cannot be told; nothing was sent |
 | 224 | the files could not be sent or unpacked; what had arrived is taken away, unless said otherwise |
-| 225 | COMMAND has no exit of its own: card did not take the job, or it was stopped, met its limit or could not start. What there was is home |
+| 225 | COMMAND has no exit of its own: card did not take the job, a service of `--uses` did not start, or COMMAND was stopped, met its limit or could not start. What there was is home |
 | 226 | something could not be brought home, or the folder there not taken away: the last line says where it is |
 | 227 | how COMMAND ended is not known, and it may go on: the server stayed away for half an hour, say. Its folder stays; the last line says how to go on |
 | 228 | COMMAND's own exit is one of 220 to 229: the last line says which |

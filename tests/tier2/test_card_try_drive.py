@@ -5,8 +5,7 @@ import re
 import pytest
 from test_card_try import Clock, lose, quick, trying  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-NOT_BEFORE ="before it is closed and gex has been restarted"
+NOT_BEFORE = "before it is closed and gex has been restarted"
 WORDS = {"open": "a private drive is open on gex", "closing": "a private drive is being closed on gex", "backup": "a private drive is being backed up on gex", "opened": "a private drive was opened on gex since its last start"}
 
 
@@ -131,7 +130,7 @@ def test_a_service_that_does_not_start_is_no_end_of_the_command(trying, capfd): 
     with open(trying.site.queue / "card.conf", "a", encoding="utf-8") as conf:
         conf.write("SERVICES=services\n")
     assert trying.shell("true", "--uses", "ear") == 225
-    assert capfd.readouterr().err.splitlines()[-1] == "card-try: card did not begin the command, as a service did not start or stop (its words are above): it was not run"
+    assert capfd.readouterr().err.splitlines()[-1] == "card-try: card did not begin the command: a service did not start or stop, say (its words are above). It was not run"
     assert trying.brought() == ["output.log"] and not trying.folder.exists() and trying.state()["ended"][-1]["exit"] == 130
 
 

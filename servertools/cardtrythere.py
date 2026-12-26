@@ -12,7 +12,8 @@ import threading
 import time
 
 FILES, OUTPUT, END, RUNNER = "files", "output.log", "end.json", "runner"          # in the scratch folder: the commit's files, the command's output, how it ended, and the number of the process that runs it (the last three without the card only)
-PATIENCE = 10          # seconds from the asking of a command to stop to its killing
+BEGUN = "begun"          # there too: made by the job's own shell just before the command begins
+PATIENCE = 10         # seconds from the asking of a command to stop to its killing
 
 
 def _is_there(path):
@@ -35,9 +36,18 @@ def _card(words):
     return {"exit": done.returncode, "said": done.stdout, "error": done.stderr}
 
 
+def drive(ask):
+    """The first of cleanroom's marks that is there or cannot be looked at; None if there is none. While a private drive is open, card's folder here is the drive's own, with jobs of the same numbers: so this is asked before everything else, each time anew."""
+    for mark in ask["marks"]:
+        there = _is_there(mark)
+        if there:
+            return {"mark": mark, "why": None if there is True else there}
+    return None
+
+
 def look(ask):
     """All that is asked of the server before anything is made there."""
-    return {"user": os.getuid(), "now": time.time(), "drive": _is_there(ask["open"]), "folder": _is_there(ask["folder"]), "project": os.path.isdir(os.path.dirname(ask["folder"])),
+    return {"user": os.getuid(), "now": time.time(), "folder": _is_there(ask["folder"]), "project": os.path.isdir(os.path.dirname(ask["folder"])),
             "card": _card([*ask["card"], "status", "--json"]) if ask["card"] else None}
 
 
@@ -189,15 +199,30 @@ def _end_by_card(ask):
     if status is None:
         return {"how": "not known", "exit": None}
     going, ended = _jobs(status)
+    ours = [job for job in [*going, *ended] if _is_ours(job, ask)]
     number = ask["number"]
-    if number is None:
-        number = max((job["id"] for job in [*going, *ended] if _is_ours(job, ask)), default=None)
-    if number is None:
+    if number is None and not ours:
         return {"how": "no job", "exit": None}
-    if any(job["id"] == number for job in going):
+    if number is None:
+        number = max(job["id"] for job in ours)
+    record = next((job for job in ours if job["id"] == number), None)
+    if record is None:          # pushed out of card's list by later ones, or the number is another's job now
+        return {"how": "not known", "exit": None, "number": number}
+    if record in going:
         return {"how": "goes on", "exit": None, "number": number}
-    record = next((job for job in ended if job["id"] == number), None)
-    return {"how": record["how"] if record else "not known", "exit": record and record["exit"], "number": number}
+    return {"how": _how(record, ask["folder"]), "exit": record["exit"], "number": number}
+
+
+def _how(record, folder):
+    """How a job ended. Card writes "ended" also where a service did not start and the command never ran, and our own shell ends with 127 where there is no such program: so the shell's mark is looked at, and that it is of the job's last start,
+    as a job that was put back has begun before."""
+    if record["how"] != "ended":
+        return record["how"]
+    try:
+        begun = os.stat(os.path.join(folder, BEGUN)).st_mtime
+    except FileNotFoundError:
+        return "could not start" if record["exit"] == 127 else "not begun"
+    return "ended" if begun > record["started"] - 1 else "not begun"          # 1: a file's time may lie a little behind the clock's
 
 
 # What is brought home
@@ -264,11 +289,15 @@ def gather(ask):
 def main(argv):
     """Do what the one argument asks, and print the answer as JSON (`run` prints the command's output instead)."""
     ask = json.loads(argv[0])
+    beside = drive(ask)
     if ask["do"] == "run":
-        _Run(ask).go()
+        if beside:
+            print(f"card-try: a private drive ({beside['mark']} is there, or cannot be looked at): nothing is begun beside it", file=sys.stderr)
+        else:
+            _Run(ask).go()
         return
     try:
-        answer = {"look": look, "find": find, "stop": stop, "gather": gather}[ask["do"]](ask)
+        answer = {"drive": beside} if beside else {"look": look, "find": find, "stop": stop, "gather": gather, "drive": lambda _ask: {}}[ask["do"]](ask)
     except OSError as error:
         answer = {"failed": f"{error.filename or ask['folder']}: {error.strerror}"}
     print(json.dumps(answer))

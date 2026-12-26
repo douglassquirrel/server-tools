@@ -51,7 +51,6 @@ def test_a_look_sees_a_folder_left_and_a_project_that_is_not_there(capsys, tmp_p
     assert look(capsys, tmp_path, folder=str(tmp_path / "left"))["folder"] is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["look", "stop", "gather", "drive"])
 def test_beside_a_private_drive_no_question_has_another_answer_and_card_is_not_asked(capsys, folder, tmp_path, what):
     """In a session card's folder is the drive's, with other jobs of the same numbers in it."""
@@ -64,7 +63,6 @@ def test_beside_a_private_drive_no_question_has_another_answer_and_card_is_not_a
     assert not asked.exists() and not (folder / "home").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_that_cannot_be_looked_at_is_never_told_as_not_there(capsys, tmp_path):
     closed = tmp_path / "closed"
     closed.mkdir(mode=0)
@@ -178,7 +176,6 @@ def test_an_earlier_try_that_was_the_same_is_never_taken_for_this_one(capsys, fo
     assert gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 4, "ended": 1001}]}), number=None, **OURS)["exit"] == 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("other", [{"who": "lab"}, {"name": "another"}, {"command": ["./t", "e"]}])
 @pytest.mark.parametrize("where", ["running", "ended"])
 def test_a_job_with_the_number_that_was_heard_and_not_ours_is_not_taken(capsys, folder, tmp_path, other, where):
@@ -187,19 +184,14 @@ def test_a_job_with_the_number_that_was_heard_and_not_ours_is_not_taken(capsys, 
     assert not (folder / "home").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-def test_a_job_that_ended_before_it_ever_started_was_not_run(capsys, folder, tmp_path):
-    """What card writes where a service did not start (its exit 130), also of a job that was put back and had run before."""
-    seen = gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 130, "started": None, "ended": 1001}]}), number=7, **OURS)
-    assert (seen["how"], seen["exit"]) == ("not begun", 130)
-
-
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-def test_a_command_that_the_shell_could_not_start_is_told_apart_from_one_that_ends_with_127(capsys, folder, tmp_path):
-    words = card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 127, "started": 1000, "ended": 1001}]})
-    assert gather(capsys, folder, card=words, number=7, **OURS)["how"] == "ended"
-    (folder / "not-begun").write_text("", encoding="utf-8")
-    assert gather(capsys, folder, card=words, number=7, **OURS)["how"] == "could not start"
+@pytest.mark.parametrize("begun, code, how", [(None, 130, "not begun"), (None, 127, "could not start"), (1990, 130, "not begun"), (2000, 130, "ended"), (1999.5, 127, "ended"), (2030, 0, "ended")])
+def test_a_command_ended_only_if_the_jobs_last_start_came_to_it(capsys, folder, tmp_path, begun, code, how):
+    """Card writes "ended" also where a service did not start (its exit 130), and of a job that had run before and was put back; the job's shell ends with 127 where there is no such program, as a command of its own may."""
+    if begun:
+        (folder / "begun").write_text("", encoding="utf-8")
+        os.utime(folder / "begun", (begun, begun))
+    seen = gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": code, "started": 2000, "ended": 2040}]}), number=7, **OURS)
+    assert (seen["how"], seen["exit"]) == (how, code)
 
 
 def test_what_the_disk_refuses_is_an_answer_and_no_traceback(capsys, folder):
