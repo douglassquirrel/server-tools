@@ -73,7 +73,6 @@ def test_what_a_broken_packed_file_gave_before_its_end_counts(tmp_path):
 
 # What an account may put before root (finding 15 of the table of what runs as root)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_or_a_pipe_that_took_the_files_place_is_neither_followed_nor_waited_at(tmp_path):
     (tmp_path / "other").write_bytes(TEXT)
     (tmp_path / "link").symlink_to(tmp_path / "other")
@@ -83,7 +82,6 @@ def test_a_link_or_a_pipe_that_took_the_files_place_is_neither_followed_nor_wait
             leaksearch.look(tmp_path / name, [WORD])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_file_of_an_accounts_that_begins_as_a_journal_is_not_given_to_journalctl(tmp_path, monkeypatch):
     """journalctl would read as root whatever that account wrote for it: it is looked at as it is, and said as packed."""
     monkeypatch.setenv("PATH", "/no such folder")
@@ -91,7 +89,6 @@ def test_a_file_of_an_accounts_that_begins_as_a_journal_is_not_given_to_journalc
     assert look(tmp_path, b"LPKSHHRH" + TEXT) == ([(0, "")], False)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_unpacks_without_end_is_looked_at_up_to_a_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(leaksearch, "UNPACKED_AT_MOST", 1000)
     monkeypatch.setattr(leaksearch, "BLOCK", 100)

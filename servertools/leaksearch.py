@@ -3,6 +3,7 @@ PLAN.md, Settled 180."""
 import bz2
 import gzip
 import lzma
+import os
 import subprocess
 import zipfile
 import zlib
@@ -13,7 +14,10 @@ try:
 except ImportError:
     zstd = None
 
+from servertools import plainfile
+
 BLOCK = 4 * 1024 * 1024
+UNPACKED_AT_MOST = 1 << 38          # bytes that are unpacked from one file: more than any log or package holds; a small file can be made that unpacks without end
 JOURNAL = b"LPKSHHRH"
 ZSTD = b"\x28\xb5\x2f\xfd"
 NO_READER = (ZSTD, b"\x04\x22\x4d\x18", b"\x02\x21\x4c\x18")     # zstd where Python cannot unpack it, and lz4
@@ -38,8 +42,12 @@ def forms(words):
     return wanted
 
 
-def search(stream, wanted, hits=None):
-    """Look through a stream: where each thing wanted is first, and the bytes read. A dict given for the hits has what was found even if the stream breaks."""
+class _WithoutEnd(ValueError):
+    """More came out of a packed file than is looked at."""
+
+
+def search(stream, wanted, hits=None, at_most=None):
+    """Look through a stream: where each thing wanted is first, and the bytes read. A dict given for the hits has what was found even if the stream breaks. at_most: a _WithoutEnd once more bytes than that have come."""
     hits = {} if hits is None else hits
     keep = max(len(data) for _, data in wanted) - 1
     size, tail = 0, b""
@@ -54,15 +62,18 @@ def search(stream, wanted, hits=None):
                 if at >= 0:
                     hits[key] = size - len(tail) + at
         size += len(block)
+        if at_most is not None and size > at_most:
+            raise _WithoutEnd
         tail = held[-keep:]
 
 
 def _search_zip(file, wanted, hits):
     """Look through each file in a zip; their names are in it as they are, and found without this."""
+    left = UNPACKED_AT_MOST
     with zipfile.ZipFile(file) as archive:
         for member in archive.infolist():
             with archive.open(member) as stream:
-                search(stream, wanted, hits)
+                left -= search(stream, wanted, hits, left)[1]
 
 
 def _search_journal(path, wanted, hits):
@@ -90,7 +101,7 @@ def _search_packed(file, start, wanted, hits):
     else:
         opened = next(module.open(file) for sign, module in ((b"\x1f\x8b", gzip), (b"BZh", bz2), (b"\xfd7zXZ\0", lzma)) if start.startswith(sign))
     with opened as stream:
-        search(stream, wanted, hits)
+        search(stream, wanted, hits, UNPACKED_AT_MOST)
     return True
 
 
@@ -99,15 +110,21 @@ def is_packed(start):
     return start.startswith((b"PK\x03\x04", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\0", *NO_READER))
 
 
+def is_ours(file):
+    """Whether an open file is of the account that we run as: root, on a server."""
+    return os.fstat(file.fileno()).st_uid == os.getuid()
+
+
 def look(path, words):
     """Look through one file, and what is packed in it."""
     wanted, hits, unpacked = forms(words), {}, {}
     try:
-        with open(path, "rb") as file:
+        with open(plainfile.open_plain(path), "rb") as file:          # it was a plain file when it was found: whoever may write in its folder could have put a link there since
             start = file.read(8)
             file.seek(0)
             _, size = search(file, wanted, hits)
-            whole = True
+            journal = start == JOURNAL and is_ours(file)
+            whole = start != JOURNAL or journal          # journalctl is given no file that an account wrote for it
             if is_packed(start):
                 try:
                     whole = _search_packed(file, start, wanted, unpacked)
@@ -115,7 +132,7 @@ def look(path, words):
                     whole = False
     except OSError as error:
         raise Unread(error.strerror or str(error)) from error
-    if start == JOURNAL:
+    if journal:
         _search_journal(path, wanted, unpacked)
     inside = {(number, f"unpacked, {how}" if how else "unpacked") for number, how in unpacked if (number, how) not in hits}
     return Found(set(hits) | inside, whole, size)
