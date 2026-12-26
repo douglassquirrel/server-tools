@@ -1,4 +1,5 @@
 """card's jobs: `card run` from queue to end, and `card stop` (`stop-after` and `cancel-stop` are in cardstopafter.py)."""
+import contextlib
 import os
 import pwd
 import signal
@@ -299,6 +300,17 @@ def card_ready(folder, job, clock):
     return True
 
 
+@contextlib.contextmanager
+def its_code_stands(folder, number):
+    """For what is noted once a job has ended: a note that cannot be written is said, and no more. card would else end as for a job that it refused (120, 131), and its caller would throw away what the job made."""
+    try:
+        yield
+    except CardError as error:
+        say(f"job {number} has ended, and not all of that could be noted: {error.message.removeprefix('card: ')}")
+    except OSError as error:
+        say(f"job {number} has ended, and that may not be noted: the queue in {folder.path} cannot be written ({error.strerror}): look at that disk before the next job")
+
+
 def run_queued(folder, job, clock):
     """card run, once its job is queued: wait its turn, run it, record its end; run's exit code."""
     number = job["id"]
@@ -330,9 +342,10 @@ def run_queued(folder, job, clock):
         reservation = put_back(folder, number, clock)
         say(f"job {number} is stopped for {reservation['who']}'s reservation until "
             f"{clock_time(reservation['until'])}; it will start again after it.")
-    forget_gone_services(folder, job, clock)
+    with its_code_stands(folder, number):
+        forget_gone_services(folder, job, clock)
     ended = clock.now()                  # before the state is changed: a planned server stop may be asked for with that, and take a minute
-    with folder.changing(ended) as state:
+    with its_code_stands(folder, number), folder.changing(ended) as state:
         record_end(state, job, ended, outcome, code)
     if outcome == "stopped at limit":
         say(f"job {number} was stopped at its limit of {format_duration(job['limit'])}.")
