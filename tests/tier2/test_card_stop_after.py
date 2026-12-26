@@ -386,3 +386,53 @@ def test_the_real_helper_runs_on_its_own_and_ends_at_cancel(folder, shutdown, st
     finally:
         with contextlib.suppress(ProcessLookupError):
             os.kill(helper, 9)
+
+
+# A private drive that is being closed (gardener's M1 of its reading of 76beb6e, 26 December 2026): on a drive that is full card can note no reservation, so nothing of card's own holds the stop back. cleanroom's mark does, which is root's and in memory
+
+@pytest.fixture
+def closing(tmp_path, monkeypatch):
+    mark = tmp_path / "miao/closing"
+    mark.parent.mkdir()
+    mark.write_text("c07\n", encoding="utf-8")
+    monkeypatch.setattr(cardstate, "CLOSING", str(mark), raising=False)
+    return mark
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_planned_stop_does_not_come_while_a_private_drive_is_being_closed(clock, folder, shutdown, stand_in_process, looker, closing, monkeypatch):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    plan_after(clock, folder, 5)
+    end(stand_in_process)
+    assert card(clock, folder, "release") == 0 and calls(shutdown) == []            # any change to card's state looks
+    sleep = clock.sleep
+
+    def closed_by_then(seconds):
+        sleep(seconds)
+        if clock.time > START + 600:
+            closing.unlink(missing_ok=True)
+    monkeypatch.setattr(clock, "sleep", closed_by_then)
+    assert look_for_stop(clock, folder) == 0
+    assert calls(shutdown) == ["stop shutdown -h +10"] and START + 600 <= read_state(folder)["stop_after"]["shutdown_at"] <= START + 720
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_mark_that_cannot_be_looked_at_counts_as_there(clock, folder, shutdown, stand_in_process, looker, closing):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    plan_after(clock, folder, 5)
+    end(stand_in_process)
+    closing.parent.chmod(0)
+    try:
+        assert card(clock, folder, "release") == 0 and calls(shutdown) == []
+    finally:
+        closing.parent.chmod(0o700)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_and_stop_after_name_the_closing_that_the_stop_waits_for(clock, folder, shutdown, stand_in_process, looker, closing, capsys):
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    plan_after(clock, folder, 5)
+    waits = " It waits for the end of cleanroom's closing of a private drive too."
+    assert f"\ncard:{waits}\n" in capsys.readouterr().out
+    card(clock, folder, "status")
+    assert f"Server stop: after job 5 ends and the card is empty, until 20:00Z (local-llm-trial).{waits}" in capsys.readouterr().out.splitlines()
