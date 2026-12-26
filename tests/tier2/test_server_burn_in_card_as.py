@@ -7,7 +7,6 @@ import pytest
 from conftest import STUBS
 from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ME = pwd.getpwuid(os.getuid()).pw_name
 OUT = "and the card's load would run what that account puts there as root: give --card-load-as ACCOUNT, one that may use the card, such as the one whose program it is; nothing was started\n"
 

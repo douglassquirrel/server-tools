@@ -9,6 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from servertools import cardapart, cardowner
 from servertools.cardbase import format_duration
 from servertools.serverplace import last_line
 from servertools.serverreport import Check
@@ -31,6 +32,7 @@ class Load:
     """One program, in a process group of its own, with its output kept in a file."""
 
     looked = ""
+    folder = None          # where it runs: None for where the caller stands
 
     def __init__(self, argv, environment, seconds):
         self.argv, self.environment, self.seconds = argv, environment, seconds
@@ -43,7 +45,7 @@ class Load:
     def start(self):
         self.output = tempfile.TemporaryFile()  # noqa: SIM115 (closed by stop)
         self.child = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=self.output, stderr=subprocess.STDOUT, env=self.environment,
-                                      start_new_session=True)
+                                      start_new_session=True, cwd=self.folder)
 
     def running(self):
         return self.child is not None and not self.ended
@@ -199,11 +201,16 @@ class Card(Load):
 
     looked = "the card's load"
 
-    def __init__(self, command, seconds):
-        super().__init__(["sh", "-c", command], None, seconds)
+    folder = "/"          # not the folder that the caller stands in: root would run what lies there under a name in the command
+
+    def __init__(self, command, seconds, account=None):
+        """account: whom it runs as; None for root."""
+        self.account = account
+        become = cardapart.becomes(account) if account else []
+        super().__init__([*become, "sh", "-c", command], cardowner.environment(account) if account else None, seconds)
 
     def command(self):
-        return self.argv[-1]
+        return self.argv[-1] + (f" (as {self.account.pw_name})" if self.account else "")
 
     def still_running(self, gone):
         if gone >= self.seconds:

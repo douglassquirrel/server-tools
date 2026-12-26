@@ -26,8 +26,8 @@ server-setup [--settings FILE] [--server NAME] freeze --out FOLDER [--models PAT
 server-setup [--settings FILE] [--server NAME] first-boot [--package NAME]... [--packages FOLDER] [--dry-run]
 server-setup [--settings FILE] [--server NAME] accept [--here] [--expect FILE] [--out FOLDER]
 server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]...
-             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER]
-             [--out FOLDER] [--dry-run]
+             [--blank-disk DEVICE]... [--read-disk DEVICE]... [--card-load COMMAND [--card-load-as ACCOUNT]]
+             [--programs FOLDER] [--out FOLDER] [--dry-run]
 server-setup [--settings FILE] [--server NAME] network status [--here]
 server-setup [--settings FILE] [--server NAME] network open --days N [--here]
 server-setup network off --here [--dry-run]
@@ -261,7 +261,7 @@ server-setup: vmiao: accept: accept passed: 7 ok, 12 to note
 
 ```
 server-setup accept --here --burn-in memory|disks|card|all [--time TIME] [--scratch FOLDER]... [--blank-disk DEVICE]...
-             [--read-disk DEVICE]... [--card-load COMMAND] [--programs FOLDER] [--out FOLDER] [--dry-run]
+             [--read-disk DEVICE]... [--card-load COMMAND [--card-load-as ACCOUNT]] [--programs FOLDER] [--out FOLDER] [--dry-run]
 ```
 
 Puts a new machine under load for hours, to find a fault before it is relied on. It runs **at the machine itself**, as root (`sudo`), with no
@@ -273,6 +273,10 @@ settings file: hours over ssh would hang on the connection. From another machine
 | `disks` | `fio` on each disk named, one after the other, pass after pass of at most 100 GB, written and read back | 1h each | no errors, and at least one pass finished |
 | `card` | the command you give with `--card-load`, stopped at its time | 1h | it ran its whole time, and the card drew at least 80% of its power limit |
 | `all` | the three at once (without `memtester`) | 1h | all of these |
+
+**As whom the card's load runs** (26 December 2026): the burn-in needs root, and the load is often an account's own program, which root should not run. `--card-load-as ACCOUNT` runs it as that account (one that may use the card), with its groups and an environment of its own: `--card-load '/data/work/lab/env/bin/python -B /data/work/lab/burn.py' --card-load-as miao`.
+Without it the load runs as root, and **only if nobody but root could change what the command names:** each file and folder in it, those above them, what a link leads to, and all of a Python environment (`pyvenv.cfg`) that a program is in; else 237, nothing started. What a program loads by itself, from elsewhere, is not seen: where you do not know, name an account.
+The load runs in `/` either way, so files are named by their whole path. A T7 whose files are an account's is refused so too: name the account.
 
 **The card is spared when it gets too hot.** Every 5 seconds the card is asked how far it is from its own highest working temperature. Its load is stopped once 5
 degrees or fewer are left, before the card has to slow itself (or at 80 C, if it does not say its limit), and the check is `NOT OK: the card's load: stopped after 12m:

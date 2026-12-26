@@ -9,7 +9,13 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import rootsown, serverburnload, serverreport, serversensors
+from servertools import (
+    rootsown,
+    serverburncard,
+    serverburnload,
+    serverreport,
+    serversensors,
+)
 from servertools.cardbase import Clock, format_duration
 from servertools.serverplace import Place, last_line
 from servertools.serverprograms import Missing, Programs
@@ -284,7 +290,13 @@ class _BurnIn:
     def card_load(self):
         if read_card(self.programs) is None:
             raise Refused("the card does not answer nvidia-smi: install its driver first")
-        return serverburnload.Card(self.args.card_load, self.seconds)
+        account, why = serverburncard.account_named(self.args.card_load_as)
+        if why:
+            raise Refused(f"--card-load-as {self.args.card_load_as}: {why}")
+        why = None if account else serverburncard.why_not_as_root(self.args.card_load, ROOT)
+        if why:
+            raise Refused(f"--card-load: {why}")
+        return serverburnload.Card(self.args.card_load, self.seconds, account)
 
     def confirm(self):
         """Ask, for each blank disk, that its name be typed."""
