@@ -472,7 +472,7 @@ class Trial:
         files = f"output.log and {counted(end['files'], 'file', 'files')}"
         if size >= MUCH:
             say(f"{size_words(size)} come home ({files})")
-        code = self._copy("get", f"{self.folder}/{self.home.name}", str(self.home.parent), again=["--replace"])
+        code = self._bring()
         if code:
             self.way_on = self.lines.of_an_unreadable() if code == TAR_FAILED else None
             return False
@@ -483,6 +483,17 @@ class Trial:
         elif end["not_whole"] and self.card:
             self.way_on = self.lines.of_an_output(end["number"])
         return not (end["unseen"] or end["not_kept"] or end["not_whole"])
+
+    def _bring(self):
+        """Copy what was gathered here; server-copy's exit code. Where it is broken off, by a Drive or a Ctrl-C too, a part that came is named as one: tar gives a file its full size at once."""
+        whole = False
+        try:
+            code = self._copy("get", f"{self.folder}/{self.home.name}", str(self.home.parent), again=["--replace"])
+            whole = code == 0
+            return code
+        finally:
+            if not whole and self.home.exists():
+                say(f"what lies in {self.home} is a part of it only: some of its files are not whole")
 
     def _say_what_did_not_come(self, end):
         for words, names in (("not brought home, as links are not followed", end["links"]), ("not brought home, as they are no plain files", end["others"]), ("could not be brought home", end["not_kept"]),
