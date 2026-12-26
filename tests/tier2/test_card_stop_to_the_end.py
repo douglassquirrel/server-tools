@@ -69,6 +69,7 @@ def test_cancel_stop_while_the_plans_job_runs_calls_nothing_off(clock, folder, s
 
 @pytest.mark.parametrize(("cancel", "why"), [(None, "card.conf has no SHUTDOWN_CANCEL"), ("SHUTDOWN_CANCEL=/no/such/program", "SHUTDOWN_CANCEL could not start"),
                                              ("SHUTDOWN_CANCEL=/usr/bin/false", "SHUTDOWN_CANCEL exit 1")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plan_that_may_have_been_asked_is_cancelled_though_it_cannot_be_called_off(clock, folder, shutdown, stand_in_process, capsys, cancel, why):  # noqa: F811
     """To refuse would leave a plan standing that somebody wants gone, and the stop would come. What is not known is said."""
     new_conf(folder, "SHUTDOWN=/usr/bin/true", *([cancel] if cancel else []))
@@ -77,7 +78,7 @@ def test_a_plan_that_may_have_been_asked_is_cancelled_though_it_cannot_be_called
     assert card(clock, folder, "cancel-stop") == 138
     said = capsys.readouterr()
     assert said.out == (f"card: the plan of the server stop after job 5 is cancelled, but the server may still stop: it may have been asked to already, and that is not called off ({why}): "
-                        "make sure on the server with shutdown -c\n")
+                        "make sure on the server with sudo shutdown -c\n")
     assert said.err == ""
     assert read_state(folder)["stop_after"] is None
 

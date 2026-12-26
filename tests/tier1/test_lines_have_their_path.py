@@ -3,6 +3,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 from servertools import typed
 
 SOURCES = sorted(path for kind in ("cleanroom", "cardstop") for path in Path(typed.__file__).parent.glob(f"{kind}*.py"))
@@ -48,3 +50,28 @@ def test_a_release_that_an_account_could_change_is_not_named_to_be_run_as_root(t
 def test_a_folder_given_by_a_relative_name_is_named_whole(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     assert typed.card("queue", "status").endswith(f"/card --dir {tmp_path.resolve()}/queue status")
+
+
+# All of card's and cleanroom's modules, and server-boot and server-setup too (what Settled 299 left)
+
+EVERY_SOURCE = sorted({*(path for kind in ("card", "cleanroom") for path in Path(typed.__file__).parent.glob(f"{kind}*.py")
+                         if not path.name.startswith(("cardview", "cardpause"))),                       # card-view and card-pause are commands of their own, on the Mac
+                       *(Path(typed.__file__).parent / name for name in ("releaseinstall.py", "rootsown.py"))})
+EVERY_NO_PATH = re.compile(r"\./(cleanroom|card|server-boot|server-setup)\b|(?<![\w/.-])(?<!by )(cleanroom (open|close|status|backup(?! of ))|"
+                           r"card (cancel-stop|release|status|stop|reserve|hold|run|log|free|install-release)|server-boot --here|server-setup log)\b")
+USAGE_FORMS = ("card run --who NAME --name TEXT --limit DURATION -- COMMAND",)       # the usage, said again in an argument error: as argparse says it
+NAMES_NOT_LINES = {"FREEING", "USAGE", "RELEASE_USAGE"}                                  # card's own name for nobody's card, and the usage of hold and install-release
+
+
+def every_text(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    named = {id(one) for node in ast.walk(tree) if isinstance(node, ast.Assign) and NAMES_NOT_LINES & {target.id for target in node.targets if isinstance(target, ast.Name)}
+             for one in ast.walk(node.value)}
+    return [(line, text) for line, text in texts(tree) if not any(id(node) in named for node in ast.walk(tree) if getattr(node, "lineno", None) == line and getattr(node, "value", None) == text)]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_message_of_card_or_cleanroom_names_a_command_of_ours_without_its_path():
+    found = [f"{path.name}:{line}: {text}" for path in EVERY_SOURCE for line, text in every_text(path)
+             if EVERY_NO_PATH.search(text) and not any(form in text for form in USAGE_FORMS)]
+    assert found == []
