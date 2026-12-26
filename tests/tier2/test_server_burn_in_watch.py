@@ -3,8 +3,10 @@ loads are being stopped, and an end of the load's own. As root the card's load r
 import os
 import pwd
 import signal
+import time
 
 import pytest
+from conftest import STUBS
 from test_server_burn_in import ME, box, burn_in, has, said, scratch  # noqa: F401
 from test_server_burn_in_stops import APPS, LOAD, busy  # noqa: F401
 
@@ -21,22 +23,61 @@ def test_the_cards_load_never_runs_as_root(box, capfd, monkeypatch, name, dry_ru
                                       "such as the one whose program it is; nothing was started\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_load_has_an_end_of_its_own_a_minute_after_its_time(busy, monkeypatch):  # noqa: F811
-    """Were our own process killed, or held by a disk that hangs, the card would be under load for ever. KILL, for the whole group at once: asked to stop first (-k), the shell ends, timeout with it, and a program that does not hear TERM goes on (seen on a real machine). root's `timeout` stands before the account's program, so that the account cannot take it away."""
+    """Were our own process killed, or held by a disk that hangs, the card would be under load for ever. A shell of root's stands before the account's program, so that the account cannot take it away."""
     started = []
     real = serverburnload.subprocess.Popen
     monkeypatch.setattr(serverburnload.subprocess, "Popen", lambda argv, **more: started.append(argv) or real(argv, **more))
     assert burn_in("card", *LOAD, "--time", "90s") == 0
     argv = next(argv for argv in started if argv[-1] == "card-load")
-    assert argv[:4] == ["timeout", "-s", "KILL", "150"] and os.path.basename(argv[4]) == "setpriv" and argv[-3:-1] == ["sh", "-c"]
+    assert (argv[:2], argv[3:5]) == (["sh", "-c"], ["sh", "150"]) and os.path.basename(argv[5]) == "setpriv" and argv[-3:-1] == ["sh", "-c"]
 
 
-def test_without_the_program_that_ends_it_the_load_is_not_started(busy, monkeypatch, capfd):  # noqa: F811
-    from servertools import serverprograms
-    real = serverprograms.shutil.which
-    monkeypatch.setattr(serverprograms.shutil, "which", lambda name: None if name == "timeout" else real(name))
-    assert burn_in("card", *LOAD, "--time", "60s") == 237
-    assert "timeout is not on this machine" in capfd.readouterr().err and busy.calls("card-load") == []
+@pytest.fixture
+def load(monkeypatch):
+    """A card's load of the tests' own account, that ends anyhow a second after its time of none; real processes."""
+    monkeypatch.setattr(serverburnload, "ENDS_ANYHOW", 1)
+    monkeypatch.setattr("servertools.cardapart.SETPRIV", str(STUBS / "setpriv" / "setpriv"))
+    made = []
+
+    def start(command):
+        made.append(serverburnload.Card(command, 0, pwd.getpwnam(ME), dict))
+        made[0].start()
+        return made[0]
+    yield start
+    for one in made:
+        one.stop()
+
+
+def gone(number, within):
+    """Whether nothing of this group is left within so many seconds."""
+    end = time.monotonic() + within
+    while time.monotonic() < end:
+        try:
+            os.killpg(number, 0)
+        except (ProcessLookupError, PermissionError):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("command", ["sleep 44", "trap '' TERM; sleep 44; sleep 44", "(trap '' TERM; sleep 44) & sleep 44; true"])
+def test_nobody_need_be_there_for_that_end_and_nothing_of_the_group_outlives_it(load, command):
+    """Seen on a real machine: `timeout` asks first and then watches only the program that it started, and one of its two makes ends no more than that one with KILL."""
+    child = load(command).child
+    child.poll()          # nobody else looks at it
+    time.sleep(0.5)
+    os.killpg(child.pid, 0)
+    child.wait(10)
+    assert gone(child.pid, 5)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_load_that_ends_by_itself_ends_with_its_own_exit(load):
+    child = load("exit 7").child
+    assert child.wait(10) == 7
 
 
 def test_ctrl_z_does_not_pause_the_watch(busy):  # noqa: F811
