@@ -6,11 +6,11 @@ import threading
 
 import pytest
 from conftest import STUBS
-from test_server_burn_in import box, burn_in, has, said, scratch  # noqa: F401
+from test_server_burn_in import ME, box, burn_in, has, said, scratch  # noqa: F401
 
 from servertools import serverburnin, serverburnload
 
-LOAD = ("--card-load", "card-load", "--card-load-as", "root")
+LOAD = ("--card-load", "card-load", "--card-load-as", ME)
 APPS = "nvidia-smi.--query-compute-apps.out"
 
 

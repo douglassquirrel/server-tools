@@ -8,6 +8,7 @@ from conftest import STUBS
 from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
 
 ME = pwd.getpwuid(os.getuid()).pw_name
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 AS_ROOT = ("--card-load-as", "root")
 OUT = "and the card's load would run what that account puts there as root: give --card-load-as ACCOUNT, one that may use the card, such as the one whose program it is; nothing was started\n"
 
@@ -46,67 +47,115 @@ def test_the_load_runs_as_the_account_that_is_named(box, program, becomes, capfd
     assert box.args("card-load") == [["/opt/lab/burn it.py"]] and (box.programs / "card-load.stopped").exists()
 
 
-def test_roots_own_load_begins_at_the_top_so_that_no_word_is_a_file_of_the_folder_one_stands_in(box, program, capfd, monkeypatch):  # noqa: F811
+# As root: one whole path to a file that is root's all the way (gardener, 21:54Z, and product-manager, 22:03Z, 26 December 2026; Settled 309): what is allowed is said, and no spelling can be passed over
+
+ONE_PATH = ("server-setup: here: accept: --card-load: as root it must be the whole path of one program, with no arguments and no signs of the shell's: write what it needs into a small script that is root's alone and name that, "
+            "or give --card-load-as ACCOUNT, one that may use the card; nothing was started\n")
+
+
+@pytest.fixture
+def roots(box):  # noqa: F811
+    """A program at /opt/lab/burn that the machine's root alone could change."""
+    path = box.root / "opt/lab/burn"
+    path.parent.mkdir(parents=True)
+    path.write_text("", encoding="utf-8")
+    return path
+
+
+def as_root(command, *more):
+    return burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, *more)
+
+
+def test_roots_own_program_is_run_as_root_from_the_top(box, roots, capfd, monkeypatch):  # noqa: F811
     from servertools import serverburnload
     seen = []
     real = serverburnload.subprocess.Popen
-    monkeypatch.setattr(serverburnload.subprocess, "Popen", lambda argv, **more: (seen.append((argv[-1], more.get("cwd"))), real(argv, **more))[1])
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load '/opt/lab/burn it.py'", *AS_ROOT) ==0
-    assert ("card-load '/opt/lab/burn it.py'", "/") in seen
+    monkeypatch.setattr(serverburnload.subprocess, "Popen", lambda argv, **more: (seen.append((argv, more.get("cwd"))), real(argv, **more))[1])
+    assert as_root("/opt/lab/burn", "--dry-run") == 0
+    assert "would run: /opt/lab/burn (as root)" in said(capfd)[0]
+    as_root("/opt/lab/burn")          # it is not there for the real sh: that it was begun is seen
+    assert (["sh", "-c", "/opt/lab/burn"], "/") in seen
 
 
-@pytest.mark.parametrize("command", ["card-load '/opt/lab/burn it.py'", "cd / && card-load --model=\"/opt/lab/burn it.py\"", "sh -c \"card-load '/opt/lab/burn it.py'\""])
+@WAITING
+@pytest.mark.parametrize("command", [
+    "burn", "opt/lab/burn", "~/burn", "/opt/lab/burn --hot", "/opt/lab/burn; true", "PATH=/opt/lab:$PATH burn", "'/opt/lab/burn'", "/opt/lab/bur*", "/opt/l?b/burn", "$HOME/burn", "/opt/$X/burn", "cd /opt && lab/burn", "make -C/opt/lab burn",
+    "sh -c /opt/lab/burn", "/opt/lab/burn > /dev/null", "/opt/lab/burn\n/opt/lab/burn", "/opt/lab/burn\n", " /opt/lab/burn", "`/opt/lab/burn`", "(/opt/lab/burn)", "/opt/lab/{burn,x}", "/opt/lab/burn\\"])
 @pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
-def test_a_program_that_another_account_could_change_is_not_run_as_root(box, program, capfd, command, dry_run):  # noqa: F811
-    program.chmod(0o666)
-    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, *dry_run) == 237
+def test_anything_but_one_whole_path_is_not_run_as_root(box, roots, capfd, command, dry_run):  # noqa: F811
+    assert as_root(command, *dry_run) == 237
+    assert capfd.readouterr().err == ONE_PATH
+
+
+@pytest.mark.parametrize("place", ["opt", "opt/lab", "opt/lab/burn"])
+@pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
+def test_a_program_that_another_account_could_change_is_not_run_as_root(box, roots, capfd, place, dry_run):  # noqa: F811
+    (box.root / place).chmod(0o777)
+    assert as_root("/opt/lab/burn", *dry_run) == 237
     err = capfd.readouterr().err
-    assert err.startswith("server-setup: here: accept: --card-load: /opt/lab/burn it.py can be changed by another account than root (") and err.endswith(OUT) and box.calls("card-load") == []
+    assert err.startswith(f"server-setup: here: accept: --card-load: /{place} can be changed by another account than root (") and err.endswith(OUT)
 
 
-@pytest.mark.parametrize("path", ["opt", "opt/lab"])
-def test_a_folder_above_it_counts_as_well(box, program, capfd, path):  # noqa: F811
-    (box.root / path).chmod(0o777)
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load '/opt/lab/burn it.py'", *AS_ROOT) ==237
-    assert capfd.readouterr().err.startswith(f"server-setup: here: accept: --card-load: /{path} can be changed by another account than root (")
-
-
-def test_so_does_what_a_link_leads_to_and_a_python_of_an_environment_with_all_that_is_in_it(box, program, capfd):  # noqa: F811
-    """A venv's python is a link to the machine's own; what it loads lies beside it."""
+def test_so_is_what_a_link_leads_to_and_a_program_of_a_python_environment_with_all_that_is_in_it(box, capfd):  # noqa: F811
     (box.root / "opt/env/bin").mkdir(parents=True)
     (box.root / "opt/env/pyvenv.cfg").write_text("", encoding="utf-8")
     (box.root / "opt/env/lib").mkdir()
-    (box.root / "opt/python3").write_text("", encoding="utf-8")
-    (box.root / "opt/env/bin/python").symlink_to(box.root / "opt/python3")
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load /opt/env/bin/python", *AS_ROOT, "--dry-run") == 0
-    (box.root / "opt/env/lib").chmod(0o777)
-    capfd.readouterr()
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load /opt/env/bin/python", *AS_ROOT) == 237
-    assert "/opt/env/lib can be changed by another account than root (" in capfd.readouterr().err
+    (box.root / "opt/other").mkdir()
+    (box.root / "opt/other/train").write_text("", encoding="utf-8")
+    (box.root / "opt/env/bin/train").symlink_to(box.root / "opt/other/train")
+    assert as_root("/opt/env/bin/train", "--dry-run") == 0
+    for place in ("opt/env/lib", "opt/other"):
+        (box.root / place).chmod(0o777)
+        capfd.readouterr()
+        assert as_root("/opt/env/bin/train") == 237
+        assert f"/{place} can be changed by another account than root (" in capfd.readouterr().err
+        (box.root / place).chmod(0o755)
 
 
-def test_a_file_named_from_the_folder_one_stands_in_is_to_be_named_whole(box, program, capfd, monkeypatch, tmp_path):  # noqa: F811
+@WAITING
+@pytest.mark.parametrize("path", ["/opt/lab/not-there", "/opt/lab", "/dev/null"])
+def test_what_is_no_file_is_not_run_as_root(box, roots, capfd, path):  # noqa: F811
+    assert as_root(path) == 237
+    assert capfd.readouterr().err == f"server-setup: here: accept: --card-load: {path} is no file on this machine; nothing was started\n"
+
+
+# Whoever it runs as
+
+@pytest.mark.parametrize("who", ["me", "root"])
+@pytest.mark.parametrize("part", ["card", "all"])
+def test_a_file_named_from_the_folder_one_stands_in_is_refused_before_the_blank_disk_is_asked_for(box, becomes, capfd, monkeypatch, tmp_path, part, who):  # noqa: F811
+    """In `all` it would end in its first second, and the disk be written over for an hour."""
     (tmp_path / "burn.py").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load burn.py", *AS_ROOT) == 237
+    box.put("lsblk.out", "nvme1n1 disk   \n")
+    disks = ("--blank-disk", "/dev/nvme1n1") if part == "all" else ()
+    assert burn_in(part, "--time", "60s", *disks, "--card-load", "card-load burn.py", "--card-load-as", ME if who == "me" else "root") == 237
+    assert capfd.readouterr().err.endswith("; nothing was started\n") and box.asked == []
+
+
+@pytest.mark.parametrize("command", ["card-load burn.py", "card-load --file=burn.py", "sh -c 'card-load burn.py'", "true; card-load burn.py"])
+def test_in_whatever_word_it_stands(box, becomes, capfd, monkeypatch, tmp_path, command):  # noqa: F811
+    (tmp_path / "burn.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert burn_in("card", "--time", "60s", "--card-load", command, "--card-load-as", ME) == 237
     assert capfd.readouterr().err == "server-setup: here: accept: --card-load: burn.py: name it by its whole path, as the load does not run in this folder; nothing was started\n"
 
 
-def test_an_account_that_is_not_there_and_root_by_name(box, program, capfd):  # noqa: F811
+@WAITING
+def test_a_piece_of_a_quoted_name_is_no_name(box, program, becomes, capfd, monkeypatch, tmp_path):  # noqa: F811
+    (tmp_path / "it.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert burn_in("card", "--time", "60s", "--card-load", "card-load '/opt/lab/burn it.py'", "--card-load-as", ME, "--dry-run") == 0
+
+
+def test_an_account_that_is_not_there(box, capfd):  # noqa: F811
     assert burn_in("card", "--time", "60s", "--card-load", "card-load", "--card-load-as", "no-such-one") == 237
     assert capfd.readouterr().err == "server-setup: here: accept: --card-load-as no-such-one: there is no such account on this machine; nothing was started\n"
-    program.chmod(0o666)
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load '/opt/lab/burn it.py'", "--card-load-as", "root") == 237
 
 
 def test_a_dry_run_says_as_whom(box, program, capfd):  # noqa: F811
     assert burn_in("card", "--time", "60s", "--card-load", "card-load", "--card-load-as", ME, "--dry-run") == 0
     assert f"would run: card-load (as {ME})" in said(capfd)[0]
-
-
-def test_a_dry_run_says_so_of_root_too(box, program, capfd):  # noqa: F811
-    assert burn_in("card", "--time", "60s", "--card-load", "card-load", *AS_ROOT, "--dry-run") == 0
-    assert "would run: card-load (as root)" in said(capfd)[0]
 
 
 @pytest.mark.parametrize("part", ["card", "all"])
@@ -128,55 +177,3 @@ def test_the_flag_goes_with_the_load_alone(box, capfd, words, why):  # noqa: F81
     assert capfd.readouterr().err == f"server-setup: {why}\n"
 
 
-# The spellings that the first look passed over (gardener's reading of 96f943e, 26 December 2026, mend 1; Settled 308)
-
-REFUSED = "server-setup: here: accept: --card-load: {} can be changed by another account than root ("
-
-
-@pytest.mark.parametrize("command", [
-    "PATH=/opt/lab:$PATH card-load", "PYTHONPATH=/usr/lib/x:/opt/lab/src card-load", "card-load --files=/opt/x,/opt/lab/it", "card-load /opt/lab/not-there.py",
-    "card-load '/opt/lab/not there.py'; true", "card-load ~/not-there.py", "card-load --model=~/x", "sh -c 'card-load ~/x'", "card-load opt/lab/x.py", "card-load /opt/lab/burn*.py"])
-def test_a_folder_of_an_accounts_is_seen_in_every_spelling(box, program, capfd, monkeypatch, command):  # noqa: F811
-    program.parent.chmod(0o777)
-    monkeypatch.setenv("HOME", "/opt/lab")
-    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
-    err = capfd.readouterr().err
-    assert err.startswith(REFUSED.format("/opt/lab")) and err.endswith(OUT)
-
-
-@pytest.mark.parametrize("command", ["card-load '/opt/lab/burn it.py'; true", "card-load '/opt/lab/burn it.py'&& true", "card-load /opt/lab/burn*.py", "card-load /opt/*/burn*", "card-load /opt/l?b/[b]urn*py", "card-load 'opt/lab/burn it.py'",
-                                     "(card-load '/opt/lab/burn it.py')", "card-load x# '/opt/lab/burn it.py'"])
-def test_a_file_of_an_accounts_in_a_folder_of_roots_is_seen_in_every_spelling(box, program, capfd, command):  # noqa: F811
-    program.chmod(0o666)
-    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
-    assert capfd.readouterr().err.startswith(REFUSED.format("/opt/lab/burn it.py"))
-
-
-@pytest.mark.parametrize("command", ["card-load > /dev/null 2>&1", "card-load 2> /dev/stderr < /dev/fd/0", "card-load /opt/lab/not-there.py", "card-load /opt/lab/b*.py > /opt/lab/out.log", "card-load http://example.org/x:/y", "card-load \"it's",
-                                     "sh -c '/usr/bin/python3 -c \"" + "x" * 300 + "\"'"])
-def test_what_no_other_account_could_change_is_run_as_root(box, program, command):  # noqa: F811
-    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 0
-
-
-def test_a_device_is_no_program_of_an_accounts():
-    """On this machine itself: everybody may write to /dev/null."""
-    from servertools import serverburncard
-    assert serverburncard.why_not_as_root("true > /dev/null 2> /dev/stderr") is None
-
-
-@pytest.mark.parametrize("part", ["card", "all"])
-def test_a_file_named_from_the_folder_one_stands_in_is_refused_for_every_account_before_the_blank_disk_is_asked_for(box, becomes, capfd, monkeypatch, tmp_path, part):  # noqa: F811
-    """In `all` it would end in its first second, and the disk be written over for an hour."""
-    (tmp_path / "burn.py").write_text("", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    box.put("lsblk.out", "nvme1n1 disk   \n")
-    disks = ("--blank-disk", "/dev/nvme1n1") if part == "all" else ()
-    assert burn_in(part, "--time", "60s", *disks, "--card-load", "card-load burn.py", "--card-load-as", ME) == 237
-    assert capfd.readouterr().err.endswith("--card-load: burn.py: name it by its whole path, as the load does not run in this folder; nothing was started\n") and box.asked == []
-
-
-@pytest.mark.parametrize("command", ["PATH=$PATH:/opt/lab card-load", "PATH=\"/a b:/opt/lab\" card-load", "card-load; cd /opt/lab"])
-def test_the_spellings_that_were_seen_before_still_are(box, program, capfd, command):  # noqa: F811
-    program.parent.chmod(0o777)
-    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
-    assert capfd.readouterr().err.startswith(REFUSED.format("/opt/lab"))
