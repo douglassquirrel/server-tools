@@ -18,6 +18,7 @@ from servertools.serverreport import Check
 GRACE = 300       # how long stress-ng may go on past its time
 SLACK = 2         # how much sooner than its time it may end
 STOP_WAIT = 10    # how long a program has to stop when asked
+ENDS_ANYHOW = 60  # how long after its time the card's load is ended by a program of its own, should we not have done it
 REMOVED_WITHIN = 10          # how long the removal of the scratch file may take
 CARD_FREE = 10    # how long the card has to be free of the load once that has ended
 PASS_BYTES = 100 * 1000 ** 3
@@ -173,7 +174,8 @@ class Disk(Load):
         stretches = max(1, (self.whole or 0) // self.size)
         name = self.target.replace("\\", "\\\\").replace(":", "\\:")     # fio takes a:b as two files
         argv = [self.program[0], "--name=burn-in", f"--filename={name}", f"--size={self.size}",
-                f"--offset={(self.passes % stretches) * self.size}", "--bs=1M", "--direct=1", "--ioengine=libaio", "--iodepth=8"]
+                f"--offset={(self.passes % stretches) * self.size}", "--bs=1M", "--direct=1", "--ioengine=libaio", "--iodepth=8",
+                "--thread"]          # else fio's worker is a process in a session of its own, out of our sight where the disk holds it
         if self.only_read:
             return [*argv, "--rw=read", "--readonly"]
         return [*argv, "--rw=write", "--verify=crc32c", "--do_verify=1", "--verify_fatal=1"]
@@ -215,14 +217,14 @@ class Card(Load):
 
     looked = "the card's load"
 
-    folder = "/"          # not the folder that the caller stands in: root would run what lies there under a name in the command
+    folder = "/"          # not the folder that the caller stands in, which the account may not be let into
 
-    def __init__(self, command, seconds, account=None, on_card=dict):
-        """account: whom it runs as; None for root. on_card: the programs on the card now, by their numbers, or None if it does not say."""
+    def __init__(self, timeout, command, seconds, account, on_card):
+        """timeout: the program of that name, which is root's and stands first, so that the account cannot take it away: it ends the load and all of its group where we cannot, as we were killed or a disk that hangs holds us. account: whom the load runs as.
+        on_card: the programs on the card now, by their numbers, or None if it does not say."""
         self.account, self.on_card = account, on_card
         self.before, self.to_look = None, False
-        become = cardapart.becomes(account) if account else []
-        super().__init__([*become, "sh", "-c", command], cardowner.environment(account) if account else None, seconds)
+        super().__init__([timeout, "-k", str(STOP_WAIT), str(round(seconds) + ENDS_ANYHOW), *cardapart.becomes(account), "sh", "-c", command], cardowner.environment(account), seconds)
 
     def start(self):
         self.before, self.to_look = self.on_card(), True
@@ -255,7 +257,7 @@ class Card(Load):
             time.sleep(0.1)
 
     def command(self):
-        return f"{self.argv[-1]} (as {self.account.pw_name if self.account else 'root'})"
+        return f"{self.argv[-1]} (as {self.account.pw_name})"
 
     def still_running(self, gone):
         if gone >= self.seconds:

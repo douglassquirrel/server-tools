@@ -4,7 +4,6 @@ removed, also when it is stopped by hand. PLAN.md, "server-setup accept --burn-i
 import os
 import re
 import shutil
-import signal
 import sys
 import threading
 import time
@@ -16,6 +15,7 @@ from servertools import (
     serverburnload,
     serverreport,
     serversensors,
+    stops,
 )
 from servertools.cardbase import Clock, format_duration
 from servertools.serverplace import Place, last_line
@@ -37,6 +37,7 @@ HOT = 80                 # the same, in degrees, for a card that does not say it
 SENSORS_WITHIN = 1       # seconds that anybody waits for the sensors at one look
 SILENT = 3               # looks in a row without an answer from the card after which its load is stopped
 CARD_ANSWERS_WITHIN = 10          # seconds that nvidia-smi has: one that hangs must not keep the load going
+LOG_WITHIN = 60          # seconds that journalctl has
 HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
 NOT_STARTED = "; nothing was started"
 
@@ -50,25 +51,6 @@ def ask(words):
     if not sys.stdin.isatty():
         raise EOFError
     return input(words)
-
-
-class _Signals:
-    """While it lasts, the first Ctrl-C, SIGTERM or SIGHUP stops the burn-in; more of them do not cut its tidying short."""
-
-    KINDS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-
-    def __enter__(self):
-        self.stopped = False
-        self.before = [(kind, signal.signal(kind, self._stop)) for kind in self.KINDS]
-
-    def _stop(self, *_):
-        if not self.stopped:
-            self.stopped = True
-            raise KeyboardInterrupt
-
-    def __exit__(self, *_):
-        for kind, handler in self.before:
-            signal.signal(kind, handler)
 
 
 def _most(one, other):
@@ -105,7 +87,7 @@ def stop_all(loads):
     first, *others = sorted(loads, key=not_the_cards)
     try:
         first.stop()
-    except KeyboardInterrupt:          # it comes once (_Signals): what it broke off is done anew
+    except KeyboardInterrupt:          # it comes once (stops.stopping_once): what it broke off is done anew
         first.stop()
         raise
     finally:
@@ -283,7 +265,7 @@ class _BurnIn:
         self.args, self.programs, self.place = args, programs, place
         self.part = args.burn_in
         self.seconds = args.time or TIMES[self.part]
-        self.began = CLOCK.now()
+        self.began, self.log_began = CLOCK.now(), None
         self.seen = _Seen(programs, self.part in ("card", "all"))
         self.lines, self.checks = [], []
         self.before = self.given = None
@@ -335,10 +317,10 @@ class _BurnIn:
         account, why = serverburncard.account_named(self.args.card_load_as)
         if why:
             raise Refused(f"--card-load-as {self.args.card_load_as}: {why}")
-        why = serverburncard.why_not_from_here(self.args.card_load) or (None if account else serverburncard.why_not_as_root(self.args.card_load, ROOT))
+        why = serverburncard.why_not_from_here(self.args.card_load)
         if why:
             raise Refused(f"--card-load: {why}")
-        return serverburnload.Card(self.args.card_load, self.seconds, account, lambda: on_card(self.programs))
+        return serverburnload.Card(self.programs.need("timeout")[0], self.args.card_load, self.seconds, account, lambda: on_card(self.programs))
 
     def confirm(self):
         """Ask, for each blank disk, that its name be typed."""
@@ -355,6 +337,7 @@ class _BurnIn:
         """Run the loads, then look at the machine; whether all is well."""
         names = disk_names(self.programs)
         before = healths(self.programs, names)
+        self.log_began = self.kernel_log_ends()
         for loads in phases:
             self.watch(loads)
             for load in loads:
@@ -370,8 +353,8 @@ class _BurnIn:
 
     def watch(self, loads):
         """Run these loads at once until each has ended; none is left running, whatever happens."""
-        started = next_look = CLOCK.now()
-        through = False
+        started = next_look = CLOCK.steady()
+        ended = through = False
         try:
             for load in loads:
                 load.start()
@@ -379,22 +362,23 @@ class _BurnIn:
             while running:
                 if CLOCK.wait_for(running[0].child, POLL) is not None:
                     CLOCK.sleep(POLL)
-                if CLOCK.now() >= next_look:
+                if CLOCK.steady() >= next_look:
                     self.seen.look()
-                    next_look = CLOCK.now() + SAMPLE
-                    self.spare_the_card(running, CLOCK.now() - started)
+                    next_look = CLOCK.steady() + SAMPLE
+                    self.spare_the_card(running, CLOCK.steady() - started)
                 for load in running:
                     if load.running():
-                        load.step(CLOCK.now() - started)
+                        load.step(CLOCK.steady() - started)
                     if not load.running() and isinstance(load, serverburnload.Card):
                         load.stop()
                     elif not load.running():          # it is not waited for while the card is under load: `stop_all` does that, when the card's has ended
                         load.ask_to_end()
                 running = [load for load in running if load.running()]
-            through = True
+            ended = True
         finally:
             try:
                 stop_all(loads)
+                through = ended
             finally:
                 if not through:          # `run` judges nothing then, and what stays behind is said all the same
                     self.add([check for load in loads for check in load.left])
@@ -427,10 +411,18 @@ class _BurnIn:
             hottest += f" (its limit is {seen.heat_limit} C)"
         return [power, Check("the card's temperature", "", hottest, "to note")]
 
+    def kernel_log_ends(self):
+        """Where the kernel's log ends now, by the journal's own mark; None if it does not say."""
+        done = self.programs.read("journalctl", "--show-cursor", "-k", "-n", "0", "--no-pager", within=LOG_WITHIN)
+        lines = done.stdout.splitlines() if done and done.returncode == 0 else []
+        return next((line.partition(": ")[2].strip() for line in lines if line.startswith("-- cursor: ")), None)
+
     def kernel_check(self):
-        """The hardware errors the kernel wrote down since the start."""
+        """The hardware errors the kernel wrote down since the start: from where its log ended then, as a clock that was set back gives them earlier times."""
         looked = "hardware errors in the kernel's log during it"
-        done = self.programs.read("journalctl", "-k", "--no-pager", "-o", "short-iso", "--since", f"@{int(self.began)}")
+        words = ["-k", "--no-pager", "-o", "short-iso"]
+        words = [f"--after-cursor={self.log_began}", *words] if self.log_began else [*words, "--since", f"@{int(self.began)}"]
+        done = self.programs.read("journalctl", *words, within=LOG_WITHIN)
         if done is None or done.returncode != 0:
             return Check(looked, "", "not looked at: journalctl cannot read it", "to note")
         errors = [line.strip() for line in done.stdout.splitlines() if HARDWARE.search(line)]
@@ -464,7 +456,7 @@ def burn_in(args):
     if os.geteuid() != 0:
         return place.fail(f"accept: the burn-in needs root: run it with sudo in front{NOT_STARTED}", 237)
     try:
-        with _Signals(), Programs(args.programs) as programs:
+        with stops.stopping_once(), Programs(args.programs) as programs:
             burn = _BurnIn(args, programs, place)
             phases = burn.phases()
             if not args.dry_run:

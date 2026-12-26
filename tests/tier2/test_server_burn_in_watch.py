@@ -10,10 +10,7 @@ from test_server_burn_in_stops import APPS, LOAD, busy  # noqa: F401
 
 from servertools import serverburnload
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@waiting
 @pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
 @pytest.mark.parametrize("name", ["root", "another name of root's"])
 def test_the_cards_load_never_runs_as_root(box, capfd, monkeypatch, name, dry_run):  # noqa: F811
@@ -24,7 +21,6 @@ def test_the_cards_load_never_runs_as_root(box, capfd, monkeypatch, name, dry_ru
                                       "such as the one whose program it is; nothing was started\n")
 
 
-@waiting
 def test_the_load_has_an_end_of_its_own_a_minute_after_its_time(busy, monkeypatch):  # noqa: F811
     """Were our own process killed, or held by a disk that hangs, the card would be under load for ever. root's `timeout` stands before the account's program, so that the account cannot take it away."""
     started = []
@@ -35,7 +31,6 @@ def test_the_load_has_an_end_of_its_own_a_minute_after_its_time(busy, monkeypatc
     assert argv[:4] == ["timeout", "-k", "10", "150"] and os.path.basename(argv[4]) == "setpriv" and argv[-3:-1] == ["sh", "-c"]
 
 
-@waiting
 def test_without_the_program_that_ends_it_the_load_is_not_started(busy, monkeypatch, capfd):  # noqa: F811
     from servertools import serverprograms
     real = serverprograms.shutil.which
@@ -44,7 +39,6 @@ def test_without_the_program_that_ends_it_the_load_is_not_started(busy, monkeypa
     assert "timeout is not on this machine" in capfd.readouterr().err and busy.calls("card-load") == []
 
 
-@waiting
 def test_ctrl_z_does_not_pause_the_watch(busy):  # noqa: F811
     seen = []
     busy.clock.at(30, lambda: seen.append(signal.getsignal(signal.SIGTSTP)))
@@ -53,7 +47,6 @@ def test_ctrl_z_does_not_pause_the_watch(busy):  # noqa: F811
     assert (seen, signal.getsignal(signal.SIGTSTP)) == ([signal.SIG_IGN], before)
 
 
-@waiting
 def test_ctrl_backslash_stops_it_as_ctrl_c_does(busy, capfd):  # noqa: F811
     def pressed():
         assert callable(signal.getsignal(signal.SIGQUIT))          # else the signal would end the tests
@@ -63,7 +56,6 @@ def test_ctrl_backslash_stops_it_as_ctrl_c_does(busy, capfd):  # noqa: F811
     assert said(capfd)[1].endswith("stopped by hand: nothing was judged\n") and (busy.programs / "card-load.stopped").exists()
 
 
-@waiting
 @pytest.mark.parametrize("by", [-3600, 3600])
 def test_a_clock_that_somebody_sets_changes_neither_the_looks_nor_the_time(busy, monkeypatch, capfd, by):  # noqa: F811
     from servertools import serverburnin
@@ -77,7 +69,6 @@ def test_a_clock_that_somebody_sets_changes_neither_the_looks_nor_the_time(busy,
     assert 600 <= ended[0] - begun < 610 and len(looks) > 80
 
 
-@waiting
 def test_the_kernels_errors_are_read_from_where_its_log_stood_at_the_start(box, capfd):  # noqa: F811
     """Not from a time: a clock that is set back stamps them earlier than the start."""
     box.holds_memory()
@@ -88,7 +79,6 @@ def test_the_kernels_errors_are_read_from_where_its_log_stood_at_the_start(box, 
     assert box.args("journalctl") == [["--show-cursor", "-k", "-n", "0", "--no-pager"], ["--after-cursor=s=6b29;i=1ea73;b=5dd2", "-k", "--no-pager", "-o", "short-iso"]]
 
 
-@waiting
 def test_what_stays_on_the_card_is_said_though_ctrl_c_comes_while_a_disk_is_waited_for(busy, scratch, monkeypatch, capfd):  # noqa: F811
     real, pressed = serverburnload.Disk.stop, []
 

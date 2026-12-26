@@ -275,8 +275,10 @@ settings file: hours over ssh would hang on the connection. From another machine
 | `all` | the three at once (without `memtester`) | 1h | all of these |
 
 **As whom the card's load runs** (26 December 2026): the burn-in needs root, and the load is often an account's own program, which root should not run. So `--card-load` always needs `--card-load-as ACCOUNT` (else 2, nothing started), which runs it as that account (one that may use the card), with its groups and an environment of its own: `--card-load '/data/work/lab/env/bin/python -B /data/work/lab/burn.py' --card-load-as miao`.
-With `--card-load-as root` it runs as root, and then it must be **one whole path to a program that nobody but root could change**, with no arguments and no signs of the shell's: `--card-load /root/burn.sh --card-load-as root`. The program, the folders above it, what a link leads to, and all of a Python environment (`pyvenv.cfg`) that it is in are judged; anything else is refused (237, nothing started). What needs arguments goes into a small script that is root's alone (`sudo install -m 755 burn.sh /root/`). What such a script starts in its turn is not looked at. Where you do not know, name another account than root.
-The load runs in `/` either way, so files are named by their whole path: one named from the folder you stand in is refused before anything starts (237), whatever the account. A T7 whose files are an account's is refused so too: name the account.
+**It never runs as root:** `--card-load-as root` is refused (237, nothing started); a load whose files are root's runs as any account that may use the card and read them.
+The load runs in `/`, so files are named by their whole path: one named from the folder you stand in is refused before anything starts (237).
+
+**The load ends without us too.** It is stopped at its time; should the burn-in itself have been killed, or be held by a disk that hangs, `timeout` ends the load a minute after that. Ctrl-C, a closed window, Ctrl-\ or a kill (TERM) stops all of it; Ctrl-Z does nothing, as a paused burn-in would leave the card unwatched. A clock that is set during it changes neither the looks at the card nor the time.
 
 **The card is spared when it gets too hot.** Every 5 seconds the card is asked how far it is from its own highest working temperature. Its load is stopped once 5
 degrees or fewer are left, before the card has to slow itself (or at 80 C, if it does not say its limit), and the check is `NOT OK: the card's load: stopped after 12m:

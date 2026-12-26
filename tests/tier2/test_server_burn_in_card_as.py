@@ -1,5 +1,5 @@
 """Tier 2: as whom accept's burn-in runs the card's load (finding 4 of the table of what runs as root, 25 December 2026; PLAN.md, Settled 302). It needs root for the rest, and the load is often an account's own program: root would have run whatever that account put there. So the load runs
-as the account that --card-load-as names, which must always be given; as root only by that name, and only if nobody but root could change what the command names. The machine is that of test_server_burn_in.py; what the tests' own user makes counts as root's, until a test says otherwise."""
+as the account that --card-load-as names, which must always be given, and which is never root (Settled 311; test_server_burn_in_watch.py). The machine is that of test_server_burn_in.py."""
 import os
 import pwd
 
@@ -8,13 +8,11 @@ from conftest import STUBS
 from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
 
 ME = pwd.getpwuid(os.getuid()).pw_name
-AS_ROOT = ("--card-load-as", "root")
-OUT = "and the card's load would run what that account puts there as root: give --card-load-as ACCOUNT, one that may use the card, such as the one whose program it is; nothing was started\n"
 
 
 @pytest.fixture
 def program(box):  # noqa: F811
-    """A program at /opt/lab/burn.py that the machine's root alone could change."""
+    """A program at /opt/lab/burn it.py."""
     path = box.root / "opt/lab/burn it.py"
     path.parent.mkdir(parents=True)
     path.write_text("", encoding="utf-8")
@@ -41,82 +39,10 @@ def test_the_load_runs_as_the_account_that_is_named(box, program, becomes, capfd
     assert "ok: the card's load: ran for 1m (expected to run for 1m)" in lines
     argv, more = next((argv, more) for argv, more in started if argv[-1].startswith("card-load"))
     groups = ",".join(map(str, os.getgrouplist(ME, os.getgid())))
-    assert argv == [str(STUBS / "setpriv" / "setpriv"), "--reuid", str(os.getuid()), "--regid", str(pwd.getpwuid(os.getuid()).pw_gid), "--groups", groups, "--", "sh", "-c", "card-load '/opt/lab/burn it.py'"]
+    assert argv == ["timeout", "-k", "10", "120", str(STUBS / "setpriv" / "setpriv"), "--reuid", str(os.getuid()), "--regid", str(pwd.getpwuid(os.getuid()).pw_gid), "--groups", groups, "--", "sh", "-c", "card-load '/opt/lab/burn it.py'"]
     assert (more["cwd"], more["env"]["USER"], more["env"]["HOME"], more["start_new_session"]) == ("/", ME, "/home/lab", True)
     assert box.args("card-load") == [["/opt/lab/burn it.py"]] and (box.programs / "card-load.stopped").exists()
 
-
-# As root: one whole path to a file that is root's all the way (gardener, 21:54Z, and product-manager, 22:03Z, 26 December 2026; Settled 309): what is allowed is said, and no spelling can be passed over
-
-ONE_PATH = ("server-setup: here: accept: --card-load: as root it must be the whole path of one program, with no arguments and no signs of the shell's: write what it needs into a small script that is root's alone and name that, "
-            "or give --card-load-as ACCOUNT, one that may use the card; nothing was started\n")
-
-
-@pytest.fixture
-def roots(box):  # noqa: F811
-    """A program at /opt/lab/burn that the machine's root alone could change."""
-    path = box.root / "opt/lab/burn"
-    path.parent.mkdir(parents=True)
-    path.write_text("", encoding="utf-8")
-    return path
-
-
-def as_root(command, *more):
-    return burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, *more)
-
-
-def test_roots_own_program_is_run_as_root_from_the_top(box, roots, capfd, monkeypatch):  # noqa: F811
-    from servertools import serverburnload
-    seen = []
-    real = serverburnload.subprocess.Popen
-    monkeypatch.setattr(serverburnload.subprocess, "Popen", lambda argv, **more: (seen.append((argv, more.get("cwd"))), real(argv, **more))[1])
-    assert as_root("/opt/lab/burn", "--dry-run") == 0
-    assert "would run: /opt/lab/burn (as root)" in said(capfd)[0]
-    as_root("/opt/lab/burn")          # it is not there for the real sh: that it was begun is seen
-    assert (["sh", "-c", "/opt/lab/burn"], "/") in seen
-
-
-@pytest.mark.parametrize("command", [
-    "burn", "opt/lab/burn", "~/burn", "/opt/lab/burn --hot", "/opt/lab/burn; true", "PATH=/opt/lab:$PATH burn", "'/opt/lab/burn'", "/opt/lab/bur*", "/opt/l?b/burn", "$HOME/burn", "/opt/$X/burn", "cd /opt && lab/burn", "make -C/opt/lab burn",
-    "sh -c /opt/lab/burn", "/opt/lab/burn > /dev/null", "/opt/lab/burn\n/opt/lab/burn", "/opt/lab/burn\n", " /opt/lab/burn", "`/opt/lab/burn`", "(/opt/lab/burn)", "/opt/lab/{burn,x}", "/opt/lab/burn\\"])
-@pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
-def test_anything_but_one_whole_path_is_not_run_as_root(box, roots, capfd, command, dry_run):  # noqa: F811
-    assert as_root(command, *dry_run) == 237
-    assert capfd.readouterr().err == ONE_PATH
-
-
-@pytest.mark.parametrize("place", ["opt", "opt/lab", "opt/lab/burn"])
-@pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
-def test_a_program_that_another_account_could_change_is_not_run_as_root(box, roots, capfd, place, dry_run):  # noqa: F811
-    (box.root / place).chmod(0o777)
-    assert as_root("/opt/lab/burn", *dry_run) == 237
-    err = capfd.readouterr().err
-    assert err.startswith(f"server-setup: here: accept: --card-load: /{place} can be changed by another account than root (") and err.endswith(OUT)
-
-
-def test_so_is_what_a_link_leads_to_and_a_program_of_a_python_environment_with_all_that_is_in_it(box, capfd):  # noqa: F811
-    (box.root / "opt/env/bin").mkdir(parents=True)
-    (box.root / "opt/env/pyvenv.cfg").write_text("", encoding="utf-8")
-    (box.root / "opt/env/lib").mkdir()
-    (box.root / "opt/other").mkdir()
-    (box.root / "opt/other/train").write_text("", encoding="utf-8")
-    (box.root / "opt/env/bin/train").symlink_to(box.root / "opt/other/train")
-    assert as_root("/opt/env/bin/train", "--dry-run") == 0
-    for place in ("opt/env/lib", "opt/other"):
-        (box.root / place).chmod(0o777)
-        capfd.readouterr()
-        assert as_root("/opt/env/bin/train") == 237
-        assert f"/{place} can be changed by another account than root (" in capfd.readouterr().err
-        (box.root / place).chmod(0o755)
-
-
-@pytest.mark.parametrize("path", ["/opt/lab/not-there", "/opt/lab", "/dev/null"])
-def test_what_is_no_file_is_not_run_as_root(box, roots, capfd, path):  # noqa: F811
-    assert as_root(path) == 237
-    assert capfd.readouterr().err == f"server-setup: here: accept: --card-load: {path} is no file on this machine; nothing was started\n"
-
-
-# Whoever it runs as
 
 @pytest.mark.parametrize("who", ["me", "root"])
 @pytest.mark.parametrize("part", ["card", "all"])
@@ -161,7 +87,7 @@ def test_a_load_without_an_account_is_refused(box, scratch, program, capfd, part
     disks = ("--scratch", scratch) if part == "all" else ()
     assert burn_in(part, "--time", "60s", *disks, "--card-load", "card-load", *dry_run) == 2
     assert capfd.readouterr().err == ("server-setup: --card-load needs --card-load-as ACCOUNT: whom the program runs as, one that may use the card, "
-                                      "such as the one whose program it is (root by its name too)\n")
+                                      "such as the one whose program it is\n")
     assert box.calls("card-load") == []
 
 

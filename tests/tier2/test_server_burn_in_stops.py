@@ -97,7 +97,8 @@ def test_the_card_is_stopped_first(busy, scratch, monkeypatch):  # noqa: F811
 
 def test_a_program_that_the_kernel_does_not_let_go_is_said_and_not_waited_for(monkeypatch):
     monkeypatch.setattr(serverburnload, "STOP_WAIT", 0.1)
-    load = serverburnload.Card("sleep 41", 60)
+    load = serverburnload.Load(["sleep", "41"], None, 60)
+    load.looked = "the card's load"
     load.start()
     child = load.child
 
@@ -224,7 +225,8 @@ def test_a_held_program_is_said_also_where_it_is_not_the_first_of_its_group(monk
     """fio does its work in a process that it starts."""
     monkeypatch.setattr(serverburnload, "STOP_WAIT", 0.1)
     monkeypatch.setattr(serverburnload.os, "killpg", lambda *_: None)
-    load = serverburnload.Card("true", 60)
+    load = serverburnload.Load(["true"], None, 60)
+    load.looked = "the card's load"
     load.start()
     number = load.child.pid
     load.stop()

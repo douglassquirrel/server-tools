@@ -33,7 +33,7 @@ def test_a_load_s_children_are_stopped_before_it_counts_as_stopped(tmp_path):
                      "here = pathlib.Path(sys.argv[1])\n"
                      "def stop(*_):\n    time.sleep(0.3)\n    (here / 'let go').touch()\n    os._exit(0)\n"
                      "signal.signal(signal.SIGTERM, stop)\n(here / 'ready').touch()\ntime.sleep(60)\n", encoding="utf-8")
-    load = loads().Card(f"'{sys.executable}' '{child}' '{tmp_path}' & wait", 60)
+    load = loads().Load(["sh", "-c", f"'{sys.executable}' '{child}' '{tmp_path}' & wait"], None, 60)
     load.start()
     assert wait_until((tmp_path / "ready").exists)
     load.stop()
@@ -42,7 +42,7 @@ def test_a_load_s_children_are_stopped_before_it_counts_as_stopped(tmp_path):
 
 def test_a_child_that_will_not_stop_is_killed(tmp_path, monkeypatch):
     monkeypatch.setattr(loads(), "STOP_WAIT", 0.2)
-    load = loads().Card(f"trap '' TERM; echo $$ > '{tmp_path}/pid'; while :; do sleep 0.05; done", 60)
+    load = loads().Load(["sh", "-c", f"trap '' TERM; echo $$ > '{tmp_path}/pid'; while :; do sleep 0.05; done"], None, 60)
     load.start()
     assert wait_until(lambda: (tmp_path / "pid").exists() and (tmp_path / "pid").read_text(encoding="utf-8").strip())
     number = int((tmp_path / "pid").read_text(encoding="utf-8"))
@@ -57,7 +57,6 @@ def test_a_colon_in_a_folder_s_name_does_not_part_fio_s_file_name():
     assert "--filename=/mnt/a\\:b/server-tools-burn-in" in load.argv
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("only_read", [False, True])
 def test_fio_works_in_the_process_that_is_waited_for(only_read):
     """Without --thread its worker is a process in a session of its own: where the disk hangs, nobody would see that it does not end."""

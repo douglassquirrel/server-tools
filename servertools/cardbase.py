@@ -23,6 +23,10 @@ class Clock:
     def now(self):
         return time.time()
 
+    def steady(self):
+        """Seconds that only go on, whoever sets the machine's clock: for what has gone by, never for a time of day."""
+        return time.monotonic()
+
     def sleep(self, seconds):
         time.sleep(seconds)
 

@@ -54,7 +54,7 @@ class Box:
     def wait_for(self, child, seconds):
         """As the fake clock's wait; but a program that ends by itself is really waited for, so that the clock does not outrun it."""
         name = Path(child.args[0]).name
-        if (STUBS / "burnin" / name).exists() and not (self.programs / f"{name}.lasts").exists():
+        if name != "timeout" and (STUBS / "burnin" / name).exists() and not (self.programs / f"{name}.lasts").exists():
             return child.wait(timeout=30)
         return FakeClock.wait_for(self.clock, child, seconds)
 
@@ -405,7 +405,7 @@ def test_hardware_errors_during_it_are_not_ok(box, capfd):
     box.put("journalctl.out", f"2027-01-15T08:00:01+0000 box kernel: usb 1-1: new device\n{XID}")
     assert burn_in("memory", "--time", "60s") == 236
     assert f"NOT OK: hardware errors in the kernel's log during it: 1: {XID.strip()} (expected none)" in said(capfd)[0]
-    assert box.args("journalctl") == [["-k", "--no-pager", "-o", "short-iso", "--since", "@1800000000"]]
+    assert box.args("journalctl") == [["--show-cursor", "-k", "-n", "0", "--no-pager"], ["-k", "--no-pager", "-o", "short-iso", "--since", "@1800000000"]]
 
 
 def test_a_disk_s_health_is_compared_with_before(box, capfd):
