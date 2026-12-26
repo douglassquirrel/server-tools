@@ -1,5 +1,6 @@
 """Tier 1: what server-hours reads out of the server's answer (hoursread.py; the invented record is tests/hours_example.py)."""
 import json
+import os
 import subprocess
 
 import pytest
@@ -171,3 +172,11 @@ def test_a_job_of_an_earlier_start_whose_end_is_in_the_log_is_not_named():
 def test_the_question_asks_which_start_this_is():
     asked = hoursread.question(FOLDER).splitlines()
     assert asked[asked.index("echo @@start@@") + 1] == "cat /proc/sys/kernel/random/boot_id 2>/dev/null"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_pipe_in_a_files_place_is_not_waited_at(tmp_path):
+    """Finding 15 of the table of what runs as root: cat would wait at it, and the question with it."""
+    os.mkfifo(tmp_path / "usage.log")
+    done = subprocess.run(["sh", "-c", hoursread.question(str(tmp_path))], capture_output=True, text=True, check=False, timeout=3)
+    assert "@@unreadable@@" in done.stdout.splitlines() and done.stdout.splitlines()[-1] == "@@end@@"

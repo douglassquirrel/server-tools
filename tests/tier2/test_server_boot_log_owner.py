@@ -170,3 +170,14 @@ def test_the_lines_that_cleanroom_puts_beside_the_unit_send_all_to_the_drive():
     from servertools import cleanroomsteps
     assert cleanroomsteps.OUTPUT_TEXT.format("/mnt/miao/c07/cleanroom/boot/x.log").endswith(
         "[Service]\nStandardOutput=append:/mnt/miao/c07/cleanroom/boot/x.log\nEnvironment=SERVER_BOOT_LOG=\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_log_shows_no_file_that_a_link_in_the_logs_place_leads_to(machine, capfd):
+    """Finding 15 of the table of what runs as root: root would read any file of the machine out on the screen for whoever put the link there."""
+    assert serverboot.add(page(), False) == 0
+    (machine.root / LOG).unlink(missing_ok=True)
+    (machine.root / LOG).symlink_to(machine.write("etc/shadow", "the machine's\n"))
+    capfd.readouterr()
+    assert serverboot.log("in-house-tools", "page", 10) == 248
+    assert capfd.readouterr() == ("", said("log", f"/{LOG} cannot be read: it is not a plain file"))

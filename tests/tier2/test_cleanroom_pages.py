@@ -1,5 +1,8 @@
 """Tier 2: while a private drive is open, neither the everyday page nor the voice page runs (Squirrel, 25 December 2026: "Stop both"; PLAN.md, Settled 263): a program of server-boot's added with --not-if-exists /run/miao/open is
 left stopped, and a page started by hand, whose file with its process number a PAGE= line of /etc/cleanroom.conf names, keeps the drive from being opened: it is named, never stopped."""
+import os
+import threading
+
 import pytest
 from test_cleanroom_checks import ROOTS, WELL, box, look, refused  # noqa: F401
 from test_cleanroom_open import (  # noqa: F401
@@ -315,3 +318,34 @@ def test_a_page_of_server_boots_that_runs_after_all_was_stopped_keeps_the_drive_
     monkeypatch.setattr(cleanroomsteps, "stop_programs", lambda units: None)
     assert cleanroom("open", "c07") == 3
     assert "a page that must not run while a private drive is open runs: in-house-tools/page" in capfd.readouterr().err
+
+
+# What an account puts in the file's place (finding 15 of the table of what runs as root): root would wait at a pipe for ever, and read whatever a link leads to
+
+NOT_PLAIN = f"{VOICE} cannot be read: it is not a plain file"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_pipe_in_the_files_place_is_not_waited_at(named, capfd):
+    path = named.root / VOICE.lstrip("/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(path)
+    writer = threading.Thread(target=lambda: path.write_text("4711\n", encoding="utf-8"))          # it waits for a reader, and lets one that waits go on: else the test itself would stand still without the mend
+    writer.start()
+    try:
+        left, lines = look(capfd)
+    finally:
+        reader = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        writer.join()
+        os.close(reader)
+    assert left == 3 and wrong(NOT_PLAIN) in lines
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_in_the_files_place_is_not_followed(named, capfd):
+    named.write("etc/number", "4711\n")
+    path = named.root / VOICE.lstrip("/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(named.root / "etc/number")
+    left, lines = look(capfd)
+    assert left == 3 and wrong(NOT_PLAIN) in lines
