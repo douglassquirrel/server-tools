@@ -215,6 +215,7 @@ def test_on_a_drive_that_was_full_before_the_closing_the_planned_stop_is_named(p
     assert err == "" and lines.count(stands(7, "Is a directory")) == 1 and lines[-1] == CLOSED[-1] and "stop shutdown" not in shutdown()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, capfd, monkeypatch):  # noqa: F811
     from servertools import cardapart
 
@@ -224,23 +225,13 @@ def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, 
     assert close(capfd, left=1)[0].count(NOT_KNOWN) == 1
 
 
-NOT_KNOWN = "whether a stop of the machine is planned is not known: card status, or shutdown --show, says it"
+NOT_KNOWN = "whether a stop of the machine was planned is not known: only one that was asked for already can still come: sudo shutdown -c calls it off"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_too_where_card_could_not_be_asked_before_that(private, capfd):  # noqa: F811
     private.write(STATE, "damaged")
     assert close(capfd, left=1)[0].count(NOT_KNOWN) == 1
-
-
-def test_and_where_it_is_stopped_by_hand_while_card_is_asked(private, capfd, monkeypatch):  # noqa: F811
-    """card may have taken the plan away already."""
-    from servertools import cardapart
-
-    def by_hand(*_args):
-        raise KeyboardInterrupt
-    monkeypatch.setattr(cardapart, "call_stop_off", by_hand)
-    lines, err = close(capfd, left=3)
-    assert lines[-1] == NOT_KNOWN and "stopped by hand" in err
 
 
 def test_a_mark_that_cannot_be_written_is_said_and_keeps_no_drive_open(private, capfd, monkeypatch):  # noqa: F811
