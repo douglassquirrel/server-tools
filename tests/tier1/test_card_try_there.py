@@ -173,7 +173,7 @@ def test_a_job_with_our_number_that_is_not_ours_is_not_stopped(capsys, folder, t
     assert not (tmp_path / "stopped").exists()
 
 
-@pytest.mark.parametrize("code, why", [(0, None), (125, None), (120, "card stop ended with exit 120")])
+@pytest.mark.parametrize("code, why", [(0, None), (125, None), (120, "card did not stop job 7: exit 120")])
 def test_a_stop_that_card_did_not_make_is_no_stop(capsys, folder, tmp_path, code, why):
     """125: it had ended just before."""
     assert stopped(capsys, folder, card(tmp_path, {"running": JOB}, stops=code), number=7) == {"number": 7, "why": why}

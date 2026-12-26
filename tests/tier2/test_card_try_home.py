@@ -25,7 +25,7 @@ def test_an_output_that_card_does_not_give_keeps_the_folder(trying, monkeypatch,
     for path in (trying.site.queue / "output").iterdir():
         path.chmod(0o600)
     said = last(capfd)
-    assert any(line.startswith("card-try: output.log is not whole: card log 100 ended with exit ") for line in said) and said[-1].startswith("card-try: the command ended with exit 3, but ")
+    assert any(line.startswith("card-try: output.log is not whole: card did not give the output of job 100: exit ") for line in said) and said[-1].startswith("card-try: the command ended with exit 3, but ")
     assert trying.brought() == ["files/a.log", "output.log"] and trying.folder.exists()
 
 

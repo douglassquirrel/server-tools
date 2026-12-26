@@ -201,11 +201,11 @@ def test_a_services_folder_that_is_not_there_is_told(machine, apart):
 
 def test_a_stop_that_does_not_end_in_time_is_named_as_it_may_end_later(machine, apart, monkeypatch):
     """gardener's I1: a STOP has a session of its own and runs on; nobody was told whose."""
-    monkeypatch.setattr(apart, "SERVICES_WITHIN", 1.5)
+    monkeypatch.setattr(apart, "SERVICES_WITHIN", 3)          # on a busy Mac the first STOP took more than one and a half
     service(machine, "talk", "true")
-    service(machine, "voice", "exec sleep 5")
+    service(machine, "voice", "exec sleep 8")
     stopped, stopping = [], []
-    with pytest.raises(apart.CardUnusable, match="no answer within 1.5 seconds"):
+    with pytest.raises(apart.CardUnusable, match="no answer within 3 seconds"):
         apart.stop_services(QUEUE, stopped, stopping)
     assert (stopped, stopping) == (["talk"], ["voice"])
 

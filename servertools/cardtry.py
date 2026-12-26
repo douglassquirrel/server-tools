@@ -487,23 +487,31 @@ def _ended(end, by_hand=False):
     return (OURS, f"{words}, which is one of card-try's own codes: so this ends with {OURS}") if SETTINGS <= code <= STOPPED else (code, words)
 
 
-def finish(trial, by_hand):
-    """After the command: what it left comes home, then the folder goes. The exit code."""
+def _wait_for_the_end(trial, by_hand):
+    """How the command ended (trial.over); None if that cannot be known, which is said, with what stays there."""
     why = "how the command ended is not known, and it may go on"
     try:
         end = {**trial.end(by_hand), "with_card": bool(trial.card)}
     except Drive as drive:
         job = f"Its job's end and output, then: {trial.lines.wait(trial.number)} " if trial.number else ""
         say(f"{drive.words}: what the command left there is neither read nor taken away{drive.until}. How it ended is not known. All of it stays in {trial.folder} there. {job}{trial.lines.of_an_ended()}")
-        return UNKNOWN
+        return None
     except Away:
         end, why = {"how": "not known"}, f"{trial.name} does not answer: {why}"
     except Refused as refused:
         end, why = {"how": "not known"}, f"{refused.message}: {why}"
     if end["how"] in ("not known", "gone"):
         say(f"{why}. All of it stays in {trial.folder} there. {trial.lines.of_one_that_may_go_on(trial.number, trial.card)}")
-        return UNKNOWN
+        return None
     trial.over = end
+    return end
+
+
+def finish(trial, by_hand):
+    """After the command: what it left comes home, then the folder goes. The exit code."""
+    end = _wait_for_the_end(trial, by_hand)
+    if end is None:
+        return UNKNOWN
     code, words = _ended(end, by_hand)
     if end["how"] != "no job" and not trial.bring_home(end):
         say(f"{words}, but what it left could not be brought home (above): it stays in {trial.folder} on {trial.name}. {trial.lines.of_an_ended()}")

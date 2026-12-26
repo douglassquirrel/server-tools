@@ -252,7 +252,7 @@ def _stop_job(ask):
     if number is None:
         return {"number": ask["number"], "why": None}
     code = subprocess.run([*ask["card"], "stop", str(number), "--who", ask["who"]], stdin=subprocess.DEVNULL, stdout=2, check=False).returncode          # its words are for the person: standard output is our answer
-    return {"number": number, "why": None if code in (0, 125) else f"card stop ended with exit {code}"}          # 125: it had ended just before
+    return {"number": number, "why": None if code in (0, 125) else f"card did not stop job {number}: exit {code}"}          # 125: it had ended just before
 
 
 def _end_by_card(ask):
@@ -341,7 +341,7 @@ def _keep_output(ask, home, number):
     if ask["card"]:
         with open(there, "wb") as file:
             code = subprocess.run([*ask["card"], "log", str(number)], stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, check=False).returncode
-        return None if code == 0 else f"card log {number} ended with exit {code}"
+        return None if code == 0 else f"card did not give the output of job {number}: exit {code}"
     kept = os.path.join(ask["folder"], OUTPUT)
     if os.path.exists(kept):
         _second_name(kept, there)

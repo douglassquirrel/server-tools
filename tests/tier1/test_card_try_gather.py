@@ -30,7 +30,7 @@ def test_an_output_that_card_does_not_give_is_never_told_as_whole(capsys, folder
     program = Path(with_card[0])
     program.write_text(program.read_text(encoding="utf-8").replace('echo "of $2" >&2 ;;', "echo no room >&2; exit 120 ;;"), encoding="utf-8")
     seen = gather(capsys, folder, "*.log", card=with_card, number=7, **OURS)
-    assert (seen["how"], seen["exit"], seen["not_whole"], seen["files"]) == ("ended", 3, "card log 7 ended with exit 120", 1)
+    assert (seen["how"], seen["exit"], seen["not_whole"], seen["files"]) == ("ended", 3, "card did not give the output of job 7: exit 120", 1)
 
 
 def test_a_gathering_that_fails_keeps_what_is_known_of_the_end(capsys, folder, with_card):  # noqa: F811

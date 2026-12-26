@@ -54,7 +54,7 @@ def test_a_stop_that_card_refused_is_said_and_asked_for_again(trying, quick, mon
     def answered(self, what, **words):
         if what == "stop":
             asked.append(words["number"])
-            return {"number": 100, "why": "card stop ended with exit 120" if len(asked) == 1 else None}
+            return {"number": 100, "why": "card did not stop job 100: exit 120" if len(asked) == 1 else None}
         if what == "gather" and len(asked) == 1:
             return {"how": "goes on", "exit": None, "number": 100}
         return there(self, what, **words)
@@ -66,7 +66,7 @@ def test_a_stop_that_card_refused_is_said_and_asked_for_again(trying, quick, mon
     monkeypatch.setattr(cardtry.Trial, "there", answered)
     monkeypatch.setattr(cardtry.Trial, "run", then_stopped)
     assert trying.shell("exit 3", clock=quick) == 229
-    assert asked == [100, 100] and "card-try: the command is not ended yet (card stop ended with exit 120): it is asked again\n" in capfd.readouterr().err
+    assert asked == [100, 100] and "card-try: the command is not ended yet (card did not stop job 100: exit 120): it is asked again\n" in capfd.readouterr().err
 
 
 def test_the_first_ctrl_c_while_the_end_is_waited_for_ends_the_command_too(trying, monkeypatch, capfd):  # noqa: F811
