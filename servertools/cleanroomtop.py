@@ -6,7 +6,7 @@ import stat
 from servertools import cleanroomchecks
 from servertools.cleanroomchecks import at
 from servertools.cleanroomlock import FOLDER as MARKS
-from servertools.rootsown import IN_USE_WORDS, NOT_KNOWN, WORDS, all_in, in_words
+from servertools.rootsown import IN_USE_WORDS, NOT_KNOWN, WORDS, first_not_ours
 from servertools.serverreport import Check
 
 ADD_ONS = "add-ons"                  # the one folder that is another account's, for a private training
@@ -45,26 +45,6 @@ def why_not_ours(mode, owner, ours):
     if owner != ours:
         return f"it is account {owner}'s"
     return f"others can reach it, mode {stat.S_IMODE(mode):o}" if mode & 0o077 else ""
-
-
-def ours():
-    """The number of the account that we run as: root."""
-    return os.getuid()
-
-
-def first_not_ours(top, inside=False):
-    """The first path, of a folder and (inside) all that is in it, that another account than root could change, and whose it is: PATH: USER GROUP MODE; None if there is none. A link in the folder is judged by its owner alone; the folder
-    itself must be one. Access rules (setfacl) show as rights of the group, so no group may write, root's own neither."""
-    try:
-        if not stat.S_ISDIR(os.lstat(top).st_mode):
-            return f"{top}: no folder"
-        for path in all_in(top) if inside else [top]:
-            held = os.lstat(path)
-            if held.st_uid != ours() or (not stat.S_ISLNK(held.st_mode) and held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
-                return f"{path}: {in_words(held)}"
-    except OSError as error:
-        return f"{top}: {NOT_KNOWN} ({error.strerror})"
-    return None
 
 
 def _named(found):

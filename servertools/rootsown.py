@@ -133,6 +133,26 @@ def _could_be_changed(path):
     return found.st_uid != 0 or (not stat.S_ISLNK(found.st_mode) and bool(found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)))
 
 
+def ours():
+    """The number of the account that we run as: root."""
+    return os.getuid()
+
+
+def first_not_ours(top, inside=False):
+    """The first path, of a folder and (inside) all that is in it, that another account than root could change, and whose it is: PATH: USER GROUP MODE; None if there is none. A link in the folder is judged by its owner alone; the folder
+    itself must be one. Access rules (setfacl) show as rights of the group, so no group may write, root's own neither."""
+    try:
+        if not stat.S_ISDIR(os.lstat(top).st_mode):
+            return f"{top}: no folder"
+        for path in all_in(top) if inside else [top]:
+            held = os.lstat(path)
+            if held.st_uid != ours() or (not stat.S_ISLNK(held.st_mode) and held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+                return f"{path}: {in_words(held)}"
+    except OSError as error:
+        return f"{top}: {NOT_KNOWN} ({error.strerror})"
+    return None
+
+
 def in_words(found):
     """Whose a file or a folder is, from its facts: USER GROUP MODE."""
     return f"{_name(pwd.getpwuid, found.st_uid)} {_name(grp.getgrgid, found.st_gid)} {stat.filemode(found.st_mode)}"

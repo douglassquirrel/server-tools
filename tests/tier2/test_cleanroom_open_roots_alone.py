@@ -17,6 +17,7 @@ from test_cleanroom_open import (  # noqa: F401
     ready,
 )
 
+from servertools import rootsown
 from servertools.serverreport import Check
 
 LAYER = f"{HELD}/work-upper"
@@ -53,7 +54,7 @@ def test_a_drive_whose_top_is_another_accounts_is_not_opened(ready, capfd, monke
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
     (ready.root / PLACE.lstrip("/")).chmod(0o755)
     monkeypatch.setattr(cleanroomtop, "machines_own", lambda: Check("the machine's own folders", "root's alone", "root's alone", "ok"), raising=False)          # it asks the same of them
-    monkeypatch.setattr(cleanroomtop, "ours", lambda: os.getuid() + 1)
+    monkeypatch.setattr(rootsown, "ours", lambda: os.getuid() + 1)
     refused(ready, capfd, *top_words("drwxr-xr-x"))
 
 
@@ -167,8 +168,7 @@ def test_a_file_of_the_release_in_use_that_others_may_write_in_is_seen(installed
 
 
 def test_a_folder_of_the_machines_that_is_another_accounts_is_seen(installed, capfd, monkeypatch):
-    from servertools import cleanroomtop
-    monkeypatch.setattr(cleanroomtop, "ours", lambda: os.getuid() + 1)
+    monkeypatch.setattr(rootsown, "ours", lambda: os.getuid() + 1)
     left, lines = looked(capfd, "open", "c07")
     assert left == 3 and any(line.startswith("NOT OK: the machine's own folders: /data/work can be changed by another account than root (") for line in lines)
 
