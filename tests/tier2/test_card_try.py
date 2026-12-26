@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 from conftest import CARD, FIRST, STUBS, set_setting
@@ -62,8 +63,13 @@ class Try:
 @pytest.fixture
 def trying(site, install, tmp_path, monkeypatch):
     from servertools import cardtry
-    monkeypatch.setattr(cardtry, "DRIVE_OPEN", tmp_path / "miao open")
-    return Try(site, install, tmp_path)
+    miao = tmp_path / "miao's $marks"
+    miao.mkdir()
+    monkeypatch.setattr(cardtry, "DRIVE_OPEN", miao / "open", raising=False)
+    monkeypatch.setattr(cardtry, "MARKS", {str(miao / Path(path).name): words for path, words in getattr(cardtry, "MARKS", {}).items()}, raising=False)
+    made = Try(site, install, tmp_path)
+    made.miao = miao
+    return made
 
 
 def test_the_commands_own_exit_its_output_and_what_it_kept_come_home_and_the_folder_goes(trying, capfd):
@@ -148,14 +154,6 @@ def test_a_link_out_of_the_folder_is_not_brought_and_is_said(trying, tmp_path, c
     assert trying.brought() == ["files/two.log", "output.log"]
     err = capfd.readouterr().err
     assert "card-try: not brought home, as links are not followed: one.log\n" in err and "card-try: nothing fits --keep '*.gif'\n" in err
-
-
-def test_beside_an_open_private_drive_nothing_is_sent(trying, capfd):
-    from servertools import cardtry
-    cardtry.DRIVE_OPEN.write_text("c07\n", encoding="utf-8")
-    assert trying.shell("true") == 223
-    assert capfd.readouterr().err == "card-try: a private drive is open on gex: nothing is tried beside it. Nothing was sent\n"
-    assert not trying.sent()
 
 
 def test_a_folder_left_from_before_is_refused_and_is_as_it_was(trying, capfd):

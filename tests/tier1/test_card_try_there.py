@@ -12,7 +12,7 @@ def there():
 
 def ask(capsys, what, **words):
     """The answer of one question, as card-try gets it."""
-    there().main([json.dumps({"do": what, **words})])
+    there().main([json.dumps({"do": what, "marks": [], **words})])
     return json.loads(capsys.readouterr().out)
 
 
@@ -36,30 +36,43 @@ def test_a_pattern_fits_a_file_at_any_depth_or_all_below_a_folder(path, pattern,
 
 def look(capsys, tmp_path, **more):
     (tmp_path / "work").mkdir(exist_ok=True)
-    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "open": str(tmp_path / "open"), "card": None, **more})
+    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "open": str(tmp_path / "open"), "card": None, "queue": None, **more})
 
 
 def test_a_look_at_a_server_with_nothing_in_the_way(capsys, tmp_path):
     seen = look(capsys, tmp_path)
-    assert {key: seen[key] for key in ("user", "drive", "folder", "project", "card")} == {"user": os.getuid(), "drive": False, "folder": False, "project": True, "card": None}
+    assert {key: seen[key] for key in ("user", "folder", "project", "card")} == {"user": os.getuid(), "folder": False, "project": True, "card": None}
 
 
-def test_a_look_sees_an_open_drive_a_folder_left_and_a_project_that_is_not_there(capsys, tmp_path):
-    (tmp_path / "open").write_text("c07\n", encoding="utf-8")
+def test_a_look_sees_a_folder_left_and_a_project_that_is_not_there(capsys, tmp_path):
     seen = look(capsys, tmp_path, folder=str(tmp_path / "nobody" / "try"))
-    assert (seen["drive"], seen["folder"], seen["project"]) == (True, False, False)
+    assert (seen["folder"], seen["project"]) == (False, False)
     os.symlink("/nowhere", tmp_path / "left")
     assert look(capsys, tmp_path, folder=str(tmp_path / "left"))["folder"] is True
 
 
-def test_what_cannot_be_looked_at_is_never_told_as_not_there(capsys, tmp_path):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("what", ["look", "stop", "gather", "drive"])
+def test_beside_a_private_drive_no_question_has_another_answer_and_card_is_not_asked(capsys, folder, tmp_path, what):
+    """In a session card's folder is the drive's, with other jobs of the same numbers in it."""
+    asked = tmp_path / "asked"
+    (tmp_path / "opened").symlink_to("/nowhere")
+    (tmp_path / "card").write_text(f'#!/bin/sh\necho asked >> "{asked}"\n', encoding="utf-8")
+    (tmp_path / "card").chmod(0o755)
+    words = {"folder": str(folder), "card": [str(tmp_path / "card")], "number": 7, "out": "home", "keep": ["*"], **OURS}
+    assert ask(capsys, what, marks=[str(tmp_path / "open"), str(tmp_path / "opened")], **words) == {"drive": {"mark": str(tmp_path / "opened"), "why": None}}
+    assert not asked.exists() and not (folder / "home").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_mark_that_cannot_be_looked_at_is_never_told_as_not_there(capsys, tmp_path):
     closed = tmp_path / "closed"
     closed.mkdir(mode=0)
     try:
-        seen = look(capsys, tmp_path, open=str(closed / "open"))
+        seen = look(capsys, tmp_path, marks=[str(closed / "open")])
     finally:
         closed.chmod(0o755)
-    assert seen["drive"] == "Permission denied"
+    assert seen == {"drive": {"mark": str(closed / "open"), "why": "Permission denied"}}
 
 
 def test_a_look_brings_cards_status_or_how_it_failed(capsys, tmp_path):
@@ -163,6 +176,30 @@ def test_an_earlier_try_that_was_the_same_is_never_taken_for_this_one(capsys, fo
     """Else a job that card did not take would be told as the end of the one before."""
     assert gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 0, "ended": 999}]}), number=None, **OURS)["how"] == "no job"
     assert gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 4, "ended": 1001}]}), number=None, **OURS)["exit"] == 4
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("other", [{"who": "lab"}, {"name": "another"}, {"command": ["./t", "e"]}])
+@pytest.mark.parametrize("where", ["running", "ended"])
+def test_a_job_with_the_number_that_was_heard_and_not_ours_is_not_taken(capsys, folder, tmp_path, other, where):
+    job = {**JOB, **other, "how": "ended", "exit": 0, "started": 1000, "ended": 1001}
+    assert gather(capsys, folder, card=card(tmp_path, {where: job if where == "running" else [job]}), number=7, **OURS)["how"] == "not known"
+    assert not (folder / "home").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_that_ended_before_it_ever_started_was_not_run(capsys, folder, tmp_path):
+    """What card writes where a service did not start (its exit 130), also of a job that was put back and had run before."""
+    seen = gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 130, "started": None, "ended": 1001}]}), number=7, **OURS)
+    assert (seen["how"], seen["exit"]) == ("not begun", 130)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_command_that_the_shell_could_not_start_is_told_apart_from_one_that_ends_with_127(capsys, folder, tmp_path):
+    words = card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 127, "started": 1000, "ended": 1001}]})
+    assert gather(capsys, folder, card=words, number=7, **OURS)["how"] == "ended"
+    (folder / "not-begun").write_text("", encoding="utf-8")
+    assert gather(capsys, folder, card=words, number=7, **OURS)["how"] == "could not start"
 
 
 def test_what_the_disk_refuses_is_an_answer_and_no_traceback(capsys, folder):
