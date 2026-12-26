@@ -39,6 +39,7 @@ class Box:
         self.put("lsblk.out", "nvme0n1 disk\nnvme1n1 disk\nsr0 rom\n")
         self.put("smartctl.out", HEALTHY)
         self.put("nvidia-smi.out", "590.00, 71, 600.00, 14\n")
+        self.put("nvidia-smi.--query-compute-apps.out")
 
     def put(self, name, text=""):
         (self.programs / name).write_text(text, encoding="utf-8")
