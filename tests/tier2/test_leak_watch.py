@@ -236,10 +236,10 @@ def test_a_command_that_used_io_uring_is_never_a_pass(watched, capfd):
     ring = "9 io_uring_setup(8, {flags=0, sq_entries=8}) = 5<anon_inode:[io_uring]>\n"
     watched.trace("/mnt/client/c07/a", more=ring)
     assert watch() == 3
-    assert said(capfd)[0] == [f"leak-check: watch NOT complete: the command {URING}"]
+    assert said(capfd)[0] == [f"leak-check: watch NOT complete: the command {URING}: a ring of 8 entries, no flags"]
     watched.trace("/tmp/x", more=ring)
     assert watch() == 1
-    assert said(capfd)[0][:2] == ["leak-check: NOT OK: /tmp/x: in memory", f"leak-check: to note: the command {URING}"]
+    assert said(capfd)[0][:2] == ["leak-check: NOT OK: /tmp/x: in memory", f"leak-check: to note: the command {URING}: a ring of 8 entries, no flags"]
 
 
 @pytest.mark.parametrize("path, where", [("/dev/words", "in memory"), ("/dev/gone", "in memory"), ("/dev/sda", "the disk itself")])
@@ -267,14 +267,12 @@ RINGS = ("2 rings of 256 entries, flags IORING_SETUP_NO_SQARRAY; a ring of 64 en
          "a ring of 4 entries, flags not shown")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_rings_are_said_with_their_size_and_flags_and_it_stays_not_complete(watched, capfd):
     watched.trace("/mnt/client/c07/a", more=TWO_KINDS)
     assert watch() == 3
     assert said(capfd)[0] == [f"leak-check: watch NOT complete: the command {URING}: {RINGS}"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_are_they_where_it_wrote_elsewhere(watched, capfd):
     watched.trace("/tmp/x", more=TWO_KINDS)
     assert watch() == 1

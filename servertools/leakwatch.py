@@ -15,6 +15,7 @@ STARTS = ("clone", "clone3", "fork", "vfork")
 SPACES = ("unshare", "setns")
 MOVES = ("chdir", "fchdir")
 RING = "io_uring_setup"
+RING_SHAPE = re.compile(r"(\d+), \{flags=([^,}]+)")       # "256, {flags=IORING_SETUP_NO_SQARRAY, sq_thread_cpu=0, ...}" (as strace writes it on Ning, model-manager-tools, 26 December 2026)
 CALLS = (*OPENS, *MAKES, *STARTS, *SPACES, *MOVES, RING)
 WRITES = re.compile(r"\bO_(WRONLY|RDWR|CREAT|TMPFILE)\b")
 LINE = re.compile(r"(\d+)\s+(.*)")
@@ -74,7 +75,12 @@ class Record:
         self.paths = {}                       # (path, whether it is not known to be this machine's): how often
         self.processes, self.waiting = {}, {}     # by number; the calls of those whose start has not been said yet
         self.start = _Process([folder], False)
-        self.unseen = False                   # whether io_uring was used, whose writes strace does not see
+        self.rings = {}                       # (entries, flags as strace writes them, None where it showed none): how often io_uring was set up so
+
+    @property
+    def unseen(self):
+        """Whether io_uring was used, whose writes strace does not see."""
+        return bool(self.rings)
 
     def take(self, line):
         """Take one line of the record."""
@@ -116,7 +122,10 @@ class Record:
         elif name in MOVES:
             process.move(self._folder_named(name, arguments))
         elif name == RING:
-            self.unseen = True
+            shape = RING_SHAPE.match(arguments)
+            size = re.match(r"\d+", arguments)
+            ring = (int(shape[1]), shape[2]) if shape else (int(size[0]) if size else None, None)
+            self.rings[ring] = self.rings.get(ring, 0) + 1
         elif (name in MAKES or name == "creat" or WRITES.search(arguments)) and PATHS.search(arguments):
             path = path_of(name, arguments, result[2] if result else None, process.folder[0])
             key = (path, process.own or not path.startswith("/"))

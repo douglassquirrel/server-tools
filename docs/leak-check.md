@@ -82,7 +82,7 @@ leak-check: watch NOT passed: the command wrote 1 path that is not in /mnt/clien
 - **What it cannot see:** what a service does for the command (`card`, a page, the journal), and what is written through a file that was open before. Look with `search` as well.
 - **A sandbox** (bubblewrap) has folders of its own under any name. What is written in one outside the folders given is `NOT KNOWN`, exit 3; a path inside them is taken at its word.
 - **A name with no folder** (`mkdir clips`) is taken from the folder that the program was in. Where that cannot be told, the name is `NOT KNOWN`, exit 3.
-- **`io_uring`** is a way to write files that `strace` does not see. A command that used it is never said to have passed: exit 3.
+- **`io_uring`** is a way to write files that `strace` does not see. A command that used it is never said to have passed: exit 3. The line names each ring that was set up, with its size and flags (`2 rings of 256 entries, flags IORING_SETUP_NO_SQARRAY; a ring of 64 entries, flags IORING_SETUP_SQPOLL`), so that a reader can tell them apart: libuv, under vLLM and Open WebUI, sets up a ring of 256 for its own list of events. It stays exit 3 all the same, since what a ring wrote is not seen.
 - **In `/dev`,** a plain file lies in memory and what is written to a whole disk stays there: both are named. The other devices (`/dev/null`, the card's) are passed over.
 - `strace`'s record goes through a pipe in memory and is kept nowhere.
 

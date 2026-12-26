@@ -427,8 +427,18 @@ def _start_folder():
     return here[len(top):] if here.startswith(top + "/") else here
 
 
-def _report_watch(written, code, only, unseen):
-    """Say what a command wrote outside the folders given; the exit code. unseen: whether it may have written what strace does not see."""
+def _rings(rings):
+    """The rings that io_uring was set up with, in words: their size and flags, so that a reader can tell one kind from another (libuv's for its event list, one for files)."""
+    def one(size, flags, often):
+        count = "a ring" if often == 1 else f"{often} rings"
+        size = f"of {size} entries" if size is not None else "of a size not shown"
+        return f"{count} {size}, " + ("no flags" if flags == "0" else "flags not shown" if flags is None else f"flags {shown(flags, [])}")
+    return "; ".join(one(size, flags, often) for (size, flags), often in rings.items())
+
+
+def _report_watch(written, code, only, rings):
+    """Say what a command wrote outside the folders given; the exit code. rings: the io_uring rings it set up, through which it may have written what strace does not see."""
+    unseen = f"{USED_A_RING}: {_rings(rings)}" if rings else ""
     mounts, folders = read_mounts(), " or ".join(only)
     written = [(os.path.normpath(path) if own else _really(path), own, often) for path, own, often in written]
     real = [(path, often) for path, own, often in written if not own]
@@ -444,14 +454,14 @@ def _report_watch(written, code, only, unseen):
         if code:
             say(f"to note: the command ended with {code}")
         if unseen:
-            say(f"to note: the command {USED_A_RING}")
+            say(f"to note: the command {unseen}")
         say(f"watch NOT passed: the command wrote {counted(len(elsewhere), 'path')} that {'is' if len(elsewhere) == 1 else 'are'} not in {folders}")
         return 1
     if code:
         say(f"watch NOT complete: the command ended with {code}, so it may not have done all its work; it wrote no file elsewhere")
         return 3
     if unseen:
-        say(f"watch NOT complete: the command {USED_A_RING}")
+        say(f"watch NOT complete: the command {unseen}")
         return 3
     if unknown:
         say(f"watch NOT complete: {counted(len(unknown), 'path')} may lie anywhere on this machine; the others are in {folders}")
@@ -470,7 +480,7 @@ def do_watch(command, only):
     if not record.count:
         say("watch NOT complete: strace gave no record, so nothing is known of what the command wrote")
         return 3
-    return _report_watch(record.written(), code, only, record.unseen)
+    return _report_watch(record.written(), code, only, record.rings)
 
 
 def _check_only(only):

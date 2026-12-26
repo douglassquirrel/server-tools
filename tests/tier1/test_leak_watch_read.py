@@ -190,7 +190,6 @@ RING_LINES = ["9 io_uring_setup(256, {flags=IORING_SETUP_NO_SQARRAY, sq_thread_c
               "9 io_uring_setup(8, {flags=0, sq_entries=8}) = 5<anon_inode:[io_uring]>"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_ring_is_kept_with_its_size_and_flags_and_how_often():
     record = leakwatch.Record()
     record.take("9 clone(child_stack=NULL, flags=CLONE_VM) = 10\n")
@@ -199,7 +198,6 @@ def test_each_ring_is_kept_with_its_size_and_flags_and_how_often():
     assert record.rings == {(256, "IORING_SETUP_NO_SQARRAY"): 2, (64, "IORING_SETUP_SQPOLL|IORING_SETUP_SQ_AFF"): 1, (8, "0"): 1}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_ring_whose_flags_strace_did_not_show_is_kept_as_such():
     record = leakwatch.Record()
     record.take("9 io_uring_setup(8, 0x7ffd1234) = 5<anon_inode:[io_uring]>\n")
