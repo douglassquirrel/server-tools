@@ -112,7 +112,7 @@ def test_a_folder_whose_owner_has_no_name_there_is_refused_with_the_line_that_me
         owners[str(folder.parent)] = above
     with pytest.raises(whoseplace.Nameless) as caught:
         whoseplace.account_of(f"{folder}/x")
-    assert str(caught.value) == f"{folder} belongs to user 501, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R {owner}: '{folder}'"
+    assert str(caught.value) == f"{folder} belongs to user 501, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from=501 {owner}: '{folder}'"
 
 
 # server-copy rm, where the login is root
@@ -255,7 +255,7 @@ def test_put_as_root_names_the_line_that_mends_what_an_older_copy_left(put, tmp_
         owners[str(folder)] = ANA
     assert put(folder, "clips") == (4, [], []), where
     assert capfd.readouterr().err == (f"server-copy: {folder}/clips belongs to user 501, whom this machine does not know, as an older copy from the Mac left it: "
-                                      f"sudo chown -R {owner}: {folder}/clips there, then copy again; nothing was unpacked\n")
+                                      f"sudo chown -R --from=501 {owner}: {folder}/clips there, then copy again; nothing was unpacked\n")
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
