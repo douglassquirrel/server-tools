@@ -6,8 +6,6 @@ from collections import namedtuple
 import pytest
 from test_card_try import ID, lose, quick, trying  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def last(capfd):
     return capfd.readouterr().err.splitlines()

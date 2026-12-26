@@ -1108,13 +1108,13 @@ card-try --server gex --run-as miao --who film --name "release trial" --limit 10
 ```
 
 1. It looks at the commit and at the server, and refuses what stands against the try (below), before anything is sent.
-2. The commit's files, as git has them (a change that is not committed is not sent), go packed to a new folder there, `PROJECTS/WHO/card-try-COMMIT`. `--only PATH`: only this file or folder of the commit, again for more: a whole checkout can be slow to send. `--with FILE`: a file of your own too,
+2. The commit's files, as git has them (a change that is not committed is not sent, and it says how many there are), go packed to a new folder there, `PROJECTS/WHO/card-try-COMMIT`. `--only PATH`: only this file or folder of the commit, again for more: a whole checkout can be slow to send. `--with FILE`: a file of your own too,
    to the top of that folder; never in the place of one of the commit's.
-3. COMMAND runs in it as **one stoppable job of card's**, with `--who`, `--name`, `--limit`, `--expect` and `--uses` as `card run` takes them; card's own lines say its number and what it waits for. A stoppable job that gives way to a reservation is put back and begins again, in the same folder. The output comes as it is
+3. COMMAND runs in it as **one stoppable job of card's**, with `--who`, `--name`, `--limit`, `--expect` and `--uses` as `card run` takes them; card's own lines say its number and what it waits for; its command there reads `sh FOLDER/begin COMMAND`, which tells it from any other try's. A stoppable job that gives way to a reservation is put back and begins again, in the same folder. The output comes as it is
    said, and a lost connection is waited out, as with `server-card run`.
 4. **Then what it saw comes home,** also when it failed, was stopped or met its limit: to a new folder `COMMIT-TIME` in `--out`, with `output.log` (the whole output, with card's lines) and, under `files/`, every file that a `--keep` asks for. `*` stands for anything, a `/` too; a folder's name for all below it. No link is
-   followed: one that fits is named and not brought.
-5. Only then is the folder there taken away. **What could not be brought home keeps it there** (exit 226), and the last line says where it is and how to take it away.
+   followed: one that fits is named and not brought, as is a pipe or a socket. Where much is to come (100 MB or more) it says so first, and what does not fit on this Mac stays there (226).
+5. Only then is the folder there taken away. **What could not be brought home keeps it there** (exit 226): a file that cannot be read, a folder that cannot be looked into, an output that card does not give whole, and the last line says where it is and how to take it away.
 6. It ends with COMMAND's own exit code, and the last line says so.
 
 **For invented material only:** all that is kept comes to this Mac.
@@ -1125,7 +1125,7 @@ read, and nothing is taken away; the last line says what to do once the drive is
 **It refuses (223, nothing sent) also** where the folder of an earlier try of the same commit is still there; where the login is root and no `--run-as` is given; and **while another project is at the card:** a job of theirs runs or waits, the card is reserved for them, a `card hold` of theirs stands, or a
 job of theirs ended less than 15 minutes ago (it may be one of a chain). It says whose; `--join` queues the job all the same.
 
-**`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running ends with it. `--uses`,
+**`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running in its own group ends with it, and what it started apart from itself (`setsid`, `tmux`, a container) goes on: where that still holds the output, it is said, and the folder stays (226). `--uses`,
 `--expect` and `--join` do not go with it.
 
 **Ctrl-C** (a kill or a closed window too) ends the command there, or takes its job off the queue, brings home what there is and takes the folder away: exit 229. Where the server does not answer just then, or card refuses, the stop is asked for again until the command has ended. **A second Ctrl-C** breaks off at once: the last line says what

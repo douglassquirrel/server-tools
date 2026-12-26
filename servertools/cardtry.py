@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -27,6 +28,7 @@ from servertools import (
 )
 from servertools.cardbase import CardError, clock_time, format_duration, parse_duration
 from servertools.cardjobs import check_name
+from servertools.copyhome import counted, size_words
 from servertools.serverplace import last_line
 
 PROG = "card-try"
@@ -34,7 +36,8 @@ PROG = "card-try"
 MARKS = {cleanroomsteps.OPEN: "a private drive is open on {}", cardstate.CLOSING: "a private drive is being closed on {}", cleanroomsteps.BACKING: "a private drive is being backed up on {}",
          cleanroomchecks.OPENED: "a private drive was opened on {} since its last start"}
 CHAIN = 900          # seconds: another project's job that ended so lately may be one of a chain
-FINDS = 3          # looks for a job whose number was not heard when it was stopped by hand: card may be about to queue it
+MUCH = 100_000_000          # bytes: what comes home is said beforehand from here on
+FINDS = 3         # looks for a job whose number was not heard when it was stopped by hand: card may be about to queue it
 LOOK_AGAIN = 10         # seconds between two looks at a command that goes on after a lost connection
 SETTINGS, REFUSED, AWAY, NOT_NOW, NOT_SENT, NO_EXIT, STAYS, UNKNOWN, OURS, STOPPED = range(220, 230)
 SERVER_CODES = {120: SETTINGS, 121: REFUSED, 122: REFUSED}
@@ -170,9 +173,17 @@ def _git(what, *words):
     return done.stdout
 
 
-def _add_own(tar, path, there):
-    """Put a file of the person's own at the top of what is sent; never in the place of one of the commit's."""
+def not_committed(only):
+    """What git says is changed here and in no commit, in words; None if nothing: the try is of the commit, and a person may believe that it is of what they see."""
+    changed = len(_git("git could not say what is not committed", "status", "--porcelain", "--", *only).splitlines())
+    return f"{counted(changed, 'file here has', 'files here have')} changes that are in no commit: they are not sent" if changed else None
+
+
+def _add_own(tar, path, there, own):
+    """Put a file of the person's own at the top of what is sent; never in the place of one of the commit's, or of another of theirs."""
     name = Path(path).name
+    if name in own:
+        raise Refused(f"--with {path}: another --with has that name. Nothing was sent", SETTINGS)
     if name in there:
         raise Refused(f"--with {path}: is in the commit too. Nothing was sent", SETTINGS)
     if not Path(path).is_file():
@@ -181,7 +192,7 @@ def _add_own(tar, path, there):
         tar.add(os.path.realpath(path), arcname=name)
     except OSError as error:
         raise Refused(f"--with {path}: cannot be read ({error.strerror}). Nothing was sent", SETTINGS) from None
-    there.add(name)
+    own.add(name)
 
 
 def pack(args):
@@ -195,8 +206,9 @@ def pack(args):
         with tarfile.open(fileobj=data, mode="a") as tar:
             members = tar.getmembers()
             there = {os.path.normpath(member.name).split("/")[0] for member in members}
+            own = set()
             for path in args.own:
-                _add_own(tar, path, there)
+                _add_own(tar, path, there, own)
     except tarfile.TarError as error:
         raise Refused(f"git's archive cannot be read ({error}). Nothing was sent", SETTINGS) from None
     return commit, sum(member.isfile() for member in members) + len(args.own), gzip.compress(data.getvalue())
@@ -360,7 +372,7 @@ class Trial:
 
         def heard(number):
             self.number = number
-        code = servercardlink.follow(self.settings, self.name, self.server, words, f"{PROG}: the connection to {self.name} was lost before card had said the job's number.", self.clock, heard)
+        code = servercardlink.follow(self.settings, self.name, self.server, words, f"{PROG}: the connection to {self.name} was lost before card had said the job's number.", self.clock, heard, self.lines.wait)
         self.answered = code is not None
         self.gave_up = code is None and self.number is not None
 
@@ -420,17 +432,29 @@ class Trial:
             return servercopy.main([*self.given, *words]) == 0
 
     def bring_home(self, end):
-        """Bring home what was gathered; whether all of it came."""
+        """Bring home what was gathered; whether all of it came. What did not is said."""
+        if "not_gathered" in end:
+            say(f"nothing could be gathered on {self.name}: {end['not_gathered']}")
+            return False
+        size, free = end["bytes"], shutil.disk_usage(self.home.parent).free
+        if size > free:
+            say(f"what is to come home is {size_words(size)}, and the disk of {self.home.parent} has {size_words(free)} free: nothing was brought")
+            return False
+        files = f"output.log and {counted(end['files'], 'file', 'files')}"
+        if size >= MUCH:
+            say(f"{size_words(size)} come home ({files})")
         if not self._copy("get", f"{self.folder}/{self.home.name}", str(self.home.parent)):
             return False
-        files = "1 file" if end["files"] == 1 else f"{end['files']} files"
-        say(f"brought home: {self.home} (output.log and {files})")
-        for words, names in (("not brought home, as links are not followed", end["links"]), ("could not be looked into", end["unseen"])):
+        say(f"brought home: {self.home} ({files})")
+        for words, names in (("not brought home, as links are not followed", end["links"]), ("not brought home, as they are no plain files", end["others"]), ("could not be brought home", end["not_kept"]),
+                             ("could not be looked into", end["unseen"])):
             if names:
                 say(f"{words}: {', '.join(names)}")
+        if end["not_whole"]:
+            say(f"output.log is not whole: {end['not_whole']}")
         for pattern in end["nothing_fits"]:
             say(f"nothing fits --keep '{pattern}'")
-        return not end["unseen"]
+        return not (end["unseen"] or end["not_kept"] or end["not_whole"])
 
     def take_away(self):
         """Take the scratch folder away; whether it is gone. A Drive if one was opened since: it would be gone in the drive's layer only, and there again after the restart."""
@@ -548,6 +572,9 @@ def try_it(args, clock):
     commit, files, packed = pack(args)
     trial = Trial(args, settings, name, server, commit, clock)
     trial.look()
+    changes = not_committed(args.only)
+    if changes:
+        say(changes)
     what = f"commit {commit}: {files} files ({_size(packed)}) to {trial.folder} on {name}"
     if args.dry_run:
         print(f"{PROG}: would send {what}, and run there {'without the card' if args.no_card else 'as a job of card'}: {shlex.join(args.command)}. Nothing was sent")

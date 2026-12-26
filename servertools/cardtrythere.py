@@ -70,6 +70,8 @@ class _Run:
 
     def __init__(self, ask):
         self.ask, self.folder, self.how, self.child = ask, ask["folder"], "ended", None
+        self.not_kept = None          # why not all of the output is in its file
+        self.more = threading.Event()          # there is more in that file, or its end has come
 
     def _write(self, name, text):
         with open(os.path.join(self.folder, name), "w", encoding="utf-8") as file:
@@ -103,44 +105,65 @@ class _Run:
         killer.daemon = True
         killer.start()
 
-    def _pass_on(self):
-        heard = True
+    def _keep(self):
+        """The command's output into its file, all of it: whoever passes it on may stand still, and the command must never wait for that."""
         with open(os.path.join(self.folder, OUTPUT), "ab", buffering=0) as kept:
             while True:
                 piece = self.child.stdout.read1(65536)
                 if not piece:
                     return
-                kept.write(piece)
-                if heard:
-                    try:
-                        sys.stdout.buffer.write(piece)
-                        sys.stdout.buffer.flush()
-                    except OSError:          # the connection is gone: the command goes on, and its output is kept
-                        heard = False
+                try:
+                    kept.write(piece)
+                except OSError as error:          # a full disk: the command is not made to wait for it
+                    self.not_kept = f"it could not be written there ({error.strerror})"
+                self.more.set()
+
+    def _pass_on(self, keeping):
+        """What is kept, to whoever listens, as it comes, for as long as anybody does."""
+        with open(os.path.join(self.folder, OUTPUT), "rb") as kept:
+            while True:
+                last = not keeping.is_alive()          # asked before the reading: what comes after it is read the next time round
+                piece = kept.read(65536)
+                if not piece and last:
+                    return
+                if not piece:
+                    self.more.wait(0.5)
+                    self.more.clear()
+                try:
+                    while piece:
+                        piece = piece[os.write(1, piece):]
+                except OSError:          # the connection is gone: the command goes on, and its output is kept
+                    return
 
     def go(self):
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, lambda *_: self._end("stopped by hand"))
-        self._write(RUNNER, f"{os.getpid()}\n")
+        self._write(RUNNER, f"{os.getpid()}\n{_identity(os.getpid())}\n")
+        self._write(OUTPUT, "")
         os.nice(19)
         try:
             self.child = subprocess.Popen(self.ask["command"], cwd=os.path.join(self.folder, FILES), env={**os.environ, "CUDA_VISIBLE_DEVICES": ""}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                           start_new_session=True)
         except OSError as error:
-            self._write(END, json.dumps({"how": f"could not start ({error.strerror})", "exit": None}))
+            self._write(END, json.dumps({"how": f"could not start ({error.strerror})", "exit": None, "not_whole": None}))
             return
         if self.how != "ended":
             self._end(self.how)
         limit = threading.Timer(self.ask["limit"], self._end, ("stopped at limit",))
         limit.daemon = True
         limit.start()
-        passing = threading.Thread(target=self._pass_on, daemon=True)
+        keeping = threading.Thread(target=self._keep, daemon=True)
+        keeping.start()
+        passing = threading.Thread(target=self._pass_on, args=(keeping,), daemon=True)
         passing.start()
         code = self.child.wait()
         limit.cancel()
         self._leave_nothing()
-        passing.join(PATIENCE)
-        self._write(END, json.dumps({"how": self.how, "exit": code if code >= 0 else 128 - code}))
+        keeping.join(PATIENCE)
+        if keeping.is_alive():
+            self.not_kept = "something that the command started apart from itself goes on, and may still write"
+        self._write(END, json.dumps({"how": self.how, "exit": code if code >= 0 else 128 - code, "not_whole": self.not_kept}))
+        passing.join(PATIENCE)          # after the end is written: whoever listens may never go on
 
 
 def stop(ask):
@@ -162,15 +185,26 @@ def _stop_runner(folder):
     return None if _end_written(folder) or _runner(folder) is None else "it was asked to stop and has not"
 
 
+def _identity(number, proc="/proc"):
+    """What tells a process from any other that has its number later: this boot's id and the process's start, as card has it (cardstate.boot_id); "" where that is not said."""
+    try:
+        with open(f"{proc}/sys/kernel/random/boot_id", encoding="utf-8") as file:
+            boot = file.read().strip()
+        with open(f"{proc}/{number}/stat", encoding="utf-8") as file:
+            return f"{boot} {file.read().rpartition(')')[2].split()[19]}"          # after the last bracket, as a program's name may hold one
+    except (OSError, IndexError):
+        return ""
+
+
 def _runner(folder):
     """The number of the process that runs the command, while there is one."""
     try:
         with open(os.path.join(folder, RUNNER), encoding="utf-8") as file:
-            number = int(file.read())
-        os.kill(number, 0)
+            number, identity = [*file.read().splitlines(), ""][:2]
+        os.kill(int(number), 0)
     except (OSError, ValueError):
         return None
-    return number
+    return int(number) if identity in ("", _identity(int(number))) else None
 
 
 def _end_written(folder):
@@ -261,56 +295,76 @@ def fits(path, pattern):
 
 
 def _walk(top):
-    """All that is below a folder: (the plain files; the links; the folders that cannot be looked into), named from it on. No link is followed."""
-    files, links, unseen = [], [], []
+    """All that is below a folder, named from it on: (the plain files; the links; what is neither, such as a pipe; the folders that cannot be looked into). No link is followed."""
+    files, links, others, unseen = [], [], [], []
     for where, folders, names in os.walk(top, onerror=lambda error: unseen.append(os.path.relpath(error.filename, top))):
         for name in [*folders, *names]:
             path = os.path.join(where, name)
             mode = os.lstat(path).st_mode
-            if stat.S_ISLNK(mode):
-                links.append(os.path.relpath(path, top))
-            elif stat.S_ISREG(mode):
-                files.append(os.path.relpath(path, top))
-    return sorted(files), sorted(links), sorted(unseen)
+            kind = links if stat.S_ISLNK(mode) else files if stat.S_ISREG(mode) else others
+            if not stat.S_ISDIR(mode):
+                kind.append(os.path.relpath(path, top))
+    return sorted(files), sorted(links), sorted(others), sorted(unseen)
+
+
+def _second_name(path, there):
+    """Put a file in the folder that is brought home: a second name, which costs no room, or a copy where Linux refuses that (another account's file that we may not write)."""
+    try:
+        os.link(path, there, follow_symlinks=False)
+    except OSError:
+        shutil.copy2(path, there, follow_symlinks=False)
 
 
 def _keep(ask, home):
-    """Put what the patterns ask for in the folder that is brought home, as second names of the same files."""
+    """Put what the patterns ask for in the folder that is brought home. A file that cannot be put there is named, and the rest is brought all the same."""
     top = os.path.join(ask["folder"], FILES)
-    files, links, unseen = _walk(top)
-    wanted = [path for path in files if any(fits(path, pattern) for pattern in ask["keep"])]
-    for path in wanted:
+    files, links, others, unseen = _walk(top)
+    asked = lambda paths: [path for path in paths if any(fits(path, pattern) for pattern in ask["keep"])]
+    size, not_kept = 0, []
+    for path in asked(files):
         there = os.path.join(home, FILES, path)
         os.makedirs(os.path.dirname(there), exist_ok=True)
-        os.link(os.path.join(top, path), there, follow_symlinks=False)
-    return {"files": len(wanted), "links": [path for path in links if any(fits(path, pattern) for pattern in ask["keep"])],
-            "unseen": [path for path in unseen if any(fits(path, pattern) or fits(pattern, path) for pattern in ask["keep"])],
-            "nothing_fits": [pattern for pattern in ask["keep"] if not any(fits(path, pattern) for path in [*files, *links])]}
+        try:
+            _second_name(os.path.join(top, path), there)
+            size += os.lstat(there).st_size
+        except OSError as error:
+            not_kept.append(f"{path} ({error.strerror})")
+    reaches = lambda pattern, folder: fits(folder, pattern) or fits(pattern, folder) or any(sign in pattern for sign in "*?[")          # * stands for a / too: what it asks for may lie anywhere
+    return {"files": len(asked(files)) - len(not_kept), "bytes": size, "links": asked(links), "others": asked(others), "not_kept": not_kept,
+            "unseen": [path for path in unseen if any(reaches(pattern, path) for pattern in ask["keep"])],
+            "nothing_fits": [pattern for pattern in ask["keep"] if not any(fits(path, pattern) for path in [*files, *links, *others])]}
 
 
 def _keep_output(ask, home, number):
-    """The whole output of the command: card's own record of the job, or what the runner kept."""
-    if not ask["card"]:
-        kept = os.path.join(ask["folder"], OUTPUT)
-        if os.path.exists(kept):
-            os.link(kept, os.path.join(home, OUTPUT))
-        return
-    with open(os.path.join(home, OUTPUT), "wb") as file:
-        subprocess.run([*ask["card"], "log", str(number)], stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, check=False)
+    """The output of the command, by card's own record of the job, or as the runner kept it; why it is not the whole of it, or None."""
+    there = os.path.join(home, OUTPUT)
+    if ask["card"]:
+        with open(there, "wb") as file:
+            code = subprocess.run([*ask["card"], "log", str(number)], stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, check=False).returncode
+        return None if code == 0 else f"card log {number} ended with exit {code}"
+    kept = os.path.join(ask["folder"], OUTPUT)
+    if os.path.exists(kept):
+        _second_name(kept, there)
+    return (_end_written(ask["folder"]) or {}).get("not_whole")
 
 
 def gather(ask):
-    """How the command ended; and, if it has, the folder to be brought home."""
+    """How the command ended; and, if it has, what is in the folder to be brought home, or why there is none: the end is known all the same."""
     end = _end_by_card(ask) if ask["card"] else _end_without_card(ask["folder"])
     end.setdefault("number", None)
     if end["how"] in ("goes on", "gone", "no job", "not known"):
         return end
     home = os.path.join(ask["folder"], ask["out"])
-    if os.path.lexists(home):          # from a gathering whose answer did not arrive
-        shutil.rmtree(home)
-    os.mkdir(home)
-    _keep_output(ask, home, end["number"])
-    return {**end, **_keep(ask, home)}
+    try:
+        if os.path.lexists(home):          # from a gathering whose answer did not arrive
+            shutil.rmtree(home)
+        os.mkdir(home)
+        found = {"not_whole": _keep_output(ask, home, end["number"]), **_keep(ask, home)}
+        output = os.path.join(home, OUTPUT)
+        found["bytes"] += os.path.getsize(output) if os.path.exists(output) else 0
+    except OSError as error:
+        return {"how": end["how"], "exit": end["exit"], "number": end["number"], "not_gathered": f"{error.filename or home}: {error.strerror}"}
+    return {**end, **found}
 
 
 def main(argv):

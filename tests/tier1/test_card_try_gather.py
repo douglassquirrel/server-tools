@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 from test_card_try_there import JOB, OURS, brought, card, ended, folder, gather, there  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 FOUND = {"how": "ended", "exit": 0, "number": None, "links": [], "others": [], "unseen": [], "not_kept": [], "nothing_fits": [], "not_whole": None}
 
 
