@@ -33,7 +33,6 @@ def guard(folder, odd=None):
     return done.returncode, done.stdout + done.stderr
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("odd", ["big", "disk", "disk/data"])
 def test_in_sh_each_folder_that_holds_a_link_or_what_it_leads_to_counts(linked, odd):
     assert guard(linked / "in/work", f"/{odd}") == (4, words(linked / odd, "ana ana drwxr-xr-x") + "\n")
@@ -48,7 +47,6 @@ def test_in_sh_a_link_that_leads_round_to_itself_comes_to_an_end(linked):
     assert guard(linked / "round/x")[0] == 0          # there is no such folder: whoever makes something in it hears of it
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("odd", ["big", "disk"])
 def test_in_python_too(linked, monkeypatch, odd):
     real = os.stat
@@ -62,7 +60,6 @@ def test_in_python_too(linked, monkeypatch, odd):
     assert rootsown.why_not([str(linked / "in/work")]).startswith(f"{linked}/{odd} can be changed by another account than root (")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_run_goes_where_the_folder_behind_a_link_is_a_groups(tmp_path):
     top = tmp_path.resolve()
     (top / "big/work/lab/jobs").mkdir(parents=True)

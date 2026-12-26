@@ -40,9 +40,9 @@ class Shared(Exception):
     """A place that many may write in, in words: what is so, and what follows for whoever makes something there."""
     FOLLOWS = ", so it is not known whose what is made there is to be"
 
-    def __init__(self, what):
+    def __init__(self, what, place=""):
         super().__init__(what + self.FOLLOWS)
-        self.what = what
+        self.what, self.place = what, place          # place: the folder that is so
 
 
 class Nameless(Shared):
@@ -79,7 +79,7 @@ def _first_not_ours(places):
             break
         others = held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
         if others and not stat.S_ISLNK(held.st_mode) and not held.st_mode & stat.S_ISVTX:
-            raise Shared(f"{place} may be written in by a group or by everybody")
+            raise Shared(f"{place} may be written in by a group or by everybody", str(place))
     if whose is not None:
         _all_have_names(places)
     return whose

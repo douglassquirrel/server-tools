@@ -223,7 +223,7 @@ def _refuse_unless_ready(out, work, release, arch):
         rootsown,
         whoseplace,
     )
-    found = rootsown.first_of_these_not_ours(whoseplace.on_the_way(str(out.parent))) if os.geteuid() == 0 else None
+    found = rootsown.first_of_these_not_ours(whoseplace.on_the_way(str(out))) if os.geteuid() == 0 else None
     if found:
         path, says = rootsown.shown(found)
         raise _Stop(REFUSED, f"{path} can be changed by another account than root ({says}), who could have apt, whose settings lie beside {out}, run something as root: fetch needs no root: run it as yourself")

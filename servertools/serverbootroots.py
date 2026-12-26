@@ -29,4 +29,12 @@ def check(program, log, in_memory):
 def _run(program):
     """What the program runs, or may run: itself, each file among its arguments (a script, say), named by its whole path or from the folder that it runs in, and that folder."""
     named = [os.path.normpath(os.path.join(program.folder, word)) for word in program.argv[1:]]
-    return [program.argv[0], *(path for path in named if (serverbootbase.ROOT / path.lstrip("/")).is_file()), program.folder]
+    return [program.argv[0], *filter(_is_file, named), program.folder]
+
+
+def _is_file(path):
+    """Whether a file of the machine has this name. A word that no file can have as its name, as it is too long, has none."""
+    try:
+        return (serverbootbase.ROOT / path.lstrip("/")).is_file()
+    except OSError:
+        return False

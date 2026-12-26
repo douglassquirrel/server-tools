@@ -2,6 +2,7 @@
 import contextlib
 import os
 import posixpath
+import shlex
 from pathlib import Path
 
 from servertools import whoseplace
@@ -132,7 +133,10 @@ def _shared_place(split_pairs):
                 if not os.path.lexists(ROOT / path.lstrip("/")):
                     whoseplace.account_of(path, ROOT)
     except whoseplace.Shared as shared:
-        return str(shared).replace(os.path.realpath(ROOT).rstrip("/"), "", 1)
+        found = str(shared) if isinstance(shared, whoseplace.Nameless) else f"{shared}: sudo chmod go-w {shlex.quote(shared.place)}"
+        return found.replace(os.path.realpath(ROOT).rstrip("/"), "")
+    except OSError:                      # a file on the way, say: whoever makes something there says it, in words
+        pass
     return None
 
 

@@ -98,7 +98,6 @@ def test_a_program_of_an_accounts_is_asked_none_of_this(machine):
     assert serverboot.add(page(), False) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_word_too_long_for_a_name_names_no_file(machine):
     """`sh -c` with a long piece: Python up to 3.12 raised "File name too long" for it, and `add` ended in a traceback."""
     assert serverboot.add(page(user="root", argv=[PROGRAM, "-c", "echo " + "x" * 300]), False) == 0

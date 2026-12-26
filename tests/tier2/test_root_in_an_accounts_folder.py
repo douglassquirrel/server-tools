@@ -362,7 +362,6 @@ def test_packages_fetch_as_root_in_an_accounts_folder_is_refused(tmp_path, monke
     assert err.endswith(f"who could have apt, whose settings lie beside {top}/debs, run something as root: fetch needs no root: run it as yourself\n") and list(top.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_into_a_folder_that_is_there_and_an_accounts_though_the_one_above_is_roots(tmp_path, monkeypatch, capfd):
     """An empty OUT may be another's: a link MANIFEST that it puts there while the packages come would have root write over what that leads to (gardener's I1 of its reading of 8859d83)."""
     out = tmp_path.resolve() / "debs"
@@ -386,14 +385,12 @@ def linked(tmp_path, monkeypatch, owners):
     return root
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_folder_links_says_in_words_that_a_file_is_on_the_way(linked, capfd):
     (linked / "data/work/file").write_text("x\n", encoding="utf-8")
     assert serverfolderlinks.folder_links(["/data/hf=/data/work/file/hf"], False, False) == 248
     assert "/data/work/file/hf cannot be made: Not a directory; what was made before is kept" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_folder_links_gives_the_line_that_takes_the_right_to_write_away(linked, capfd):
     (linked / "data/work/my things").mkdir()
     (linked / "data/work/my things").chmod(0o775)

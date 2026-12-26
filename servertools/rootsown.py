@@ -8,6 +8,8 @@ import shlex
 import stat
 import subprocess
 
+from servertools import whoseplace
+
 NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder or release
 NOT_KNOWN = "whose it is cannot be read"
 NO_FOLDER = "no folder"                # a link, or a file
@@ -23,15 +25,36 @@ IN_USE_WORDS = ("{release} is the release in use, and it is not root's alone ({f
 # The rule, one for all: a file or a folder is root's alone if it is root's, and neither a group nor everybody may write in it. Root's own group neither: an access rule (setfacl) that lets another account write shows as just that right.
 SAYS_ROOTS = '"root "*" "?????-??-?'          # in sh, what stat -c '%U %G %A' says then
 
-# only_roots FOLDER...: fails at the first of these that is there and is not root's alone, with the words.
-SH = f"""only_roots() {{
+# way PATH: the folders on the way to it, itself and each link among them, one a line, each link followed in its turn, so that the folder that holds the second link is among them too: whoseplace.on_the_way in sh.
+WAY_SH = r"""way() (
+  at= rest=$1 links=0
+  while [ -n "$rest" ]; do
+    name=${rest%%/*}
+    case $rest in */*) rest=${rest#*/} ;; *) rest= ;; esac
+    case $name in ""|.) continue ;; ..) at=${at%/*}; continue ;; esac
+    printf '%s\n' "$at/$name"
+    if [ ! -L "$at/$name" ]; then at=$at/$name; continue; fi
+    links=$((links + 1)); [ "$links" -le 40 ] || exit 0
+    to=$(readlink "$at/$name"); case $to in /*) at= ;; esac
+    rest=$to/$rest
+  done
+)
+"""
+
+# only_roots FOLDER...: fails at the first of these that is there and is not root's alone, with the words. Where a link is on the way to one, all that way counts.
+SH = f"""{WAY_SH}only_roots() {{
   [ "$(id -u)" = 0 ] || return 0
   for folder in "$@"; do
     [ -e "$folder" ] || continue
-    says=$(stat -L -c '%U %G %A' "$folder" 2>/dev/null)
-    case $says in {SAYS_ROOTS}) continue ;; esac
-    echo "{WORDS.format(folder="$folder", says="${says:-" + NOT_KNOWN + "}")}" >&2
-    return 1
+    if [ "$(readlink -f "$folder")" = "$folder" ]; then places=$folder; else places=$(way "$folder"); fi
+    while IFS= read -r place; do
+      says=$(stat -L -c '%U %G %A' "$place" 2>/dev/null)
+      case $says in {SAYS_ROOTS}) continue ;; esac
+      echo "{WORDS.format(folder="$place", says="${says:-" + NOT_KNOWN + "}")}" >&2
+      return 1
+    done <<PLACES
+$places
+PLACES
   done
 }}
 """
@@ -136,9 +159,14 @@ def _others_may_write(found):
     return not stat.S_ISLNK(found.st_mode) and bool(found.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
 
 
+def _way(folder):
+    """The folder; and where a link is on the way to it, all that way, as in sh."""
+    return [folder] if os.path.realpath(folder) == folder else [str(place) for place in whoseplace.on_the_way(folder)]
+
+
 def why_not(folders):
     """The words for the first of these folders that is not root's alone, "" if there is none, or if we are not root."""
-    first = _first_not_roots(folders)
+    first = _first_not_roots([place for folder in folders for place in _way(folder)])
     return WORDS.format(folder=first[0], says=first[1]) if first else ""
 
 

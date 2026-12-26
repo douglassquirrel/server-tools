@@ -2,16 +2,24 @@
 
 The folder of the runs, /data/work/WHO/jobs, is often an account's own, and START and STOP run as root. An account can put a link, or a file of its own, in the place of any name there, or its whole folder in the place of that one. So root runs no file of it,
 and reads and writes there only as its owner."""
-from servertools.rootsown import SAYS_ROOTS
+from servertools.rootsown import SAYS_ROOTS, WAY_SH
 
-# work, above: the folder that holds all projects, /data/work, and the one that holds it. owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, by its own folder or one above it, or root if no other could. Links are followed: what counts is whose the folder is.
+# work, above: the folder that holds all projects, /data/work, and the one that holds it. owner: the account that could change what lies in the folder of the runs $dir of the project's folder $top, by its own folder or one above it, or root if no other could. places: those folders; links are followed, and where one is on the way, all that way counts.
 # as_owner COMMAND: run it as that account where root would run it. show FILE: its text, nothing if it is not there; never through a link, as one may have been left in a folder that is root's now.
-AS_ITS_OWNER = r"""
+AS_ITS_OWNER = WAY_SH + r"""
 owner=root; work=${top%/*}; above=${work%/*}
-for folder in "$above" "$work" "$top" "$dir"; do
+places="$above
+$work
+$top
+$dir"
+[ "$(readlink -f "$dir")" = "$dir" ] || places="$places
+$(way "$dir")"
+while IFS= read -r folder; do
   theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
   if [ "$theirs" != root ]; then owner=$theirs; break; fi
-done
+done <<PLACES
+$places
+PLACES
 as_owner() { if [ "$(id -u)" = 0 ] && [ "$owner" != root ]; then runuser -u "$owner" -- "$@"; else "$@"; fi; }
 show() { if [ -f "$1" ] && [ ! -L "$1" ]; then as_owner cat "$1" 2>/dev/null; fi; }
 """
@@ -94,17 +102,19 @@ echo "$now" > "$dir/$name.started" || exit 1
 
 # Refused, before anything is changed: a run in a folder that a third account could change, by owning it or by a right to write in it (the account's own group may; an access rule that names a third account shows as a right of the folder's group: rootsown.py), and one that would give its account the folder in which another's run goes on writing.
 WHOSE_FOLDERS = r"""
-for folder in "$above" "$work" "$top" "$dir"; do
+while IFS= read -r folder; do
   theirs=$(stat -L -c %U "$folder" 2>/dev/null) || continue
   case $theirs in
     root|"$user") continue ;;
     UNKNOWN) way="start it under another --who" ;;
     *) way="start it with --run-as $theirs, or under another --who" ;;
   esac
-  case $folder in "$work"|"$above") way="start it with --run-as $theirs, or give that folder to root" ;; esac
+  case $folder in "$top"|"$dir") ;; *) way="start it with --run-as $theirs, or give that folder to root" ;; esac
   echo "$folder belongs to $theirs, who could put anything in the place of what $user's run writes there: $way" >&2; exit 3
-done
-for folder in "$above" "$work" "$top" "$dir"; do
+done <<PLACES
+$places
+PLACES
+while IFS= read -r folder; do
   facts=$(stat -L -c '%U %G %A' "$folder" 2>/dev/null) || continue
   group=${facts#* }; group=${group%% *}
   case ${facts##* } in
@@ -113,7 +123,9 @@ for folder in "$above" "$work" "$top" "$dir"; do
     *) continue ;;
   esac
   echo "$folder may be written in by $may, who could put anything in the place of what $user's run writes there; first: sudo chmod go-w $folder" >&2; exit 3
-done
+done <<PLACES
+$places
+PLACES
 other=$(systemctl show --property=Id,User,WorkingDirectory,ActiveState "server-job-$who-*.service" 2>/dev/null | awk -v top="$top" -v user="$user" '
   function look() { if (of["WorkingDirectory"] == top && of["User"] != user && of["ActiveState"] ~ /^(active|activating|deactivating|reloading)$/) { sub(/\.service$/, "", of["Id"]); print of["Id"] ", a run of " of["User"] "\047s"; exit } }
   $0 == "" { look(); split("", of); next }

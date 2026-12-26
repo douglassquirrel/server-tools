@@ -14,7 +14,7 @@ if [ "$now" != "$cur" ]; then
   exit {CURRENT_CHANGED}
 fi
 """
-LINK_THE_REST = f"""  python3 -c {shlex.quote(LINK_PROGRAM)} "releases/$id.partial" "$cur" || {{ rm -rf "releases/$id.partial"; exit 1; }}
+LINK_THE_REST = f"""  python3 -I -c {shlex.quote(LINK_PROGRAM)} "releases/$id.partial" "$cur" || {{ rm -rf "releases/$id.partial"; exit 1; }}
 """
 
 
@@ -38,7 +38,7 @@ fi
 before=$(readlink current 2>/dev/null || true)
 sync -f .
 rm -f current.new; ln -s "releases/$id" current.new
-python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' current.new current
+python3 -I -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' current.new current
 sync -f . || exit {NOT_ON_THE_DISK}
 echo "$before"
 """

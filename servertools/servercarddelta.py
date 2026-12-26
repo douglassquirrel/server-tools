@@ -146,7 +146,7 @@ def parse_manifest(text):
 
 def manifest_script(base):
     """Return the sh script that prints the manifest of base/current, or stops where root would install in a folder that another account could change (rootsown)."""
-    return f"""{rootsown.guard(*rootsown.of_release(base))}python3 -c {shlex.quote(MANIFEST_PROGRAM)} {shlex.quote(base)}
+    return f"""{rootsown.guard(*rootsown.of_release(base))}python3 -I -c {shlex.quote(MANIFEST_PROGRAM)} {shlex.quote(base)}
 """
 
 
