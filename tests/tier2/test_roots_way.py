@@ -67,3 +67,17 @@ def test_no_run_goes_where_the_folder_behind_a_link_is_a_groups(tmp_path):
     done, calls = script(top, serverjob.START, *AS_ROOT, JOBOWNER_TOP="root", JOBOWNER_JOBS="root", JOBOWNER_OPEN="/big", JOBOWNER_SAYS="film drwxrwxr-x")
     assert (done.returncode, done.stderr) == (3, f"{top}/big may be written in by the group film, who could put anything in the place of what root's run writes there; first: sudo chmod go-w {top}/big\n")
     assert not any(call.startswith(("chown", "systemd-run", "runuser")) for call in calls)
+
+
+NOT_WHOLE = "lab/x is no whole path (it does not begin at /), so whether another account than root could change it is not known"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_path_that_does_not_begin_at_the_top_is_refused_in_python(monkeypatch):
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    assert rootsown.why_not(["lab/x"]) == NOT_WHOLE
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_and_in_sh():
+    assert guard("lab/x") == (4, f"{NOT_WHOLE}\n")

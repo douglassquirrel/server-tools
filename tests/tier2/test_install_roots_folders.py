@@ -9,6 +9,7 @@ import tarfile
 
 import pytest
 from conftest import FIRST, SECOND, STUBS
+from test_card_install_release import args, release_file
 from test_release_install import (  # noqa: F401
     NAME,
     NOW2,
@@ -25,11 +26,13 @@ from test_release_install import (  # noqa: F401
 
 from servertools import (
     cardalthough,
+    cardrelease,
     releaseinstall,
     servercard,
     servercarddelta,
     serverinstall,
 )
+from servertools.cardbase import CardError
 
 NEW = SECOND[:12]
 SAYS = ["miao miao drwxr-xr-x", "root film drwxrwxr-x", "root root drwxr-xrwx", ""]
@@ -415,3 +418,16 @@ def test_a_dry_run_that_could_not_ask_does_not_say_that_current_points_nowhere(s
     monkeypatch.setenv("PATH", f"{STUBS / 'sudo-refuses'}:{os.environ['PATH']}")
     assert server_card("--sudo", "--dry-run") == 144
     assert capfd.readouterr() == ("", "server-card: where current points could not be asked on gex (exit 1): sudo: a password is required. Nothing was installed\n")
+
+
+# A projects folder that is given by a relative name (gardener's M4 of its reading of 27cd707, 26 December 2026): its way was looked at from / on, where no such folder is, so nothing was refused
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_projects_folder_given_by_a_relative_name_is_looked_at_where_it_is(tmp_path, projects, clock, monkeypatch):  # noqa: F811
+    (projects / NAME).mkdir()
+    monkeypatch.chdir(projects)
+    file = str(release_file(tmp_path))
+    owned_by_root(monkeypatch, projects / NAME, 0o775)
+    with pytest.raises(CardError, match=f"^card: install-release: {projects / NAME} can be changed by another account than root "):
+        cardrelease.command_install_release(args(file=file, projects="."), clock)
+    assert list((projects / NAME).iterdir()) == []
