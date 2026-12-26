@@ -14,6 +14,7 @@ from servertools import (
     cleanroomtop,
     serverreport,
 )
+from servertools.cardstate import CLOSING
 from servertools.serverreadonly import Failed, Machine
 
 NEEDS_ROOT = "it needs root: run it with sudo in front"
@@ -147,6 +148,9 @@ def do_status(_args):
     trouble, half = _in_trouble(drives, machine), _half_open(drives, machine)
     if busy and half and not trouble:
         half = f"{cleanroomchecks.open_in_words(drives)}: a cleanroom or work-backup is at work on {'it' if len(drives) == 1 else 'them'} just now, in another window: wait for its end"
+    if not (busy or half) and drives and cleanroomchecks.at(CLOSING).exists():
+        half = (f"{cleanroomchecks.open_in_words(drives)}, but a closing of it was cut off: while its mark ({CLOSING}) is there, no planned stop of the machine comes, and programs that look for it start nothing: "
+                "run sudo ./cleanroom close again")
     if trouble or half:
         return fail(trouble or half, 3)
     say(_which_is_open(drives))

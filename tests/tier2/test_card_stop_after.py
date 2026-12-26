@@ -426,7 +426,6 @@ def test_a_mark_that_cannot_be_looked_at_counts_as_there(clock, folder, shutdown
         closing.parent.chmod(0o700)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_and_stop_after_name_the_closing_that_the_stop_waits_for(clock, folder, shutdown, stand_in_process, looker, closing, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)

@@ -101,6 +101,11 @@ def call_stop_off(card):
     return None if found is None else _in_order(found, int, str, str)
 
 
+def services_apart(card):
+    """Whether card starts its services in groups of their own (card-service-NAME, card-svc-NAME), by which they can be told from other programs."""
+    return _the(bool, _ask(card, "services apart"))
+
+
 def ask_stop(card, number):
     """Have card stop a job, or take it off its queue, without waiting for that; an Unwritten if it could not be noted."""
     _ask(card, "stop", str(number))

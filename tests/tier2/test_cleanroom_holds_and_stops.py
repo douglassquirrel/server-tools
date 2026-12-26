@@ -215,7 +215,6 @@ def test_on_a_drive_that_was_full_before_the_closing_the_planned_stop_is_named(p
     assert err == "" and lines.count(stands(7, "Is a directory")) == 1 and lines[-1] == CLOSED[-1] and "stop shutdown" not in shutdown()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, capfd, monkeypatch):  # noqa: F811
     from servertools import cardapart
 
@@ -228,7 +227,6 @@ def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, 
 NOT_KNOWN = "whether a stop of the machine was planned is not known: only one that was asked for already can still come: sudo shutdown -c calls it off"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_too_where_card_could_not_be_asked_before_that(private, capfd):  # noqa: F811
     private.write(STATE, "damaged")
     assert close(capfd, left=1)[0].count(NOT_KNOWN) == 1

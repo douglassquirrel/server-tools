@@ -6,6 +6,7 @@ import fcntl
 import io
 import json
 import os
+import signal
 import stat
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from servertools.cardbase import CardError
 from servertools.cardhold import standing
 from servertools.cardservices import get_services_list, loaded_and_faulty
 from servertools.cardstate import Folder, looking, open_plain
+from servertools.stops import STOPS
 
 CONF_AT_MOST = 1 << 20             # bytes: no card.conf is as long
 MAY_NOT_WRITE = 131                # card's exit where its user may not read or write the queue
@@ -28,6 +30,7 @@ class Told(Exception):
 def main(argv):
     """The process: whom it works as is settled before anything of the queue is read, then what is asked is done."""
     folder = argv[0]
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)          # cleanroom may hold them back while it asks, and what card starts is to hear them
 
     def settled_first():
         if os.geteuid() == 0:
@@ -169,6 +172,11 @@ def _stop(folder, _tell, number):
         raise Told("unwritten", why_unwritten(error)) from None
 
 
+def _services_apart(folder, _tell):
+    """Whether card starts its services in groups of their own, by which they can be told from other programs."""
+    return bool(_queue(folder).conf.get("SCOPE"))
+
+
 def _services(folder, tell):
     """Stop each service that card has loaded, and note it in card's state."""
     queue = _queue(folder)
@@ -203,7 +211,7 @@ def _stop_service(queue, service, tell):
 
 
 ASKED = {"jobs": _jobs, "holds": _holds, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services,
-         "planned": _planned_stop, "call off": _call_stop_off}
+         "planned": _planned_stop, "call off": _call_stop_off, "services apart": _services_apart}
 
 if __name__ == "__main__":
     main(sys.argv[1:])

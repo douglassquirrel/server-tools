@@ -9,7 +9,7 @@ def waits_for(until, holds, reservation=None, queue=(), closing=False):
     stands = [(f"hold {hold['id']}", f"{hold['who']}, until ", hold["who"], hold["until"]) for hold in holds]
     stands += [(f"{one['who']}'s reservation", "until ", one["who"], one.get("until")) for one in ([reservation] if reservation else [])]
     stands += [(f"{one['who']}'s reservation", "", one["who"], None) for one in queue]          # its time has not begun
-    stands += [("cleanroom's closing of a private drive", "", None, None)] if closing else []
+    stands += [("cleanroom's closing of a private drive (if none is at work: sudo cleanroom close)", "", None, None)] if closing else []
     if not stands:
         return ""
     named = [name if end is None else f"{name} ({before}{_moment(end, until)})" for name, before, _who, end in stands]

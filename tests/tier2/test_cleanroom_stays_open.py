@@ -68,7 +68,6 @@ def steps(private, monkeypatch):  # noqa: F811
 
 # M1: a stop of the machine that is planned, where the drive stays open
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", ["--stop-now", "--when-done"])
 def test_ctrl_c_while_it_waits_for_the_jobs_names_the_stop_that_stands_in_the_last_line(private, capfd, monkeypatch, steps, way):  # noqa: F811
     with_state(private, job(7, "running"), stop_after=plan())
@@ -78,28 +77,24 @@ def test_ctrl_c_while_it_waits_for_the_jobs_names_the_stop_that_stands_in_the_la
     assert steps == ["marked", "asked, mark True", "released, mark False"] and lines[-1] == stands(7)          # said before the reservation goes too: the stop may come there and then
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_does_a_plan_after_a_job_that_waited_and_was_taken_off_the_queue(private, capfd, monkeypatch):  # noqa: F811
     with_state(private, job(7, "running"), job(8, "waiting"), stop_after=plan(8))
     stops_by_hand(monkeypatch)
     assert close(capfd, "--when-done", left=3)[1] == f"cleanroom: c07 stays open: stopped by hand. {stands(8)}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_a_plain_close_that_a_job_refuses(private, capfd):  # noqa: F811
     """Whoever lets the job end, as told, makes the stop due before the second close."""
     with_state(private, job(7, "running"), stop_after=plan())
     assert close(capfd, left=3)[1] == f"cleanroom: c07 stays open: job 7 (film) runs: {WAITS}. {stands(7)}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_a_job_that_card_cannot_ask_to_stop(private, capfd):  # noqa: F811
     with_state(private, job(7, "running"), stop_after=plan())
     full(private)
     assert close(capfd, "--stop-now", left=3)[1] == f"cleanroom: c07 stays open: job 7 (film) runs, and card cannot ask it to stop: end it by hand, and close again, or shut the machine down: once it is off, the drive is locked. {stands(7, 'make room, then ')}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_while_card_calls_it_off_is_heard_once_card_has_answered(private, capfd, monkeypatch, shutdown):  # noqa: F811
     """It was heard at once, the mark went, card was released, and the stop came within the minute. Now it is known what became of it."""
     may_stop(private)
@@ -115,7 +110,6 @@ def test_ctrl_c_while_card_calls_it_off_is_heard_once_card_has_answered(private,
     assert state(private)["stop_after"] is None and "stop shutdown" not in shutdown()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_stays_open_after_the_stop_was_called_off_says_so_in_the_last_line(private, capfd, shutdown):  # noqa: F811
     may_stop(private)
     with_state(private, stop_after=plan())
@@ -124,7 +118,6 @@ def test_a_drive_that_stays_open_after_the_stop_was_called_off_says_so_in_the_la
     assert CALLED_OFF in lines and err == f"cleanroom: c07 stays open: in use by less (812): {PLACE}/letter.txt: {AGAIN}. {WAS_OFF}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_one_that_could_not_be_called_off(private, capfd, shutdown):  # noqa: F811
     may_stop(private, cancel="")
     with_state(private, stop_after=plan(shutdown_at=1))
@@ -135,7 +128,6 @@ def test_and_one_that_could_not_be_called_off(private, capfd, shutdown):  # noqa
     assert close(capfd, left=3)[1].endswith(f": {AGAIN}. {MAY_COME}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_card_gives_no_answer_the_last_line_says_that_a_stop_may_come(private, capfd, monkeypatch):  # noqa: F811
     def silent(*_args):
         raise cardapart.CardUnusable("card cannot be asked: it gave no answer")
@@ -150,7 +142,6 @@ def test_with_no_stop_planned_nothing_is_said_of_one(private, capfd):  # noqa: F
     assert close(capfd, left=3) == ([], f"cleanroom: c07 stays open: job 7 (film) runs: {WAITS}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_once_the_drive_is_closed_only_a_stop_that_was_asked_for_can_still_come(private, capfd, monkeypatch):  # noqa: F811
     """The plan is on the drive, and that is locked: card status would show the machine's own queue (I4)."""
     def silent(*_args):
@@ -163,7 +154,6 @@ def test_once_the_drive_is_closed_only_a_stop_that_was_asked_for_can_still_come(
 
 # M3: what is refused without a mark
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plain_close_that_a_job_refuses_marks_nothing(private, capfd, steps):  # noqa: F811
     """A film's program that looks for the mark ended itself, though the close was refused."""
     with_state(private, job(7, "running"))
@@ -182,7 +172,6 @@ def talk(private):  # noqa: F811
     return private
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_does_one_that_a_program_refuses_and_no_service_is_stopped_for_it(talk, capfd, steps):
     """The film's program between two turns: no job of card's runs, and it holds its transcript open."""
     talk.program(812, "python3", "/data/work/lab/transcript.txt", "0100001")
@@ -213,7 +202,6 @@ def test_a_job_that_begins_between_the_look_and_the_mark_refuses_it_too(private,
 CUT_OFF = f"c07 is open at {PLACE}, but a closing of it was cut off: while its mark (/run/miao/closing) is there, no planned stop of the machine comes, and programs that look for it start nothing: run sudo ./cleanroom close again"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_names_a_closing_that_was_cut_off_and_the_next_close_ends_well(private, capfd):  # noqa: F811
     private.write(MARK, "c07\n")
     assert status(capfd) == (3, ("", f"cleanroom: {CUT_OFF}\n"))
@@ -226,7 +214,6 @@ def test_a_closing_that_is_at_work_is_not_called_cut_off(private, capfd):  # noq
         assert status(capfd) == (0, (f"cleanroom: c07 is open at {PLACE}\ncleanroom: a cleanroom or work-backup is at work just now, in another window\n", ""))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_whoever_asks_may_look_into_the_folder_of_the_marks_whatever_roots_umask_is(private, capfd):  # noqa: F811
     """Made under 077 no account could look, "cannot be looked at" counts as there, and no planned stop ever came."""
     (private.root / "run/miao").chmod(0o700)
@@ -238,7 +225,6 @@ def test_whoever_asks_may_look_into_the_folder_of_the_marks_whatever_roots_umask
     assert (private.root / "run/miao").stat().st_mode & 0o777 == 0o755
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_card_starts_for_it_hears_a_stop_though_cleanroom_holds_them_back(private, tmp_path, monkeypatch):  # noqa: F811
     """Ctrl-C and the rest are held back in cleanroom while card is asked, and a process begins with what its maker holds back."""
     from servertools import cardasked
