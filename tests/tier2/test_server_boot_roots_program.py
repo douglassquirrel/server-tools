@@ -106,11 +106,10 @@ def test_a_word_too_long_for_a_name_names_no_file(machine):
 # A unit that is there already (what Settled 283 left): `status` looks again
 
 def there(machine):
-    assert serverboot.add(page(user="root"), False) == 0
+    assert serverboot.add(page(user="root", folder="/opt"), False) == 0
     machine.shows(RUNNING)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("path, why", [("opt/in-house-tools", runs(PROGRAM)), (WHO, LOG)])
 def test_status_says_of_a_unit_that_is_there_that_what_it_runs_is_no_longer_roots_alone(machine, capfd, path, why):
     there(machine)
@@ -123,7 +122,6 @@ def test_status_says_of_a_unit_that_is_there_that_what_it_runs_is_no_longer_root
     assert line.startswith(said("status", f"NOT SAFE: /{path} can be changed by another account than root (").rstrip("\n")) and line.endswith(f"), {why}. Then remove it here and add it so")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_status_asked_by_another_than_root_says_that_it_did_not_look(machine, capfd, monkeypatch):
     """What is that account's own would count as ours."""
     there(machine)

@@ -1,11 +1,13 @@
 """server-boot: one program of a project's kept running from the machine's start, as a systemd unit of ours: added, looked at, stopped, started, and taken
 away. On the machine itself. PLAN.md, Settled 155, says what it does; its groundwork is in serverbootbase.py, the program's log in serverbootlog.py."""
 import json
+import os
 import re
 import shlex
 import sys
 from collections import deque, namedtuple
 from time import sleep
+from types import SimpleNamespace
 
 from servertools import plainfile, sandboxset, serverbootlog, serverbootroots
 from servertools.serverbootbase import (
@@ -205,6 +207,19 @@ def list_all(who):
     return 0
 
 
+def _say_who_could_change(who, name, meta, log):
+    """Of a program that runs as root itself: whether another account could change what it runs. `add` refuses that; the unit may be older, or a folder have been given away since."""
+    program = SimpleNamespace(user=meta["user"], argv=meta["program"], folder=meta["folder"])
+    if not serverbootroots.runs_as_root(program):
+        return
+    if os.geteuid() != 0:          # what is the asker's own would count as root's
+        _say("status", who, name, "it runs as root: asked by root, this says whether another account could change what it runs")
+        return
+    why = serverbootroots.why_not(program, log, bool(meta.get("memory")))
+    if why:
+        _say("status", who, name, f"NOT SAFE: {why}. Then remove it here and add it so")
+
+
 @_verb("status", _by_name)
 def status(who, name):
     """Say how a program is, and whether it starts with the machine; 0 only if it runs and does."""
@@ -238,6 +253,7 @@ def status(who, name):
         _say("status", who, name, f"its output goes to {_shown(out_path)}")
     if serverbootlog.is_opened_as_root(_unit_path(who, name)):
         _say("status", who, name, serverbootlog.AS_ROOT)
+    _say_who_could_change(who, name, meta, out_path)
     if running and enabled:
         return 0
     if not running and _passed_over(fields):
