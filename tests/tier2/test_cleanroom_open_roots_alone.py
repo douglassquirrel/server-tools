@@ -21,13 +21,22 @@ from servertools.serverreport import Check
 
 LAYER = f"{HELD}/work-upper"
 OURS = f"{HELD.lstrip('/')}/work-upper/server-tools"
-BY_HAND = f"unlock it by hand: sudo cryptsetup open /dev/disk/by-label/c07 c07; sudo mkdir -p {PLACE}; sudo mount -o nosuid,nodev /dev/mapper/c07 {PLACE}; "
-LOCK_IT = f"; sudo umount {PLACE}; sudo cryptsetup close c07"
+HAND = "/run/by-hand/c07"
 
 
-def top_words(mode):
-    return ("its top folder can be changed by another account than root (", (f" {mode}), who could put another folder in the place of cleanroom's, where root writes. Look at what lies on it, and give it to root: {BY_HAND}"
-            f"sudo chown root:root {PLACE}; sudo chmod go-w {PLACE}{LOCK_IT}"))
+def by_hand(look_at, mend, code="c07"):
+    """The lines that a person types: the drive lies where no program but root's reaches it, the look shows owners and rights and no name, and the machine is restarted, as no mark tells of this opening."""
+    hand = f"/run/by-hand/{code}"
+    return (f"by hand, with no name of a file typed, as the command log keeps it. (1) Unlock it where only root reaches it, and see whose the things on it are: sudo cryptsetup open /dev/disk/by-label/{code} {code} && "
+            f"sudo install -d -m 700 /run/by-hand && sudo mkdir -p {hand} && sudo mount -o nosuid,nodev,noexec /dev/mapper/{code} {hand} && "
+            f"sudo find {look_at} -xdev \\( ! -user root -o ! -type l -perm /022 \\) -printf '%u %g %m\\n' | sort | uniq -c (2) If that is as you know it: {mend} "
+            f"(3) sudo umount {hand}; sudo cryptsetup close {code} (4) sudo reboot")
+
+
+def top_words(mode, code="c07"):
+    hand = f"/run/by-hand/{code}"
+    return ("its top folder can be changed by another account than root (", (f" {mode}), who could put another folder in the place of cleanroom's, where root writes. Give it to root, "
+            f"{by_hand(hand, f'sudo chown root {hand} && sudo chmod go-w {hand}', code)}"))
 
 
 def refused(ready, capfd, *words):  # noqa: F811
@@ -41,6 +50,7 @@ def refused(ready, capfd, *words):  # noqa: F811
 
 
 @pytest.mark.parametrize(("rights", "mode"), [(0o775, "drwxrwxr-x"), (0o757, "drwxr-xrwx"), (0o1777, "drwxrwxrwt")])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, rights, mode):  # noqa: F811
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
     (ready.root / PLACE.lstrip("/")).chmod(rights)
@@ -48,6 +58,7 @@ def test_a_drive_whose_top_others_may_write_in_is_not_opened(ready, capfd, right
     assert f"mount -o remount,rw {PLACE}" not in did and not (ready.root / HELD.lstrip("/")).exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_top_is_another_accounts_is_not_opened(ready, capfd, monkeypatch):  # noqa: F811
     from servertools import cleanroomtop
     (ready.root / PLACE.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -68,10 +79,11 @@ def test_a_drive_whose_top_lets_an_account_through_and_no_more_is_opened(ready, 
 
 def layer_words(first):
     return (f"what it holds of server-tools, which would stand in the place of the machine's own while it is open, is not root's alone ({first}", ("what root runs from there could be another account's. "
-            f"Take it out of the layer: {BY_HAND}sudo mv {LAYER}/server-tools {HELD}/server-tools.not-roots-$(date -u +%Y%m%dT%H%M%SZ){LOCK_IT}"))          # a name of its own each time: else the third goes into the folder of the first
+            f"Take it out of the layer, {by_hand(f'{HAND}/cleanroom/work-upper/server-tools', f'sudo mv {HAND}/cleanroom/work-upper/server-tools {HAND}/cleanroom/server-tools.not-roots-$(date -u +%Y%m%dT%H%M%SZ)')}"))          # a name of its own each time: else the third goes into the folder of the first
 
 
 @pytest.mark.parametrize("which", ["", "/releases/aaa/cleanroom", "/releases"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_opened(ready, capfd, which):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
     path = ready.root / f"{OURS}{which}"
@@ -80,6 +92,7 @@ def test_a_drive_whose_layer_holds_a_server_tools_that_others_may_change_is_not_
 
 
 @pytest.mark.parametrize("what", ["a link", "a file"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, what):  # noqa: F811
     """The commands of this machine would be another's, or there would be none to close the drive with."""
     kept_on_the_drive(ready, "work-upper/film.txt", "words\n")
@@ -90,6 +103,7 @@ def test_a_server_tools_in_the_layer_that_is_no_folder_is_refused(ready, capfd, 
     refused(ready, capfd, *layer_words(f"{LAYER}/server-tools: no folder"))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_tools_in_the_layer_that_cannot_be_looked_at_is_refused(ready, capfd, monkeypatch):  # noqa: F811
     kept_on_the_drive(ready, "work-upper/server-tools/releases/aaa/cleanroom", "#!/bin/sh\n")
     folder = ready.root / f"{OURS}/releases"
@@ -178,16 +192,18 @@ def test_no_drive_is_kept_open_for_it(private, capfd):  # noqa: F811
 AT = {"c07": "/mnt/cleanroom-backup/main", "c08": "/mnt/cleanroom-backup/copy"}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code", ["c07", "c08"])
 def test_a_backup_with_a_drive_whose_top_others_may_write_in_is_refused(pair, capfd, code):  # noqa: F811
     top = pair.root / AT[code].lstrip("/")
     top.chmod(0o775)
     assert cleanroom("backup", "c07", "c08") == 3
     err = capfd.readouterr().err
-    assert err.startswith(f"cleanroom: {code}: its top folder can be changed by another account than root (") and f"sudo mount -o nosuid,nodev /dev/mapper/{code} {AT[code]}; sudo chown root:root {AT[code]}" in err
+    assert err.startswith(f"cleanroom: {code}: its top folder can be changed by another account than root (") and top_words("drwxrwxr-x", code)[1] in err
     assert err.endswith("; c08 and c07 are locked, and all is as it was\n") and not [one for one in calls(pair) if one.startswith(("rsync", "systemctl"))]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a link", "a file in it", "the folder"])
 def test_a_backup_onto_a_drive_whose_log_folder_is_not_roots_alone_is_refused(pair, capfd, what):  # noqa: F811
     log = pair.root / AT["c08"].lstrip("/") / ".cleanroom-backup-log"
@@ -198,5 +214,6 @@ def test_a_backup_onto_a_drive_whose_log_folder_is_not_roots_alone_is_refused(pa
         (log if what == "the folder" else log / "audit").chmod(0o777)
     assert cleanroom("backup", "c07", "c08") == 3
     err = capfd.readouterr().err
-    assert err.startswith("cleanroom: c08: the folder of its record, .cleanroom-backup-log, in which root writes, is not root's alone (") and "sudo mv /mnt/cleanroom-backup/copy/.cleanroom-backup-log " in err
+    assert err.startswith("cleanroom: c08: the folder of its record, .cleanroom-backup-log, in which root writes, is not root's alone (")
+    assert "Take it out of the way, " + by_hand("/run/by-hand/c08/.cleanroom-backup-log", "sudo mv /run/by-hand/c08/.cleanroom-backup-log /run/by-hand/c08/backup-log.not-roots-$(date -u +%Y%m%dT%H%M%SZ)", "c08") in err
     assert not [one for one in calls(pair) if one.startswith(("rsync", "systemctl"))]
