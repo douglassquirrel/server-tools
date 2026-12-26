@@ -674,8 +674,7 @@ class Stops:
         if number == signal.SIGHUP:          # the window is gone, and its terminal with it: the kernel and a shell may both say so, and neither we nor what we start from now on may end of the second
             signal.signal(signal.SIGHUP, signal.SIG_IGN)
             for output in self.terminals:
-                if not os.isatty(output):
-                    _to_nowhere(output)
+                _to_nowhere(output)          # also where it still says that it is there: the signal comes a moment before it goes
             if begun:
                 self.took = True
                 return

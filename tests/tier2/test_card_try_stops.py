@@ -343,7 +343,6 @@ def test_a_window_closed_in_the_middle_of_the_copy_home_leaves_nothing_there(try
     assert (os.WEXITSTATUS(status), left(trying)) == (3, ([], False)) and trying.brought() == ["files/a.log", "output.log"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_a_hangup_nothing_is_written_to_a_terminal_that_still_seems_to_be_there(monkeypatch):
     """The signal comes a moment before the terminal is gone: seen with a real ssh, 26 December 2026. A line of server-copy's a second later then broke the clearing up off."""
     from servertools import cardtry
