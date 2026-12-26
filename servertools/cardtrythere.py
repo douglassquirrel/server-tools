@@ -103,6 +103,11 @@ class _Run:
         with open(os.path.join(self.folder, name), "w", encoding="utf-8") as file:
             file.write(text)
 
+    def _note(self, number):
+        """Add a process to RUNNER, which is never written anew: somebody may read it just now."""
+        with open(os.path.join(self.folder, RUNNER), "a", encoding="utf-8") as file:
+            file.write(f"{number}\n{_identity(number)}\n")
+
     def _end(self, how):
         """Ask the command and all that it started to stop, and kill what has not after PATIENCE."""
         if self.how == "ended":
@@ -147,7 +152,7 @@ class _Run:
     def go(self):
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, lambda *_: self._end("stopped by hand"))
-        self._write(RUNNER, f"{os.getpid()}\n{_identity(os.getpid())}\n")
+        self._note(os.getpid())
         self._write(OUTPUT, "")
         os.nice(19)
         try:
@@ -156,8 +161,7 @@ class _Run:
         except OSError as error:
             self._write(END, json.dumps({"how": f"could not start ({error.strerror})", "exit": None, "not_whole": None}))
             return
-        with open(os.path.join(self.folder, RUNNER), "a", encoding="utf-8") as file:          # added, never written anew: somebody may read it just now
-            file.write(f"{self.child.pid}\n{_identity(self.child.pid)}\n")
+        self._note(self.child.pid)
         if self.how != "ended":
             self._end(self.how)
         limit = threading.Timer(self.ask["limit"], self._end, ("stopped at limit",))
