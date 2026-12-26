@@ -325,3 +325,33 @@ def test_a_card_that_does_not_say_how_it_ended_is_asked_again_before_that_is_fin
         return there(self, what, **words)
     monkeypatch.setattr(cardtry.Trial, "there", answered)
     assert trying.shell("exit 3", clock=quick) == code and len(asked) == silent
+
+
+def test_a_window_closed_in_the_middle_of_the_copy_home_leaves_nothing_there(trying, monkeypatch, tmp_path):  # noqa: F811
+    """The kernel's hangup reaches the ssh and the tar of that moment as well."""
+    wait = tmp_path / "the server's tar waits"
+    wait.write_text("", encoding="utf-8")
+    monkeypatch.setenv("AFTER_TEST_TAR_WAITS", str(wait))
+    process, window = in_a_window(trying, "--keep", "*.log", "HEAD", "--", "sh", "-c", "echo x > a.log; exit 3")
+    until = time.monotonic() + 20
+    while not (tmp_path / "the server's tar waits.now").exists() and time.monotonic() < until:
+        time.sleep(0.02)
+    os.close(window)
+    time.sleep(0.5)
+    wait.unlink()
+    _, status = os.waitpid(process, 0)
+    assert (os.WEXITSTATUS(status), left(trying)) == (3, ([], False)) and trying.brought() == ["files/a.log", "output.log"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_after_a_hangup_nothing_is_written_to_a_terminal_that_still_seems_to_be_there(monkeypatch):
+    """The signal comes a moment before the terminal is gone: seen with a real ssh, 26 December 2026. A line of server-copy's a second later then broke the clearing up off."""
+    from servertools import cardtry
+    nowhere = []
+    monkeypatch.setattr(cardtry.os, "isatty", lambda _number: True)
+    monkeypatch.setattr(cardtry, "_to_nowhere", nowhere.append)
+    monkeypatch.setattr(cardtry.signal, "signal", lambda *_: None)
+    stops = cardtry.Stops()
+    stops.clearing = True
+    stops.hear(signal.SIGHUP, None)
+    assert nowhere == [1, 2] and stops.once_more()

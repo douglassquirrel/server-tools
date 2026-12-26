@@ -2,8 +2,10 @@
 # Stand-in for the server's tar, which is GNU tar (Ubuntu's): the stand-in ssh puts this folder first on the PATH of the
 # command for the server. It takes GNU tar's --delay-directory-restore, which the Mac's own tar refuses, and leaves it
 # out: the Mac's tar sets every folder's mode last without being told. All else goes to this machine's tar.
+# While a file $AFTER_TEST_TAR_WAITS is there, one that packs says so (FILE.now), and waits.
 for a in "$@"; do
   shift
   [ "$a" = --delay-directory-restore ] || set -- "$@" "$a"
+  if [ "$a" = -cf ] && [ -e "$AFTER_TEST_TAR_WAITS" ]; then : > "$AFTER_TEST_TAR_WAITS.now"; while [ -e "$AFTER_TEST_TAR_WAITS" ]; do sleep 0.02; done; fi
 done
 exec /usr/bin/tar "$@"
