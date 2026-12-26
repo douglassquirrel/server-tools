@@ -1,16 +1,14 @@
 """card's folder and state.json: the lock, the queue's order, reservations as kept, a job's end, and how card
 speaks of a job."""
 import contextlib
-import errno
 import fcntl
 import json
 import math
 import os
 import shlex
-import stat
 from pathlib import Path
 
-from servertools import cardowner, cardshare
+from servertools import cardowner, cardshare, plainfile
 from servertools.cardbase import (
     KEEP_ENDED,
     RUN_CODES,
@@ -103,21 +101,14 @@ def turn_key(job, conf):
 
 
 APPEND = os.O_WRONLY | os.O_APPEND | os.O_CREAT
-NOT_PLAIN = (errno.ELOOP, errno.ENXIO)          # what open says of a link, and of a pipe that nobody reads
 
 
 def open_plain(path, flags):
     """Open one of card's own files, a plain one or none: a descriptor. Never through a link, and never waiting at a pipe: whoever may write in card's folder could put either in its place."""
     try:
-        found = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666)
-    except OSError as error:
-        if error.errno in NOT_PLAIN:
-            raise _not_plain(path) from None
-        raise
-    if not stat.S_ISREG(os.fstat(found).st_mode):
-        os.close(found)
-        raise _not_plain(path)
-    return found
+        return plainfile.open_plain(path, flags)
+    except (plainfile.NotPlain, IsADirectoryError):
+        raise _not_plain(path) from None
 
 
 def _not_plain(path):

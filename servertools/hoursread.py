@@ -31,10 +31,10 @@ def question(folder):
         "echo @@folder@@",
         f"if [ -d {q} ]; then if [ -x {q} ]; then echo open; else echo closed; fi; else echo missing; fi",
         "echo @@state@@",
-        f"if [ -e {state_q} ]; then cat {state_q} 2>/dev/null || echo @@unreadable@@; fi",
+        f"if [ -e {state_q} ]; then [ -f {state_q} ] && cat {state_q} 2>/dev/null || echo @@unreadable@@; fi",
         "echo",
         "echo @@usage@@",
-        f"if [ -e {usage_q} ]; then cat {usage_q} 2>/dev/null || echo @@unreadable@@; fi",
+        f"if [ -e {usage_q} ]; then [ -f {usage_q} ] && cat {usage_q} 2>/dev/null || echo @@unreadable@@; fi",
         "echo @@end@@",
     ]
     return "\n".join(lines)

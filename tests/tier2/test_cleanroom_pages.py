@@ -325,7 +325,6 @@ def test_a_page_of_server_boots_that_runs_after_all_was_stopped_keeps_the_drive_
 NOT_PLAIN = f"{VOICE} cannot be read: it is not a plain file"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pipe_in_the_files_place_is_not_waited_at(named, capfd):
     path = named.root / VOICE.lstrip("/")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -341,7 +340,6 @@ def test_a_pipe_in_the_files_place_is_not_waited_at(named, capfd):
     assert left == 3 and wrong(NOT_PLAIN) in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_in_the_files_place_is_not_followed(named, capfd):
     named.write("etc/number", "4711\n")
     path = named.root / VOICE.lstrip("/")

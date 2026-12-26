@@ -7,7 +7,7 @@ import sys
 from collections import deque, namedtuple
 from time import sleep
 
-from servertools import sandboxset, serverbootlog, serverbootroots
+from servertools import plainfile, sandboxset, serverbootlog, serverbootroots
 from servertools.serverbootbase import (
     AGAIN,
     NOT_MOUNTED,
@@ -317,7 +317,7 @@ def log(who, name, lines):
     _there(who, name)
     path = _output_of(who, name)
     try:
-        with path.open("rb") as file:
+        with open(plainfile.open_plain(path), "rb") as file:          # the account's: a link in its place would have root show any file
             last = deque(file, maxlen=lines)
     except FileNotFoundError:
         last = deque()

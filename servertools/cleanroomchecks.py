@@ -10,6 +10,7 @@ from collections import namedtuple
 
 from servertools import (
     cardapart,
+    plainfile,
     servernetwork,
     servernotraces,
     serverreadonly,
@@ -400,7 +401,8 @@ def _runs(page, when):
         return _unit_is_wrong(page.unit, when)
     file = page.file
     try:
-        number = at(file).read_text(encoding="ascii").strip()
+        with open(plainfile.open_plain(at(file)), encoding="ascii") as held:          # whoever writes it could put a link or a pipe in its place
+            number = held.read().strip()
     except FileNotFoundError:
         return None
     except OSError as error:
