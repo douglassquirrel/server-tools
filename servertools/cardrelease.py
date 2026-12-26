@@ -4,7 +4,13 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardalthough, cardapart, releaseinstall, serverreadonly
+from servertools import (
+    cardalthough,
+    cardapart,
+    releaseinstall,
+    rootsown,
+    serverreadonly,
+)
 from servertools.cardbase import CardError
 from servertools.cardhold import WITH_A_YES, going_on, standing, what_to_do
 from servertools.cardstate import Folder
@@ -121,6 +127,17 @@ def _stop_at_a_hold(args, projects, clock):
     raise CardError(f"{words} {what_to_do(holds)}. Nothing was changed", releaseinstall.REFUSED)
 
 
+def release_bytes(file):
+    """What is in a release file; a CardError if it cannot be read, or if we are root and another account could change it: its sum lies in the file itself, so it proves a whole copy and not whose it is."""
+    why = rootsown.why_not_tree(file)
+    if why:
+        raise CardError(f"card: install-release: {why}; nothing was changed", releaseinstall.REFUSED)
+    try:
+        return Path(file).read_bytes()
+    except OSError as error:
+        raise CardError(f"card: install-release: {file} cannot be read: {error.strerror or error}; nothing was changed", releaseinstall.REFUSED) from None
+
+
 def command_install_release(args, clock):
     """Install a release file or go back to a previous release."""
     has_file = args.file is not None
@@ -142,12 +159,6 @@ def command_install_release(args, clock):
     if has_back:
         return releaseinstall.go_back(args.back, str(projects), args.dry_run)
 
-    file_path = Path(args.file)
-    try:
-        data = file_path.read_bytes()
-    except OSError as e:
-        strerror = e.strerror if hasattr(e, 'strerror') else str(e)
-        raise CardError(f"card: install-release: {args.file} cannot be read: {strerror}; nothing was changed", releaseinstall.REFUSED)
-
+    data = release_bytes(args.file)
     when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock.now()))
     return releaseinstall.install_release(data, str(projects), when, args.dry_run, args.allow_older)

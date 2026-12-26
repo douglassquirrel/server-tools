@@ -6,6 +6,7 @@ import os
 import pwd
 import shlex
 import stat
+import subprocess
 
 NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder or release
 NOT_KNOWN = "whose it is cannot be read"
@@ -46,6 +47,41 @@ RELEASE_SH = f"""only_roots_release() {{
   return 1
 }}
 """
+
+
+# only_roots_tree PATH: fails, with the words, if another account than root could change what root is to take from a folder or a file: a folder above it (in one like /tmp nobody can move away what is root's), or itself and all in it. On a disk that is mounted read-only only the
+# folders above its place count, unless the disk is a program of an account's own (FUSE). What is not there is left to whoever asks. In a shell of its own, so that no name of the script is changed.
+TREE_WORDS = ("{found} can be changed by another account than root{says}, who could have root install or run something else from {folder}: mount its disk read-only, "
+              "or, if you know what is in it, copy it to where only root can write: sudo cp -R {folder} /root/")
+TREE_SH = f"""only_roots_tree() (
+  [ "$(id -u)" = 0 ] || exit 0
+  real=$(readlink -f "$1") && [ -e "$real" ] || exit 0
+  no() {{ says=${{2:+ ($2)}}; printf '%s\\n' "{TREE_WORDS.format(found="$1", says="$says", folder="$folder")}" >&2; exit 1; }}
+  look() {{ says=$(stat -L -c '%U %G %A' "$1" 2>/dev/null) || no "$1" "{NOT_KNOWN}"; case $says in "root root "????????-?|"root "*" "?????-??-?|"root "*" "?????????[tT]) ;; *) no "$1" "$says" ;; esac; }}
+  folder=$1 up=$real still=
+  case ",$(findmnt -no OPTIONS -T "$real" 2>/dev/null)," in
+    *,user_id=[1-9]*) ;;
+    *,ro,*) still=yes; up=$(dirname "$(findmnt -no TARGET -T "$real")") ;;
+  esac
+  at=/ rest=${{up#/}}; look /
+  while [ -n "$rest" ]; do
+    at=${{at%/}}/${{rest%%/*}}
+    case $rest in */*) rest=${{rest#*/}} ;; *) rest= ;; esac
+    look "$at"
+  done
+  [ -z "$still" ] || exit 0
+  first=$(find "$real" \\( ! -user 0 -o ! -type l \\( -perm -020 -o -perm -002 \\) \\) -print 2>/dev/null) || no "$real" "{NOT_KNOWN}"
+  [ -z "$first" ] || no "$(printf '%s\\n' "$first" | head -1)"
+)
+"""
+
+
+def why_not_tree(path):
+    """Why root should take nothing from this folder or file of the machine, in words; "" if only root could change it, if it is not there, or if we are not root."""
+    if os.geteuid() != 0:
+        return ""
+    done = subprocess.run(["sh", "-c", f'{TREE_SH}only_roots_tree "$1"', "sh", path], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    return "" if done.returncode == 0 else done.stderr.strip() or f"{path}: {NOT_KNOWN}"
 
 
 def guard(*folders):

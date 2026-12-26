@@ -126,7 +126,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 185 | `update --here`: refused before anything was changed (it needs root, or the read failed) |
 | 186 | `packages fetch`: refused: nothing was downloaded, and the folder is as it was |
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
-| 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked |
+| 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked; `--packages FOLDER`: another account than root could change it |
 | 189 | `--packages FOLDER`: a package wanted is not in the folder, or something it needs is not |
 | 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot` or `log on`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
@@ -517,6 +517,9 @@ A folder of Ubuntu packages for a machine with no network: the `.deb` files, the
 architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
 file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on`,
 `first-boot` and `driver install`** (see "log", "first-boot" and "driver"), which install from it alone over ssh, **and `update --here --packages FOLDER`** (see "update"), run at the machine's own keyboard.
+
+**Whose the folder is (26 December 2026).** The list of sums lies in the folder itself, so whoever may write there writes both. As root every command with `--packages FOLDER`, and `accept --programs FOLDER`, therefore takes nothing from a folder that another account than root could change, in itself or by a folder above it (188, nothing installed;
+`accept`: the test is not run), and looks again just before it installs. **A disk that root mounted read-only is always right** (`sudo mount -o ro /dev/disk/by-label/miao-models /mnt/t7`), whoever its files belong to. A folder in a login's home is not: copy it to root's, `sudo cp -R FOLDER /root/`.
 
 **A folder for `driver install` must hold the driver's own package**, `nvidia-driver-NAME` (say `--package nvidia-driver-595-server-open`), as
 well as the three that are installed (`nvidia-headless-no-dkms-NAME`, the kernel's `linux-modules-nvidia-NAME-FLAVOUR`, `nvidia-utils-BRANCH`):

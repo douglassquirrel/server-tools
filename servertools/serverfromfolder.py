@@ -8,13 +8,15 @@ path, whatever is in it, is never written into apt's sources), the one-line sour
 sources and lists are neither read nor changed. The folder's path reaches a script as its first argument, never as text in it."""
 from pathlib import Path
 
-from servertools import serverpackages
+from servertools import rootsown, serverpackages
 
 NOT_LISTED = serverpackages.NOT_LISTED
 NOT_THERE = 189
 NOTHING = "nothing was installed, nothing was changed"
 ENDS = "SERVER_TOOLS_" + "CHECK_ENDS"         # ends the check's code in the script; put together here so that no line of this file is it
 SOURCE = (
+    # Asked here again, whatever a look said before: between the two lies a question to a person.
+    f'{rootsown.TREE_SH}only_roots_tree "$packages" || exit {rootsown.NOT_ROOTS}',
     "one=$(mktemp -d /tmp/server-tools-packages.XXXXXX)",
     "trap 'rm -rf \"$one\"' EXIT",
     'mkdir -p "$one/lists/partial" "$one/cache/archives/partial"',
@@ -60,7 +62,7 @@ def config_lines():
 def look_script():
     """The script of the look: arguments, the folder then the packages wanted. It changes nothing but its own temporary folder, which it removes."""
     code = Path(serverpackages.__file__).read_text(encoding="utf-8").rstrip("\n")
-    lines = ["set -u", "packages=$1; shift", f"python3 -I - \"$packages\" <<'{ENDS}'", code, "sys.exit(check(sys.argv[1]))", ENDS, "checked=$?",
+    lines = ["set -u", "packages=$1; shift", f'{rootsown.TREE_SH}said=$(only_roots_tree "$packages" 2>&1) || {{ printf \'@@whose@@ %s\\n\' "$said"; exit 0; }}', f"python3 -I - \"$packages\" <<'{ENDS}'", code, "sys.exit(check(sys.argv[1]))", ENDS, "checked=$?",
              'echo "@@check@@ $checked"', '[ "$checked" = 0 ] || exit 0', *SOURCE,
              f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; exit 0; fi',
              'for p in "$@"; do if apt-get $from -s install -- "$p" >/dev/null 2>&1; then echo "@@there@@ $p"; else echo "@@absent@@ $p"; fi; done',
@@ -82,7 +84,7 @@ def _read(out):
             there.append(value)
         elif key == "@@absent@@":
             absent.append(value)
-        elif key in ("@@check@@", "@@index@@", "@@would@@", "@@upgrades@@"):
+        elif key in ("@@whose@@", "@@check@@", "@@index@@", "@@would@@", "@@upgrades@@"):
             marks[key[2:-2]] = value
         elif line.startswith("server-setup: packages: ") and "as listed" in line:
             says = line[len("server-setup: packages: "):]
@@ -98,6 +100,8 @@ def look(place, verb, folder, names, read_failed):
     if code != 0:
         return place.read_failed(verb, code, err, read_failed, after=f": the look at {folder}; {NOTHING}"), None
     marks, there, absent, says = _read(out)
+    if "whose" in marks:
+        return place.fail(f"{verb}: {marks['whose']}: {NOTHING}", NOT_LISTED), None
     checked = marks.get("check", "")
     if not checked.isdigit():
         return place.fail(f"{verb}: the look at {folder} on the server gave no answer that can be read: {NOTHING}", NOT_LISTED), None

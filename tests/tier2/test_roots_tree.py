@@ -29,12 +29,10 @@ def debs(tmp_path, monkeypatch):
     return folder
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_is_roots_alone_is_right(debs):
     assert rootsown.why_not_tree(str(debs)) == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("says", ["miao miao drwxr-xr-x", "root film drwxrwxr-x", "root root drwxr-xrwx"])
 @pytest.mark.parametrize("above", ["disk", "disk/debs"])
 def test_a_folder_above_it_that_another_account_could_change_is_not(debs, monkeypatch, says, above):
@@ -44,13 +42,11 @@ def test_a_folder_above_it_that_another_account_could_change_is_not(debs, monkey
     assert rootsown.why_not_tree(str(debs)) == words(debs, odd, says)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_above_it_whose_owner_cannot_be_read_is_not(debs, monkeypatch):
     monkeypatch.setenv("TREE_ODD", "/disk")
     assert rootsown.why_not_tree(str(debs)) == words(debs, debs.parent, "whose it is cannot be read")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("says", ["root root drwxrwxrwt", "root root drwxrwxr-x"])
 def test_a_folder_above_it_like_tmp_or_open_to_roots_own_group_is_right(debs, monkeypatch, says):
     """In /tmp nobody can move what is root's away."""
@@ -59,14 +55,12 @@ def test_a_folder_above_it_like_tmp_or_open_to_roots_own_group_is_right(debs, mo
     assert rootsown.why_not_tree(str(debs)) == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("found, named", [("/x/a_1.deb", "/x/a_1.deb"), ("fails", None)])
 def test_a_file_in_it_that_another_account_could_change_is_named(debs, monkeypatch, found, named):
     monkeypatch.setenv("TREE_FOUND", found)
     assert rootsown.why_not_tree(str(debs)) == words(debs, named or debs, None if named else "whose it is cannot be read")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_a_disk_that_is_mounted_read_only_only_the_folders_above_it_count(debs, monkeypatch, tmp_path):
     monkeypatch.setenv("TREE_OPTIONS", RO)
     monkeypatch.setenv("TREE_PLACE", str(debs.parent))
@@ -78,7 +72,6 @@ def test_on_a_disk_that_is_mounted_read_only_only_the_folders_above_it_count(deb
     assert rootsown.why_not_tree(str(debs)) == words(debs, debs.parent.parent, "ana ana drwxr-xr-x")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_disk_of_an_accounts_own_program_is_not_believed_to_be_read_only(debs, monkeypatch):
     """FUSE: a login's own program answers for each file, whatever the options say."""
     monkeypatch.setenv("TREE_OPTIONS", "ro,nosuid,nodev,user_id=1000,group_id=1000,allow_other")
@@ -86,7 +79,6 @@ def test_a_disk_of_an_accounts_own_program_is_not_believed_to_be_read_only(debs,
     assert rootsown.why_not_tree(str(debs)) == words(debs, "/x/a_1.deb")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_to_it_is_followed_and_what_is_not_there_is_left_to_who_asks(debs, monkeypatch, tmp_path):
     (tmp_path / "link").symlink_to(debs)
     monkeypatch.setenv("TREE_ODD", "/disk")
@@ -95,14 +87,12 @@ def test_a_link_to_it_is_followed_and_what_is_not_there_is_left_to_who_asks(debs
     assert rootsown.why_not_tree(str(tmp_path / "away")) == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_account_that_is_not_root_is_asked_nothing(debs, monkeypatch):
     monkeypatch.setenv("TREE_FOUND", "/x/a_1.deb")
     monkeypatch.setattr(os, "geteuid", lambda: 501)
     assert rootsown.why_not_tree(str(debs)) == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_path_is_never_read_as_shell(debs, monkeypatch):
     odd = debs.parent / "it's $(touch hit) `x` é"
     odd.mkdir()
@@ -130,7 +120,6 @@ class Here:
         return code
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_look_before_an_install_from_a_folder_refuses_it(debs, monkeypatch):
     monkeypatch.setenv("TREE_FOUND", "/x/a_1.deb")
     here = Here()
@@ -138,7 +127,6 @@ def test_the_look_before_an_install_from_a_folder_refuses_it(debs, monkeypatch):
     assert here.failed == [f"first-boot: {words(debs, '/x/a_1.deb')}: nothing was installed, nothing was changed"] and here.said == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("lines", ["source_lines", "config_lines"])
 def test_the_script_that_installs_looks_again_before_apt_is_asked_anything(debs, monkeypatch, tmp_path, lines):
     monkeypatch.setenv("TREE_FOUND", "/x/a_1.deb")
@@ -147,7 +135,6 @@ def test_the_script_that_installs_looks_again_before_apt_is_asked_anything(debs,
     assert (code, out, err) == (rootsown.NOT_ROOTS, "", words(debs, "/x/a_1.deb") + "\n") and not (tmp_path / "went-on").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_programs_from_a_folder_of_anothers_are_not_run(debs, monkeypatch):
     monkeypatch.setenv("TREE_FOUND", "/x/a_1.deb")
     with pytest.raises(serverprograms.Missing) as told, serverprograms.Programs(str(debs)):
@@ -155,7 +142,6 @@ def test_programs_from_a_folder_of_anothers_are_not_run(debs, monkeypatch):
     assert str(told.value) == f"--programs: {words(debs, '/x/a_1.deb')}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_file_of_anothers_is_not_installed_by_root(debs, monkeypatch):
     monkeypatch.setenv("TREE_FOUND", str(debs / "a_1.deb"))
     with pytest.raises(CardError) as told:

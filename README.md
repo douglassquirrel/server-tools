@@ -755,6 +755,8 @@ switches `FOLDER/NAME/current` to it by one rename. The stick may be mounted rea
 (`PROJECTS/server-tools/releases/ID`; from a checkout it is refused, 2: give `--projects`). With the read-only root on, only
 `/data/work` is written, so it works with no maintenance start.
 
+**As root it takes no file that another account than root could change** (132; 26 December 2026): the file's sum lies in the file itself, so it proves a whole copy, not whose it is. A stick that root mounted read-only is right; from a login's home, copy it first: `sudo cp FILE /root/`.
+
 It checks the file whole first (the header, the size, the SHA-256, the project's name, and that no member of the tar is an absolute
 path, has `..` or is a link out of the release): a file damaged or cut short is refused (132) and **nothing is changed**. It
 unpacks into `releases/ID.partial` and renames it whole, and only then switches `current`, so a stick pulled out half-way leaves
@@ -2521,6 +2523,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 23 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 
+- 26 December 2026: **safety: root installs from no folder, and no release file, that another account could change:** `--packages FOLDER` of `server-setup` (188), `accept --programs FOLDER`, `card install-release FILE` (132). A disk that root mounted read-only is right as it is. **What changes for you:** a folder or a file
+  in a login's home, or on a disk that the desktop mounted, is refused, with the line that copies it to where only root can write.
 - 26 December 2026: **safety: `server-boot add` follows no link to a project's folder, and gives away only its own folder `boot`.** Before, whoever could change `/data/work` could have root give the machine's own `/boot`, say, to the program's account. New refusals (247): a
   `/data/work` that is not root's alone, a `/data/work/WHO` of a third account's, and a `boot` that is there with something in it and is another account's: so an `add` with another `--user` than before asks for one `sudo chown` first.
 - 26 December 2026: **safety: `server-boot add` refuses (247) a program that runs as root where another account could change what it runs,** the folder that it runs in or those of its log. A program of an account's own (`--user miao`) is asked none of it. A unit that is there already is not looked at again: `remove` and `add` do that.

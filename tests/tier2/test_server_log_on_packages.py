@@ -29,7 +29,13 @@ from test_server_log import (
 from test_server_log_change import CHANGED_ON, KEPT, PROVE, Dialog, on_script
 from test_server_packages_check import DEBS, MANIFEST, index, write_sums
 
-from servertools import serverlogchange, serverpackages, servers, serversetup
+from servertools import (
+    rootsown,
+    serverlogchange,
+    serverpackages,
+    servers,
+    serversetup,
+)
 
 FOLDER = "/mnt/t7/it's $HOME/packages"
 NOT_LISTED, NOT_THERE = 188, 189
@@ -39,6 +45,7 @@ NOTHING = "nothing was installed, nothing was changed"
 ENDS = "SERVER_TOOLS_CHECK_ENDS"
 # What every script that uses the folder begins with, once $packages is its path: apt's one source, through a link, with lists and a cache of its own.
 SOURCE = [
+    f'{rootsown.TREE_SH}only_roots_tree "$packages" || exit 4',          # whose the folder is (test_roots_tree.py)
     "one=$(mktemp -d /tmp/server-tools-packages.XXXXXX)",
     "trap 'rm -rf \"$one\"' EXIT",
     'mkdir -p "$one/lists/partial" "$one/cache/archives/partial"',
@@ -52,7 +59,7 @@ UPDATE = "apt-get $from -q -o APT::Update::Error-Mode=any update"
 
 def look_script():
     code = Path(serverpackages.__file__).read_text(encoding="utf-8").rstrip("\n")
-    lines = ["set -u", "packages=$1; shift", f"python3 -I - \"$packages\" <<'{ENDS}'", code, "sys.exit(check(sys.argv[1]))", ENDS, "checked=$?",
+    lines = ["set -u", "packages=$1; shift", f'{rootsown.TREE_SH}said=$(only_roots_tree "$packages" 2>&1) || {{ printf \'@@whose@@ %s\\n\' "$said"; exit 0; }}', f"python3 -I - \"$packages\" <<'{ENDS}'", code, "sys.exit(check(sys.argv[1]))", ENDS, "checked=$?",
              'echo "@@check@@ $checked"', '[ "$checked" = 0 ] || exit 0', *SOURCE,
              f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; exit 0; fi',
              'for p in "$@"; do if apt-get $from -s install -- "$p" >/dev/null 2>&1; then echo "@@there@@ $p"; else echo "@@absent@@ $p"; fi; done',
