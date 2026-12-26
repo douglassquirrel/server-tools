@@ -389,7 +389,7 @@ def test_a_program_that_still_writes_on_the_work_disk_after_it_was_stopped_is_na
     capfd.readouterr()
     assert cleanroom("backup", "c07", "c08") == 3
     err = capfd.readouterr().err
-    assert err == "cleanroom: still writing on /data/work: python3 (602): /data/work/in-house-tools/boot/page.log; c08 and c07 are locked, and all is as it was\n"
+    assert err == "cleanroom: still writing on /data/work, or standing in it: python3 (602): /data/work/in-house-tools/boot/page.log; c08 and c07 are locked, and all is as it was\n"
     assert PAGE in active(pair) and REAL not in calls(pair)
 
 

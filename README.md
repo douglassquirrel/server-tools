@@ -1577,7 +1577,7 @@ in and encrypted, **no job of card, no program writing on `/data/work`, and no p
    It stops too when a file has **the same size and time on both drives, but other content**: one of the two is damaged, and it cannot tell which. All of these are named. Look at them on the main drive; if its files are right, `--the-main-drive-is-right` copies them. If they are the damaged ones, make no backup: the lines that it gives, one for each file, typed by hand as they stand, bring the good ones back from the backup. The same lines are given for a file that **the main drive cannot read** (it is named, and nothing of it is copied). If the `close` after them says `NOT all`, restart and begin them again, before any backup.
 3. It asks for `yes` (or the two codes). Nothing has been written on a drive until it is typed.
 4. **The machine is made quiet:** `server-boot`'s programs and the services that card has loaded are stopped (`stopped for now: ...`), the backup is made writable, the command log goes to the backup
-   (`.cleanroom-backup-log/audit`) and the journal to memory, nothing may still write on `/data/work`, and `/data/work` is made **read-only until the next start**. From this moment the leak check counts.
+   (`.cleanroom-backup-log/audit`) and the journal to memory, nothing may still write on `/data/work` or stand in it, and `/data/work` is made **read-only until the next start**. From this moment the leak check counts.
 5. `rsync -aHAXc --delete` copies the main drive onto the backup, by content (`c`), so that a file which a failed write left wrong at the right size and time is mended; both drives are read whole for it, as for the count and the comparing (the mark and the record folder are not copied and not deleted). **All of it is written out to the backup** (`writing it out to c08: this may take some minutes`), and only if every byte got there, and the drive is still there, the kernel lets go of what it holds in memory and the same dry `rsync` compares the two **as they are on the drives** (it takes about as long as the copy). The mark is written (`--adopt`) only if
    they are the same, whole or not at all, and is on the drive before that is said; the record of the run, `backup-STAMP.txt` with every name, is kept on the backup, in `.cleanroom-backup-log`, and never over another.
 6. The command log goes back to memory, the backup and then the main drive are unmounted and locked, and it says whether anything was written to the machine's own disks. **Restart the machine before any other
@@ -2081,6 +2081,10 @@ server-copy --json ls /data/clips
 - **It checks the copy.** Afterwards it lists every file copied, with its size, at both ends; a file
   missing or of another size is an error that names it. Then it says, on stdout:
   `server-copy: copied 3 files, 37 bytes to /data/in on gex`.
+- **`get` never copies beside a private drive.** While `cleanroom` has one open there, closes one or
+  backs one up, and after that until the server's next start, it is refused (223). And a `get` that is
+  under way stands in what it copies: `cleanroom open` and `backup` see it there, name it and do not go
+  on. Of `home` only the second holds: rsync stands there too, but does not ask.
 - `--dry-run` makes the same checks (it connects once, and only reads), says what it would copy and
   how much, and copies nothing.
 - **It says how far it has got**, on stderr, at most once a second: `server-copy: 12 files, 734003200
@@ -2189,6 +2193,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 160 | `home`: there is no rsync on this Mac (`/usr/bin/rsync`) |
 | 161 | `home`: the copy is not complete (rsync exit 23 or 24: a file that cannot be read, or that vanished there): run it again to carry on |
 | 162 | `home`: rsync failed in another way (the message gives its last line) |
+| 223 | `get`: a private drive is open on the server, or was since its last start, or that cannot be told: nothing is copied beside one |
 
 ## vmiao-server
 
@@ -2592,6 +2597,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 26 December 2026, 23:14Z: **privacy: a copy to the Mac and a private drive see each other.** `cleanroom open` and `backup` refuse (3) while a program stands in `/data/work` once the machine's own were stopped, as a `server-copy get` under way does (and a shell of somebody's: `cd /` first); the first look notes them. `server-copy get` is refused (223) while a private drive is open there, and until the server's next start.
 - 26 December 2026, 22:59Z: **safety: `server-setup accept --burn-in card` (and `all`) never runs the card's load as root:** `--card-load-as root` is refused (237); name an account that may use the card. This takes the place of the note of 22:08Z. And the load ends a minute after its time even where the burn-in itself was killed or is held by a disk; Ctrl-Z no longer pauses the watch, Ctrl-\ stops it all, and a clock that somebody sets changes nothing. docs/server-setup.md, "accept --burn-in".
 - 26 December 2026, 22:08Z: **`server-setup accept --card-load ... --card-load-as root` takes one whole path to a program that is root's alone,** with no arguments and no signs of the shell's; a line for the shell, allowed since this evening, is refused (237). Write what it needs into a small script of root's (`sudo install -m 755 burn.sh /root/`) and name that, or name an account. This takes the place of what the note of 21:01Z says of spellings. And in `all` a disk that hangs no longer keeps anybody from the card, and a card that stops answering as its load ends does not pass.
 - 26 December 2026, 21:01Z: **safety: `server-setup accept --burn-in card` (and `all`) ends the card's load whatever else fails:** a scratch file that a failing disk does not let go, a program that the kernel holds, an `nvidia-smi` that hangs (10 seconds a look). What stays behind, a new program on the card too, is `NOT OK` by name. With `--card-load-as root` a path is seen in more spellings (`PATH=/a:/b`, `*`, `~`), and what is not there counts by the folders above it; a file named from the folder you stand in is refused for every account before anything starts (237). docs/server-setup.md, "accept --burn-in".

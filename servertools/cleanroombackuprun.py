@@ -202,9 +202,9 @@ class _Run:
         self.back.append(cleanroomsteps.journal_as_before)
         cleanroomsteps.journal_in_memory()
         self.say(f"the command log is on {self.backup} now, and the journal in memory")
-        held = cleanroomchecks.holders(WORK)           # only now: until the command log is moved, auditd writes in /data/work/log
+        held = cleanroomchecks.none_left()           # only now: until the command log is moved, auditd writes in /data/work/log
         if held:
-            raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
+            raise Failed(held)
         self.back.append(cleanroomsteps.work_as_before)
         cleanroomsteps.make_work("ro")
         page = cleanroomchecks.running_pages(self.settings.pages, cleanroomchecks.LAST)

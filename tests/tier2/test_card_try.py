@@ -62,10 +62,10 @@ class Try:
 
 @pytest.fixture
 def trying(site, install, tmp_path, monkeypatch):
-    from servertools import cardtry
+    from servertools import drivemarks
     miao = tmp_path / "miao's $marks"
     miao.mkdir()
-    monkeypatch.setattr(cardtry, "MARKS", [str(miao / Path(path).name) for path in cardtry.MARKS])
+    monkeypatch.setattr(drivemarks, "MARKS", [str(miao / Path(path).name) for path in drivemarks.MARKS])
     made = Try(site, install, tmp_path)
     made.miao = miao
     return made

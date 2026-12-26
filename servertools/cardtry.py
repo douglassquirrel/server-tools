@@ -15,15 +15,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from servertools import (
-    cardstate,
-    cardtrythere,
-    cleanroomchecks,
-    cleanroomsteps,
-    servercardlink,
-    servercopy,
-    servers,
-)
+from servertools import cardtrythere, drivemarks, servercardlink, servercopy, servers
 from servertools.cardbase import CardError, clock_time, format_duration, parse_duration
 from servertools.cardjobs import check_name
 from servertools.copyhome import counted, size_words
@@ -32,7 +24,6 @@ from servertools.serverplace import last_line
 PROG = "card-try"
 CHECKOUT = Path(__file__).resolve().parent.parent
 THERE = Path(cardtrythere.__file__).read_text(encoding="utf-8")
-MARKS = [cleanroomsteps.OPEN, cardstate.CLOSING, cleanroomsteps.BACKING, cleanroomchecks.OPENED]          # cleanroom's, of a private drive on the server. All of them, as an opening writes `open` last and a backup never does
 CHAIN = 900          # seconds: another project's job that ended so lately may be one of a chain
 MOST = 100_000_000          # bytes: no more than this comes home
 SETTINGS, REFUSED, AWAY, NOT_NOW, NOT_SENT, NO_EXIT, STAYS, UNKNOWN, OURS, STOPPED = range(220, 230)
@@ -231,15 +222,6 @@ def read_status(answer, name):
 
 # The try
 
-# In a shell on the server, given MARK... -- and what comes after: it goes on to that only where no mark is. Every call to the server goes through it, so that no step is made beside a drive that was opened since the last one
-ASK_FIRST = """while [ "$1" != -- ]; do
-  [ ! -e "$1" ] && [ ! -L "$1" ] && { [ ! -e "${1%/*}" ] || { [ -d "${1%/*}" ] && [ -x "${1%/*}" ]; }; } || {
-    echo "card-try: a private drive ($1 is there, or cannot be looked at): nothing is done beside it" >&2; exit """ + str(servers.NOT_FIRST) + """
-  }
-  shift
-done
-shift; exec "$@"
-"""          # no `cd .` in it: sudo leaves the account in the folder of the login, which may be closed to it
 SEND = """set -e
 mkdir -- "$1"
 trap 'rm -rf -- "$1"' EXIT
@@ -264,7 +246,7 @@ class Trial:
 
     def __init__(self, args, settings, name, server, commit, clock):
         self.args, self.settings, self.name, self.clock = args, settings, name, clock
-        self.first = ["sh", "-c", ASK_FIRST, "sh", *MARKS, "--"]
+        self.first = drivemarks.asked_first()          # every call to the server asks it, so that no step is made beside a drive that was opened since the last one
         self.server = dict(server, first=self.first)
         self.card = None if args.no_card else server["card"]
         self.folder = f"{server['projects']}/{args.who}/{PROG}-{commit[:12]}"

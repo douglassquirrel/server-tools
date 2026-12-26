@@ -30,12 +30,7 @@ def after(monkeypatch, name, then):
 
 def beside(trying, name):  # noqa: F811
     """All that is said where a drive stops a try before its beginning."""
-    return f"card-try: a private drive ({trying.miao}/{name} is there, or cannot be looked at): nothing is done beside it\ncard-try: nothing is done beside a private drive (above). Nothing was sent\n"
-
-
-def test_the_marks_are_cleanrooms_own():
-    from servertools import cardstate, cardtry, cleanroomchecks, cleanroomsteps
-    assert set(cardtry.MARKS) == {cleanroomsteps.OPEN, cleanroomsteps.BACKING, cleanroomchecks.OPENED, cardstate.CLOSING}
+    return f"a private drive ({trying.miao}/{name} is there, or cannot be looked at): nothing is done beside it\ncard-try: nothing is done beside a private drive (above). Nothing was sent\n"
 
 
 @pytest.mark.parametrize("name", ["open", "closing", "backup", "opened"])
@@ -118,10 +113,10 @@ def test_a_program_that_is_not_there_is_no_end_of_the_command(trying, capfd, com
 
 def test_the_question_goes_on_where_the_account_may_not_enter_the_logins_folder(tmp_path):
     """sudo leaves the account where the login begins, which may be closed to it: seen on a real server, 26 December 2026."""
-    from servertools import cardtry
+    from servertools import drivemarks
     shut = tmp_path / "home of the login"
     shut.mkdir()
-    asked = ["sh", "-c", cardtry.ASK_FIRST, "sh", str(tmp_path / "none" / "open"), "--", "echo", "went on"]
+    asked = ["sh", "-c", drivemarks.ASK, "sh", str(tmp_path / "none" / "open"), "--", "echo", "went on"]
     try:
         done = subprocess.run(["sh", "-c", 'cd "$1" && chmod 0 . && shift && exec "$@"', "sh", str(shut), *asked], capture_output=True, text=True, check=False)
     finally:

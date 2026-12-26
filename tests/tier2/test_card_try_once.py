@@ -253,7 +253,7 @@ def test_a_drive_opened_after_a_step_stops_all_that_would_follow(trying, mark, m
     after(monkeypatch, step, mark)
     assert trying.shell(f"echo x > '{tmp_path}/ran'; exit 3", *words) == code
     err = capfd.readouterr().err
-    assert f"card-try: a private drive ({trying.miao}/open is there, or cannot be looked at): nothing is done beside it\n" in err
+    assert f"a private drive ({trying.miao}/open is there, or cannot be looked at): nothing is done beside it\n" in err
     assert err.splitlines()[-1] == (f"card-try: {why}. {the_line(trying)}" if why else f"card-try: {BESIDE}. Nothing was sent")
     assert trying.folder.exists() is (step != "look") and (tmp_path / "ran").exists() is (step in ("run", "bring_home")) and (step == "bring_home" or not trying.out.exists() or list(trying.out.iterdir()) == [])
 

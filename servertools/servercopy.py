@@ -13,7 +13,15 @@ import sys
 import time
 from pathlib import Path, PurePosixPath
 
-from servertools import copyagain, copyhome, copyput, copyremove, servercardlink, servers
+from servertools import (
+    copyagain,
+    copyhome,
+    copyput,
+    copyremove,
+    drivemarks,
+    servercardlink,
+    servers,
+)
 from servertools.copybase import Refused, check_first, unreachable
 from servertools.copyprogress import ProgressTracker
 
@@ -403,7 +411,7 @@ def get(args, settings, name, server, progress):
     local.mkdir(parents=True, exist_ok=True)
     sent = []
     for source in sources:
-        command = servers.remote(["tar", "-C", str(source.parent), "-cf", "-", source.name])
+        command = servers.remote(drivemarks.packed(source.parent, source.name))
         pipe(copyagain.sooner(servers.ssh_argv(settings, server, command)), ["tar", "-C", str(local), "-xf", "-"],
              source, name, "first", progress)
         sent += ask_server(settings, server, {"op": "files", "root": str(source.parent),

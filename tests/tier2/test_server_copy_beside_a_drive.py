@@ -9,8 +9,6 @@ import pytest
 
 from servertools import servercopy
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 @pytest.fixture
 def marks(tmp_path, monkeypatch):
@@ -22,13 +20,11 @@ def marks(tmp_path, monkeypatch):
     return folder
 
 
-@waiting
 def test_the_marks_are_cleanrooms_own():
     from servertools import cardstate, cleanroomchecks, cleanroomsteps, drivemarks
     assert set(drivemarks.MARKS) == {cleanroomsteps.OPEN, cleanroomsteps.BACKING, cleanroomchecks.OPENED, cardstate.CLOSING}
 
 
-@waiting
 @pytest.mark.parametrize("name", ["open", "closing", "backup", "opened"])
 def test_beside_any_mark_of_a_private_drive_nothing_comes(site, marks, tmp_path, capfd, name):
     (marks / name).write_text("c07\n", encoding="utf-8")
@@ -37,14 +33,12 @@ def test_beside_any_mark_of_a_private_drive_nothing_comes(site, marks, tmp_path,
     assert not list((tmp_path / "home").rglob("*"))
 
 
-@waiting
 def test_with_no_mark_a_folder_and_a_file_come_as_before(site, marks, tmp_path):
     one = next(path for path in site.results.rglob("*") if path.is_file())
     assert servercopy.main(["get", str(site.results), str(one), str(tmp_path / "home")]) == 0
     assert (tmp_path / "home" / one.name).read_bytes() == one.read_bytes() and (tmp_path / "home" / site.results.name).is_dir()
 
 
-@waiting
 @pytest.mark.parametrize("what", ["a folder", "a file"])
 def test_it_stands_in_what_it_copies_before_it_asks(site, marks, tmp_path, monkeypatch, what):
     from servertools import drivemarks
@@ -56,7 +50,6 @@ def test_it_stands_in_what_it_copies_before_it_asks(site, marks, tmp_path, monke
     assert where.read_text(encoding="utf-8").strip() == os.path.realpath(stands)
 
 
-@waiting
 def test_and_it_stands_there_until_the_copy_has_ended(site, marks, tmp_path, monkeypatch):
     """tar steps out into the folder above at once: the shell that began it does not."""
     wait = tmp_path / "waits"
@@ -76,7 +69,6 @@ def test_and_it_stands_there_until_the_copy_has_ended(site, marks, tmp_path, mon
         copying.join(30)
 
 
-@waiting
 def test_a_source_that_the_account_may_not_enter_is_said_as_before(site, marks, tmp_path, capfd):
     shut = site.results.parent / "shut"
     (shut / "in").mkdir(parents=True)

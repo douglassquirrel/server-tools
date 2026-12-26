@@ -143,9 +143,9 @@ class _Opening:
         self.say("the command log is on the drive now, and the journal in memory")
 
     def _close_work(self):
-        held = cleanroomchecks.holders(WORK)
+        held = cleanroomchecks.none_left()
         if held:
-            raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
+            raise Failed(held)
         if self.settings.card:
             self.queues, self.not_its = cleanroomsteps.bring_card_conf(self.settings.card, self.place)
         self.step(cleanroomsteps.work_as_before, cleanroomsteps.make_work, "ro")

@@ -444,7 +444,7 @@ def test_the_way_back_is_the_way_there_backwards(ready, capfd):
 
 def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
     ready.program(602, "python3", "/data/work/in-house-tools/boot/page.log", "0102001", f"system.slice/{PAGE}")
-    not_opened(ready, capfd, "still writing on /data/work: python3 (602): /data/work/in-house-tools/boot/page.log")
+    not_opened(ready, capfd, "still writing on /data/work, or standing in it: python3 (602): /data/work/in-house-tools/boot/page.log")
 
 
 def test_what_cannot_be_put_back_is_said_and_asks_for_a_restart(ready, capfd):
