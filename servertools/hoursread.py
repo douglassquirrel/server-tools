@@ -9,10 +9,16 @@ JOURNAL_ERROR = "its journal lists no start of the machine: may this user read t
 
 
 SECTION_MARKERS = ("@@now@@", "@@start@@", "@@boots@@", "@@folder@@", "@@state@@", "@@usage@@", "@@end@@")
+UNREADABLE, NO_FILE = "@@unreadable@@", "@@no-file@@"          # in the place of a file: this user may not read it; it is no plain file
 
 
 class Unreadable(Exception):
     """The answer cannot be counted from; the text says why, in plain words."""
+
+
+def _shown(file):
+    """The line of sh that shows a file of card's, if it is there. An account writes them, and the login may be root: so no link is followed, and no pipe waited at."""
+    return f"if [ -L {file} ]; then echo {NO_FILE}; elif [ -e {file} ]; then if [ -f {file} ]; then cat {file} 2>/dev/null || echo {UNREADABLE}; else echo {NO_FILE}; fi; fi"
 
 
 def question(folder):
@@ -31,10 +37,10 @@ def question(folder):
         "echo @@folder@@",
         f"if [ -d {q} ]; then if [ -x {q} ]; then echo open; else echo closed; fi; else echo missing; fi",
         "echo @@state@@",
-        f"if [ -e {state_q} ]; then [ -f {state_q} ] && cat {state_q} 2>/dev/null || echo @@unreadable@@; fi",
+        _shown(state_q),
         "echo",
         "echo @@usage@@",
-        f"if [ -e {usage_q} ]; then [ -f {usage_q} ] && cat {usage_q} 2>/dev/null || echo @@unreadable@@; fi",
+        _shown(usage_q),
         "echo @@end@@",
     ]
     return "\n".join(lines)
@@ -91,9 +97,11 @@ def _check_folder(folder_word, folder):
         raise Unreadable(f"this user may not read card's record in {folder} there")
 
 
-def _check_unreadable_in_section(section_lines, folder):
-    """Raise Unreadable if @@unreadable@@ appears in section lines."""
-    if "@@unreadable@@" in section_lines:
+def _check_section(section_lines, name, folder):
+    """Raise Unreadable if the server could not show this file of card's."""
+    if NO_FILE in section_lines:
+        raise Unreadable(f"there is a link, a pipe or a folder in the place of card's {name} in {folder}: take it away, and card makes its own")
+    if UNREADABLE in section_lines:
         raise Unreadable(f"this user may not read card's record in {folder} there")
 
 
@@ -198,10 +206,10 @@ def read_answer(text, folder):
     _check_folder(folder_word, folder)
 
     state_lines = sections.get("state", [])
-    _check_unreadable_in_section(state_lines, folder)
+    _check_section(state_lines, "state.json", folder)
 
     usage_lines = sections.get("usage", [])
-    _check_unreadable_in_section(usage_lines, folder)
+    _check_section(usage_lines, "usage.log", folder)
 
     state_text = "\n".join(state_lines)
     jobs = _parse_state(state_text, folder)

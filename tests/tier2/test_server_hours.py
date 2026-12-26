@@ -138,7 +138,7 @@ def test_a_record_this_user_may_not_read_is_refused_for_real(site, tmp_path, mon
     boots.write_text(boots_json() + "\n", encoding="utf-8")
     monkeypatch.setenv("HOURS_TEST_BOOTS", str(boots))
     monkeypatch.setenv("PATH", f"{STUBS / 'hours'}:{os.environ['PATH']}")
-    (site.queue / name).mkdir()        # a folder in its place: `cat` fails, as it does without the permission, whoever runs the tests
+    (site.queue / name).touch(mode=0)
     assert server_hours() == 149
     assert capfd.readouterr().err == (f"server-hours: gex answered, but this user may not read card's record in {site.queue} there: nothing was "
                                       "counted\n")

@@ -21,7 +21,7 @@ SHELL = "/usr/sbin/nologin"
 NO_SIGN_IN = ("/nologin", "/false")
 REFUSED, FAILED = 229, 230
 JOURNAL_GROUP = "systemd-journal"
-AS_GOOD_AS_ROOT = ("root", "sudo", "admin", "wheel", "docker", "lxd", "incus-admin", "disk", "shadow")          # who is in one of these can make itself root, or read every disk
+AS_GOOD_AS_ROOT = ("root", "sudo", "admin", "wheel", "docker", "lxd", "incus-admin", "libvirt", "disk", "shadow")          # who is in one of these can make itself root, or read every disk
 TIME_LIMIT = 120
 PLACE = Place("here")
 
@@ -115,8 +115,15 @@ def _bad_owner(user, login, card):
     if not found:
         return None
     path, says = rootsown.shown(found, ROOT)
-    return (f"{path} can be changed by another account than root ({says}), who could put another program in the place of {card}, which {login} would run as {user}: "
-            f"sudo chown root:root {path}; sudo chmod go-w {path}")
+    way = ("it lies in a login's home: install card where only root can write, and give that one as --card" if _in_a_home(path) else
+           f"sudo chown root:root {path}; sudo chmod go-w {path}")
+    return f"{path} can be changed by another account than root ({says}), who could put another program in the place of {card}, which {login} would run as {user}: {way}"
+
+
+def _in_a_home(path):
+    """Whether a path is the home of a login that signs in, but root's, or lies in one: nobody is told to take that from them."""
+    homes = [row[5].rstrip("/") for row in _table("passwd") if len(row) > 6 and row[2] != "0" and not row[6].endswith(NO_SIGN_IN)]
+    return any(home and (path == home or path.startswith(home + "/")) for home in homes)
 
 
 def _refusal(user, group, login, card, read_journal=False, home=None, any_command=False):

@@ -366,7 +366,6 @@ def test_a_card_that_another_account_could_change_is_refused(machine, a_card, ca
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("target", ["/data/lab/tools", "../data/lab/tools"])
 def test_a_link_that_leads_to_another_accounts_link_is_followed_step_by_step(machine, a_card, capfd, target):
     """The folder that holds the second link is neither above the path as it is named nor above its end (gardener's I1 of its reading of 76beb6e, 26 December 2026)."""
@@ -386,7 +385,6 @@ def test_links_that_lead_round_and_round_are_refused(machine, capfd):
     assert "/opt/card can be changed by another account than root (whose it is cannot be read (" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_line_takes_a_home_from_who_lives_in_it(machine, capfd):
     """Her login could write nothing in it any more, and the card would still be hers (I2)."""
     machine.append("passwd", "ana:x:1007:1007::/home/ana:/bin/bash\n")
@@ -399,7 +397,6 @@ def test_no_line_takes_a_home_from_who_lives_in_it(machine, capfd):
     assert err.endswith(f"which squirrel would run as miao: it lies in a login's home: install card where only root can write, and give that one as --card{NOTHING}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_account_in_libvirts_group_is_as_good_as_root_too(machine, capfd):
     """Its members can start a machine that has this one's disks."""
     test_an_account_that_is_in_a_group_as_good_as_root_is_refused(machine, capfd, "libvirt", "libvirt:x:119:miao\n")
