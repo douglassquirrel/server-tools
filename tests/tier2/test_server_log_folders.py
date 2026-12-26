@@ -181,6 +181,20 @@ def test_a_folder_of_the_logs_that_another_account_could_change_is_refused(machi
     assert sorted(machine.root.rglob("*")) == before and machine.calls == [] and machine.text("etc/audit/auditd.conf") == conf
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("done_before", [False, True])
+def test_nor_where_another_account_could_change_the_folder_above_the_work_folder(machine, capfd, done_before):
+    """Whoever could change /data could put another folder in the place of /data/work (gardener's I2 of its reading of da5126d, 26 December 2026)."""
+    test_a_folder_of_the_logs_that_another_account_could_change_is_refused(machine, capfd, "data", done_before)
+
+
+def test_a_link_of_roots_above_the_work_folder_is_followed(machine):
+    """Another disk may be mounted elsewhere, and /data lead to it."""
+    machine.path("data").rename(machine.path("disk"))
+    machine.path("data").symlink_to("disk")
+    assert run() == 0
+
+
 @pytest.mark.parametrize("folder", LOGS[1:])
 def test_a_link_in_the_place_of_a_folder_of_the_logs_is_refused(machine, capfd, folder):
     other = machine.path("etc/of the machine")

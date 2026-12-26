@@ -52,8 +52,15 @@ def test_a_folder_above_it_whose_owner_cannot_be_read_is_not(debs, monkeypatch):
     assert why(debs) == words(debs, debs.parent, "whose it is cannot be read")
 
 
-@pytest.mark.parametrize("says", ["root root drwxrwxrwt", "root root drwxrwxr-x"])
-def test_a_folder_above_it_like_tmp_or_open_to_roots_own_group_is_right(debs, monkeypatch, says):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("above", ["disk", "disk/debs"])
+def test_nor_is_one_that_an_access_rule_gives_to_another(debs, monkeypatch, above):
+    """Such a rule (setfacl) shows as a right of root's own group."""
+    test_a_folder_above_it_that_another_account_could_change_is_not(debs, monkeypatch, "root root drwxrwxr-x", above)
+
+
+@pytest.mark.parametrize("says", ["root root drwxrwxrwt"])
+def test_a_folder_above_it_like_tmp_is_right(debs, monkeypatch, says):
     """In /tmp nobody can move what is root's away."""
     monkeypatch.setenv("TREE_ODD", "/disk")
     monkeypatch.setenv("TREE_SAYS", says)

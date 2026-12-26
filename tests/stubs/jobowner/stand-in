@@ -3,7 +3,7 @@
 # systemctl says that the unit runs if $JOBOWNER_RUNS is set (in an account's own manager alone if it is "own"; another word than 1 is the state that it says), else that none does; it fails at a stop if $JOBOWNER_STOP_FAILS is set, and at a show it gives
 # the file $JOBOWNER_SHOWN. Asked by root of an account's own manager: it says nothing for the accounts in $JOBOWNER_SILENT (where the word machine is the machine's own systemd, and own the asking account's own), and with $JOBOWNER_RUN_OF set the run goes in that account's manager alone. systemd-run fails if $JOBOWNER_NO_START is set.
 # id says root, or the number $JOBOWNER_UID, and knows no account called UNKNOWN; an account's group has its name. stat says whose a folder is: $JOBOWNER_JOBS for the folder of the runs, $JOBOWNER_TOP for the project's (miao for both if not said), $JOBOWNER_WORK for the one
-# that holds the projects (root); asked for the rights too: of the owner's group and drwxr-xr-x, but for the folder whose path ends with $JOBOWNER_OPEN, of which it says $JOBOWNER_SAYS (GROUP RIGHTS). flock fails if $JOBOWNER_LOCKED is set.
+# that holds the projects (root), $JOBOWNER_ABOVE for the one above that (root); asked for the rights too: of the owner's group and drwxr-xr-x, but for the folder whose path ends with $JOBOWNER_OPEN, of which it says $JOBOWNER_SAYS (GROUP RIGHTS). flock fails if $JOBOWNER_LOCKED is set.
 # runuser -u USER -- COMMAND runs the command, or does nothing if $JOBOWNER_NO_ACCOUNT is set, and fails if $JOBOWNER_ACCOUNT_FAILS is.
 name=${0##*/}; echo "$name $*" >> "$JOBOWNER_LOG"
 runs=${JOBOWNER_RUNS:-}
@@ -32,7 +32,7 @@ case $name in
   systemd-run) if [ -n "${JOBOWNER_NO_START:-}" ]; then echo "Failed to start transient service unit" >&2; exit 1; fi ;;
   flock) [ -z "${JOBOWNER_LOCKED:-}" ] || exit 1 ;;
   id) case "$*" in -u) echo "${JOBOWNER_UID:-0}" ;; *UNKNOWN*) echo "id: 'UNKNOWN': no such user" >&2; exit 1 ;; -gn*) echo "$2" ;; *) echo root ;; esac ;;
-  stat) for last in "$@"; do :; done; case $last in */jobs) of=${JOBOWNER_JOBS:-miao} ;; */work) of=${JOBOWNER_WORK:-root} ;; *) of=${JOBOWNER_TOP:-miao} ;; esac
+  stat) for last in "$@"; do :; done; case $last in */jobs) of=${JOBOWNER_JOBS:-miao} ;; */work) of=${JOBOWNER_WORK:-root} ;; */work/*) of=${JOBOWNER_TOP:-miao} ;; *) of=${JOBOWNER_ABOVE:-root} ;; esac
     case "$*" in
       *%A*) case $last in *"${JOBOWNER_OPEN:-/no such folder}") echo "$of $JOBOWNER_SAYS" ;; *) echo "$of $of drwxr-xr-x" ;; esac ;;
       *) echo "$of" ;;

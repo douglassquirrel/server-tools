@@ -73,8 +73,16 @@ def test_no_run_goes_in_a_folder_that_others_may_write_in(tmp_path, jobs, folder
     assert not called(calls, "chown", "systemd-run", "runuser")
 
 
-@pytest.mark.parametrize("args, owners, says", [(AS_ROOT, ROOTS, "root drwxrwxr-x"), (AS_MIAO, {}, "miao drwxrwxr-x"), (AS_MIAO, ROOTS, "miao drwxrwxr-x")])
-def test_roots_own_group_and_the_runs_accounts_own_may(tmp_path, jobs, args, owners, says):  # noqa: F811
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("folder, args, owners", [("/work", AS_ROOT, ROOTS), ("/lab", AS_ROOT, ROOTS), ("/lab/jobs", AS_ROOT, ROOTS), ("/work", AS_MIAO, ROOTS), ("/lab", AS_MIAO, {})])
+def test_nor_in_one_that_roots_own_group_may_write_in(tmp_path, jobs, folder, args, owners):  # noqa: F811
+    """An access rule (setfacl) for a third account shows as just that."""
+    who = "the group root, or an account that an access rule (setfacl) names"
+    test_no_run_goes_in_a_folder_that_others_may_write_in(tmp_path, jobs, folder, args, owners, "root drwxrwxr-x", who)
+
+
+@pytest.mark.parametrize("args, owners, says", [(AS_MIAO, {}, "miao drwxrwxr-x"), (AS_MIAO, ROOTS, "miao drwxrwxr-x")])
+def test_the_runs_accounts_own_group_may(tmp_path, jobs, args, owners, says):  # noqa: F811
     done, calls = script(tmp_path, serverjob.START, *args, **owners, JOBOWNER_OPEN="/lab", JOBOWNER_SAYS=says)
     assert done.returncode == 0 and called(calls, "systemd-run ")
 

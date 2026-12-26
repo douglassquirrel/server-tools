@@ -33,6 +33,7 @@ from servertools import (
 
 NEW = SECOND[:12]
 SAYS = ["miao miao drwxr-xr-x", "root film drwxrwxr-x", "root root drwxr-xrwx", ""]
+BY_A_RULE = "root root drwxrwxr-x"          # an access rule (setfacl) for another account shows as a right of root's own group
 
 
 def server_card(*args):
@@ -67,10 +68,20 @@ def test_root_installs_nothing_in_a_folder_that_another_account_could_change(sit
     assert snapshot(install) == before
 
 
-def test_a_folder_that_roots_own_group_may_change_is_roots(site, install, as_root, monkeypatch):
-    monkeypatch.setenv("ROOTFOLDER_ODD", "/server-tools")
-    monkeypatch.setenv("ROOTFOLDER_SAYS", "root root drwxrwxr-x")
-    assert server_card() == 0 and server_card() == 0
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("part", ["", "/server-tools", "/server-tools/releases"])
+def test_nor_in_one_that_an_access_rule_gives_to_another(site, install, as_root, monkeypatch, capfd, part):
+    test_root_installs_nothing_in_a_folder_that_another_account_could_change(site, install, as_root, monkeypatch, capfd, part, BY_A_RULE)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_where_another_account_could_change_a_folder_above_the_one_that_holds_the_projects(site, install, as_root, monkeypatch, capfd):
+    """Whoever owns /data can put another folder in the place of /data/work (gardener's I2 of its reading of da5126d, 26 December 2026)."""
+    odd = str(install.parent.parent)
+    monkeypatch.setenv("ROOTFOLDER_ODD", odd)
+    monkeypatch.setenv("ROOTFOLDER_SAYS", SAYS[0])
+    assert server_card() == 144
+    assert capfd.readouterr() == ("", f"server-card: {words(odd, SAYS[0])}. Nothing was installed\n") and not install.exists()
 
 
 def test_who_said_yes_is_not_written_there_either(site, install, as_root, monkeypatch):
@@ -190,6 +201,17 @@ def test_one_that_everybody_may_write_in_is_not_roots_own(projects, monkeypatch,
     put(projects, release())
     owned_by_root(monkeypatch, projects / part, 0o777)
     assert f"{projects / part} can be changed by another account than root (root " in refusal(projects, release(B, T2))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("mode", [0o775, 0o777])
+def test_nor_one_above_the_projects_or_one_that_a_group_may_write_in_were_it_roots_own(projects, monkeypatch, mode):  # noqa: F811
+    """An access rule (setfacl) for another account shows as a right of root's own group."""
+    put(projects, release())
+    for odd in (projects.parent, projects):
+        with monkeypatch.context() as changed:
+            owned_by_root(changed, odd, mode)
+            assert f"{odd} can be changed by another account than root (root " in refusal(projects, release(B, T2))
 
 
 def test_a_release_file_is_on_the_disk_before_current_points_to_it(projects, monkeypatch):  # noqa: F811
