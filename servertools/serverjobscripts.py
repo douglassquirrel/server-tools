@@ -151,15 +151,18 @@ for folder in "$top" "$dir"; do
   [ ! -L "$folder" ] || { echo "$folder is a link: no run is started through one" >&2; exit 3; }
 done
 """ + WHOSE_FOLDERS + r"""
-if [ -e "$top" ] && [ "$(stat -c %U "$top")" != root ]; then
-  # The account's own folder: it makes the folder of its runs itself, and is given nothing, as what lies there may have been put in that place by it.
-  runuser -u "$user" -- mkdir -p "$dir" || exit 3
+is_roots() { case $(stat -c '%U %G %A' "$1") in "root root "????????-?|"root "*" "?????-??-?) ;; *) false ;; esac; }
+if { [ -e /data/work ] && ! is_roots /data/work; } || { [ -e "$top" ] && [ "$(stat -c %U "$top")" != root ]; }; then
+  # The account's own folder, or one that it could move away: it makes the folder of its runs itself, and is given nothing, as what lies there may have been put in that place by it.
+  runuser -u "$user" -- mkdir -p "$dir" || { echo "$user cannot make $dir: give it $top, or start the run under another --who" >&2; exit 3; }
   [ "$(stat -c %U "$dir")" = "$user" ] || { echo "$dir is not $user's, in a folder that is: look at what lies in it, and move it aside first" >&2; exit 3; }
 else
+  # Only a folder that this start makes is given away whole. One of root's that was there may be the models', the logs' or a project's with a release in it: there the account gets only the folder of its runs.
+  made=
+  [ -d "$top" ] || { mkdir -p /data/work && mkdir "$top" && made=yes; } || exit 3
   mkdir -p "$dir" || exit 3
   chown -h "$user" "$dir" || exit 3
-  # Whoever owns a folder with a release in it can put another in its place: there the account gets only the folder of its runs.
-  if [ ! -e "$top/releases" ] && [ ! -L "$top/current" ]; then chown -h "$user" "$top" || exit 3; fi
+  [ -z "$made" ] || chown -h "$user" "$top" || exit 3
 fi
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 runuser -u "$user" -- sh -s "$dir" "$name" "$now" <<'FILES' || exit 3

@@ -46,7 +46,6 @@ def test_a_projects_folder_that_the_start_itself_makes_is_the_accounts(start):
     assert start() == ["lab", *GIVEN]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_of_roots_that_was_there_already_is_not_given_away_with_no_release_in_it_either(start):
     """The models' folder, the logs', a queue: whoever typed its name as --who had root give it to the run's account (finding 7 of the table of what runs as root, 25 December 2026)."""
     (start.work / "lab").mkdir()
@@ -75,7 +74,6 @@ OWN = {"JOBOWNER_WORK": "miao"}
 OF_ITS_GROUP = {"JOBOWNER_OPEN": "/work", "JOBOWNER_SAYS": "miao drwxrwxr-x"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("work", [OWN, OF_ITS_GROUP])
 @pytest.mark.parametrize("there", [True, False])
 def test_where_the_account_could_change_the_folder_of_all_projects_it_makes_its_own_and_root_gives_nothing(tmp_path, work, there):
@@ -88,7 +86,6 @@ def test_where_the_account_could_change_the_folder_of_all_projects_it_makes_its_
     assert not any(call.startswith("chown") for call in calls)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_account_that_cannot_make_the_folder_of_its_runs_is_told_the_way(tmp_path):
     (tmp_path / "work/lab").mkdir(parents=True)
     done, calls = script(tmp_path, serverjob.START, *AS_MIAO, **OWN, JOBOWNER_TOP="root", JOBOWNER_ACCOUNT_FAILS="1")
