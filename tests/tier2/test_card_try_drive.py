@@ -213,7 +213,6 @@ def test_beside_a_drive_the_line_that_ends_the_command_comes_first_as_it_may_go_
     assert "The command was not ended from here. " in said and first in said and said.endswith(f", then take it away: {trying.take_away()}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_question_goes_on_where_the_account_may_not_enter_the_logins_folder(tmp_path):
     """sudo leaves the account where the login begins, which may be closed to it: seen on a real server, 26 December 2026."""
     from servertools import cardtry

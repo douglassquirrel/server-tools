@@ -274,7 +274,8 @@ printf '%s\\n' "$1" > "$at/""" + cardtrythere.BEGIN + """"
 printf '%s\\n' "$2" > "$at/""" + cardtrythere.PROGRAM + """"
 tar -xzf - -C "$at/files"
 trap - EXIT"""
-ASK_FIRST = NO_DRIVE + 'cd "$at" && exec "$@"'
+ASK_FIRST = NO_DRIVE + 'exec "$@"'          # not `cd .` before it: sudo leaves the account in the folder of the login, which may be closed to it
+ASK_CARD = NO_DRIVE + 'cd "$at" && exec "$@"'
 # What the job runs, given the command: it lies in the scratch folder, so that card's record of the job is no other try's
 BEGIN = """# card-try's: it begins the command in the commit's files, and notes that it did
 at=${0%/*}
@@ -383,7 +384,7 @@ class Trial:
 
     def _as_a_job(self):
         flags = [word for flag, values in (("--expect", [self.args.expect] if self.args.expect else []), ("--uses", self.args.uses)) for value in values for word in (flag, value)]
-        words = ["sh", "-c", ASK_FIRST, "sh", self.folder + "/files", *MARKS, "--", *self.card, "run", "--who", self.args.who, "--name", self.args.name, "--limit", self.args.limit, "--stoppable", *flags, "--", *self.command]
+        words = ["sh", "-c", ASK_CARD, "sh", self.folder + "/files", *MARKS, "--", *self.card, "run", "--who", self.args.who, "--name", self.args.name, "--limit", self.args.limit, "--stoppable", *flags, "--", *self.command]
 
         def heard(number):
             self.number = number
