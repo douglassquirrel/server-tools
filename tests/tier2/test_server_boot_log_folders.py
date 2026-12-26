@@ -1,6 +1,7 @@
 """Tier 2: whose the folders are in which `server-boot add` makes the folder of a program's log, and gives it to the program's account (finding A1 of gardener's reading of the table of what runs as root, 25 December 2026; PLAN.md, Settled 278a). Whoever could
 change /data/work could put a link in the project's place, and root gave the folder `boot` behind it away: for a link to /, the machine's own, with the kernel in it. So no link is followed, the folders on the way are root's or the program's account's,
 and a `boot` that was there already is given to nobody: it is the account's, or the add is refused. The machine is that of test_server_boot.py, where everything is root's until a test says otherwise."""
+import grp
 import os
 import pwd
 
@@ -15,7 +16,9 @@ __all__ = ["machine", "sandbox_machine"]
 NOBODY = pwd.getpwnam("nobody")
 WORK, WHO, BOOT = "data/work", "data/work/in-house-tools", "data/work/in-house-tools/boot"
 OTHER = 4711                                      # an account's number that this machine has no name for
+GROUP = grp.getgrgid(0).gr_name                   # root's group: wheel on a Mac
 NOTHING = "; nothing was changed"
+THERE = f"/{BOOT} is there already and belongs to {{}}, not to nobody, and is not given away with what is in it: look at that, then: sudo chown nobody: /{BOOT}"
 
 
 def refused(machine, capfd, why):
@@ -45,13 +48,13 @@ def test_a_link_in_the_place_of_the_work_folder_is_not_followed(machine, capfd):
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_folder_that_is_an_accounts_is_refused(machine, capfd):
     machine.owned(WORK, OTHER)
-    assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (4711 root drwxr-xr-x), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
+    assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (4711 {GROUP} drwxr-xr-x), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_folder_that_others_may_write_in_is_refused(machine, capfd):
     (machine.root / WORK).chmod(0o757)
-    assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (root root drwxr-xrwx), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
+    assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (root {GROUP} drwxr-xrwx), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
@@ -69,10 +72,16 @@ def test_a_projects_folder_of_the_programs_own_account_is_right(machine):
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("owner", "whose"), [(0, "root"), (OTHER, "user 4711")])
 def test_a_folder_boot_that_is_there_and_is_another_accounts_is_given_to_nobody(machine, capfd, owner, whose):
-    (machine.root / BOOT).mkdir()
+    machine.write(f"{BOOT}/vmlinuz", "the kernel\n")
     machine.owned(BOOT, owner)
-    assert refused(machine, capfd, f"/{BOOT} is there already and belongs to {whose}, not to nobody, and only a folder that server-boot makes itself is given away: "
-                                   f"look at what is in it, then: sudo chown nobody: /{BOOT}")
+    assert refused(machine, capfd, THERE.format(whose))
+
+
+def test_an_empty_folder_boot_of_roots_is_given_as_one_just_made(machine):
+    """Another add made it, and could not go on."""
+    (machine.root / BOOT).mkdir()
+    assert serverboot.add(page(), False) == 0
+    assert machine.given_to(BOOT) == [(NOBODY.pw_uid, NOBODY.pw_gid)]
 
 
 def test_a_folder_boot_that_is_there_and_is_the_programs_account_s_is_right(machine):
@@ -92,7 +101,7 @@ def test_a_folder_that_took_the_place_of_the_one_just_made_is_not_given_away(mac
         os.close(os.open(f"{name}/releases", os.O_CREAT | os.O_WRONLY, dir_fd=dir_fd))
     monkeypatch.setattr(os, "mkdir", and_filled)
     assert serverboot.add(page(), False) == 248
-    assert capfd.readouterr() == ("", said("add", f"/{BOOT} is not the folder that was just made there: somebody else put another in its place; the unit was taken back, so nothing is changed"))
+    assert capfd.readouterr() == ("", said("add", f"{THERE.format('root')}; the unit was taken back, so nothing is changed"))
     assert machine.given == [] and not machine.unit().exists()
 
 
