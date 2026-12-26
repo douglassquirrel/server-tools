@@ -1579,13 +1579,13 @@ class NoEndRecordedTests(ServerRunTest):
         running = self.start(self.args("gex", "long-job"))
         self.assertTrue(wait_until(lambda: os.path.exists(started)), "ssh did not start")
         self.assertTrue(running.wait_output("out", b"working\n"))
+        self.assertTrue(wait_until(lambda: any("| working" in line for path in self.log_files()
+                                               for line in self.read_lines(path))))   # before the kill: a line reaches the screen first, then the log
         running.proc.kill()
         killed = running.finish()
         standin = self.only_record()["pid"]
         os.kill(standin, signal.SIGKILL)
         self.assertTrue(wait_until(lambda: not alive(standin)))
-        self.assertTrue(wait_until(lambda: any("| working" in line for path in self.log_files()
-                                               for line in self.read_lines(path))))
         entry = self.entry_of(killed.pid)[0]
         result = self.run_ok()
         self.assertEqual(result.code, 0, result.err)
