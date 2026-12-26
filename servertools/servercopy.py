@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path, PurePosixPath
 
-from servertools import copyagain, copyhome, copyremove, servercardlink, servers
+from servertools import copyagain, copyhome, copyput, copyremove, servercardlink, servers
 from servertools.copybase import Refused, unreachable
 from servertools.copyprogress import ProgressTracker
 
@@ -414,9 +414,7 @@ def put(args, settings, name, server, progress):
     folder = args.paths[-1]
     sources = [Path(path).absolute() for path in args.paths[:-1]]
     for source in sources:
-        # The Mac's tar does not pack a folder's files straight after the folder; without this, a read-only folder's mode is set before its files are in.
-        command = (servers.remote(["mkdir", "-p", "--", folder]) + " && "
-                   + servers.remote(["tar", "--delay-directory-restore", "-C", folder, "-xf", "-"]))
+        command = servers.remote(copyput.command(folder))
         pipe(["tar", "--no-xattrs", "-C", str(source.parent), "-cf", "-", source.name],
              copyagain.sooner(servers.ssh_argv(settings, server, command)), source, name, "second", progress)
     sent = [item for source in sources for item in files_under(source.parent, [source.name])]

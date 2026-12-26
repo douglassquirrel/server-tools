@@ -219,6 +219,14 @@ def _refuse_unless_ready(out, work, release, arch):
             raise _Stop(REFUSED, f"{out} is not empty: fetch fills a folder of its own: name one that is not there yet, or an empty one")
     elif not out.parent.is_dir():
         raise _Stop(REFUSED, f"{out} cannot be made: {out.parent} is not a folder: make it first")
+    from servertools import (  # here alone: this file is sent as text to servers that have nothing of ours
+        rootsown,
+        whoseplace,
+    )
+    found = rootsown.first_of_these_not_ours(whoseplace.on_the_way(str(out.parent))) if os.geteuid() == 0 else None
+    if found:
+        path, says = rootsown.shown(found)
+        raise _Stop(REFUSED, f"{path} can be changed by another account than root ({says}), who could have apt, whose settings lie beside {out}, run something as root: fetch needs no root: run it as yourself")
     if work.is_symlink() or work.exists():
         raise _Stop(REFUSED, f"{work} is there, left by a fetch that was stopped: look at it, remove it, and run this again")
     for program in ("apt-get", "dpkg-deb"):

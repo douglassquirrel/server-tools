@@ -90,7 +90,7 @@ def test_put_has_the_server_unpack_and_this_mac_pack(site, tmp_path):
     beat, _voice = local_things(tmp_path)
     assert server_copy("put", beat, site.server / "in") == 0
     commands = [call[-1] for call in site.ssh_calls()]
-    assert any(" -xf -" in command for command in commands), commands
+    assert any('"-xf", "-"' in command for command in commands), commands
     assert not any(" -cf -" in command for command in commands), commands
 
 

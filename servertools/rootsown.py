@@ -230,7 +230,7 @@ def shown(found, top="/"):
 
 def _is_not_ours(held):
     """Whether another account than ours could change a file, a folder or a link, from its facts."""
-    return held.st_uid != ours() or _others_may_write(held)
+    return held.st_uid not in (0, ours()) or _others_may_write(held)
 
 
 def in_words(found):

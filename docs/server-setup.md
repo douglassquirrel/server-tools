@@ -286,7 +286,7 @@ unchanged: the disks' health is to note there.
 
 **The disks are named**, each in one of three ways:
 
-- `--scratch FOLDER`: a disk in use. One scratch file in that folder, `server-tools-burn-in`, of at most half the room left, removed afterwards.
+- `--scratch FOLDER`: a disk in use. One scratch file in that folder, `server-tools-burn-in`, of at most half the room left, removed afterwards. As root the folder, and each above it, must be root's alone: else whoever could change it could put a link in the file's place.
 - `--read-disk /dev/NAME`: a whole disk, only read.
 - `--blank-disk /dev/NAME`: a whole disk, **written over**. Refused unless the disk is blank (no partition, filesystem or other mark that `lsblk` or
   `wipefs` finds, and not mounted), and then only once you type its name at the keyboard.
@@ -515,7 +515,7 @@ server-setup packages check --packages FOLDER
 
 A folder of Ubuntu packages for a machine with no network: the `.deb` files, the index apt reads (`Packages`), `MANIFEST` (the release, the
 architecture, when the folder was made, the names asked for, then each package with its version and its file) and `SHA256SUMS` over every
-file but itself. **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on`,
+file but itself. `packages fetch` needs no root; as root it takes only a folder that lies where nobody else could change it (186). **Built so far (23 December 2026): `packages fetch`, which makes such a folder, `packages check`, and `--packages FOLDER` on `log on`,
 `first-boot` and `driver install`** (see "log", "first-boot" and "driver"), which install from it alone over ssh, **and `update --here --packages FOLDER`** (see "update"), run at the machine's own keyboard.
 
 **Whose the folder is (26 December 2026).** The list of sums lies in the folder itself, so whoever may write there writes both. As root every command with `--packages FOLDER`, and `accept --programs FOLDER`, therefore takes nothing from a folder that another account than root could change, in itself or by a folder above it (188, nothing installed;
@@ -639,6 +639,7 @@ start (the card's queue, its `card.conf` and its record of jobs; the Hugging Fac
   twice makes a link inside the folder).
 - **It looks at everything first and makes nothing if anything is wrong** (247): not root; a pair that is not two whole paths; `TO` not under `/data/work`; `FROM` inside `/data/work`; a `FROM` given twice; `/data/work` not a disk of its own
   (`--work-on-the-system-disk` for a test machine); a `FROM` that is a real folder or file ("move what it holds to TO first"), or a link to somewhere else; a `TO` that is a file. A folder or link that cannot be made is said, with what was made before kept (248).
+- **In an account's folder** (26 December 2026) the folder and the link are made as that account, so that they are its own; where a group or everybody may write, nothing is made (247).
 - `--dry-run` says what would be made.
 
 On a throwaway Ubuntu machine with a disk of its own for `/data/work`, 19 December 2026; then `read-only on` and two restarts; a file was written through `/data/hf` after the first restart, and one in `/etc`:

@@ -9,11 +9,12 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import serverburnload, serverreport, serversensors
+from servertools import rootsown, serverburnload, serverreport, serversensors
 from servertools.cardbase import Clock, format_duration
 from servertools.serverplace import Place, last_line
 from servertools.serverprograms import Missing, Programs
 from servertools.serverreport import Check
+from servertools.whoseplace import on_the_way
 
 ROOT = Path("/")
 CLOCK = Clock()
@@ -166,6 +167,11 @@ def scratch_load(fio, folder, seconds):
     folder = Path(folder)
     if not folder.is_dir():
         raise Refused(f"--scratch {folder} is not a folder")
+    found = rootsown.first_of_these_not_ours(on_the_way(os.path.abspath(folder))) if os.geteuid() == 0 else None
+    if found:          # fio opens the file anew for each pass
+        path, says = rootsown.shown(found)
+        raise Refused(f"--scratch {folder}: {path} can be changed by another account than root ({says}), who could put a link in the place of the scratch file, and root would write over what it leads to: "
+                      "name a folder that is root's alone on that disk")
     file = folder / serverburnload.SCRATCH
     if os.path.lexists(file):
         raise Refused(f"{file} is there already: move it away first")

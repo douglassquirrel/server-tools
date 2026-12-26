@@ -7,7 +7,7 @@ from servertools import copyagain, copyhome, servercopy
 from servertools.copybase import Refused
 
 PACKING = " -cf - "        # what the server is asked for in a get
-UNPACKING = " -xf -"       # and in a put
+UNPACKING = '"-xf", "-"'     # and in a put
 LOST = "server-copy: the connection to gex was lost: trying again in 5s.\n"
 BACK = "server-copy: connected to gex again, after 5s.\n"
 SECOND = "server-copy: copying again (copy 2 of 5).\n"

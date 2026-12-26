@@ -1992,7 +1992,7 @@ refused for `home` (rsync as USER is not built). Give it as `--run-as=NAME` for 
 stand-in sudo; **tried on virtual Miao on 21 December 2026 (19:36Z)**: `put`, `ls`, `get`, `rm` as `miao`, the files `miao`'s, the copy back identical, a dry run copies nothing.
 
 `put` copies each local file or folder into SERVER_FOLDER on the server; `get` copies each file or
-folder on the server into LOCAL_FOLDER here. The folder copied into is made if missing. It reads the
+folder on the server into LOCAL_FOLDER here. The folder copied into is made if missing. **Where the login is root, `put` works as the account whose the folder is** (or the first folder on the way that is an account's), so that no link of that account leads root elsewhere, and what it copies is that account's; in a folder of root's it is root's, never the number that its owner has on the Mac; a folder that a group or everybody may write in is refused (156, with the way: `--run-as`). It reads the
 settings file as `server-card` does (`--settings`, else `SERVER_TOOLS_SETTINGS`, else
 `servers.conf` here; `--server NAME`, or the only server there), and connects only to a server
 named there and in its known_hosts. The server needs `tar` and `python3`. Like every tool here it refuses a server
@@ -2041,7 +2041,8 @@ server-copy --json ls /data/clips
   folder goes whole (`shutil.rmtree`, which removes a link inside as a link, never what it leads
   to); a file or a link with `os.remove`. One line each: `server-copy: removed /data/work/film/jobs/J1
   on gex (a folder: 2 files, 10 bytes)`. `--dry-run` makes every check and says `would remove ...`,
-  then `nothing was removed (a dry run)`. A removal failing part way is 159, naming what was removed
+  then `nothing was removed (a dry run)`. What is removed lies in the very folder that was looked at: whoever puts
+  another, or a link, in a place on the way meanwhile leads it nowhere (158 if that is seen at the look). A removal failing part way is 159, naming what was removed
   and what was not. Any name is data: quotes, `%`, newlines. A server whose settings have no
   `projects` line refuses every `rm` (158), naming the line to add. Work a project keeps elsewhere on
   the server must be moved into its own folder first (by the project itself; server-tools helps on
@@ -2526,6 +2527,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 ## Notes for users
 The notes of 6 to 24 December 2026 are in [docs/notes-for-users.md](docs/notes-for-users.md).
 - 26 December 2026: **safety: a planned stop of the machine (`card stop-after`) does not come while `cleanroom close` closes a private drive,** also on a drive so full that `card` can note nothing: there the stop could switch the machine off in the midst of the closing, and no line named it. `card status` says what it waits for. **For whoever keeps such a plan on a machine with private drives:** `cleanroom` and `card` must both be of this release.
+- 26 December 2026: **safety: root writes and deletes by path in no account's folder.** `server-copy put` through a login that is root works as the account whose folder it is (**what it copies there is that account's now,** where it had the Mac's number of its owner); `server-copy rm` removes only in the very folder that it looked at; `server-setup folder-links` makes what lies in an account's folder as that account; as root, `accept --scratch` takes only a folder that is root's alone (237), and `packages fetch` refuses an account's folder (186: it needs no root).
 - 26 December 2026: `server-hours` follows no link in the place of `card`'s files either, and says what lies there where it is no plain file. `server-setup service-account` looks at a path link by link, tells nobody to take a login's home from them, and counts the group `libvirt` as good as root (229).
 - 26 December 2026: **safety: root's own group may not write either in a folder that must be root's alone:** an access rule (`setfacl`) that lets another account write shows as just that right. And the folders above `/data/work` are asked too. So an install made by root (144, 132), `server-job start`, `server-boot add` (247) and `log-folders` (249) refuse where they went on before, with the line that mends it: `sudo chmod go-w FOLDER`. A program of root's in `server-boot`: a script that is named from its folder (`python3 page.py`) counts as well.
 - 26 December 2026: `server-boot --here mount add` leaves no folder behind where the mount failed, so that it can be tried again; `log-folders status` says which folders of the logs are not there yet (to note), where it said that they are root's alone.

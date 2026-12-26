@@ -2,11 +2,8 @@
 the Mac's tar packs a folder, then other files beside it, then the folder's own files; the server's GNU tar, run by a user
 who is not root, had by then set the folder's mode, and could write nothing in it (exit 156). GNU tar's
 --delay-directory-restore sets the folders' modes last (PLAN.md, "One chooser and two mends")."""
-import shlex
 
-from servertools import servercopy
-
-UNPACK = "tar --delay-directory-restore -C {folder} -xf -"
+from servertools import copyput, servercopy, servers
 
 
 def server_copy(*args):
@@ -28,9 +25,8 @@ def tree(root):
 def test_put_has_the_server_set_the_folders_modes_last(site, tmp_path):
     there = site.server / "in $HOME"
     assert server_copy("put", tree(tmp_path), there) == 0
-    folder = shlex.quote(str(there))
-    unpacking = [call[-1] for call in site.ssh_calls() if " -xf -" in call[-1]]
-    assert unpacking == [f"mkdir -p -- {folder} && " + UNPACK.format(folder=folder)]
+    unpacking = [call[-1] for call in site.ssh_calls() if '"-xf", "-"' in call[-1]]
+    assert unpacking == [servers.remote(copyput.command(str(there)))] and "--delay-directory-restore" in unpacking[0]
 
 
 def test_every_path_put_is_unpacked_so(site, tmp_path):
@@ -38,7 +34,5 @@ def test_every_path_put_is_unpacked_so(site, tmp_path):
     other = tmp_path / "b.txt"
     other.write_text("beta\n", encoding="utf-8")
     assert server_copy("put", top, other, site.server / "in") == 0
-    unpacking = [call[-1] for call in site.ssh_calls() if " -xf -" in call[-1]]
-    assert len(unpacking) == 2 and all(UNPACK.format(folder=site.server / "in") in command
-                                       or UNPACK.format(folder=shlex.quote(str(site.server / "in"))) in command
-                                       for command in unpacking)
+    unpacking = [call[-1] for call in site.ssh_calls() if '"-xf", "-"' in call[-1]]
+    assert unpacking == [servers.remote(copyput.command(str(site.server / "in")))] * 2

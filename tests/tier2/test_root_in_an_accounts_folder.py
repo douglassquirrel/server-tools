@@ -43,7 +43,6 @@ def removed(monkeypatch, capfd, lab, path):
     return [json.loads(line) for line in capfd.readouterr().out.splitlines()]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_rm_follows_no_link_that_was_put_on_the_way_after_the_look(monkeypatch, capfd, lab):
     """A big folder gives time: while it is measured, its owner moves the folder above it away, and puts a link to a folder of the machine's there."""
     real = os.walk
@@ -58,7 +57,6 @@ def test_rm_follows_no_link_that_was_put_on_the_way_after_the_look(monkeypatch, 
     assert (lab / "machine/one/a.txt").read_text(encoding="utf-8") == "kept\n" and not (lab / "work/lab/moved/one").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_rm_refuses_a_link_on_the_way_that_leads_out_and_back_in(monkeypatch, capfd, lab):
     """The link that is to be removed lies outside the project's folder, though it leads into it."""
     (lab / "machine/back").symlink_to(lab / "work/lab/runs/one")
@@ -68,7 +66,6 @@ def test_rm_refuses_a_link_on_the_way_that_leads_out_and_back_in(monkeypatch, ca
     assert (lab / "machine/back").is_symlink()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_rm_says_when_the_folder_on_the_way_changed_under_its_look(monkeypatch, capfd, lab):
     real = os.path.realpath
 
@@ -99,12 +96,10 @@ def owners(monkeypatch):
     return named
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_place_that_only_we_could_change_is_nobody_elses(tmp_path, owners):
     assert whoseplace.account_of(f"{tmp_path}/not/there/yet") is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("odd", ["work", "work/lab"])
 def test_the_first_folder_on_the_way_that_is_anothers_says_whose_the_place_is(tmp_path, owners, odd):
     top = tmp_path.resolve()
@@ -113,7 +108,6 @@ def test_the_first_folder_on_the_way_that_is_anothers_says_whose_the_place_is(tm
     assert whoseplace.account_of(f"{top}/work/lab/in/deep") == ANA
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_on_the_way_counts_by_its_owner_and_by_where_it_leads(tmp_path, owners):
     top = tmp_path.resolve()
     (top / "disk/lab").mkdir(parents=True)
@@ -125,7 +119,6 @@ def test_a_link_on_the_way_counts_by_its_owner_and_by_where_it_leads(tmp_path, o
     assert whoseplace.account_of(f"{top}/in/x") == 815
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("mode", [0o775, 0o757])
 def test_a_folder_that_many_may_write_in_is_nobodys_place(tmp_path, owners, mode):
     folder = tmp_path.resolve() / "shared"
@@ -135,7 +128,6 @@ def test_a_folder_that_many_may_write_in_is_nobodys_place(tmp_path, owners, mode
         whoseplace.account_of(f"{folder}/x")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_like_tmp_is_no_hindrance(tmp_path, owners):
     folder = tmp_path.resolve() / "tmp"
     folder.mkdir()
@@ -162,13 +154,11 @@ def put(tmp_path, monkeypatch, owners):
 UNPACKS = ["tar", "--delay-directory-restore", "--no-same-owner", "-xf", "-"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_put_as_root_in_a_place_of_roots_stays_root_and_keeps_no_owners_number(put, tmp_path):
     folder = tmp_path.resolve() / "in/deep"
     assert put(folder) == (None, [], [(UNPACKS, str(folder))])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_put_as_root_in_an_accounts_folder_becomes_that_account_before_it_makes_anything(put, tmp_path, owners):
     folder = tmp_path.resolve() / "lab"
     folder.mkdir()
@@ -177,7 +167,6 @@ def test_put_as_root_in_an_accounts_folder_becomes_that_account_before_it_makes_
     assert put(folder / "in")[1:] == ([ANA], [(UNPACKS, f"{folder}/in")]) and made == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_put_as_root_refuses_a_folder_that_many_may_write_in(put, tmp_path, capfd):
     folder = tmp_path.resolve() / "shared"
     folder.mkdir()
@@ -187,7 +176,6 @@ def test_put_as_root_refuses_a_folder_that_many_may_write_in(put, tmp_path, capf
     assert not (folder / "in").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_put_as_root_looks_again_once_all_is_made(put, tmp_path, monkeypatch, owners, capfd):
     """In a folder like /tmp anybody can make the name first."""
     folder = tmp_path.resolve() / "in"
@@ -200,7 +188,6 @@ def test_put_as_root_looks_again_once_all_is_made(put, tmp_path, monkeypatch, ow
     assert put(folder) == (4, [], []) and f"{folder} is another account's now" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_program_is_whole_as_it_is_sent(tmp_path):
     """It is sent as text, and uses nothing of ours on the server."""
     folder = tmp_path / "it's $HOME é"
@@ -213,7 +200,6 @@ def test_the_program_is_whole_as_it_is_sent(tmp_path):
 
 # folder-links
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_folder_links_makes_what_lies_in_an_accounts_folder_as_that_account(tmp_path, monkeypatch, owners, capfd):
     root = tmp_path.resolve() / "root"
     (root / "proc").mkdir(parents=True)
@@ -229,7 +215,6 @@ def test_folder_links_makes_what_lies_in_an_accounts_folder_as_that_account(tmp_
     assert acted == [ANA, "hf", os.getuid(), "q"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_folder_links_refuses_a_place_that_many_may_write_in(tmp_path, monkeypatch, owners, capfd):
     root = tmp_path.resolve() / "root"
     (root / "proc").mkdir(parents=True)
@@ -244,7 +229,6 @@ def test_folder_links_refuses_a_place_that_many_may_write_in(tmp_path, monkeypat
 
 # accept --scratch
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("odd", ["", "burn-in"])
 def test_a_scratch_folder_that_another_account_could_change_is_refused_by_root(tmp_path, monkeypatch, odd):
     """fio opens the file anew for each pass: a link in its place would have root write over what it leads to."""
@@ -268,7 +252,6 @@ def test_one_that_is_roots_alone_is_right_and_no_other_login_is_asked(tmp_path, 
 
 # packages fetch
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_packages_fetch_as_root_in_an_accounts_folder_is_refused(tmp_path, monkeypatch, capfd):
     """apt reads its settings from the work folder beside OUT, and they can name commands."""
     top = tmp_path.resolve() / "home"

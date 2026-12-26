@@ -1,8 +1,10 @@
 """server-setup folder-links: folders on /data/work, kept under the read-only root, and links to them from where programs look. At the machine itself, as root. PLAN.md, open question 109 and Settled 159."""
+import contextlib
 import os
 import posixpath
 from pathlib import Path
 
+from servertools import whoseplace
 from servertools.serverplace import Place
 
 ROOT = Path("/")
@@ -31,7 +33,7 @@ def _refusal(pairs, work_on_system):
     err = _bad_mounts(work_on_system)
     if err:
         return err
-    return _bad_places(split_pairs)
+    return _bad_places(split_pairs) or _shared_place(split_pairs)
 
 
 def _split(pairs):
@@ -108,12 +110,41 @@ class _Cannot(Exception):
         self.words = words
 
 
+@contextlib.contextmanager
+def _as_its_account(path):
+    """What is made at a path in an account's folder is made as that account: a link that it puts on the way leads root nowhere, and the folder is its own."""
+    whose = whoseplace.account_of(path, ROOT)
+    if whose is None:
+        yield
+        return
+    whoseplace.act_as(whose)
+    try:
+        yield
+    finally:
+        whoseplace.act_as(os.getuid())
+
+
+def _shared_place(split_pairs):
+    """Why something that is to be made lies where many may write, so that it is not known whose it is to be; None if nothing does."""
+    try:
+        for pair in split_pairs:
+            for path in pair:
+                if not os.path.lexists(ROOT / path.lstrip("/")):
+                    whoseplace.account_of(path, ROOT)
+    except whoseplace.Shared as shared:
+        return str(shared).replace(os.path.realpath(ROOT).rstrip("/"), "", 1)
+    return None
+
+
 def _make_folder(to_part):
     """Make the destination folder."""
     dst_path = ROOT / to_part.lstrip("/")
     if not dst_path.exists():
         try:
-            dst_path.mkdir(parents=True)
+            with _as_its_account(to_part):
+                os.makedirs(dst_path)
+        except whoseplace.Shared as shared:
+            raise _Cannot(f"{to_part} cannot be made: {shared}; what was made before is kept") from None
         except OSError as e:
             raise _Cannot(f"{to_part} cannot be made: {e.strerror}; what was made before is kept")
         return True
@@ -125,9 +156,12 @@ def _make_link(from_part, to_part):
     src_path = ROOT / from_part.lstrip("/")
     src_parent = src_path.parent
     try:
-        if not src_parent.exists():
-            src_parent.mkdir(parents=True)
-        os.symlink(to_part, src_path)
+        with _as_its_account(from_part):
+            if not src_parent.exists():
+                os.makedirs(src_parent)
+            os.symlink(to_part, src_path)
+    except whoseplace.Shared as shared:
+        raise _Cannot(f"{from_part} cannot be made: {shared}; what was made before is kept") from None
     except OSError as e:
         raise _Cannot(f"{from_part} cannot be made: {e.strerror}; what was made before is kept")
 

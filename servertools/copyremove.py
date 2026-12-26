@@ -59,27 +59,48 @@ data = json.loads(sys.argv[1])
 pairs = data["pairs"]
 dry_run = data["dry_run"]
 
+FOLDER = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+
+def opened(folder):
+    # each folder is opened inside the one before it, and no link is followed: what is done in it afterwards is done in that very folder, whoever puts another, or a link, in a place on the way
+    here = os.open("/", FOLDER)
+    for name in folder.strip("/").split("/"):
+        inside = os.open(name, FOLDER, dir_fd=here)
+        os.close(here)
+        here = inside
+    return here
+
+places = []
 for path, folder in pairs:
     if not os.path.lexists(path):
         print(json.dumps({"error": "not_found", "path": path}), flush=True)
         sys.exit(0)
-    real_path = os.path.realpath(path)
+    above, name = os.path.split(path.rstrip("/"))
     real_folder = os.path.realpath(folder)
-    if not strictly_inside(real_path, real_folder):
+    real_path = os.path.realpath(path)
+    real_above = os.path.realpath(above)
+    if not strictly_inside(real_path, real_folder) or not strictly_inside(real_above + "/", real_folder):
         print(json.dumps({"error": "outside_link", "path": path, "folder": folder}), flush=True)
+        sys.exit(0)
+    try:
+        places.append((opened(real_above), name))
+    except OSError as e:
+        print(json.dumps({"error": "changed", "path": path, "strerror": e.strerror}), flush=True)
         sys.exit(0)
 
 removed_before = []
 for i, (path, folder) in enumerate(pairs):
-    kind = describe(path)
-    if dry_run:
-        print(json.dumps({"done": True, "path": path, "kind": kind}), flush=True)
-        continue
+    place, name = places[i]
     try:
-        if os.path.islink(path) or os.path.isfile(path):
-            os.remove(path)
-        elif os.path.isdir(path):
-            shutil.rmtree(path)
+        os.fchdir(place)
+        kind = describe(name)
+        if dry_run:
+            print(json.dumps({"done": True, "path": path, "kind": kind}), flush=True)
+            continue
+        if os.path.islink(name) or os.path.isfile(name):
+            os.remove(name)
+        elif os.path.isdir(name):
+            shutil.rmtree(name)
     except OSError as e:
         remaining = [p for p, _ in pairs[i:]]
         print(json.dumps({"error": "remove_failed", "path": path, "strerror": e.strerror,
@@ -152,6 +173,8 @@ def _raise_refusal(out, name, who):
     if err_type == "not_found":
         path = out["path"]
         raise Refused(f"server-copy: {path} is not on {name}; nothing was removed", 155)
+    if err_type == "changed":
+        raise Refused(f"server-copy: a folder on the way to {out['path']} on {name} changed while it was looked at ({out['strerror']}); nothing was removed", 158)
     if err_type == "outside_link":
         path = out["path"]
         folder = out["folder"]
