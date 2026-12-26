@@ -139,3 +139,23 @@ def test_adopt_refuses_a_drive_that_says_its_own_name():
 @pytest.mark.parametrize("name", [None, "c07"])
 def test_adopt_takes_a_drive_that_has_no_name_or_its_main_drives(name):
     assert cleanroombackup.check_pair("c07", "c08", None, None, adopt=True, **({"backup_name": name} if name else {})) == ADOPT
+
+
+# gardener, 26 December 2026, 20:04Z: a finished backup carries its main drive's own cleanroom/code, as the copy leaves out the mark and the log alone. One whose mark is lost says so of whom it is the backup
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("mark", [None, cleanroombackup.CUT_OFF])
+def test_adopt_refuses_the_backup_of_another_drive_whose_mark_is_lost(mark):
+    with pytest.raises(Failed) as refused:
+        cleanroombackup.check_pair("c07", "c08", None, mark, adopt=True, backup_name="c01")
+    said = str(refused.value)
+    assert said.startswith("c08 is the backup of c01, or was opened as c01 (its cleanroom/code says c01): --adopt does not write over it as the backup of c07. If it is c01's backup and lost its mark, bring it up to date from c01: ")
+    assert said.endswith("cleanroom backup c01 c08 --adopt; if it is truly to become the backup of c07, empty it first, by hand")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_name_that_is_no_code_is_not_repeated_and_refuses_too():
+    with pytest.raises(Failed) as refused:
+        cleanroombackup.check_pair("c07", "c08", None, None, adopt=True, backup_name="c07 \x1b[2J\nand more")
+    assert str(refused.value) == ("c08 carries a cleanroom/code that is no drive's code, so it is not known whose work it holds: --adopt does not write over it; "
+                                  "if it is truly to become the backup of c07, empty it first, by hand")

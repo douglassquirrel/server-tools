@@ -429,3 +429,12 @@ def test_adopt_refuses_a_drive_that_was_opened_as_a_main_drive_of_its_own(pair, 
     pair.write(f"{COPY}/cleanroom/code", "c08\n")
     refused(pair, capfd, "c08 was opened as a main drive of its own (its cleanroom/code says c08), so it may hold work of its own: --adopt does not write over such a drive; "
                          "if it is truly to become the backup of c07, empty it first, by hand", args=("--adopt",))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_adopt_refuses_the_backup_of_another_drive_that_lost_its_mark(pair, capfd):
+    """gardener, 26 December 2026: the copy brings the main drive's cleanroom/code along, so such a backup says whose it is; it was written over with --delete."""
+    (pair.root / MARK).unlink()
+    pair.write(f"{COPY}/cleanroom/code", "c01\n")
+    refused(pair, capfd, "c08 is the backup of c01, or was opened as c01 (its cleanroom/code says c01): --adopt does not write over it as the backup of c07. If it is c01's backup and lost its mark, bring it up to date from c01: "
+                         f"{typed.line('cleanroom', 'backup', 'c01', 'c08', '--adopt')}; if it is truly to become the backup of c07, empty it first, by hand", args=("--adopt",))
