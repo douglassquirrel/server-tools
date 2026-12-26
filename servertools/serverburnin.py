@@ -34,6 +34,7 @@ SAMPLE = 5               # seconds between two looks at the sensors
 HEAT_MARGIN = 5          # degrees below the card's own limit at which its load is stopped; it slows itself 2 above, and goes off 5 above
 HOT = 80                 # the same, in degrees, for a card that does not say its limit
 SILENT = 3               # looks in a row without an answer from the card after which its load is stopped
+CARD_ANSWERS_WITHIN = 10          # seconds that nvidia-smi has: one that hangs must not keep the load going
 HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
 NOT_STARTED = "; nothing was started"
 
@@ -75,8 +76,31 @@ def _most(one, other):
 
 def read_card(programs):
     """What the card says of itself now; None if it does not answer."""
-    done = programs.read("nvidia-smi", *serversensors.CARD)
+    done = programs.read("nvidia-smi", *serversensors.CARD, within=CARD_ANSWERS_WITHIN)
     return serversensors.read_card(done.stdout) if done and done.returncode == 0 else None
+
+
+def on_card(programs):
+    """The programs that are on the card now, by their numbers; None if the card does not say."""
+    done = programs.read("nvidia-smi", "--query-compute-apps=pid,process_name", "--format=csv,noheader", within=CARD_ANSWERS_WITHIN)
+    if done is None or done.returncode != 0:
+        return None
+    rows = [line.partition(",") for line in done.stdout.splitlines()]
+    return {int(number): name.strip() for number, _, name in rows if number.strip().isdigit()}
+
+
+def stop_all(loads):
+    """Stop each of these loads, whatever stopping another brings: what went wrong is raised after the last. The card's first, as it must not wait for a disk that hangs."""
+    if not loads:
+        return
+    first, *others = sorted(loads, key=lambda load: not isinstance(load, serverburnload.Card))
+    try:
+        first.stop()
+    except KeyboardInterrupt:          # it comes once (_Signals): what it broke off is done anew
+        first.stop()
+        raise
+    finally:
+        stop_all(others)
 
 
 class _Seen:
@@ -293,10 +317,10 @@ class _BurnIn:
         account, why = serverburncard.account_named(self.args.card_load_as)
         if why:
             raise Refused(f"--card-load-as {self.args.card_load_as}: {why}")
-        why = None if account else serverburncard.why_not_as_root(self.args.card_load, ROOT)
+        why = serverburncard.why_not_from_here(self.args.card_load) or (None if account else serverburncard.why_not_as_root(self.args.card_load, ROOT))
         if why:
             raise Refused(f"--card-load: {why}")
-        return serverburnload.Card(self.args.card_load, self.seconds, account)
+        return serverburnload.Card(self.args.card_load, self.seconds, account, lambda: on_card(self.programs))
 
     def confirm(self):
         """Ask, for each blank disk, that its name be typed."""
@@ -316,7 +340,7 @@ class _BurnIn:
         for loads in phases:
             self.watch(loads)
             for load in loads:
-                self.add(load.checks())
+                self.add([*load.checks(), *load.left])
                 if not load.fault:
                     self.add(self.measured(load))
             if self.part == "memory" and loads[0].fault:
@@ -329,6 +353,7 @@ class _BurnIn:
     def watch(self, loads):
         """Run these loads at once until each has ended; none is left running, whatever happens."""
         started = next_look = CLOCK.now()
+        through = False
         try:
             for load in loads:
                 load.start()
@@ -346,9 +371,13 @@ class _BurnIn:
                     if not load.running():
                         load.stop()
                 running = [load for load in running if load.running()]
+            through = True
         finally:
-            for load in loads:
-                load.stop()
+            try:
+                stop_all(loads)
+            finally:
+                if not through:          # `run` judges nothing then, and what stays behind is said all the same
+                    self.add([check for load in loads for check in load.left])
 
     def spare_the_card(self, running, gone):
         """Stop the card's load, and no other, when the card is too hot or cannot be watched."""

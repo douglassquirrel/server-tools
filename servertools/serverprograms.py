@@ -9,6 +9,8 @@ from pathlib import Path
 from servertools import rootsown
 from servertools.serverplace import last_line
 
+GONE_WITHIN = 1          # seconds that a killed program has to be gone
+
 
 class Missing(Exception):
     """A program or a package that cannot be used: why, in words."""
@@ -69,10 +71,30 @@ class Programs:
             raise Missing(f"{name} is not on this machine: give the folder of Ubuntu packages (.deb) that has it with --programs")
         return found
 
-    def read(self, name, *args):
-        """What a program says, its exit code and its stderr; None when it is nowhere."""
+    def read(self, name, *args, within=None):
+        """What a program says, its exit code and its stderr; None when it is nowhere, or has not ended within so many seconds: then it is killed."""
         found = self.find(name)
         if found is None:
             return None
         program, environment = found
-        return subprocess.run([program, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, env=environment, check=False)
+        child = subprocess.Popen([program, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL, env=environment)
+        try:
+            out, err = child.communicate(timeout=within)
+        except subprocess.TimeoutExpired:
+            _leave(child)
+            return None
+        except BaseException:          # Ctrl-C, say
+            _leave(child)
+            raise
+        return subprocess.CompletedProcess(child.args, child.returncode, out, err)
+
+
+def _leave(child):
+    """Kill a program that is not waited for any more. One that the kernel holds, as where a card has fallen off the bus, is left behind: subprocess.run would wait for it without any limit."""
+    child.kill()
+    try:
+        child.wait(timeout=GONE_WITHIN)
+    except subprocess.TimeoutExpired:
+        pass
+    child.stdout.close()
+    child.stderr.close()

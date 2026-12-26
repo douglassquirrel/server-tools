@@ -17,6 +17,8 @@ from servertools.serverreport import Check
 GRACE = 300       # how long stress-ng may go on past its time
 SLACK = 2         # how much sooner than its time it may end
 STOP_WAIT = 10    # how long a program has to stop when asked
+GONE_WITHIN = 1   # and how long, once it was killed, before it is left behind: the kernel holds one that waits for a disk that hangs
+CARD_FREE = 10    # how long the card has to be free of the load once that has ended
 PASS_BYTES = 100 * 1000 ** 3
 BLOCK = 1024 ** 2
 SCRATCH = "server-tools-burn-in"
@@ -37,6 +39,7 @@ class Load:
     def __init__(self, argv, environment, seconds):
         self.argv, self.environment, self.seconds = argv, environment, seconds
         self.child = self.output = self.fault = None
+        self.left = []          # what stays behind once it is stopped, as checks that are not ok
         self.ended = False
 
     def command(self):
@@ -70,14 +73,17 @@ class Load:
             self.has_ended(gone, code)
 
     def stop(self):
-        """Stop the program and all it started, if it runs; back once they are gone."""
+        """Stop the program and all it started in its group, if it runs; back once they are gone, or after half a minute at most."""
         self.ended = True
         if self.child is None:
             return
         for number in (signal.SIGTERM, signal.SIGKILL):
             if self._signalled(number):
                 break
-        self.child.wait()
+        try:
+            self.child.wait(timeout=GONE_WITHIN)
+        except subprocess.TimeoutExpired:
+            self.left.append(Check(f"{self.looked} once it was stopped", "to end", f"does not end, though it was killed (process {self.child.pid})", "not ok"))
         self.output.close()
         self.child = None
 
@@ -154,7 +160,7 @@ class Disk(Load):
 
     def __init__(self, program, target, seconds, size, whole=None, scratch=None, only_read=False):
         self.target, self.size, self.whole, self.scratch, self.only_read = target, size, whole, scratch, only_read
-        self.program, self.passes = program, 0
+        self.program, self.passes, self.scratch_stays = program, 0, False
         self.looked = f"the disk test of {scratch.parent if scratch else target}"
         super().__init__(self.pass_argv(), program[1], seconds)
 
@@ -186,8 +192,12 @@ class Disk(Load):
 
     def stop(self):
         super().stop()
-        if self.scratch:
-            self.scratch.unlink(missing_ok=True)
+        if self.scratch and not self.scratch_stays:
+            try:
+                self.scratch.unlink(missing_ok=True)
+            except OSError as error:          # the disk that is tested may have turned read-only: that must keep no other load going
+                self.scratch_stays = True
+                self.left.append(Check("the scratch file of the disk test", "to be removed", f"{self.scratch} cannot be removed: {error.strerror}", "not ok"))
 
     def checks(self):
         done = "read" if self.only_read else "written and read back"
@@ -203,11 +213,38 @@ class Card(Load):
 
     folder = "/"          # not the folder that the caller stands in: root would run what lies there under a name in the command
 
-    def __init__(self, command, seconds, account=None):
-        """account: whom it runs as; None for root."""
-        self.account = account
+    def __init__(self, command, seconds, account=None, on_card=dict):
+        """account: whom it runs as; None for root. on_card: the programs on the card now, by their numbers, or None if it does not say."""
+        self.account, self.on_card = account, on_card
+        self.before, self.to_look = None, False
         become = cardapart.becomes(account) if account else []
         super().__init__([*become, "sh", "-c", command], cardowner.environment(account) if account else None, seconds)
+
+    def start(self):
+        self.before, self.to_look = self.on_card(), True
+        super().start()
+
+    def stop(self):
+        """As every load; and what it started in a session of its own is out of our reach, but not out of sight where it is on the card."""
+        super().stop()
+        if self.to_look:
+            found = self._left_on_card()
+            self.to_look = False
+            self.left += found
+
+    def _left_on_card(self):
+        looked = "what the load left on the card"
+        end = time.monotonic() + CARD_FREE
+        while True:
+            now = self.on_card()
+            if now is None or self.before is None:
+                return [Check(looked, "", "not looked at: nvidia-smi does not say", "to note")]
+            new = {number: name for number, name in now.items() if number not in self.before}
+            if not new:
+                return []
+            if time.monotonic() >= end:
+                return [Check(looked, "nothing that was not there before", f"still there: {', '.join(f'{number} {name}' for number, name in new.items())}: it was not killed, as it may be another's", "not ok")]
+            time.sleep(0.1)
 
     def command(self):
         return f"{self.argv[-1]} (as {self.account.pw_name if self.account else 'root'})"

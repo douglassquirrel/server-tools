@@ -275,12 +275,14 @@ settings file: hours over ssh would hang on the connection. From another machine
 | `all` | the three at once (without `memtester`) | 1h | all of these |
 
 **As whom the card's load runs** (26 December 2026): the burn-in needs root, and the load is often an account's own program, which root should not run. So `--card-load` always needs `--card-load-as ACCOUNT` (else 2, nothing started), which runs it as that account (one that may use the card), with its groups and an environment of its own: `--card-load '/data/work/lab/env/bin/python -B /data/work/lab/burn.py' --card-load-as miao`.
-With `--card-load-as root` it runs as root, and **only if nobody but root could change what the command names:** each file and folder in it, those above them, what a link leads to, and all of a Python environment (`pyvenv.cfg`) that a program is in; else 237, nothing started. That look is a help against a mistake and no proof: what a program loads by itself, from elsewhere, is not seen, nor a program named without its path or put together by the command (`$X/burn`). Where you do not know, name another account than root.
-The load runs in `/` either way, so files are named by their whole path. A T7 whose files are an account's is refused so too: name the account.
+With `--card-load-as root` it runs as root, and **only if nobody but root could change what the command names:** each file and folder in it, also in a list (`PATH=/a:/b`), with a `*`, from a home (`~`) or from `/` on, those above them, what a link leads to, and all of a Python environment (`pyvenv.cfg`) that a program is in; of what is not there, the folders on the way to it. Else 237, nothing started. That look is a help against a mistake and no proof: what a program loads by itself, from elsewhere, is not seen, nor a program named without its path or put together by the command (`$X/burn`). Where you do not know, name another account than root.
+The load runs in `/` either way, so files are named by their whole path: one named from the folder you stand in is refused before anything starts (237), whatever the account. A T7 whose files are an account's is refused so too: name the account.
 
 **The card is spared when it gets too hot.** Every 5 seconds the card is asked how far it is from its own highest working temperature. Its load is stopped once 5
 degrees or fewer are left, before the card has to slow itself (or at 80 C, if it does not say its limit), and the check is `NOT OK: the card's load: stopped after 12m:
-the card reached 80 C, 5 C below its limit of 85 C`. A card that does not answer three times in a row is not left under load either. In `all`, the memory and the disks go on.
+the card reached 80 C, 5 C below its limit of 85 C`. A card that does not answer three times in a row, each time within 10 seconds, is not left under load either. In `all`, the memory and the disks go on.
+
+**What stays behind is `NOT OK`, by name:** a program that is on the card after the load and was not there before (one that the load started in a session of its own, or a container; it is not killed, as it may be another's: look with `nvidia-smi`), a program that does not end though it was killed, and a scratch file that a failing disk does not let go. None of them keeps the card's load going. After a stop by hand they are said too.
 
 Every part also says, afterwards: the hardware errors the kernel wrote down during it, each disk's health beside its health before
 (`smartctl`), and the hottest temperatures seen. What cannot be looked at is `to note`, never `ok`. **One exception (20 December 2026):** in the
@@ -297,7 +299,7 @@ unchanged: the disks' health is to note there.
 
 Nothing is installed. A program that is not on the machine is taken from a folder of Ubuntu packages (`--programs FOLDER`, the `.deb` files of
 `stress-ng`, `fio`, `memtester` and `smartmontools` and what they depend on), unpacked into a temporary folder that is removed at the end.
-Ctrl-C, a hang-up or a `kill` stops everything it started and removes the scratch files; nothing is judged then.
+Ctrl-C, a hang-up or a `kill` stops all that it started, the card's load first, and removes the scratch files; nothing is judged then, but what stays behind is said.
 `--out FOLDER` also writes the report to a file of its own there, never over another. `--dry-run` says each command and runs none.
 
 On the throwaway Ubuntu machine, 19 December 2026 (20 seconds in place of 4 hours; a virtual machine has no disk health or sensors):

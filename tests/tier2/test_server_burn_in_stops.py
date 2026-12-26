@@ -9,7 +9,6 @@ from test_server_burn_in import box, burn_in, has, said, scratch  # noqa: F401
 
 from servertools import serverburnin, serverburnload
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LOAD = ("--card-load", "card-load", "--card-load-as", "root")
 APPS = "nvidia-smi.--query-compute-apps.out"
 
@@ -36,7 +35,6 @@ def read_only(monkeypatch, scratch):  # noqa: F811
 
 # The scratch file (mend 2)
 
-@WAITING
 def test_a_scratch_file_that_cannot_be_removed_keeps_no_load_going_and_is_said(busy, scratch, read_only, capfd):  # noqa: F811
     busy.holds_memory()
     busy.put("fio.code", "1")
@@ -48,7 +46,6 @@ def test_a_scratch_file_that_cannot_be_removed_keeps_no_load_going_and_is_said(b
     assert "ok: the card's load: ran for 1m (expected to run for 1m)" in lines
 
 
-@WAITING
 def test_stopped_by_hand_a_scratch_file_that_stays_is_said_too(busy, scratch, read_only, capfd):  # noqa: F811
     busy.holds_memory()
     busy.lasts("fio", until=100000)
@@ -62,7 +59,6 @@ def test_stopped_by_hand_a_scratch_file_that_stays_is_said_too(busy, scratch, re
     assert any(line.startswith("NOT OK: the scratch file of the disk test: ") for line in lines)
 
 
-@WAITING
 @pytest.mark.parametrize("failure", [OSError(5, "Input/output error"), KeyboardInterrupt()])
 def test_every_load_is_stopped_whatever_stopping_another_brings(failure):
     """The first is a failure of its own; the second, Ctrl-C just then, comes once: the load that it broke in on is stopped too."""
@@ -82,7 +78,6 @@ def test_every_load_is_stopped_whatever_stopping_another_brings(failure):
     assert stopped == (["memory", "disk", "card"] if isinstance(failure, KeyboardInterrupt) else ["memory", "card"])
 
 
-@WAITING
 def test_the_card_is_stopped_first(busy, scratch, monkeypatch):  # noqa: F811
     """A disk that hangs keeps its program for as long as the kernel likes."""
     order = []
@@ -103,7 +98,6 @@ def test_the_card_is_stopped_first(busy, scratch, monkeypatch):  # noqa: F811
     assert order == ["Card", "Memory", "Disk"]
 
 
-@WAITING
 def test_a_program_that_the_kernel_does_not_let_go_is_said_and_not_waited_for(monkeypatch):
     monkeypatch.setattr(serverburnload, "STOP_WAIT", 0.1)
     monkeypatch.setattr(serverburnload, "GONE_WITHIN", 0.1, raising=False)
@@ -132,7 +126,6 @@ def test_a_program_that_the_kernel_does_not_let_go_is_said_and_not_waited_for(mo
 
 # An nvidia-smi that hangs (mend 3)
 
-@WAITING
 def test_an_nvidia_smi_that_hangs_counts_as_silent_and_the_load_is_stopped(busy, monkeypatch, capfd):
     monkeypatch.setattr(serverburnin, "CARD_ANSWERS_WITHIN", 0.3)
     busy.clock.at(20, lambda: busy.put("nvidia-smi.lasts"))
@@ -143,7 +136,6 @@ def test_an_nvidia_smi_that_hangs_counts_as_silent_and_the_load_is_stopped(busy,
     assert (busy.programs / "card-load.stopped").exists() and busy.clock.now() - 1_800_000_000.0 < 90
 
 
-@WAITING
 def test_a_program_that_does_not_answer_in_time_is_ended_and_no_answer(busy):
     from servertools.serverprograms import Programs
     busy.put("nvidia-smi.lasts")
@@ -154,7 +146,6 @@ def test_a_program_that_does_not_answer_in_time_is_ended_and_no_answer(busy):
 
 # What is left on the card (mend 4)
 
-@WAITING
 def test_what_the_load_started_apart_from_itself_is_named_where_it_stays_on_the_card(busy, capfd):
     busy.put(APPS, "11, /usr/bin/other\n")
     busy.clock.at(30, lambda: busy.put(APPS, "11, /usr/bin/other\n4711, /opt/lab/burn it.bin\n"))
@@ -165,7 +156,6 @@ def test_what_the_load_started_apart_from_itself_is_named_where_it_stays_on_the_
     assert lines[-1].startswith("burn-in card NOT passed")
 
 
-@WAITING
 def test_the_same_after_a_stop_by_hand(busy, capfd):
     def stop():
         raise KeyboardInterrupt

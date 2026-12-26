@@ -7,7 +7,6 @@ import pytest
 from conftest import STUBS
 from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ME = pwd.getpwuid(os.getuid()).pw_name
 AS_ROOT = ("--card-load-as", "root")
 OUT = "and the card's load would run what that account puts there as root: give --card-load-as ACCOUNT, one that may use the card, such as the one whose program it is; nothing was started\n"
@@ -134,7 +133,6 @@ def test_the_flag_goes_with_the_load_alone(box, capfd, words, why):  # noqa: F81
 REFUSED = "server-setup: here: accept: --card-load: {} can be changed by another account than root ("
 
 
-@WAITING
 @pytest.mark.parametrize("command", [
     "PATH=/opt/lab:$PATH card-load", "PYTHONPATH=/usr/lib/x:/opt/lab/src card-load", "card-load --files=/opt/x,/opt/lab/it", "card-load /opt/lab/not-there.py",
     "card-load '/opt/lab/not there.py'; true", "card-load ~/not-there.py", "card-load --model=~/x", "sh -c 'card-load ~/x'", "card-load opt/lab/x.py", "card-load /opt/lab/burn*.py"])
@@ -146,9 +144,8 @@ def test_a_folder_of_an_accounts_is_seen_in_every_spelling(box, program, capfd, 
     assert err.startswith(REFUSED.format("/opt/lab")) and err.endswith(OUT)
 
 
-@WAITING
 @pytest.mark.parametrize("command", ["card-load '/opt/lab/burn it.py'; true", "card-load '/opt/lab/burn it.py'&& true", "card-load /opt/lab/burn*.py", "card-load /opt/*/burn*", "card-load /opt/l?b/[b]urn*py", "card-load 'opt/lab/burn it.py'",
-                                     "(card-load '/opt/lab/burn it.py')", "card-load x#'/opt/lab/burn it.py'"])
+                                     "(card-load '/opt/lab/burn it.py')", "card-load x# '/opt/lab/burn it.py'"])
 def test_a_file_of_an_accounts_in_a_folder_of_roots_is_seen_in_every_spelling(box, program, capfd, command):  # noqa: F811
     program.chmod(0o666)
     assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
@@ -167,7 +164,6 @@ def test_a_device_is_no_program_of_an_accounts():
     assert serverburncard.why_not_as_root("true > /dev/null 2> /dev/stderr") is None
 
 
-@WAITING
 @pytest.mark.parametrize("part", ["card", "all"])
 def test_a_file_named_from_the_folder_one_stands_in_is_refused_for_every_account_before_the_blank_disk_is_asked_for(box, becomes, capfd, monkeypatch, tmp_path, part):  # noqa: F811
     """In `all` it would end in its first second, and the disk be written over for an hour."""
