@@ -115,7 +115,6 @@ def test_a_folder_whose_owner_has_no_name_there_is_refused_with_the_line_that_me
     assert str(caught.value) == f"{folder} belongs to user {NOBODYS}, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from={NOBODYS} {owner}: '{folder}'"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_an_accounts_link_is_on_the_way_the_line_only_looks(tmp_path, owners):
     """clips is ana's link to a folder of root's, in which an older copy's clips lie: a line that gave those to ana would give her root's (gardener's N1 of its reading of 5384b2b)."""
     top = tmp_path.resolve()
@@ -129,7 +128,6 @@ def test_where_an_accounts_link_is_on_the_way_the_line_only_looks(tmp_path, owne
                                  f"ls -ld \"$(readlink -f {top}/plain/clips)\"")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_roots_own_link_is_on_the_way_the_owner_is_that_of_the_folder_which_holds_the_place(tmp_path, owners):
     """in: root's link into ana's folder. ana's lab: a folder of root's in it, which holds what the older copy left."""
     top = tmp_path.resolve()
@@ -171,7 +169,6 @@ def test_rm_as_root_stays_root_where_only_root_could_though_the_folder_itself_is
     assert removed(monkeypatch, capfd, lab, lab / "work/lab/runs/one")[-1] == {"done_all": True} and became == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_rm_as_root_becomes_the_owner_of_the_projects_folder_where_that_lies_in_one_like_tmp(monkeypatch, capfd, lab, owners):
     """There an owner can move its own folder away, between the look and the opening (gardener's N2)."""
     (lab / "work").chmod(0o1777)

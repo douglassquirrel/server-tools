@@ -62,8 +62,11 @@ def account_of(path, top="/"):
 
 
 def who_could_move(folder):
-    """The same of the way to a folder that is there: who could put another in its place. Whose the folder itself is does not count."""
+    """The same of the way to a folder that is there: who could put another in its place. Whose the folder itself is does not count, but in one like /tmp, where the owner of a folder may move it away."""
     itself = Path(os.path.realpath(folder))
+    above = facts_of(itself.parent).st_mode
+    if above & stat.S_ISVTX and above & (stat.S_IWGRP | stat.S_IWOTH):
+        return _first_not_ours(on_the_way(folder))
     return _first_not_ours([place for place in on_the_way(folder) if place != itself])
 
 
@@ -86,19 +89,23 @@ def _first_not_ours(places):
 
 
 def _all_have_names(places):
-    """A Nameless for the first of them whose owner has no name on this machine."""
-    owner = "root"
+    """A Nameless for the first of them whose owner has no name on this machine, with the way on: the folder goes to whoever holds it. Where an account could have put a link on the way it is no line that gives anything away: the account would get what its link leads to."""
     for place in places:
         try:
             number = facts_of(place).st_uid
         except OSError:                      # not there, or behind a file: who makes something there hears of it
             continue
-        if number in (0, os.getuid()):
+        if number in (0, os.getuid()) or name_of(number) is not None:
             continue
-        name = name_of(number)
-        if name is None:
-            raise Nameless(f"{place} belongs to user {number}, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from={number} {owner}: {shlex.quote(str(place))}")
-        owner = name
+        says, path = f"{place} belongs to user {number}, whom this machine does not know, as an older copy from the Mac left it", shlex.quote(str(place))
+        if any(one.is_symlink() and not (_is_ours(one) and _is_ours(one.parent)) for one in places):
+            raise Nameless(f'{says}; a link on the way is not root\'s, so look first where that lies, and whose it is: ls -ld "$(readlink -f {path})"')
+        holder = facts_of(os.path.realpath(place.parent)).st_uid
+        raise Nameless(f"{says}: sudo chown -R --from={number} {(holder != os.getuid() and name_of(holder)) or 'root'}: {path}")
+
+
+def _is_ours(path):
+    return facts_of(path).st_uid in (0, os.getuid())
 
 
 def name_of(number):
