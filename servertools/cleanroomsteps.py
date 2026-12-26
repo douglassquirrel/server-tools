@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from time import sleep
 
-from servertools import cardapart, serverbootlog, serverreadonly
+from servertools import cardapart, cardowner, serverbootlog, serverreadonly
 from servertools.cardbase import format_name_list
 from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
@@ -455,7 +455,8 @@ def release_overlay():
 def bring_card_conf(card, place):
     """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's.
     Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read by a process of that account, through no link, and is
-    written new, whatever that process says, as the owner's by whom that process was chosen: the path is not asked about once more, as another folder may lie there by then. While the drive is being opened nobody but root reaches the layer."""
+    written new, whatever that process says, as the owner's by whom that process was chosen: the path is not asked about once more, as another folder may lie there by then. While the drive is being opened nobody but root reaches the layer.
+    The account's name, and the files that card keeps on the drive which are another's: root left them there, say, or the drive was last used where the account had another number."""
     try:
         text, rights, held = cardapart.conf_of(card)
     except Failed as failed:
@@ -469,8 +470,10 @@ def bring_card_conf(card, place):
             os.fchown(new.fileno(), held.st_uid, held.st_gid)
             os.fchmod(new.fileno(), rights & 0o644)          # read by whom it was, written by its owner alone, and no program
         os.setxattr(own, "trusted.overlay.opaque", b"y")
+        others = [name for name in cardowner.KEPT_THERE if name != "card.conf" and os.path.lexists(own / name) and cardowner.number_of(own / name) != held.st_uid]
     except OSError as error:
         raise Failed(f"card.conf cannot be brought to the drive: {error.strerror}") from None
+    return cardowner.name_of(held.st_uid), others
 
 
 def _folder_in_the_layer(top, inner):

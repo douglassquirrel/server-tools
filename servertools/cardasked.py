@@ -123,25 +123,42 @@ def _nobody_keeps_the_lock(folder):
     return True
 
 
-def _by_card(folder, *argv):
-    """Have card do something, without its words; whether it did it. Where it may not write the queue it is told in its words: files of root's, say, left there before the queue was the account's."""
-    words = io.StringIO()
+def _card_said(folder, *argv):
+    """Have card do something; its exit code, and its last words, without its name. Where it may not write the queue it is told in its words: files of root's, say, left there before the queue was the account's."""
+    out, words = io.StringIO(), io.StringIO()
     try:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(words):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(words):
             code = card.main(["--dir", str(folder), *argv], own_signals=False)
     except OSError as error:
         raise Told("unwritten", why_unwritten(error)) from None
+    heard = words if code == MAY_NOT_WRITE or not out.getvalue().strip() else out
+    said = heard.getvalue().strip().rpartition("\n")[2].removeprefix("card: ")
     if code == MAY_NOT_WRITE:
-        raise Told("unwritten", words.getvalue().strip().removeprefix("card: "))
-    return code == 0
+        raise Told("unwritten", said)
+    return code, said
 
 
 def _reserve(folder, _tell, how_long):
-    return _by_card(folder, "reserve", how_long, "--after-current")
+    return _card_said(folder, "reserve", how_long, "--after-current")[0] == 0
 
 
 def _release(folder, _tell):
-    return _by_card(folder, "release")
+    return _card_said(folder, "release")[0] == 0
+
+
+def _planned_stop(folder, _tell):
+    """The planned stop of the machine: the number of the job that it comes after, and whose plan it is; None if none is planned."""
+    plan = looking(_queue(folder), time()).get("stop_after")
+    return [plan["job"], plan["who"]] if plan else None
+
+
+def _call_stop_off(folder, tell):
+    """The same, and why it could not be called off, "" if it was. Where none is planned nothing is written."""
+    planned = _planned_stop(folder, tell)
+    if planned is None:
+        return None
+    code, said = _card_said(folder, "cancel-stop")
+    return [*planned, "" if code == 0 else said]
 
 
 def _stop(folder, _tell, number):
@@ -185,7 +202,8 @@ def _stop_service(queue, service, tell):
     return []
 
 
-ASKED = {"jobs": _jobs, "holds": _holds, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services}
+ASKED = {"jobs": _jobs, "holds": _holds, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services,
+         "planned": _planned_stop, "call off": _call_stop_off}
 
 if __name__ == "__main__":
     main(sys.argv[1:])

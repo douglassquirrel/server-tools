@@ -14,6 +14,7 @@ from servertools import (
     servernotraces,
     serverreadonly,
 )
+from servertools.cardhold import going_on
 from servertools.serverplace import Place, last_line
 from servertools.serverreadonly import Failed
 from servertools.serverreport import Check
@@ -23,6 +24,7 @@ SETTINGS = "/etc/cleanroom.conf"
 AUDIT = "auditd"
 OPENED = "/run/miao/opened"          # the code of the drive opened last, gone at the next start
 CODE = re.compile(r"[a-z][0-9]{2,3}")
+BESIDE = "work that goes on beside the card's queue"
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.
 BOOT_GROUPS = "/system.slice/server-boot-"
 OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", BOOT_GROUPS)
@@ -292,13 +294,25 @@ def _drive(code):
     return _check(f"the drive {code}", "one, encrypted", words, well)
 
 
-def _jobs(card):
+def _card(card):
+    """The looks at card: its jobs, and what else it knows of, which is named only where it is there."""
     try:
         number = len(cardapart.jobs_of(card)) if card else 0
     except Failed as failed:
-        return _check("the card's jobs", "none", str(failed), False)
+        return [_check("the card's jobs", "none", str(failed), False)]
     found = f"{number} {'runs or waits' if number == 1 else 'run or wait'}: card status says which" if number else "none"
-    return _check("the card's jobs", "none", found, not number)
+    return [_check("the card's jobs", "none", found, not number), *(_besides_its_jobs(card) if card else [])]
+
+
+def _besides_its_jobs(card):
+    """The work that goes on beside the queue (card hold), whose own programs may stand still just now; and a planned stop of the machine (card stop-after): with no job left it comes as soon as nothing else stands in its way."""
+    try:
+        holds, stop = cardapart.holds_of(card), cardapart.planned_stop(card)
+    except Failed as failed:
+        return [_check(BESIDE, "", str(failed), False)]
+    held = Check(BESIDE, "", f"{going_on(holds)}: nothing of it reaches the disk of {WORK} from now until the restart: ask first", "to note")
+    planned = stop and _check("a planned stop of the machine", "none", f"after job {stop[0]} ({stop[1]}): it would come in the midst of this: card cancel-stop calls it off", False)
+    return [*([held] if holds else []), *([planned] if stop else [])]
 
 
 def _read_proc(folder, name):
@@ -439,7 +453,7 @@ def _must_be_empty(folders):
 
 def look(code, settings, machine, network_may_be_open, none_started=False):
     """All that must be so before this drive is opened. none_started: open will start no program of server-boot's again."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), _jobs(settings.card), _writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), *_card(settings.card), _writers(),
             *_must_be_empty(settings.empty), _must_not_run(settings.pages, NONE_STARTED if none_started else FIRST)]
 
 
@@ -450,5 +464,5 @@ def _no_drive_before():
 
 def look_for_backup(main, backup, machine, network_may_be_open, settings):
     """All that must be so before a backup drive is brought up to date from its main drive."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup), _jobs(settings.card), _writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup), *_card(settings.card), _writers(),
             _must_not_run(settings.pages, NONE_STARTED)]

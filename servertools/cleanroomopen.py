@@ -33,6 +33,7 @@ class _Opening:
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.stopping, self.units = [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
         self.was_backup, self.hides = None, False
+        self.queues, self.not_its = None, []                   # the account whose queue card's is, and the files of it on the drive that are not that account's
         self.asked = self.unlocked = self.locked = False       # asked: cryptsetup was started, and how it ended is not known
 
     def unlock(self, device):
@@ -145,7 +146,7 @@ class _Opening:
         if held:
             raise Failed(f"still writing on {WORK}: {cleanroomchecks.in_words(held)}")
         if self.settings.card:
-            cleanroomsteps.bring_card_conf(self.settings.card, self.place)
+            self.queues, self.not_its = cleanroomsteps.bring_card_conf(self.settings.card, self.place)
         self.step(cleanroomsteps.work_as_before, cleanroomsteps.make_work, "ro")
         self.say(f"{WORK} is read-only until the next start")
 
@@ -171,6 +172,8 @@ class _Opening:
             self.say(line)
         self.step(cleanroomsteps.release_overlay, cleanroomsteps.mount_overlay, self.place)
         self.say(f"from now on everything written under {WORK} lands on the drive")
+        if self.not_its:
+            self.say(f"the card's folder on {self.code} holds files that are not {self.queues}'s ({', '.join(self.not_its)}), so card may take no job: sudo chown -R {self.queues} {self.settings.card}, now that the drive is open")
         if [folder for folder in self.settings.folders if folder != self.settings.card]:
             self.say(f"the FOLDER lines of {cleanroomchecks.SETTINGS} are not used any more: they can be taken out")
 

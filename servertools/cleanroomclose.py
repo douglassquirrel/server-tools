@@ -77,6 +77,7 @@ class _Closing:
         self.card_time = CARD_IN_ALL
         self.held_card, self.services, self.stopping = None, [], []   # held_card: how sure it is that the card is reserved, in words; None: it is not. stopping: the service whose STOP had begun
         self.notes_failed, self.passed = False, set()                # passed: the numbers of jobs that wait, and that card cannot take off its queue
+        self.stop_stands = False                                     # a planned stop of the machine that could not be called off for want of room for card's notes
         self.our_own_stopped = self.unwritten = False                # unwritten: not all that was written reached the drive
 
     def say(self, line):
@@ -184,7 +185,7 @@ class _Closing:
             return
         held, self.held_card = self.held_card, None
         try:
-            if self.card and self._card_can_be_asked() and self._ask(cardapart.release):
+            if self.card and not self.stop_stands and self._card_can_be_asked() and self._ask(cardapart.release):
                 return
         except cardapart.Unwritten as error:
             self._not_written(error)
@@ -213,6 +214,26 @@ class _Closing:
         self._wait(self.jobs, lambda left: ", ".join(map(label, left)), f"; if it does not end within some minutes, {OFF}")
         for job in jobs:                 # no answer is not the answer that none runs
             self.say(f"{label(job)} is stopped" if self.card else f"whether {label(job)} has ended is not known")
+
+    def call_stop_off(self):
+        """Call off a stop of the machine that was planned in this session (card stop-after): with no job left it comes as soon as the card is released, before the drive is unmounted and the leak check is made. A plan that could not be taken
+        away is held back by the reservation, which is kept then."""
+        if not self._card_answers():
+            return
+        try:
+            planned = self._ask(cardapart.call_stop_off)
+        except cardapart.Unwritten as error:
+            self.stop_stands = True
+            self._not_written(error)
+            return
+        except cardapart.CardUnusable as failed:
+            self._without_card(failed)
+            return
+        if planned:
+            number, who, why = planned
+            how = (f"could not be called off, so the machine may go off in the midst of the closing: {why}" if why else
+                   "is called off, as it would have come in the midst of the closing: stop the machine yourself once the drive is unplugged, if it is wanted still")
+            self.say(f"the machine's stop that was planned after job {number} ({who}) {how}")
 
     def stop_services(self):
         if self._card_answers():
@@ -246,6 +267,7 @@ class _Closing:
             self.stop_jobs()
         if way == "when done":
             self._wait(self.jobs, lambda jobs: ", ".join(map(label, jobs)))
+        self.call_stop_off()
         self.stop_services()
         if way == "when done":
             self._wait(self.others, cleanroomchecks.in_words)

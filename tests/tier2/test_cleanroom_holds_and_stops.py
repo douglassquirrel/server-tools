@@ -27,7 +27,12 @@ from test_cleanroom_close import (  # noqa: F401
     private,
     state,
 )
-from test_cleanroom_open import calls, opened, ready  # noqa: F401
+from test_cleanroom_open import (  # noqa: F401
+    calls,
+    kept_on_the_drive,
+    opened,
+    ready,
+)
 
 from servertools import cardstate
 
@@ -63,7 +68,6 @@ def may_stop(box, cancel=f"SHUTDOWN_CANCEL={STOP_SERVER} cancel\n"):  # noqa: F8
 
 # Before a drive is opened
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_work_that_goes_on_beside_the_queue_is_noted_and_does_not_hinder(box, capfd):  # noqa: F811
     with_state(box, holds=[HOLD])
     left, lines = look(capfd)
@@ -78,7 +82,6 @@ def test_a_hold_whose_time_is_over_is_not_noted(box, capfd):  # noqa: F811
 PLANNED = "a planned stop of the machine: after job 7 (lab): it would come in the midst of this: card cancel-stop calls it off (expected none)"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [{}, {"shutdown_at": time.time()}, {"asking": {"at": time.time(), "pid": os.getpid()}}, {"failed": {"at": 1, "why": "SHUTDOWN exit 1"}}])
 def test_a_planned_stop_is_refused_whether_it_was_asked_for_or_not(box, capfd, more):  # noqa: F811
     with_state(box, holds=[HOLD], stop_after=plan(**more))
@@ -90,7 +93,6 @@ def test_a_planned_stop_whose_time_is_over_is_no_hindrance(box, capfd):  # noqa:
     assert look(capfd)[0] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_backup_sees_both_too(pair, capfd):  # noqa: F811
     with_state(pair, holds=[HOLD], stop_after=plan())
     assert cleanroom("backup", "c07", "c08", "--dry-run") == 3
@@ -98,7 +100,6 @@ def test_a_backup_sees_both_too(pair, capfd):  # noqa: F811
     assert HELD in lines and f"NOT OK: {PLANNED}" in lines and calls(pair) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_falls_silent_after_it_named_its_jobs_is_refused(box, capfd, monkeypatch):  # noqa: F811
     from servertools import cardapart
     real = cardapart.converse
@@ -116,7 +117,6 @@ def test_a_card_that_falls_silent_after_it_named_its_jobs_is_refused(box, capfd,
 CALLED_OFF = "the machine's stop that was planned after job 7 (lab) is called off, as it would have come in the midst of the closing: stop the machine yourself once the drive is unplugged, if it is wanted still"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_was_planned_in_the_session_does_not_cut_the_closing_off(private, capfd, shutdown):  # noqa: F811
     """The reservation of the closing held it back; when that was given back nothing stood in its way any more, and card ran SHUTDOWN there and then."""
     may_stop(private)
@@ -128,7 +128,6 @@ def test_a_stop_that_was_planned_in_the_session_does_not_cut_the_closing_off(pri
     assert "stop shutdown" not in shutdown() and state(private)["stop_after"] is None and state(private)["reservation"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_plain_close_calls_off_a_stop_that_only_a_hold_kept_back(private, capfd, shutdown):  # noqa: F811
     may_stop(private)
     with_state(private, holds=[HOLD], stop_after=plan())
@@ -136,14 +135,12 @@ def test_a_plain_close_calls_off_a_stop_that_only_a_hold_kept_back(private, capf
     assert lines == [CALLED_OFF, *CLOSED] and "stop shutdown" not in shutdown() and calls(private) == CLOSING
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_was_asked_for_already_is_called_off_on_the_server(private, capfd, shutdown):  # noqa: F811
     may_stop(private)
     with_state(private, stop_after=plan(shutdown_at=time.time()))
     assert CALLED_OFF in close(capfd)[0] and shutdown() == ["stop cancel"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_cannot_be_called_off_is_said_in_cards_words_and_the_drive_is_closed(private, capfd, shutdown):  # noqa: F811
     may_stop(private, cancel="")
     with_state(private, stop_after=plan(shutdown_at=time.time()))
@@ -153,7 +150,6 @@ def test_a_stop_that_cannot_be_called_off_is_said_in_cards_words_and_the_drive_i
     assert err == "" and lines[-1] == CLOSED[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_may_still_come_after_the_plan_is_gone_is_said(private, capfd, shutdown):  # noqa: F811
     may_stop(private, cancel="")
     with_state(private, holds=[HOLD], stop_after=plan(failed={"at": 1, "why": "SHUTDOWN exit 1"}))
@@ -161,7 +157,6 @@ def test_a_stop_that_may_still_come_after_the_plan_is_gone_is_said(private, capf
     assert "could not be called off, so the machine may go off in the midst of the closing: the plan of the server stop after job 7 is cancelled, but the server may still stop" in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_the_plan_cannot_be_taken_away_the_card_stays_reserved(private, capfd, monkeypatch, shutdown):  # noqa: F811
     """On a full drive: the reservation is what keeps the stop back."""
     from servertools import cardapart
@@ -176,7 +171,6 @@ def test_where_the_plan_cannot_be_taken_away_the_card_stays_reserved(private, ca
     assert "stop shutdown" not in shutdown() and state(private)["reservation"] is not None and lines[-1] == CLOSED[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_gives_no_answer_to_it_keeps_no_drive_open(private, capfd, monkeypatch):  # noqa: F811
     from servertools import cardapart
 
@@ -202,22 +196,18 @@ def test_a_closing_that_is_stopped_by_hand_while_it_waits_leaves_the_plan(privat
 
 # A queue on the drive that holds files of somebody else's
 
-ON_DRIVE = "mnt/client/c07/cleanroom/work-upper/card-queue"
 
-
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_files_in_the_drives_queue_that_are_not_its_accounts_are_said_with_the_line_that_mends_it(ready, capfd, monkeypatch):  # noqa: F811
     from servertools import cardowner
     for name in ("lock", "state.json", "usage.log"):
-        ready.write(f"{ON_DRIVE}/{name}", "")
+        kept_on_the_drive(ready, f"work-upper/card-queue/{name}", "")
     real = cardowner.number_of
     monkeypatch.setattr(cardowner, "number_of", lambda path: 987654 if os.path.basename(path) in ("lock", "state.json") else real(path))
-    me = pwd.getpwuid(os.geteuid()).pw_name
+    me = pwd.getpwuid(os.getuid()).pw_name
     lines, _ = opened(capfd)
-    assert (f"the card's folder on c07 holds files that are not {me}'s (lock, state.json), so card cannot use them and takes no job: sudo chown -R {me} /data/work/card-queue, now that the drive is open") in lines
+    assert (f"the card's folder on c07 holds files that are not {me}'s (state.json, lock), so card may take no job: sudo chown -R {me} /data/work/card-queue, now that the drive is open") in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_queue_on_the_drive_that_is_all_its_accounts_is_not_spoken_of(ready, capfd):  # noqa: F811
-    ready.write(f"{ON_DRIVE}/lock", "")
+    kept_on_the_drive(ready, "work-upper/card-queue/lock", "")
     assert not any("holds files that are not" in line for line in opened(capfd)[0])

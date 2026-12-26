@@ -5,6 +5,7 @@ account before anything of card's begins: cardapart.py.)
 """
 import os
 import pwd
+import shlex
 
 from servertools.cardbase import CardError
 from servertools.rootsown import not_roots
@@ -102,3 +103,34 @@ def read_believed(path):
         if SETTLED["root"] and owner != 0:
             raise CardError(f"card: {path} is not root's: root runs nothing from it", REFUSED)
         return file.read()
+
+
+# Whose the queue's files are, for the words of a refusal
+
+ITS_OWNER = "run card as the queue's owner, or ask its owner"
+
+
+def number_of(path):
+    """The number of the account that a file, or a link itself, is of."""
+    return os.lstat(path).st_uid
+
+
+def name_of(uid):
+    """The account's name, or its number where it has none."""
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return f"user {uid}"
+
+
+def way_in(folder, path):
+    """What to do where card may not use a file of its queue. The queue's own owner is told whose the file is, and the line that gives it back: root left it there before the queue was the account's, say, or the drive that it lies on was last
+    used where the account had another number."""
+    real = os.path.realpath(folder)          # chown -R does not follow a link that it is given
+    try:
+        whose, queues = number_of(path), number_of(real)
+    except OSError:
+        return ITS_OWNER
+    if queues != os.geteuid() or whose == queues:
+        return ITS_OWNER
+    return f"{path} is {name_of(whose)}'s, and the queue {name_of(queues)}'s: sudo chown -R {name_of(queues)} {shlex.quote(real)}"

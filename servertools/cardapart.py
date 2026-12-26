@@ -19,6 +19,7 @@ from servertools.serverreadonly import Failed
 ANSWERS_WITHIN = 90                # seconds for a question, whatever is said meanwhile: more than card itself waits for a SHUTDOWN that is due
 SERVICES_WITHIN = 300              # seconds from one service to the next: a HEALTH and a STOP have their own limits, which are less
 AT_MOST = 1800                     # seconds for all the services, however many there are
+CALLED_OFF_WITHIN = 180            # seconds for calling a planned stop off: card waits for a SHUTDOWN that runs (90), and gives SHUTDOWN_CANCEL its own time (65)
 ENDS_WITHIN = 5                    # seconds that it has to be gone, once it has said all or was ended
 SAID_AT_MOST = 1 << 22             # bytes of answer
 WORDS_AT_MOST = 1000               # characters of a fault that are told
@@ -87,6 +88,19 @@ def release(card):
     return _the(bool, _ask(card, "release"))
 
 
+def planned_stop(card):
+    """The stop of the machine that is planned in card's folder (card stop-after), asked for already or not: the number of the job that it comes after, and whose plan it is; None if none is."""
+    found = _ask(card, "planned")
+    return None if found is None else _in_order(found, int, str)
+
+
+def call_stop_off(card):
+    """Have card call the planned stop of the machine off: the number of the job that it was to come after, whose plan it was, and why it could not be called off, "" if it was; None if none was planned. An Unwritten if that could not be noted: the plan
+    stands then."""
+    found = _ask_there(_queue(card), "call off", within=CALLED_OFF_WITHIN)
+    return None if found is None else _in_order(found, int, str, str)
+
+
 def ask_stop(card, number):
     """Have card stop a job, or take it off its queue, without waiting for that; an Unwritten if it could not be noted."""
     _ask(card, "stop", str(number))
@@ -118,6 +132,13 @@ def _the(kind, found):
     if type(found) is not kind:
         raise _no_answer()
     return found
+
+
+def _in_order(found, *kinds):
+    """The values of a list, if they are of these kinds in this order; its words fit for the screen."""
+    if len(_the(list, found)) != len(kinds):
+        raise _no_answer()
+    return tuple(_clean(_the(kind, one)) if kind is str else _the(kind, one) for kind, one in zip(kinds, found))
 
 
 def _job(found):

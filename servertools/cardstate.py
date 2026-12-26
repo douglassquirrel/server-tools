@@ -28,8 +28,6 @@ from servertools.cardhold import standing
 from servertools.cardstopcommand import run_stop_command
 from servertools.cardwindow import held, size_of
 
-PERMISSION_HOW = "run card as the queue's owner, or ask its owner"
-
 
 def pending_words(reservation):
     """The words for a pending reservation's end: 'for ana for 15m once job 1 ends'."""
@@ -152,7 +150,7 @@ class Folder:
             conf_text = cardowner.read_believed(conf_path)
         except PermissionError:
             raise CardError(
-                f"card: cannot read {conf_path} (permission denied): {PERMISSION_HOW}",
+                f"card: cannot read {conf_path} (permission denied): {cardowner.way_in(self.path, conf_path)}",
                 131,
             ) from None
         except UnicodeDecodeError:
@@ -199,7 +197,7 @@ class Folder:
             return state
         except PermissionError:
             raise CardError(
-                f"card: cannot read the queue in {self.path} (permission denied): {PERMISSION_HOW}",
+                f"card: cannot read the queue in {self.path} (permission denied): {cardowner.way_in(self.path, self.state_path)}",
                 131,
             ) from None
         except (OSError, ValueError):
@@ -239,7 +237,7 @@ class Folder:
                 raise _not_plain(self.path / "lock") from None
             except PermissionError:
                 raise CardError(
-                    f"card: cannot write the queue in {self.path} (permission denied): {PERMISSION_HOW}",
+                    f"card: cannot write the queue in {self.path} (permission denied): {cardowner.way_in(self.path, self.path / 'lock')}",
                     131,
                 ) from None
             fcntl.flock(lock_file, fcntl.LOCK_EX)
@@ -262,7 +260,7 @@ class Folder:
             with open(open_plain(path, APPEND), "a", encoding="utf-8") as log:
                 log.write("".join(json.dumps(use) + "\n" for use in uses))
         except PermissionError:
-            raise CardError(f"card: {path} cannot be written (permission denied): the change itself is noted, its line in the log of use is not: {PERMISSION_HOW}", 131) from None
+            raise CardError(f"card: {path} cannot be written (permission denied): the change itself is noted, its line in the log of use is not: {cardowner.way_in(self.path, path)}", 131) from None
 
     def note_how_it_was_asked(self, plan, now, why):
         """Note how the asking for this plan's stop ended: it ran, or why it failed. Nothing where another plan stands by now."""
@@ -296,7 +294,7 @@ class Folder:
             os.replace(temporary, self.state_path)
         except PermissionError:
             raise CardError(
-                f"card: cannot write the queue in {self.path} (permission denied): {PERMISSION_HOW}",
+                f"card: cannot write the queue in {self.path} (permission denied): {cardowner.way_in(self.path, temporary)}",
                 131,
             ) from None
 

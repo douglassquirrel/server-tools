@@ -288,7 +288,10 @@ def _check_free_reserve(args):
         raise CardError(error.message, 2) from None
 
 
-DISK_FAULTS = (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO)
+ROOM = "make room on that disk, then run it again"
+DISK_FAULTS = {errno.ENOSPC: ROOM, errno.EDQUOT: ROOM,                      # what is wrong with the disk, and what to do then
+               errno.EROFS: "that disk is read-only, as /data/work is after a private drive was open: restart the machine, then run it again",
+               errno.EIO: "that disk has a fault, which running it again does not mend: look at what the kernel says of it (sudo dmesg)"}
 
 
 def _folder_named(args, settles):
@@ -329,7 +332,7 @@ def _said_in_words(folder, error, verb):
         words = f"{gone} went away while card was at work ({error.strerror}): look at the queue's folder, then run it again"
     elif error.errno in DISK_FAULTS:
         so = "the plan stands, and its stop may be asked for again" if verb == "cancel-stop" else "what this command did may not be noted"
-        words = f"the queue in {folder.path} cannot be written ({error.strerror}): {so}: make room on that disk, then run it again"
+        words = f"the queue in {folder.path} cannot be written ({error.strerror}): {so}: {DISK_FAULTS[error.errno]}"
     else:
         return None
     if 2 not in GONE:

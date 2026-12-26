@@ -102,10 +102,11 @@ def command_look_for_stop(folder, args, clock):
 
 
 def _wait(clock, seconds):
-    """Wait, in short sleeps: Python sleeps on after a signal, and a restart of the machine would wait for this helper."""
-    until = clock.now() + seconds
-    while clock.now() < until and not stop_signal():
-        clock.sleep(min(SOON, until - clock.now()))
+    """Wait, in short sleeps: Python sleeps on after a signal, and a restart of the machine would wait for this helper. The sleeps are counted, not the clock on the wall: set back by hours, it would have the helper sleep for those hours."""
+    left = seconds
+    while left > 0 and not stop_signal():
+        clock.sleep(min(SOON, left))
+        left -= SOON
 
 
 def _is_mine(state):

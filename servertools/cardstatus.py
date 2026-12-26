@@ -5,12 +5,11 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardshare
+from servertools import cardowner, cardshare
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardhold import hold_line, standing
 from servertools.cardservices import services_part
 from servertools.cardstate import (
-    PERMISSION_HOW,
     active_reservation,
     describe,
     end_of,
@@ -232,7 +231,7 @@ def kept_output(folder, number):
         return None
     except OSError as error:
         why = "permission denied" if isinstance(error, PermissionError) else error.strerror
-        raise CardError(f"card: cannot read job {number}'s kept output, {path} ({why}): {PERMISSION_HOW}", 131) from None
+        raise CardError(f"card: cannot read job {number}'s kept output, {path} ({why}): {cardowner.way_in(folder.path, path)}", 131) from None
 
 
 def sum_uses(uses, since):
