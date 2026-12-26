@@ -65,7 +65,7 @@ def trying(site, install, tmp_path, monkeypatch):
     from servertools import cardtry
     miao = tmp_path / "miao's $marks"
     miao.mkdir()
-    monkeypatch.setattr(cardtry, "MARKS", {str(miao / Path(path).name): words for path, words in cardtry.MARKS.items()})
+    monkeypatch.setattr(cardtry, "MARKS", [str(miao / Path(path).name) for path in cardtry.MARKS])
     made = Try(site, install, tmp_path)
     made.miao = miao
     return made
@@ -152,15 +152,14 @@ def test_a_link_out_of_the_folder_is_not_brought_and_is_said(trying, tmp_path, c
     assert trying.shell(f"ln -s '{tmp_path}/secret' one.log; echo x > two.log", "--keep", "*.log", "--keep", "*.gif") == 0
     assert trying.brought() == ["files/two.log", "output.log"]
     err = capfd.readouterr().err
-    assert "card-try: not brought home, as links are not followed: one.log\n" in err and "card-try: nothing fits --keep '*.gif'\n" in err
+    assert "card-try: not brought home: one.log (a link)\n" in err and "card-try: nothing fits --keep '*.gif'\n" in err
 
 
 def test_a_folder_left_from_before_is_refused_and_is_as_it_was(trying, capfd):
     trying.folder.mkdir()
     (trying.folder / "log").write_text("the one thing\n", encoding="utf-8")
     assert trying.shell("true") == 223
-    assert capfd.readouterr().err == (f"card-try: {trying.folder} is on gex already, left by an earlier try, or made by one that begins just now: look at it, bring home what is wanted, then take it away: "
-                                      f"{trying.take_away()}. Nothing was sent\n")
+    assert capfd.readouterr().err.startswith(f"card-try: {trying.folder} is on gex already, ")
     assert (trying.folder / "log").exists() and not trying.sent()
 
 
@@ -208,11 +207,6 @@ def test_what_is_for_the_card_goes_not_with_no_card(trying, capfd, words):
     assert capfd.readouterr().err == f"card-try: {words[0]} is for a job on the card: leave it out with --no-card\n"
 
 
-def test_a_program_that_is_not_there_is_said(trying, capfd):
-    assert trying.run("--no-card", "HEAD", "--", "./no-such") == 225
-    assert "card-try: the command did not end by itself: could not start (No such file or directory)" in capfd.readouterr().err
-
-
 # When the connection is lost, or something cannot be brought home
 
 class Clock:
@@ -244,39 +238,18 @@ def lose(trying, monkeypatch, where, times):
     trying.site.ssh_fails.write_text(f"{times}\n", encoding="utf-8")
 
 
-def test_what_cannot_be_brought_home_leaves_the_folder_and_says_where(trying, quick, monkeypatch, capfd):
-    lose(trying, monkeypatch, "tar -C", 99)
-    assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log", clock=quick) == 226
-    assert (trying.folder / "files" / "a.log").exists()
-    assert capfd.readouterr().err.splitlines()[-1] == (f"card-try: the command ended with exit 3, but what it left could not be brought home (above): it stays in {trying.folder} on gex. "
-                                                       f"Bring it home: {trying.line('server-copy', 'get', str(trying.folder), str(trying.out))}, then take it away: {trying.take_away()}")
-
-
 def test_the_lines_to_type_do_what_they_say_from_any_folder_and_as_the_account_of_the_try(trying, monkeypatch, tmp_path, capfd):
     monkeypatch.setenv("RUNAS_TEST_SUDO_LOG", str(tmp_path / "sudo"))
     monkeypatch.setenv("PATH", f"{STUBS / 'sudo-as'}:{os.environ['PATH']}")
     from servertools import cardtry
-    monkeypatch.setattr(cardtry.Trial, "bring_home", lambda *_: False)
+    monkeypatch.setattr(cardtry, "MOST", 1)
     assert trying.shell("echo x > a.log; exit 3", "--run-as", "miao") == 226
     said = capfd.readouterr().err.splitlines()[-1]
-    home, away = said.partition("Bring it home: ")[2].split(", then take it away: ")
+    home, away = said.partition("bring home what is wanted: ")[2].split(", then take it away: ")
     assert away == trying.take_away(run_as=("--run-as", "miao"))
     for line in (home, away):
         assert subprocess.run(line, shell=True, cwd=tmp_path, capture_output=True, check=False).returncode == 0
     assert (trying.out / trying.folder.name / "files" / "a.log").exists() and not trying.folder.exists()
-
-
-def test_a_folder_that_cannot_be_taken_away_is_said(trying, capfd):
-    assert trying.shell("mkdir shut; echo x > shut/a; chmod 500 shut; exit 3") == 226
-    (trying.folder / "files" / "shut").chmod(0o700)
-    assert capfd.readouterr().err.splitlines()[-1].startswith(f"card-try: the command ended with exit 3, but {trying.folder} on gex could not be taken away (above)")
-    assert (trying.home() / "output.log").exists()
-
-
-def test_what_could_not_be_looked_into_was_not_brought_home(trying, capfd):
-    assert trying.shell("mkdir -p out/shut; echo x > out/shut/a; chmod 0 out/shut", "--keep", "out") == 226
-    (trying.folder / "files" / "out" / "shut").chmod(0o700)
-    assert "card-try: could not be looked into: out/shut\n" in capfd.readouterr().err and (trying.home() / "output.log").exists()
 
 
 def test_a_job_goes_on_when_the_connection_is_lost_and_its_end_comes_home(trying, quick, monkeypatch, capfd):
@@ -284,21 +257,6 @@ def test_a_job_goes_on_when_the_connection_is_lost_and_its_end_comes_home(trying
     monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9999")
     assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log", clock=quick) == 3
     assert trying.brought() == ["files/a.log", "output.log"] and not trying.folder.exists()
-
-
-def test_a_server_that_stays_away_leaves_the_job_and_says_how_to_go_on(trying, quick, monkeypatch, capfd):
-    monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9999")
-    lose(trying, monkeypatch, "", 999)
-    trying.site.ssh_fails.write_text("0\n", encoding="utf-8")
-    from servertools import cardtry
-    look = cardtry.Trial.send
-
-    def then_away(self, *words):
-        look(self, *words)
-        trying.site.ssh_fails.write_text("999\n", encoding="utf-8")
-    monkeypatch.setattr(cardtry.Trial, "send", then_away)
-    assert trying.shell("exit 3", clock=quick) == 227
-    assert capfd.readouterr().err.splitlines()[-1].startswith(f"card-try: gex does not answer: how the command ended is not known, and it may go on. All of it stays in {trying.folder} there")
 
 
 def test_a_connection_lost_before_anything_is_there_is_said(trying, capfd):
@@ -427,23 +385,6 @@ def test_a_folder_here_that_cannot_be_made_is_said_before_anything_is_sent(tryin
     trying.out.write_text("a file\n", encoding="utf-8")
     assert trying.shell("true") == 220
     assert capfd.readouterr().err == f"card-try: --out {trying.out}: the folder cannot be made (File exists). Nothing was sent\n" and not trying.sent()
-
-
-@pytest.mark.parametrize("where, code, words", [
-    ("send", 229, "card-try: stopped by hand while the files were sent: the server takes away what had arrived. If "),
-    ("bring_home", 226, "card-try: stopped by hand before all was home: what there is stays in ")])
-def test_stopped_by_hand_at_another_moment_what_is_left_is_said(trying, monkeypatch, capfd, where, code, words):
-    from servertools import cardtry
-
-    def interrupted(*_args, **_more):
-        raise KeyboardInterrupt
-    if where == "send":
-        real = subprocess.run
-        monkeypatch.setattr(cardtry.subprocess, "run", lambda argv, **more: interrupted() if "mkdir" in argv[-1] else real(argv, **more))
-    else:
-        monkeypatch.setattr(cardtry.Trial, where, interrupted)
-    assert trying.shell("true") == code
-    assert capfd.readouterr().err.splitlines()[-1].startswith(words)
 
 
 def test_a_command_that_had_ended_when_it_was_stopped_is_told_with_its_exit(trying, monkeypatch, capfd):

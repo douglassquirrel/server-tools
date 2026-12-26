@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 from test_card_try_there import JOB, OURS, ask, brought, card, folder, there  # noqa: F401
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 GOES_ON = "card did not stop job 7: exit 120"
 
 
@@ -25,7 +24,6 @@ def gather(capsys, folder, words, *keep, **more):  # noqa: F811
     return ask(capsys, "gather", **{"folder": str(folder), "out": "home", "keep": list(keep), "card": words, "number": 7, **OURS, **more})
 
 
-@waiting
 def test_what_is_not_brought_is_left_on_purpose_or_missed(capsys, folder, tmp_path, ended_job):  # noqa: F811
     (tmp_path / "secret.log").write_text("not ours\n", encoding="utf-8")
     os.symlink(tmp_path / "secret.log", folder / "files" / "one.log")
@@ -40,7 +38,6 @@ def test_what_is_not_brought_is_left_on_purpose_or_missed(capsys, folder, tmp_pa
     assert brought(folder) == ["files/out/a.png", "files/trial.log", "output.log"] and (folder / "home" / "output.log").read_text(encoding="utf-8") == output
 
 
-@waiting
 def test_a_folder_that_cannot_be_looked_into_is_missed_only_where_something_was_asked_for(capsys, folder, ended_job):  # noqa: F811
     (folder / "files" / "out").chmod(0)
     try:
@@ -49,14 +46,32 @@ def test_a_folder_that_cannot_be_looked_into_is_missed_only_where_something_was_
         (folder / "files" / "out").chmod(0o755)
 
 
-@waiting
 def test_an_output_that_card_does_not_give_is_missed(capsys, folder, ended_job):  # noqa: F811
     program = Path(ended_job[0])
     program.write_text(program.read_text(encoding="utf-8").replace('echo "of $2" >&2 ;;', "echo no room >&2; exit 120 ;;"), encoding="utf-8")
     assert gather(capsys, folder, ended_job, "*.log")["missed"] == ["output.log (card did not give all of it: exit 120)"]
 
 
-@waiting
+def test_a_file_that_may_not_have_a_second_name_is_copied(capsys, folder, monkeypatch, ended_job):  # noqa: F811
+    """Linux refuses one of another account's file that we may not write (fs.protected_hardlinks)."""
+    def refused(*_args, **_more):
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(there().os, "link", refused)
+    seen = gather(capsys, folder, ended_job, "out")
+    assert (seen["files"], seen["missed"]) == (2, []) and (folder / "home" / "files" / "out" / "deep" / "b.png").read_text(encoding="utf-8") == "bb\n"
+
+
+def test_a_file_that_cannot_be_read_is_missed_and_the_rest_comes(capsys, folder, ended_job):  # noqa: F811
+    (folder / "files" / "out" / "a.png").chmod(0)
+    seen = gather(capsys, folder, ended_job, "out")
+    assert (seen["files"], seen["missed"]) == (1, ["out/a.png (Permission denied)"]) and brought(folder) == ["files/out/deep/b.png", "output.log"]
+
+
+def test_an_end_that_was_not_noted_is_not_known(capsys, folder):  # noqa: F811
+    """What ran the command without the card was killed, say, or the server restarted."""
+    assert gather(capsys, folder, None, number=None) == {"how": "not known", "exit": None} and not (folder / "home").exists()
+
+
 @pytest.mark.parametrize("status, stops, number, why", [
     ({"running": JOB}, 0, 7, None), ({"waiting": [JOB]}, 0, None, None), ({"running": JOB}, 125, 7, None), ({"running": JOB}, 120, 7, GOES_ON), ({}, 0, 7, None), ({"ended": [{**JOB, "how": "ended", "exit": 0, "ended": 1001}]}, 0, None, None),
     ({}, 0, None, "card there has no job of it, and may be about to queue one"), ({"running": {**JOB, "command": ["./t", "of another"]}}, 0, 7, None)])
@@ -66,7 +81,6 @@ def test_a_stop_is_done_or_says_why_not(capsys, folder, tmp_path, status, stops,
     assert (tmp_path / "stopped").exists() is (status.get("running") == JOB or "waiting" in status)
 
 
-@waiting
 def test_a_card_that_does_not_answer_is_no_stop(capsys, folder):  # noqa: F811
     assert ask(capsys, "stop", card=["false"], folder=str(folder), number=7, **OURS) == {"why": "card there does not say"}
 
@@ -79,7 +93,7 @@ def runs(folder, tmp_path, script, limit=60, **more):  # noqa: F811
     assert text.count("PATIENCE = 10 ") == 1
     (tmp_path / "there.py").write_text(text.replace("PATIENCE = 10 ", "PATIENCE = 1 "), encoding="utf-8")
     (folder / "begun").write_text("", encoding="utf-8")
-    words = {"do": "run", "marks": [], "folder": str(folder), "command": ["sh", "-c", script], "limit": limit}
+    words = {"do": "run", "folder": str(folder), "command": ["sh", "-c", script], "limit": limit}
     return subprocess.Popen([sys.executable, "-I", str(tmp_path / "there.py"), json.dumps(words)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, **more)
 
 
@@ -87,7 +101,6 @@ def end(folder):  # noqa: F811
     return json.loads((folder / "end.json").read_text(encoding="utf-8"))
 
 
-@waiting
 @pytest.mark.parametrize("script", ["echo begun; exec sleep 42", "echo begun; trap '' TERM; while :; do sleep 0.1; done", "echo begun; sleep 42 & wait"])
 def test_when_its_input_ends_the_command_and_all_that_it_started_end(folder, tmp_path, script):  # noqa: F811
     keeper = runs(folder, tmp_path, script)
@@ -98,7 +111,6 @@ def test_when_its_input_ends_the_command_and_all_that_it_started_end(folder, tmp
     assert end(folder)["how"] == "stopped by hand" and end(folder)["missed"] is None and (folder / "output.log").read_text(encoding="utf-8") == "begun\n"
 
 
-@waiting
 def test_when_nobody_hears_it_any_more_the_command_ends(folder, tmp_path):  # noqa: F811
     """Its output has nowhere to go, as where sudo keeps the input open."""
     keeper = runs(folder, tmp_path, "while echo said; do sleep 0.05; done; exec sleep 43")
@@ -121,7 +133,6 @@ def test_its_limit_ends_it_though_nobody_reads_what_it_says(folder, tmp_path):  
     keeper.wait(20)
 
 
-@waiting
 def test_an_end_by_itself_is_noted_with_its_exit(folder, tmp_path):  # noqa: F811
     keeper = runs(folder, tmp_path, "echo said; exit 3")
     assert keeper.stdout.read() == b"said\n" and keeper.wait(20) == 0

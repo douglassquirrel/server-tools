@@ -1113,23 +1113,26 @@ card-try --server gex --run-as miao --who film --name "release trial" --limit 10
 3. COMMAND runs in it as **one stoppable job of card's**, with `--who`, `--name`, `--limit`, `--expect` and `--uses` as `card run` takes them; card's own lines say its number and what it waits for; its command there reads `sh FOLDER/begin COMMAND`, which tells it from any other try's. A stoppable job that gives way to a reservation is put back and begins again, in the same folder. The output comes as it is
    said, and a lost connection is waited out, as with `server-card run`.
 4. **Then what it saw comes home,** also when it failed, was stopped or met its limit: to a new folder `COMMIT-TIME` in `--out`, with `output.log` (the whole output, with card's lines) and, under `files/`, every file that a `--keep` asks for. `*` stands for anything, a `/` too; a folder's name for all below it. No link is
-   followed: one that fits is named and not brought, as is a pipe or a socket. Where much is to come (100 MB or more) it says so first, and what does not fit on this Mac stays there (226).
-5. Only then is the folder there taken away. **What could not be brought home keeps it there** (exit 226): a file that cannot be read, a folder that cannot be looked into, an output that card does not give whole, and the last line says where it is and what to do, by its cause: what does not fit goes to a disk with room, what cannot be read is made readable first, and where something still writes, a line shows what has the folder open.
+   followed: one that fits is named and not brought, as is a pipe or a socket. At most 100 MB come home in all; of more, nothing does (226).
+5. Only then is the folder there taken away.
 6. It ends with COMMAND's own exit code, and the last line says so.
+
+**One rule for all that goes wrong.** After the command each step is made once: how it ended is asked, what it left is copied, the folder is taken away. Whatever fails (a file that cannot be read, a connection that is lost, an output that card does not give), nothing more is done and the folder there stays. The last line is always the same: where
+it is, and three commands to type: the one that shows whether a job of it still runs, `server-copy get`, and `server-copy rm`. The exit is 226 where COMMAND's end is known, 227 where it is not.
 
 **For invented material only:** all that is kept comes to this Mac.
 
-**Never beside a private drive.** While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, nothing is sent (223). That is asked again in each step itself, in the same command on the server, as the connection may have been away for long: if a drive was opened meanwhile, no job is queued, none of card's output is
-read, nothing comes home and nothing is taken away; the last line says what to do once the drive is closed and the server restarted (227, or 226 where the command's end was known already).
+**Never beside a private drive.** While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, nothing is sent (223). Each step asks that again itself, in the same command on the server, as the connection may have been away for long: if a drive was opened meanwhile, no job is queued, none of card's output is
+read, nothing comes home and nothing is taken away (227, or 226 where COMMAND's end was known already).
 
 **It refuses (223, nothing sent) also** where the folder of an earlier try of the same commit is still there; where the login is root and no `--run-as` is given; and **while another project is at the card:** a job of theirs runs or waits, the card is reserved for them, a `card hold` of theirs stands, or a
 job of theirs ended less than 15 minutes ago (it may be one of a chain). It says whose; `--join` queues the job all the same.
 
-**`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running in its own group ends with it, and what it started apart from itself (`setsid`, `tmux`, a container) goes on: where that still holds the output, it is said, and the folder stays (226). Where what runs COMMAND there was itself killed, or the server restarted, its end is not known (227): it says what of it still runs, and the line that ends it ends nothing but that. `--uses`,
+**`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running in its own group ends with it, and what it started apart from itself (`setsid`, `tmux`, a container) goes on: where that still holds the output, it is said, and the folder stays (226). **COMMAND lives no longer than the connection:** where that is lost, it is ended there as soon as the server notices, and its limit holds in any case (227). `--uses`,
 `--expect` and `--join` do not go with it.
 
-**Ctrl-C** (a kill or a closed window too) ends the command there, or takes its job off the queue, brings home what there is and takes the folder away: exit 229. Where the server does not answer just then, or card refuses, the stop is asked for again until the command has ended. A window that is closed after a Ctrl-C, or while things come home, breaks nothing off: the step of that moment is made once more, and all is cleared up. **A second Ctrl-C** breaks off at once: the last line says what
-stays there and gives the lines to type, the one that ends the command first (227; or 226 if it had ended). A folder in which a try still runs is never offered for removal. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
+**Ctrl-C** (or a kill) while COMMAND runs ends it there, or takes its job off the queue; what there is comes home and the folder is taken away: exit 229. The stop is asked for once: where the server does not answer just then, or card refuses, the job goes on and the folder stays (227). A second Ctrl-C, or one after COMMAND's end, breaks off at once. **A closed
+window** ends COMMAND, or takes its job off the queue, and no more: the folder stays, and the next try of that commit names it. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
 
 It needs `python3` (3.9 or later) and `tar` there, and with `--run-as` a sudo rule that lets the login run any command as USER. It starts no service from the folder: card starts what its own settings name.
 
@@ -1141,10 +1144,10 @@ It needs `python3` (3.9 or later) and `tar` there, and with `--run-as` a sudo ru
 | 221 | the server is not in the settings file or not in known_hosts, or its key cannot be read |
 | 222 | the server cannot be reached; nothing was sent |
 | 223 | not now (above), or what stands against it cannot be told; nothing was sent |
-| 224 | the files could not be sent or unpacked; what had arrived is taken away, unless said otherwise |
+| 224 | the files could not be sent or unpacked |
 | 225 | COMMAND has no exit of its own: card did not take the job, a service of `--uses` did not start, or COMMAND was stopped, met its limit or could not start. What there was is home |
 | 226 | something could not be brought home, or the folder there not taken away: the last line says where it is |
-| 227 | how COMMAND ended is not known, and it may go on: the server stayed away for half an hour, say. Its folder stays; the last line says how to go on |
+| 227 | how COMMAND ended is not known, and it may go on: the server stayed away for half an hour, say. Its folder stays; the last line says where |
 | 228 | COMMAND's own exit is one of 220 to 229: the last line says which |
 | 229 | stopped by hand |
 
@@ -2595,6 +2598,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 26 December 2026, 18:49Z: **safety: `server-setup accept --burn-in card` (and `all`) always wants `--card-load-as ACCOUNT` beside `--card-load`,** root by its name too; without it exit 2, nothing started. (The note of 18:35Z below still let root run the load unnamed.) `--dry-run` says as whom, root too.
 - 26 December 2026, 18:36Z: **safety: `server-boot status`, asked by root, says of a program that runs as root whether another account could change what it runs** (`NOT SAFE: ...`), also of one added long ago. Its exit code is as before.
 - 26 December 2026, 18:35Z: **safety: `server-setup accept --burn-in card` (and `all`) no longer runs an account's program as root.** Name whom the load runs as: `--card-load-as ACCOUNT`. Without it root runs it only where nobody but root could change what the command names; else 237, nothing started. The load runs in `/`: name files by their whole path. docs/server-setup.md, "accept --burn-in".
+- 26 December 2026, 22:50Z: **`card-try` does less, before anybody has used it:** after the command each step is made once; whatever fails, the scratch folder stays, and one line, always the same, says where and how to take it away. At most 100 MB come home. A closed window ends the command and leaves the folder. With `--no-card` the command lives no longer than the connection.
 - 26 December 2026, 18:13Z: **new: `card-try`** (model-manager-tools' Request 78): a commit tried on a server's card in one command, with nothing installed; its output and what `--keep` asks for come home before the scratch folder goes. "card-try" above says how. And **`server-card run` stopped with Ctrl-C** while the connection holds now says that the job goes on and how to collect or stop it (exit 130); before, it ended with a traceback.
 - 26 December 2026, 17:53Z: **`cleanroom close` and `backup`, where a drive takes over a minute to be written out, say how much still waits in memory,** and again every 5 minutes: a number that goes down says to wait. **`server-card install` stops (144) where the server's card cannot be started (exit 127) though one has worked there** (its folder holds a `state.json`), or where that cannot be told: a hold may stand. Before, it said "there is no card there yet" and went on. `--although-held NAME` is the way past, as for every other doubt.
 - 26 December 2026, 17:36Z: **safety: `cleanroom backup --adopt` refuses a drive that was opened as a main drive of its own** (its `cleanroom/code` names it): it could be written over after the two codes were typed. And `close --when-done` says a program once, not again for each file it opens.

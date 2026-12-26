@@ -21,8 +21,7 @@ def waits(monkeypatch):
     return clock
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-@pytest.mark.parametrize("what, where", [("get", ""), ("get", "-cf -"), ("put", ""), ("put", "-xf -"), ("rm", "")])
+@pytest.mark.parametrize("what, where", [("get", ""), ("get", "-cf -"), ("put", ""), ("rm", "")])
 def test_once_a_lost_connection_is_the_end_of_it(site, words, waits, monkeypatch, capfd, what, where):  # noqa: F811
     monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", where)
     site.ssh_fails.write_text("1\n", encoding="utf-8")

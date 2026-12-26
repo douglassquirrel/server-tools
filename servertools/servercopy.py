@@ -507,9 +507,9 @@ def remove_there(args, settings, name, server, paths):
     copyremove.remove(settings, server, args.who, paths, args.dry_run)
 
 
-def main(argv, clock=time.monotonic, first=None):
+def main(argv, clock=time.monotonic, first=None, once=False):
     """Run server-copy with these arguments; returns the exit code. first: words that are run on the server before each thing done there, in the same command (servers.ssh_argv; not for home, whose rsync has an ssh of its own); where they do not go
-    on to it, nothing more is done, and the code is servers.NOT_FIRST."""
+    on to it, nothing more is done, and the code is servers.NOT_FIRST. once: a lost connection is the end of it, and nothing is tried again."""
     try:
         args = build_parser().parse_intermixed_args(argv)
     except SystemExit as stop:
@@ -517,7 +517,7 @@ def main(argv, clock=time.monotonic, first=None):
     try:
         check_arguments(args)
         settings, name, server = server_for(args)
-        server["first"] = first
+        server["first"], server["once"] = first, once
         if args.direction == "ls":
             do_ls(args, settings, name, server)
             return 0

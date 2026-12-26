@@ -45,4 +45,4 @@ def test_what_ended_longer_ago_is_not_in_the_way():
     ({"user": 0}, "the login on gex is root, and what is tried is an account's: give --run-as ACCOUNT")])
 def test_what_a_look_finds_that_is_no_matter_of_the_card(look, words):
     from servertools import cardtry
-    assert cardtry.why_not({"user": 501, "folder": False, "project": True, **look}, "gex", "/work/film/card-try-1", None, "LINE") == words
+    assert cardtry.why_not({"user": 501, "folder": False, "project": True, **look}, "gex", "/work/film/card-try-1", None) == words

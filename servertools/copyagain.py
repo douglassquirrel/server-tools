@@ -48,7 +48,7 @@ def answering(settings, server, link):
 
 
 def again(copy, settings, server):
-    """Call copy() until it is done, at most TRIES times, each after a lost connection (Refused, code LOST) is back; its answer, or the last Refused."""
+    """Call copy() until it is done, at most TRIES times, each after a lost connection (Refused, code LOST) is back; its answer, or the last Refused. Where the server has `once`, the first try is the only one."""
     name = server["name"]
     clock = Clock
     link = reconnect.Link(PROG, name, clock, say)
@@ -56,7 +56,7 @@ def again(copy, settings, server):
         try:
             return copy()
         except Refused as e:
-            if e.code != LOST or i == TRIES:
+            if e.code != LOST or i == TRIES or server.get("once"):
                 raise
             if not answering(settings, server, link):
                 raise
@@ -82,14 +82,14 @@ def answers_by(end, settings, server):
 
 
 def at_start(ask, settings, server):
-    """Call ask(); while it is Refused with code LOST, try again for START_LIMIT seconds in all; its answer, or the last Refused."""
+    """Call ask(); while it is Refused with code LOST, try again for START_LIMIT seconds in all; its answer, or the last Refused. Where the server has `once`, the first is the only one."""
     clock = Clock
     begun = clock.now()
     while True:
         try:
             return ask()
         except Refused as e:
-            if e.code != LOST:
+            if e.code != LOST or server.get("once"):
                 raise
             name = server["name"]
             say(f"{PROG}: {name} does not answer: trying again for up to {format_duration(START_LIMIT)}.")

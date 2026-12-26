@@ -11,8 +11,6 @@ from test_card_try import heard_until, lose, quick, started, trying  # noqa: F40
 from test_card_try_drive import after, mark  # noqa: F401
 from test_card_try_stops import LONG, begun, in_a_window, left, shown_until, typed
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def the_line(trying, **more):  # noqa: F811
     """The one line on what stays, and the way on."""
@@ -36,7 +34,6 @@ CAUSES = [("echo x > a.log; chmod 0 a.log; exit 3", "it could not all be brought
           ("head -c 5000 /dev/zero > a.log; exit 3", "what it left is 5.1 KB, and at most 4.0 KB come home")]
 
 
-@waiting
 @pytest.mark.parametrize("script, why", CAUSES)
 def test_whatever_keeps_the_folder_the_line_is_the_same(trying, monkeypatch, capfd, script, why):  # noqa: F811
     from servertools import cardtry
@@ -48,7 +45,6 @@ def test_whatever_keeps_the_folder_the_line_is_the_same(trying, monkeypatch, cap
     assert said == f"card-try: the command ended with exit 3, but {why.format(home=trying.folder.parent / 'HOME')}. {the_line(trying)}"
 
 
-@waiting
 def test_a_folder_that_is_there_already_has_the_same_line(trying, capfd):  # noqa: F811
     trying.folder.mkdir()
     assert trying.shell("true") == 223
@@ -56,7 +52,6 @@ def test_a_folder_that_is_there_already_has_the_same_line(trying, capfd):  # noq
     assert list(trying.folder.iterdir()) == []
 
 
-@waiting
 def test_the_line_does_what_it_says_from_any_folder(trying, capfd, tmp_path):  # noqa: F811
     assert trying.shell("echo x > a.log; echo y > b.log; chmod 0 b.log; exit 3", "--keep", "*.log") == 226
     (trying.folder / "files" / "b.log").chmod(0o600)
@@ -67,7 +62,6 @@ def test_the_line_does_what_it_says_from_any_folder(trying, capfd, tmp_path):  #
 
 # Each step once
 
-@waiting
 def test_a_copy_home_that_was_cut_off_is_not_made_again(trying, quick, monkeypatch, capfd):  # noqa: F811
     lose(trying, monkeypatch, "tar -C", 1)
     assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log", clock=quick) == 226
@@ -75,7 +69,6 @@ def test_a_copy_home_that_was_cut_off_is_not_made_again(trying, quick, monkeypat
     assert len(calls(trying, "-cf -")) == 1 and quick.time == 0 and (trying.folder / "files" / "a.log").exists()
 
 
-@waiting
 def test_a_removal_that_does_not_arrive_is_not_made_again(trying, quick, monkeypatch, capfd):  # noqa: F811
     after(monkeypatch, "bring_home", lambda: trying.site.ssh_fails.write_text("1\n", encoding="utf-8"))
     assert trying.shell("exit 3", clock=quick) == 226
@@ -83,7 +76,6 @@ def test_a_removal_that_does_not_arrive_is_not_made_again(trying, quick, monkeyp
     assert quick.time == 0 and trying.folder.exists() and trying.brought() == ["output.log"]
 
 
-@waiting
 def test_a_folder_that_is_not_seen_there_is_not_told_as_taken_away(trying, monkeypatch, capfd):  # noqa: F811
     """A disk that is not mounted, say: it would be there again later (gardener, 26 December 2026, 21:49Z, mend 2)."""
     after(monkeypatch, "bring_home", lambda: trying.folder.rename(trying.folder.parent / "elsewhere"))
@@ -91,15 +83,13 @@ def test_a_folder_that_is_not_seen_there_is_not_told_as_taken_away(trying, monke
     assert last(capfd) == f"card-try: the command ended with exit 3, but the folder could not be taken away (above). {the_line(trying)}"
 
 
-@waiting
 def test_a_part_that_came_is_told_as_one(trying, monkeypatch, capfd):  # noqa: F811
-    monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "700")
+    monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9000")
     lose(trying, monkeypatch, "tar -C", 1)
-    assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log") == 226
+    assert trying.shell("head -c 500000 /dev/urandom > a.log; exit 3", "--keep", "*.log") == 226
     assert last(capfd) == f"card-try: the command ended with exit 3, but what it left could not be brought home (above); {trying.home()} holds a part of it only. {the_line(trying)}"
 
 
-@waiting
 @pytest.mark.parametrize("how", [["false"], ["true"]])
 def test_a_card_that_does_not_say_how_it_ended_is_asked_once(trying, monkeypatch, capfd, how):  # noqa: F811
     from servertools import cardtry
@@ -114,7 +104,6 @@ def test_a_card_that_does_not_say_how_it_ended_is_asked_once(trying, monkeypatch
     assert len(calls(trying, '"do": "gather"')) == 1
 
 
-@waiting
 def test_a_server_that_stays_away_is_not_asked_any_more(trying, quick, monkeypatch, capfd):  # noqa: F811
     monkeypatch.setenv("AFTER_TEST_SSH_CUT_BYTES", "9999")
     lose(trying, monkeypatch, "", 0)
@@ -124,7 +113,6 @@ def test_a_server_that_stays_away_is_not_asked_any_more(trying, quick, monkeypat
     assert calls(trying, '"do": "gather"') == []
 
 
-@waiting
 def test_a_connection_lost_before_the_number_was_heard_is_no_job_that_card_did_not_take(trying, monkeypatch, capfd):  # noqa: F811
     """Card may be about to queue it: so the folder is not taken from under it."""
     lose(trying, monkeypatch, "run --who", 1)
@@ -132,7 +120,6 @@ def test_a_connection_lost_before_the_number_was_heard_is_no_job_that_card_did_n
     assert last(capfd) == f"card-try: how the command ended is not known, and it may go on: the connection to gex was lost. {the_line(trying)}" and trying.folder.exists()
 
 
-@waiting
 def test_a_sending_cut_off_is_said_with_the_line(trying, monkeypatch, capfd):  # noqa: F811
     lose(trying, monkeypatch, "mkdir", 1)
     assert trying.shell("true") == 224
@@ -141,7 +128,6 @@ def test_a_sending_cut_off_is_said_with_the_line(trying, monkeypatch, capfd):  #
 
 # Ctrl-C, a kill, a closed window
 
-@waiting
 @pytest.mark.parametrize("where, code, why", [
     ("send", 229, "stopped by hand while the files were sent"), ("bring_home", 226, "the command ended with exit 3, but stopped by hand before all was done"), ("take_away", 226, "the command ended with exit 3, but stopped by hand before all was done"),
     ("there", 227, "how the command ended is not known, and it may go on: stopped by hand")])
@@ -162,7 +148,6 @@ def test_after_the_command_ctrl_c_breaks_off_with_the_line(trying, monkeypatch, 
     assert last(capfd) == f"card-try: {why}. {the_line(trying)}"
 
 
-@waiting
 def test_a_stop_that_does_not_arrive_is_asked_for_once_and_said(trying, monkeypatch):  # noqa: F811
     lose(trying, monkeypatch, '"do": "stop"', 0)
     child = begun(trying)
@@ -176,7 +161,6 @@ def test_a_stop_that_does_not_arrive_is_asked_for_once_and_said(trying, monkeypa
     subprocess.run(trying.line("server-card", "stop", "100", "--who", "film"), shell=True, check=True, capture_output=True)
 
 
-@waiting
 def test_stopped_before_the_number_was_heard_the_folder_stays(trying, monkeypatch, capfd):  # noqa: F811
     """Card may be about to queue the job."""
     from servertools import servercardlink
@@ -188,7 +172,6 @@ def test_stopped_before_the_number_was_heard_the_folder_stays(trying, monkeypatc
     assert last(capfd) == f"card-try: how the command ended is not known, and it may go on: card there has no job of it, and may be about to queue one. {the_line(trying)}"
 
 
-@waiting
 @pytest.mark.parametrize("waits", [False, True])
 def test_a_closed_window_ends_the_command_or_takes_its_job_off_the_queue_and_no_more(trying, waits):  # noqa: F811
     if waits:
@@ -202,7 +185,6 @@ def test_a_closed_window_ends_the_command_or_takes_its_job_off_the_queue_and_no_
     assert list(trying.out.iterdir()) == []
 
 
-@waiting
 def test_a_window_closed_after_ctrl_c_leaves_the_stop_to_its_work(trying, monkeypatch, tmp_path):  # noqa: F811
     """The kernel's hangup reaches every program of the window: not the ssh that asks for the stop."""
     process, window = in_a_window(trying, "HEAD", "--", "sh", "-c", "trap 'sleep 2; exit 0' TERM; echo begun; while :; do sleep 0.1; done")
@@ -221,7 +203,6 @@ def test_a_window_closed_after_ctrl_c_leaves_the_stop_to_its_work(trying, monkey
 
 # Without the card: the command lives no longer than the connection
 
-@waiting
 def test_without_the_card_a_connection_that_is_gone_ends_the_command_there(trying, tmp_path):  # noqa: F811
     child = started(trying, "--no-card", "HEAD", "--", "sh", "-c", f"echo $$ > '{tmp_path}/number'; exec sleep 41")
     heard_until(child, "runs on gex without the card")
@@ -243,7 +224,6 @@ def test_without_the_card_a_connection_that_is_gone_ends_the_command_there(tryin
     assert trying.folder.exists()
 
 
-@waiting
 def test_without_the_card_a_lost_connection_is_not_waited_for(trying, quick, monkeypatch, capfd):  # noqa: F811
     lose(trying, monkeypatch, '"do": "run"', 1)
     assert trying.shell("exit 3", "--no-card", clock=quick) == 227
@@ -251,7 +231,6 @@ def test_without_the_card_a_lost_connection_is_not_waited_for(trying, quick, mon
     assert quick.time == 0 and calls(trying, '"do": "gather"') == []
 
 
-@waiting
 def test_what_was_started_apart_and_still_writes_keeps_the_folder(trying, monkeypatch, capfd):  # noqa: F811
     from servertools import cardtry, cardtrythere
     text = cardtry.THERE.replace("PATIENCE = 10 ", "PATIENCE = 1 ")
@@ -266,7 +245,6 @@ def test_what_was_started_apart_and_still_writes_keeps_the_folder(trying, monkey
 BESIDE = "nothing is done beside a private drive (above)"
 
 
-@waiting
 @pytest.mark.parametrize("step, code, why", [
     ("look", 223, None), ("send", 227, f"how the command ended is not known, and it may go on: {BESIDE}"), ("run", 227, f"how the command ended is not known, and it may go on: {BESIDE}"),
     ("bring_home", 226, "the command ended with exit 3, but the folder could not be taken away (above)")])
@@ -280,8 +258,8 @@ def test_a_drive_opened_after_a_step_stops_all_that_would_follow(trying, mark, m
     assert trying.folder.exists() is (step != "look") and (tmp_path / "ran").exists() is (step in ("run", "bring_home")) and (step == "bring_home" or not trying.out.exists() or list(trying.out.iterdir()) == [])
 
 
-@waiting
 @pytest.mark.parametrize("words", [(), ("--no-card",)])
 def test_every_call_to_the_server_asks_for_the_drive_itself(trying, words):  # noqa: F811
     assert trying.shell("exit 3", *words) == 3
-    assert trying.site.ssh_calls() and all(f"{trying.miao}/backup" in call[-1] for call in trying.site.ssh_calls())
+    asked = [call[-1] for call in trying.site.ssh_calls()]          # look, send, the command, its end, server-copy's
+    assert len(asked) >= 7 and all("nothing is done beside it" in words and "marks/backup" in words for words in asked)
