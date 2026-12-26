@@ -8,6 +8,8 @@ import pytest
 from test_cleanroom_checks import DRIVE, box, cleanroom, everything  # noqa: F401
 from test_cleanroom_open import PAGE, Terminal, active, after_the_look, calls
 
+from servertools import typed
+
 MAIN, COPY = "mnt/cleanroom-backup/main", "mnt/cleanroom-backup/copy"
 MARK = f"{COPY}/.cleanroom-pair"
 SOURCE, TARGET = f"/{MAIN}/", f"/{COPY}/"
@@ -271,7 +273,7 @@ def test_a_private_drive_that_is_open_is_closed_first(pair, capfd):
     pair.write("proc/mounts", pair.read("proc/mounts") + "/dev/mapper/c09 /mnt/client/c09 ext4 rw,nosuid,nodev 0 0\n")
     capfd.readouterr()
     assert cleanroom("backup", "c07", "c08") == 3
-    assert capfd.readouterr().err == "cleanroom: c09 is open at /mnt/client/c09: close it first: sudo cleanroom close; nothing was changed\n"
+    assert capfd.readouterr().err == f"cleanroom: c09 is open at /mnt/client/c09: close it first: {typed.line('cleanroom', 'close')}; nothing was changed\n"
 
 
 def test_stopping_it_by_hand_at_the_question_puts_all_back(pair, capfd, monkeypatch):

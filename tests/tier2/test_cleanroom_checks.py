@@ -9,7 +9,7 @@ import pytest
 from conftest import STUBS
 from test_server_read_only import LAYER, REAL, Machine
 
-from servertools import serverreadonly, serversetup
+from servertools import serverreadonly, serversetup, typed
 
 IN_MEMORY = "tmpfs /tmp tmpfs rw,nosuid,nodev 0 0\ntmpfs /var/tmp tmpfs rw,nosuid,nodev 0 0\n"
 RADIOS_OFF = "".join(f"install {name} /bin/false\n" for name in ("bluetooth", "btusb", "cfg80211"))
@@ -216,7 +216,7 @@ def test_the_same_drive_may_be_opened_again(box, capfd):
 @pytest.mark.parametrize("code, place", [("c08", "/mnt/client/c08"), ("i01", "/mnt/identity"), ("c07", "/mnt/client/c07")])
 def test_a_drive_that_is_open_now_is_refused(box, capfd, code, place):
     box.write("proc/mounts", box.read("proc/mounts") + f"/dev/mapper/{code} {place} ext4 rw,nosuid,nodev 0 0\n")
-    refused(capfd, f"{code} is open at {place}: close it first: sudo cleanroom close", "open", "c07", "--dry-run")
+    refused(capfd, f"{code} is open at {place}: close it first: {typed.line('cleanroom', 'close')}", "open", "c07", "--dry-run")
 
 
 # The programs
@@ -387,4 +387,4 @@ def test_status_names_every_drive_that_is_open(box, capfd):
 @pytest.mark.parametrize("args", [("open", "c07"), ("backup", "c07", "c09")])
 def test_open_and_backup_want_it_locked_first(box, capfd, args):
     box.write("dev/mapper/c08", "")
-    refused(capfd, f"{UNLOCKED}: close it first: sudo cleanroom close", *args, "--dry-run")
+    refused(capfd, f"{UNLOCKED}: close it first: {typed.line('cleanroom', 'close')}", *args, "--dry-run")

@@ -15,6 +15,7 @@ from time import monotonic
 from servertools import cardowner, serverreadonly
 from servertools.cardbase import CardError
 from servertools.serverreadonly import Failed
+from servertools.typed import RELEASE
 
 ANSWERS_WITHIN = 90                # seconds for a question, whatever is said meanwhile: more than card itself waits for a SHUTDOWN that is due
 SERVICES_WITHIN = 300              # seconds from one service to the next: a HEALTH and a STOP have their own limits, which are less
@@ -25,7 +26,6 @@ SAID_AT_MOST = 1 << 22             # bytes of answer
 WORDS_AT_MOST = 1000               # characters of a fault that are told
 YEAR_10000 = 253402300800          # seconds: no clock of ours shows a moment from then on
 SETPRIV = "/usr/bin/setpriv"       # by its whole path: root looks for it in no PATH
-RELEASE = Path(__file__).resolve().parents[1]
 START = "import sys; sys.path.insert(0, sys.argv.pop(1)); from servertools import cardasked; cardasked.main(sys.argv[1:])"
 
 

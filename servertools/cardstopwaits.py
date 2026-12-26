@@ -1,6 +1,7 @@
 """What a planned server stop waits for besides the jobs, in words: the holds that stand, the reservations, and the closing of a private drive. One that ends after the plan's own time is named as such: the stop will not come, and the rented server would run on."""
 import time
 
+from servertools import typed
 from servertools.cardbase import clock_time, day_time, format_name_list
 
 
@@ -9,7 +10,7 @@ def waits_for(until, holds, reservation=None, queue=(), closing=False):
     stands = [(f"hold {hold['id']}", f"{hold['who']}, until ", hold["who"], hold["until"]) for hold in holds]
     stands += [(f"{one['who']}'s reservation", "until ", one["who"], one.get("until")) for one in ([reservation] if reservation else [])]
     stands += [(f"{one['who']}'s reservation", "", one["who"], None) for one in queue]          # its time has not begun
-    stands += [("cleanroom's closing of a private drive (if none is at work: sudo cleanroom close)", "", None, None)] if closing else []
+    stands += [(f"cleanroom's closing of a private drive (if none is at work: {typed.line('cleanroom', 'close')})", "", None, None)] if closing else []
     if not stands:
         return ""
     named = [name if end is None else f"{name} ({before}{_moment(end, until)})" for name, before, _who, end in stands]

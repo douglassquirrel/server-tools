@@ -11,7 +11,7 @@ import pytest
 from conftest import CARD, START, STUBS, card_main, end, other_job, read_state, write_state
 
 from servertools import card as card_module
-from servertools import cardstate, cardstopafter
+from servertools import cardstate, cardstopafter, typed
 
 REAL_HELPER = cardstopafter.start_helper             # before the stand-in that every test has
 
@@ -429,7 +429,7 @@ def test_a_mark_that_cannot_be_looked_at_counts_as_there(clock, folder, shutdown
 def test_status_and_stop_after_name_the_closing_that_the_stop_waits_for(clock, folder, shutdown, stand_in_process, looker, closing, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     plan_after(clock, folder, 5)
-    waits = " It waits for the end of cleanroom's closing of a private drive (if none is at work: sudo cleanroom close) too."
+    waits = f" It waits for the end of cleanroom's closing of a private drive (if none is at work: {typed.line('cleanroom', 'close')}) too."
     assert f"\ncard:{waits}\n" in capsys.readouterr().out
     card(clock, folder, "status")
     assert f"Server stop: after job 5 ends and the card is empty, until 20:00Z (local-llm-trial).{waits}" in capsys.readouterr().out.splitlines()

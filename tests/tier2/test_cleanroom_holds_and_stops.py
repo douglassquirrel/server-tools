@@ -35,7 +35,7 @@ from test_cleanroom_open import (  # noqa: F401
     ready,
 )
 
-from servertools import cardstate
+from servertools import cardstate, typed
 
 HOUR = 3600
 AT = 1_900_000_000                # 2030-03-17T17:46:40Z
@@ -80,7 +80,7 @@ def test_a_hold_whose_time_is_over_is_not_noted(box, capfd):  # noqa: F811
     assert not any("beside the card's queue" in line for line in look(capfd)[1])
 
 
-PLANNED = "a planned stop of the machine: after job 7 (lab): it would come in the midst of this: card cancel-stop calls it off (expected none)"
+PLANNED = f"a planned stop of the machine: after job 7 (lab): it would come in the midst of this: {typed.card('/data/work/card-queue', 'cancel-stop')} calls it off (expected none)"
 
 
 @pytest.mark.parametrize("more", [{}, {"shutdown_at": time.time()}, {"asking": {"at": time.time(), "pid": os.getpid()}}, {"failed": {"at": 1, "why": "SHUTDOWN exit 1"}}])
@@ -200,7 +200,7 @@ def test_the_mark_is_where_card_looks_for_it():
 
 def stands(number, why):
     return (f"the machine's stop that is planned after job {number} (lab) could not be called off, as card's notes cannot be written ({why}): it is held back until the closing is over. "
-            "If the drive stays open, it may come at any moment from then on: make room, and type card cancel-stop. If the server was asked to stop already, call that off now, in another window: sudo shutdown -c")
+            f"If the drive stays open, it may come at any moment from then on: make room, and type {typed.card('/data/work/card-queue', 'cancel-stop')}. If the server was asked to stop already, call that off now, in another window: sudo shutdown -c")
 
 
 @pytest.mark.parametrize("way", ["", "--when-done"])

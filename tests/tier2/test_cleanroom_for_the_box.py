@@ -24,7 +24,7 @@ from test_cleanroom_open import PLACE, calls, opened, ready  # noqa: F401
 from test_cleanroom_second_reading import EARLIER, NOT_ALL, ODD, fault
 from test_cleanroom_stops import stop, unlocked
 
-from servertools import cleanroombackup, cleanroomclose, cleanroomlock
+from servertools import cleanroombackup, cleanroomclose, cleanroomlock, typed
 
 QUEUE = "/data/work/card-queue"
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
@@ -227,7 +227,7 @@ def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, mo
         lines, err = close(capfd, *way, left=3)
     assert not freed and lines.count(KEEPS) == 1
     assert err == (f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: {AGAIN}. Whether a stop of the machine is planned is not known, and it may come at any moment, with the drive open: "
-                   f"card --dir {QUEUE} status says it\n")
+                   f"{typed.card(QUEUE, 'status')} says it\n")
 
 
 def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(private, capfd, monkeypatch):  # noqa: F811

@@ -10,6 +10,7 @@ from servertools import (
     cleanroomsteps,
     cleanroomstopwords,
     leakcheck,
+    typed,
 )
 from servertools.cardbase import format_name_list
 from servertools.cardstate import CLOSING, label
@@ -257,7 +258,7 @@ class _Closing:
         if planned:
             number, who = planned
             self.say(f"the machine's stop that is planned after job {number} ({who}) could not be called off, as card's notes cannot be written ({error}): it is held back until the closing is over. "
-                     "If the drive stays open, it may come at any moment from then on: make room, and type card cancel-stop. If the server was asked to stop already, call that off now, in another window: sudo shutdown -c")
+                     f"If the drive stays open, it may come at any moment from then on: make room, and type {typed.card(self.card, 'cancel-stop')}. If the server was asked to stop already, call that off now, in another window: sudo shutdown -c")
 
     def stop_services(self):
         if self._card_answers():

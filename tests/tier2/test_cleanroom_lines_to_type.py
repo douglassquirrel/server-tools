@@ -37,7 +37,6 @@ def silent(*_args):
 
 # M2
 
-@WAITING
 def test_the_line_that_calls_the_stop_off_names_the_program_by_its_whole_path_and_becomes_root(private, capfd, monkeypatch):  # noqa: F811
     with_state(private, job(7, "running"), stop_after=plan())
     stops_by_hand(monkeypatch)
@@ -47,14 +46,12 @@ def test_the_line_that_calls_the_stop_off_names_the_program_by_its_whole_path_an
     assert os.access(program, os.X_OK)
 
 
-@WAITING
 def test_so_does_the_one_that_asks_whether_a_stop_is_planned(private, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cardapart, "planned_stop", silent)
     with_state(private, job(7, "running"), stop_after=plan())
     assert close(capfd, left=3)[1].endswith(f". Whether a stop of the machine is planned is not known, and it may come at any moment, with the drive open: {CARD} status says it\n")
 
 
-@WAITING
 def test_and_what_is_said_on_a_full_drive(private, capfd, monkeypatch):  # noqa: F811
     def unwritten(*_args):
         raise cardapart.Unwritten("No space left on device")
@@ -63,25 +60,21 @@ def test_and_what_is_said_on_a_full_drive(private, capfd, monkeypatch):  # noqa:
     assert any(f"make room, and type {CARD} cancel-stop. If the server" in line for line in close(capfd)[0])
 
 
-@WAITING
 def test_and_card_where_the_stop_waits_for_a_closing():
     assert cardstopwaits.waits_for(9, [], closing=True) == f" It waits for the end of cleanroom's closing of a private drive (if none is at work: {CLOSE}) too."
 
 
-@WAITING
 def test_and_an_opening_that_a_planned_stop_refuses(box, capfd):  # noqa: F811
     with_state(box, stop_after=plan())
     assert cleanroom("open", "c07", "--dry-run") == 3
     assert f"it would come in the midst of this: {CARD} cancel-stop calls it off" in capfd.readouterr().out
 
 
-@WAITING
 def test_and_one_beside_a_drive_that_is_open(private, capfd):  # noqa: F811
     assert cleanroom("open", "c08", "--dry-run") == 3
     assert f"c07 is open at {PLACE}: close it first: {CLOSE}" in capfd.readouterr().err
 
 
-@WAITING
 def test_a_folder_with_a_space_or_a_quote_is_one_word_there():
     from servertools import typed
     assert shlex.split(typed.line("card", "--dir", "/data/it's here", "status")) == ["sudo", f"{RELEASE}/card", "--dir", "/data/it's here", "status"]

@@ -27,10 +27,10 @@ from test_cleanroom_holds_and_stops import (  # noqa: F401
 )
 from test_cleanroom_open import PLACE, ready  # noqa: F401
 
-from servertools import cardapart, cleanroomclose, cleanroomsteps
+from servertools import cardapart, cleanroomclose, cleanroomsteps, typed
 
 MARK = "run/miao/closing"
-CARD = "card --dir /data/work/card-queue"
+CARD = f"{typed.line('card')} --dir /data/work/card-queue"
 WAITS = "let it end, or close with --when-done or --stop-now"
 
 

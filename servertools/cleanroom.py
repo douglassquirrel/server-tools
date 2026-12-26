@@ -13,6 +13,7 @@ from servertools import (
     cleanroomsteps,
     cleanroomtop,
     serverreport,
+    typed,
 )
 from servertools.cardstate import CLOSING
 from servertools.serverreadonly import Failed, Machine
@@ -70,7 +71,7 @@ def _code(text):
 def _none_open(machine):
     """A Failed that names each private drive that is open, or only unlocked."""
     drives, by_hand = cleanroomchecks.all_open(machine), cleanroomchecks.opened_by_hand(machine)
-    ours = f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: sudo cleanroom close" if drives else ""
+    ours = f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: {typed.line('cleanroom', 'close')}" if drives else ""
     if drives or by_hand:
         raise Failed("; ".join(filter(None, (ours, by_hand))))
 

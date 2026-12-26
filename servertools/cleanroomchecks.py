@@ -14,6 +14,7 @@ from servertools import (
     servernetwork,
     servernotraces,
     serverreadonly,
+    typed,
 )
 from servertools.cardhold import going_on
 from servertools.serverplace import Place, last_line
@@ -312,7 +313,7 @@ def _besides_its_jobs(card):
     except Failed as failed:
         return [_check(BESIDE, "", str(failed), False)]
     held = Check(BESIDE, "", f"{going_on(holds)}: nothing of it reaches the disk of {WORK} from now until the restart: ask first", "to note")
-    planned = stop and _check("a planned stop of the machine", "none", f"after job {stop[0]} ({stop[1]}): it would come in the midst of this: card cancel-stop calls it off", False)
+    planned = stop and _check("a planned stop of the machine", "none", f"after job {stop[0]} ({stop[1]}): it would come in the midst of this: {typed.card(card, 'cancel-stop')} calls it off", False)
     return [*([held] if holds else []), *([planned] if stop else [])]
 
 
