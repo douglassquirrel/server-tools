@@ -35,7 +35,7 @@ def only_one():
     """Hold the lock while the block runs; a Failed if another holds it."""
     try:
         at(FOLDER).mkdir(parents=True, exist_ok=True)
-        at(FOLDER).chmod(0o755)          # whatever root's umask is: card, an account's, looks whether a mark is in it, and one that it cannot look at counts as there
+        at(FOLDER).chmod(at(FOLDER).stat().st_mode | 0o755)          # whatever root's umask is: card, an account's, looks whether a mark is in it, and one that it cannot look at counts as there. Only added: that others may write there must still be seen (cleanroomtop.py)
         held = os.open(at(PLACE), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     except OSError as error:
         raise Failed(f"{PLACE} cannot be locked: {error.strerror}") from None

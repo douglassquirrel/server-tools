@@ -226,7 +226,8 @@ def test_whoever_keeps_cards_lock_is_named_and_not_waited_for(private, capfd, mo
     with lock_held(private) as (freed, _):
         lines, err = close(capfd, *way, left=3)
     assert not freed and lines.count(KEEPS) == 1
-    assert err == f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: {AGAIN}\n"
+    assert err == (f"cleanroom: c07 stays open: in use by flock (812): {QUEUE}/lock: {AGAIN}. Whether a stop of the machine is planned is not known, and it may come at any moment, with the drive open: "
+                   f"card --dir {QUEUE} status says it\n")
 
 
 def test_with_when_done_the_holder_of_the_lock_is_waited_for_as_any_program(private, capfd, monkeypatch):  # noqa: F811
