@@ -129,11 +129,11 @@ def _stop_at_a_hold(args, projects, clock):
 
 def release_bytes(file):
     """What is in a release file; a CardError if it cannot be read, or if we are root and another account could change it: its sum lies in the file itself, so it proves a whole copy and not whose it is."""
-    why = rootsown.why_not_tree(file)
+    real, why = rootsown.roots_tree(file)
     if why:
         raise CardError(f"card: install-release: {why}; nothing was changed", releaseinstall.REFUSED)
     try:
-        return Path(file).read_bytes()
+        return Path(real).read_bytes()
     except OSError as error:
         raise CardError(f"card: install-release: {file} cannot be read: {error.strerror or error}; nothing was changed", releaseinstall.REFUSED) from None
 

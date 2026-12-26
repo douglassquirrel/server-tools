@@ -76,12 +76,12 @@ TREE_SH = f"""only_roots_tree() (
 """
 
 
-def why_not_tree(path):
-    """Why root should take nothing from this folder or file of the machine, in words; "" if only root could change it, if it is not there, or if we are not root."""
+def roots_tree(path):
+    """The path of this folder or file of the machine, and why root should take nothing from it, in words: "" if only root could change it, if it is not there, or if we are not root."""
     if os.geteuid() != 0:
-        return ""
+        return path, ""
     done = subprocess.run(["sh", "-c", f'{TREE_SH}only_roots_tree "$1"', "sh", path], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-    return "" if done.returncode == 0 else done.stderr.strip() or f"{path}: {NOT_KNOWN}"
+    return path, "" if done.returncode == 0 else done.stderr.strip() or f"{path}: {NOT_KNOWN}"
 
 
 def guard(*folders):

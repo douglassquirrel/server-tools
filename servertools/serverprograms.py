@@ -36,10 +36,10 @@ class Programs:
             self.unpacked = None
 
     def _unpack(self):
-        why = rootsown.why_not_tree(str(self.folder))
+        real, why = rootsown.roots_tree(str(self.folder))
         if why:
             raise Missing(f"--programs: {why}")
-        packages = [path for path in sorted(Path(self.folder).glob("*.deb")) if not path.name.startswith("._")]  # macOS's own, on exFAT
+        packages = [path for path in sorted(Path(real).glob("*.deb")) if not path.name.startswith("._")]  # macOS's own, on exFAT
         if not packages:
             raise Missing(f"--programs {self.folder} has no Ubuntu packages (.deb) in it")
         for package in packages:
