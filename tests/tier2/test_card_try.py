@@ -156,7 +156,6 @@ def test_a_link_out_of_the_folder_is_not_brought_and_is_said(trying, tmp_path, c
     assert "card-try: not brought home, as links are not followed: one.log\n" in err and "card-try: nothing fits --keep '*.gif'\n" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_left_from_before_is_refused_and_is_as_it_was(trying, capfd):
     trying.folder.mkdir()
     (trying.folder / "log").write_text("the one thing\n", encoding="utf-8")

@@ -36,7 +36,7 @@ def test_a_pattern_fits_a_file_at_any_depth_or_all_below_a_folder(path, pattern,
 
 def look(capsys, tmp_path, **more):
     (tmp_path / "work").mkdir(exist_ok=True)
-    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "open": str(tmp_path / "open"), "card": None, "queue": None, **more})
+    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "open": str(tmp_path / "open"), "card": None, "queue": ["false"], **more})
 
 
 def test_a_look_at_a_server_with_nothing_in_the_way(capsys, tmp_path):
@@ -160,7 +160,6 @@ def stopped(capsys, folder, words, number=None):
     return ask(capsys, "stop", card=words, folder=str(folder), number=number, **OURS)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_whose_number_was_lost_is_found_by_whose_and_what_it_is_and_stopped(capsys, folder, tmp_path):
     words = card(tmp_path, {"waiting": [{**JOB, "id": 9, "name": "another"}, {**JOB, "id": 8}], "ended": [{**JOB, "how": "ended", "exit": 0, "ended": 1001}]})
     assert stopped(capsys, folder, words) == {"number": 8, "why": None}
@@ -168,13 +167,11 @@ def test_a_job_whose_number_was_lost_is_found_by_whose_and_what_it_is_and_stoppe
     assert stopped(capsys, folder, card(tmp_path, {})) == {"number": None, "why": None}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_with_our_number_that_is_not_ours_is_not_stopped(capsys, folder, tmp_path):
     assert stopped(capsys, folder, card(tmp_path, {"running": {**JOB, "command": ["./t", "of another"]}}), number=7) == {"number": 7, "why": None}
     assert not (tmp_path / "stopped").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code, why", [(0, None), (125, None), (120, "card stop ended with exit 120")])
 def test_a_stop_that_card_did_not_make_is_no_stop(capsys, folder, tmp_path, code, why):
     """125: it had ended just before."""
@@ -182,7 +179,6 @@ def test_a_stop_that_card_did_not_make_is_no_stop(capsys, folder, tmp_path, code
     assert stopped(capsys, folder, ["false"], number=7) == {"number": 7, "why": "card does not say what runs"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_goes_on_in_a_folder_that_is_there_is_seen_by_the_look(capsys, folder, tmp_path):
     def busy(status):
         return look(capsys, tmp_path, folder=str(folder), queue=card(tmp_path, status) if status is not None else ["false"])["busy"]
@@ -193,7 +189,6 @@ def test_what_goes_on_in_a_folder_that_is_there_is_seen_by_the_look(capsys, fold
     assert busy({}) == "runner"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_without_the_card_that_never_began_is_no_job(capsys, folder):
     assert gather(capsys, folder)["how"] == "no job"
 

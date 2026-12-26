@@ -101,7 +101,6 @@ def test_a_drive_opened_while_the_files_came_home_keeps_the_folder(trying, mark,
     assert trying.folder.exists() and trying.brought() == ["output.log"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_job_carries_the_folder_so_that_no_other_job_is_taken_for_it(trying, capfd):  # noqa: F811
     assert trying.shell("exit 3") == 3
     assert trying.state()["ended"][-1]["command"] == ["sh", str(trying.folder / "begin"), "sh", "-c", "exit 3"]

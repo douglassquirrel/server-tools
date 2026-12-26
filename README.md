@@ -1128,7 +1128,8 @@ job of theirs ended less than 15 minutes ago (it may be one of a chain). It says
 **`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running ends with it. `--uses`,
 `--expect` and `--join` do not go with it.
 
-**Ctrl-C** (a kill or a closed window too) ends the command there, or takes its job off the queue, brings home what there is and takes the folder away: exit 229. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
+**Ctrl-C** (a kill or a closed window too) ends the command there, or takes its job off the queue, brings home what there is and takes the folder away: exit 229. Where the server does not answer just then, or card refuses, the stop is asked for again until the command has ended. **A second Ctrl-C** breaks off at once: the last line says what
+stays there and gives the lines to type, the one that ends the command first (227; or 226 if it had ended). A folder in which a try still runs is never offered for removal. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
 
 It needs `python3` (3.9 or later) and `tar` there, and with `--run-as` a sudo rule that lets the login run any command as USER. It starts no service from the folder: card starts what its own settings name.
 

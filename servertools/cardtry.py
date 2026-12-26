@@ -16,6 +16,7 @@ from pathlib import Path
 
 from servertools import (
     cardstate,
+    cardtrylines,
     cardtrythere,
     cleanroomchecks,
     cleanroomsteps,
@@ -29,7 +30,6 @@ from servertools.cardjobs import check_name
 from servertools.serverplace import last_line
 
 PROG = "card-try"
-CHECKOUT = Path(__file__).resolve().parent.parent
 # Cleanroom's marks of a private drive on the server, and what each says of it. All of them, as an opening writes `open` last and a backup never does
 MARKS = {cleanroomsteps.OPEN: "a private drive is open on {}", cardstate.CLOSING: "a private drive is being closed on {}", cleanroomsteps.BACKING: "a private drive is being backed up on {}",
          cleanroomchecks.OPENED: "a private drive was opened on {} since its last start"}
@@ -77,9 +77,24 @@ class Drive(Exception):
             self.words, self.until = MARKS[found["mark"]].format(name), f" before it is closed and {name} has been restarted"
 
 
+def _to_nowhere(number):
+    """What is written to this output from now on, by us or by a program we start, goes nowhere and fails for nobody."""
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nowhere, number)
+    os.close(nowhere)
+
+
+def tell(text):
+    """One line on standard error, at once: standard output is the command's. Where nobody can hear it any more, a try is cleared up all the same."""
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except OSError:
+        _to_nowhere(2)
+
+
 def say(text):
-    """One line on standard error, at once: standard output is the command's."""
-    print(f"{PROG}: {text}", file=sys.stderr, flush=True)
+    """A line of card-try's own."""
+    tell(f"{PROG}: {text}")
 
 
 # The arguments
@@ -202,14 +217,14 @@ def in_the_way(status, who, now):
     return "; ".join(said) or None
 
 
-def why_not(seen, name, folder, way, take_away):
-    """Why nothing is tried now, by what the look at the server saw; None if nothing stands against it. way: what of another project's is in the way, or None; take_away: the line that takes an old folder away."""
+def why_not(seen, name, folder, way, there):
+    """Why nothing is tried now, by what the look at the server saw; None if nothing stands against it. way: what of another project's is in the way, or None; there: what is said of the folder if it is there already."""
     if seen["user"] == 0:
         return f"the login on {name} is root, and what is tried is an account's: give --run-as ACCOUNT"
     if not seen["project"]:
         return f"{os.path.dirname(folder)} is not on {name}: --who names the project, whose folder that is"
     if seen["folder"] is True:
-        return f"{folder} is on {name} already, left by an earlier try or made by one that goes on: look at it, bring home what is wanted, then take it away: {take_away}"
+        return there
     if seen["folder"]:
         return f"{folder} on {name} cannot be looked at ({seen['folder']})"
     return way and f"{way}. To queue the job all the same: --join"
@@ -240,13 +255,17 @@ SEND = NO_DRIVE + """set -e
 mkdir -- "$at"
 trap 'rm -rf -- "$at"' EXIT
 mkdir -- "$at/files"
+printf '%s\\n' "$1" > "$at/""" + cardtrythere.BEGIN + """"
 tar -xzf - -C "$at/files"
 trap - EXIT"""
 ASK_CARD = NO_DRIVE + 'cd "$at" && exec "$@"'
-# The job's own command: the folder is a part of it, so that card's record of it is no other try's
-BEGIN = """cd "$0" && case $1 in */*) [ -f "$1" ] && [ -x "$1" ] ;; *) command -v "$1" > /dev/null ;; esac || {
-echo "card-try: could not start $1: there is no such program, or it may not be run" >&2; exit 127; }
-true > "${0%/*}/""" + cardtrythere.BEGUN + """" && exec "$@"
+# What the job runs, given the command: it lies in the scratch folder, so that card's record of the job is no other try's
+BEGIN = """# card-try's: it begins the command in the commit's files, and notes that it did
+at=${0%/*}
+cd "$at/files" && case $1 in */*) [ -f "$1" ] && [ -x "$1" ] ;; *) command -v "$1" > /dev/null ;; esac || {
+  echo "card-try: could not start $1: there is no such program, or it may not be run" >&2; exit 127
+}
+true > "$at/""" + cardtrythere.BEGUN + """" && exec "$@"
 exit 126"""
 
 
@@ -258,12 +277,16 @@ class Trial:
         self.card = None if args.no_card else server["card"]
         self.folder = f"{server['projects']}/{args.who}/{PROG}-{commit[:12]}"
         self.home = Path(args.out).absolute() / f"{commit[:12]}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
-        self.command = args.command if args.no_card else ["sh", "-c", BEGIN, self.folder + "/files", *args.command]
+        given = ["--settings", os.path.abspath(settings["path"]), "--server", name, *(["--run-as", args.run_as] if args.run_as else [])]
+        self.given, self.lines = given, cardtrylines.Lines(given, args.who, self.folder, self.home.parent)
+        self.command = args.command if args.no_card else ["sh", f"{self.folder}/{cardtrythere.BEGIN}", *args.command]
         self.number = None          # the job's, once card has said it
+        self.over = None          # how the command ended, once that is known
+        self.is_home = False          # whether all that it left has come home
         self.answered = False          # whether the command's run came to its end over a connection that held: else card may be about to queue the job
         self.gave_up = False          # whether half an hour was waited already for the connection to come back
         self.since = 0         # the server's time at the look: what ended before is an earlier try's
-        self.link = reconnect.Link(PROG, name, clock, lambda text: print(text, file=sys.stderr, flush=True))
+        self.link = reconnect.Link(PROG, name, clock, tell)
 
     def _asking(self, what, **words):
         """ssh's arguments for one question to cardtrythere, which comes on standard input."""
@@ -274,7 +297,7 @@ class Trial:
         """What cardtrythere answers on the server; an Away if the server does not, a Drive if a private drive is open there, a Refused if there is no answer to go by."""
         argv = self._asking(what, **words)
         done = subprocess.run(argv, input=Path(cardtrythere.__file__).read_bytes(), stdout=subprocess.PIPE, check=False)
-        if done.returncode == 255:
+        if done.returncode == 255 or done.returncode < 0:          # below 0: a signal ended ssh here
             raise Away
         try:
             answer = json.loads(done.stdout)
@@ -301,7 +324,7 @@ class Trial:
     def look(self):
         """Refuse, before anything is sent, what stands against the try."""
         try:
-            seen = self.there("look")
+            seen = self.there("look", queue=self.server["card"])
         except Away:
             raise Refused(f"cannot reach server {self.name} (ssh exit 255): it may be stopped, or this network not let in. Nothing was sent. {PROG} never starts a server.", AWAY) from None
         except Refused as refused:
@@ -309,41 +332,25 @@ class Trial:
         self.since = seen["now"]
         status = read_status(seen["card"], self.name) if self.card else None
         way = in_the_way(status, self.args.who, seen["now"]) if status and not self.args.join else None
-        why = why_not(seen, self.name, self.folder, way, self.take_away_line())
+        why = why_not(seen, self.name, self.folder, way, self.lines.of_a_folder_there(seen["busy"], self.name))
         if why:
             raise Refused(f"{why}. Nothing was sent", NOT_NOW)
 
     def send(self, packed):
-        argv = servers.ssh_argv(self.settings, self.server, servers.remote(["sh", "-c", SEND, "sh", self.folder, *MARKS, "--"]))
         try:
-            code = subprocess.run(argv, input=packed, stdout=subprocess.DEVNULL, check=False).returncode
+            self._send(packed)
         except KeyboardInterrupt:
-            raise Refused(f"stopped by hand while the files were sent: the server takes away what had arrived. If {self.folder} is there all the same: {self.take_away_line()}", STOPPED) from None
-        if code == 255:
-            raise Refused(f"the connection to {self.name} was lost while the files were sent. If {self.folder} is there: {self.take_away_line()}", NOT_SENT)
+            raise Refused(f"stopped by hand while the files were sent: the server takes away what had arrived. If {self.folder} is there all the same: {self.lines.take_away()}", STOPPED) from None
+
+    def _send(self, packed):
+        argv = servers.ssh_argv(self.settings, self.server, servers.remote(["sh", "-c", SEND, "sh", self.folder, *MARKS, "--", BEGIN]))
+        code = subprocess.run(argv, input=packed, stdout=subprocess.DEVNULL, check=False).returncode
+        if code == 255 or code < 0:
+            raise Refused(f"the connection to {self.name} was lost while the files were sent. If {self.folder} is there: {self.lines.take_away()}", NOT_SENT)
         if code == NOT_NOW:          # a private drive was opened since the look: which mark it is, this says
             self.there("drive")
         if code != 0:
             raise Refused(f"the commit could not be unpacked on {self.name} (exit {code}, its words are above); nothing of it is left there", NOT_SENT)
-
-    def _given(self):
-        """The flags that lead another command of ours to the same server as the same account."""
-        return ["--settings", os.path.abspath(self.settings["path"]), "--server", self.name, *(["--run-as", self.args.run_as] if self.args.run_as else [])]
-
-    def line(self, command, *words):
-        """A line for a person to type here, whole: no command of ours is on a PATH."""
-        return shlex.join([str(CHECKOUT / command), *self._given(), *words])
-
-    def take_away_line(self):
-        return self.line("server-copy", "--who", self.args.who, "rm", self.folder)
-
-    def job_line(self):
-        """How a person hears the end of the job, if there is one."""
-        return f" Its job's end and output: {self.line('server-card', 'wait', str(self.number), '--output')}" if self.number else ""
-
-    def way_on(self):
-        """What a person does with a folder that stays."""
-        return f"Bring it home: {self.line('server-copy', 'get', self.folder, str(self.home.parent))}, then take it away: {self.take_away_line()}"
 
     # The command
 
@@ -360,37 +367,47 @@ class Trial:
     def _without_the_card(self):
         say(f"the command runs on {self.name} without the card, for at most {format_duration(self.args.limit_seconds)}")
         sys.stdout.flush()
-        subprocess.Popen(self._asking("run", limit=self.args.limit_seconds), stdin=subprocess.PIPE).communicate(Path(cardtrythere.__file__).read_bytes())          # not run(), which kills ssh at a Ctrl-C: so what the command still says is heard
+        ssh = subprocess.Popen(self._asking("run", limit=self.args.limit_seconds), stdin=subprocess.PIPE)
+        ssh.communicate(Path(cardtrythere.__file__).read_bytes())          # not run(), which kills ssh at a Ctrl-C: so what the command still says is heard
+        self.answered = 0 <= ssh.returncode < 255
 
     def run(self):
         """Run the command there, its output passed on as it comes. How it ended is asked afterwards: an exit code of ssh's or of card's could be the command's own."""
-        if self.card:
-            self._as_a_job()
-        else:
-            self._without_the_card()
+        try:
+            if self.card:
+                self._as_a_job()
+            else:
+                self._without_the_card()
+        except OSError as error:          # nobody hears us any more, say: the command goes on, and what it leaves is worth having
+            say(f"what the command says is not passed on from here ({error.strerror})")
 
     def stop(self):
-        """Stopped by hand: the command ends there too, or its job is taken off the queue."""
-        if not self.card:
-            self.there("stop")
-            return
-        for _ in range(FINDS):
-            if self.number is None:
-                self.clock.sleep(1)
-                self.number = self.there("find")
-        if self.number is not None:
-            words = [*self.card, "stop", str(self.number), "--who", self.args.who]
-            subprocess.run(servers.ssh_argv(self.settings, self.server, servers.remote(words)), stdin=subprocess.DEVNULL, stdout=sys.stderr, check=False)
+        """Have the command end there, or its job taken off the queue: once the server answers. What did not work is said; `end` asks again."""
+        for _ in range(FINDS):          # card may be about to queue a job whose number was not heard
+            try:
+                answer = self.there("stop", number=self.number)
+            except Away:
+                say(f"{self.name} does not answer: the command goes on there until it does, and is ended then")
+                answer = self.patiently("stop", number=self.number)
+            self.number = answer["number"]
+            if self.number is not None or not self.card or self.answered:
+                break
+            self.clock.sleep(1)
+        if answer["why"]:
+            say(f"the command is not ended yet ({answer['why']}): it is asked again")
 
-    def end(self):
-        """How the command ended, and what is gathered to be brought home, waiting for its end and for the connection; an Away if that does not come back."""
-        finds = 1 if self.answered or not self.card else FINDS
+    def end(self, by_hand):
+        """Wait for the command's end, and for the connection: how it ended, and what is gathered to be brought home; an Away if the server does not come back. by_hand: have it end, as often as it takes."""
+        finds = 1 if self.answered or by_hand else FINDS
         while True:
+            if by_hand:
+                self.stop()
             end = self.patiently("gather", out=self.home.name, keep=self.args.keep, number=self.number)
             if end["how"] == "no job" and finds > 1:
                 finds -= 1
                 self.clock.sleep(1)
             elif end["how"] == "goes on":
+                self.number = end["number"]
                 self.clock.sleep(LOOK_AGAIN)
             else:
                 return end
@@ -400,7 +417,7 @@ class Trial:
     def _copy(self, *words):
         """server-copy, whose own checks and new tries these are; whether it did it. What goes wrong it says itself; what goes well is said here, in fewer words."""
         with contextlib.redirect_stdout(io.StringIO()):
-            return servercopy.main([*self._given(), *words]) == 0
+            return servercopy.main([*self.given, *words]) == 0
 
     def bring_home(self, end):
         """Bring home what was gathered; whether all of it came."""
@@ -430,13 +447,13 @@ class Trial:
 
 # How it ends
 
-def _ended(end, by_hand):
+def _ended(end, by_hand=False):
     """(the exit code; the words) of a command's end."""
     if by_hand:
         became = {"no job": "was not run", "not begun": "was not run", "ended": f"had ended with exit {end['exit']}"}.get(end["how"], f"was ended before its end: {end['how']}")
         return STOPPED, f"stopped by hand: the command {became}"
     if end["how"] == "no job":
-        return NO_EXIT, "card did not take the job (its words are above): the command was not run"
+        return NO_EXIT, f"{'card did not take the job (its words are above)' if end['with_card'] else 'the server did not begin it (its words are above)'}: the command was not run"
     if end["how"] == "not begun":
         return NO_EXIT, "card did not begin the command: a service did not start or stop, say (its words are above). It was not run"
     if end["how"] != "ended":
@@ -450,49 +467,66 @@ def finish(trial, by_hand):
     """After the command: what it left comes home, then the folder goes. The exit code."""
     why = "how the command ended is not known, and it may go on"
     try:
-        end = trial.end()
+        end = {**trial.end(by_hand), "with_card": bool(trial.card)}
     except Drive as drive:
-        say(f"{drive.words}: what the command left there is neither read nor taken away{drive.until}. How it ended is not known. All of it stays in {trial.folder} there.{trial.job_line()} {trial.way_on()}")
+        job = f"Its job's end and output, then: {trial.lines.wait(trial.number)} " if trial.number else ""
+        say(f"{drive.words}: what the command left there is neither read nor taken away{drive.until}. How it ended is not known. All of it stays in {trial.folder} there. {job}{trial.lines.of_an_ended()}")
         return UNKNOWN
     except Away:
         end, why = {"how": "not known"}, f"{trial.name} does not answer: {why}"
     except Refused as refused:
         end, why = {"how": "not known"}, f"{refused.message}: {why}"
     if end["how"] in ("not known", "gone"):
-        say(f"{why}. All of it stays in {trial.folder} there.{trial.job_line()} {trial.way_on()}")
+        say(f"{why}. All of it stays in {trial.folder} there. {trial.lines.of_one_that_may_go_on(trial.number, trial.card)}")
         return UNKNOWN
+    trial.over = end
     code, words = _ended(end, by_hand)
     if end["how"] != "no job" and not trial.bring_home(end):
-        say(f"{words}, but what it left could not be brought home (above): it stays in {trial.folder} on {trial.name}. {trial.way_on()}")
+        say(f"{words}, but what it left could not be brought home (above): it stays in {trial.folder} on {trial.name}. {trial.lines.of_an_ended()}")
         return STAYS
+    trial.is_home = True
     try:
         gone = trial.take_away()
     except Drive as drive:
-        say(f"{words}, but {drive.words}: {trial.folder} there is not taken away{drive.until}. Then: {trial.take_away_line()}")
+        say(f"{words}, but {drive.words}: {trial.folder} there is not taken away{drive.until}. Then: {trial.lines.take_away()}")
         return STAYS
     if not gone:
-        say(f"{words}, but {trial.folder} on {trial.name} could not be taken away (above): {trial.take_away_line()}")
+        say(f"{words}, but {trial.folder} on {trial.name} could not be taken away (above). If a folder in it is read-only, make its folders writable: {trial.lines.writable()}, then: {trial.lines.take_away()}")
         return STAYS
     say(words)
     return code
 
 
-def _run_and_finish(trial):
-    try:
-        trial.run()
-    except KeyboardInterrupt:
-        by_hand = True
+def _left(trial, why):
+    """Say what stays where a try is broken off, and how a person goes on; the exit code. why: what broke it off."""
+    where = f"{trial.folder} on {trial.name}"
+    if trial.over is None:
+        say(f"{why} before the command had ended, and it may go on: all of it stays in {where}. {trial.lines.of_one_that_may_go_on(trial.number, trial.card)}")
+        return UNKNOWN
+    words = _ended(trial.over)[1]
+    if trial.is_home:
+        say(f"{why} when all was home: {words}, but {where} may still be there: {trial.lines.take_away()}")
     else:
-        by_hand = False
-    try:
-        if by_hand:
-            say("stopped by hand: the command is being ended")
-            with contextlib.suppress(Away, Refused, Drive):          # finish says it
-                trial.stop()
-        return finish(trial, by_hand)
-    except KeyboardInterrupt:
-        say(f"stopped by hand before all was home: what there is stays in {trial.folder} on {trial.name}, and the command may go on. {trial.way_on()}")
-        return STAYS
+        say(f"{why} before all was home: what there is stays in {where}; {words}. {trial.lines.of_an_ended()}")
+    return STAYS
+
+
+def _run_and_finish(trial):
+    """The exit code. The first Ctrl-C ends the command, at whatever moment it comes before its end; one after that, or once it has ended, breaks off here, and what stays is said."""
+    by_hand = False
+    while True:
+        try:
+            if by_hand:
+                say("stopped by hand: the command is being ended")
+            else:
+                trial.run()
+            return finish(trial, by_hand)
+        except KeyboardInterrupt:
+            if by_hand or trial.over:
+                return _left(trial, "stopped by hand")
+            by_hand = True
+        except OSError as error:          # ssh cannot be started, say
+            return _left(trial, f"broken off here ({error.strerror or error})")
 
 
 def server_for(args):
@@ -527,14 +561,19 @@ def try_it(args, clock):
     return _run_and_finish(trial)
 
 
-def _stopped(_number, _frame):
-    raise KeyboardInterrupt
-
-
 @contextlib.contextmanager
 def _hearing_stops():
     """Ctrl-C, a kill and a closed window all stop the try, and so that its job does not go on: also where whoever started us had us not hear Ctrl-C, as a shell does with what it runs in the background."""
-    before = {number: signal.signal(number, _stopped) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    terminals = [number for number in (1, 2) if os.isatty(number)]
+
+    def stopped(number, _frame):
+        if number == signal.SIGHUP:          # the window is gone, and its terminal with it: the kernel and a shell may both say so, and neither we nor the ssh that clears up may end of the second
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            for output in terminals:
+                if not os.isatty(output):
+                    _to_nowhere(output)
+        raise KeyboardInterrupt
+    before = {number: signal.signal(number, stopped) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
     try:
         yield
     finally:

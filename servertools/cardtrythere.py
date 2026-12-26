@@ -12,7 +12,7 @@ import threading
 import time
 
 FILES, OUTPUT, END, RUNNER = "files", "output.log", "end.json", "runner"          # in the scratch folder: the commit's files, the command's output, how it ended, and the number of the process that runs it (the last three without the card only)
-BEGUN = "begun"          # there too: made by the job's own shell just before the command begins
+BEGIN, BEGUN = "begin", "begun"          # there too: the job's own shell script, whose path in card's record tells this try's job from any other; and what it makes just before the command begins
 PATIENCE = 10         # seconds from the asking of a command to stop to its killing
 
 
@@ -47,8 +47,20 @@ def drive(ask):
 
 def look(ask):
     """All that is asked of the server before anything is made there."""
-    return {"user": os.getuid(), "now": time.time(), "folder": _is_there(ask["folder"]), "project": os.path.isdir(os.path.dirname(ask["folder"])),
+    folder = _is_there(ask["folder"])
+    return {"user": os.getuid(), "now": time.time(), "folder": folder, "busy": busy(ask) if folder is True else None, "project": os.path.isdir(os.path.dirname(ask["folder"])),
             "card": _card([*ask["card"], "status", "--json"]) if ask["card"] else None}
+
+
+def busy(ask):
+    """What still goes on in a try's folder: RUNNER for a command without the card, a job of card's (its number, and whose it is), None, or "not known". Card is asked by a try without the card too: the folder may be another's."""
+    if _runner(ask["folder"]) is not None:
+        return RUNNER
+    status = _status(ask["queue"])
+    if status is None:
+        return "not known"
+    job = next((job for job in _jobs(status)[0] if job["command"][1:2] == [os.path.join(ask["folder"], BEGIN)]), None)
+    return job and {"job": job["id"], "who": job["who"]}
 
 
 # The command without the card
@@ -132,8 +144,13 @@ class _Run:
 
 
 def stop(ask):
-    """Have the runner end its command, and wait until it has."""
-    folder, begun, told = ask["folder"], time.monotonic(), None
+    """End the command, and wait until it has ended: (as JSON) the job's number, if it has one; why it goes on all the same, or None."""
+    return _stop_job(ask) if ask["card"] else {"number": None, "why": _stop_runner(ask["folder"])}
+
+
+def _stop_runner(folder):
+    """Have the runner end its command, and wait until it has; why not, or None."""
+    begun, told = time.monotonic(), None
     while _end_written(folder) is None and time.monotonic() < begun + 3 * PATIENCE:
         number = _runner(folder)
         if number is None and (told or time.monotonic() > begun + PATIENCE):          # else it may be about to begin
@@ -142,7 +159,7 @@ def stop(ask):
             told = number
             os.kill(number, signal.SIGTERM)
         time.sleep(0.1)
-    return told
+    return None if _end_written(folder) or _runner(folder) is None else "it was asked to stop and has not"
 
 
 def _runner(folder):
@@ -166,7 +183,10 @@ def _end_written(folder):
 
 def _end_without_card(folder):
     alive = _runner(folder)          # first: one that ends now has written its end by the time that this is read
-    return _end_written(folder) or {"how": "gone" if alive is None else "goes on", "exit": None}
+    written = _end_written(folder)
+    if written or alive is not None:
+        return written or {"how": "goes on", "exit": None}
+    return {"how": "gone" if os.path.lexists(os.path.join(folder, RUNNER)) else "no job", "exit": None}
 
 
 # The job of card
@@ -176,9 +196,10 @@ def _jobs(status):
     return [*filter(None, [status.get("running")]), *status.get("running_beside", []), *status["waiting"]], status["ended"]
 
 
-def _status(ask):
+def _status(card):
+    """What card says of its jobs; None if it says nothing that can be read."""
     try:
-        return json.loads(_card([*ask["card"], "status", "--json"])["said"])
+        return json.loads(_card([*card, "status", "--json"])["said"])
     except ValueError:
         return None
 
@@ -188,14 +209,20 @@ def _is_ours(job, ask):
     return all(job.get(key) == ask[key] for key in ("who", "name", "command")) and job.get("ended", ask["since"]) >= ask["since"]
 
 
-def find(ask):
-    """The number of this try's job where it was not heard: the newest that is whose and what it is, and has not ended; None if there is none."""
-    status = _status(ask)
-    return max((job["id"] for job in _jobs(status)[0] if _is_ours(job, ask)), default=None) if status else None
+def _stop_job(ask):
+    """Have card stop this try's job, if one goes on: the number that was heard is not enough, as it may be another's by now."""
+    status = _status(ask["card"])
+    if status is None:
+        return {"number": ask["number"], "why": "card does not say what runs"}
+    number = max((job["id"] for job in _jobs(status)[0] if _is_ours(job, ask)), default=None)
+    if number is None:
+        return {"number": ask["number"], "why": None}
+    code = subprocess.run([*ask["card"], "stop", str(number), "--who", ask["who"]], stdin=subprocess.DEVNULL, stdout=2, check=False).returncode          # its words are for the person: standard output is our answer
+    return {"number": number, "why": None if code in (0, 125) else f"card stop ended with exit {code}"}          # 125: it had ended just before
 
 
 def _end_by_card(ask):
-    status = _status(ask)
+    status = _status(ask["card"])
     if status is None:
         return {"how": "not known", "exit": None}
     going, ended = _jobs(status)
@@ -297,7 +324,7 @@ def main(argv):
             _Run(ask).go()
         return
     try:
-        answer = {"drive": beside} if beside else {"look": look, "find": find, "stop": stop, "gather": gather, "drive": lambda _ask: {}}[ask["do"]](ask)
+        answer = {"drive": beside} if beside else {"look": look, "stop": stop, "gather": gather, "drive": lambda _ask: {}}[ask["do"]](ask)
     except OSError as error:
         answer = {"failed": f"{error.filename or ask['folder']}: {error.strerror}"}
     print(json.dumps(answer))

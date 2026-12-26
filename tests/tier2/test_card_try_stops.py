@@ -10,7 +10,6 @@ import time
 import pytest
 from test_card_try import PROGRAM, Clock, heard_until, lose, quick, started, trying  # noqa: F401
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LONG = ("HEAD", "--", "sh", "-c", "echo begun; exec sleep 40")
 
 
@@ -162,7 +161,7 @@ def test_without_the_card_the_first_line_ends_the_command(trying, monkeypatch, t
     child.send_signal(signal.SIGINT)
     heard_until(child, "is ended then")
     child.send_signal(signal.SIGINT)
-    said = child.stderr.read().splitlines()[-1]
+    said = heard_until(child, "before the command had ended")[-1]          # not to the pipe's end: the command still holds it here
     assert child.wait() == 227
     end = said.partition("To end it: ")[2].partition(" Once it has ended, bring it home: ")[0]
     assert end == trying.line("server-run", "--args", "sh", "-c", 'kill "$(head -n 1 "$0")"', str(trying.folder / "runner"))
