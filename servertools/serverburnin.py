@@ -320,7 +320,7 @@ class _BurnIn:
         why = serverburncard.why_not_from_here(self.args.card_load)
         if why:
             raise Refused(f"--card-load: {why}")
-        return serverburnload.Card(self.programs.need("timeout")[0], self.args.card_load, self.seconds, account, lambda: on_card(self.programs))
+        return serverburnload.Card(self.args.card_load, self.seconds, account, lambda: on_card(self.programs))
 
     def confirm(self):
         """Ask, for each blank disk, that its name be typed."""

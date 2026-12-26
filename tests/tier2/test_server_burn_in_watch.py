@@ -23,7 +23,6 @@ def test_the_cards_load_never_runs_as_root(box, capfd, monkeypatch, name, dry_ru
                                       "such as the one whose program it is; nothing was started\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_load_has_an_end_of_its_own_a_minute_after_its_time(busy, monkeypatch):  # noqa: F811
     """Were our own process killed, or held by a disk that hangs, the card would be under load for ever. A shell of root's stands before the account's program, so that the account cannot take it away."""
     started = []
@@ -62,7 +61,6 @@ def gone(number, within):
     return False
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("command", ["sleep 44", "trap '' TERM; sleep 44; sleep 44", "(trap '' TERM; sleep 44) & sleep 44; true"])
 def test_nobody_need_be_there_for_that_end_and_nothing_of_the_group_outlives_it(load, command):
     """Seen on a real machine: `timeout` asks first and then watches only the program that it started, and one of its two makes ends no more than that one with KILL."""
@@ -74,7 +72,6 @@ def test_nobody_need_be_there_for_that_end_and_nothing_of_the_group_outlives_it(
     assert gone(child.pid, 5)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_load_that_ends_by_itself_ends_with_its_own_exit(load):
     child = load("exit 7").child
     assert child.wait(10) == 7

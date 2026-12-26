@@ -219,12 +219,15 @@ class Card(Load):
 
     folder = "/"          # not the folder that the caller stands in, which the account may not be let into
 
-    def __init__(self, timeout, command, seconds, account, on_card):
-        """timeout: the program of that name, which is root's and stands first, so that the account cannot take it away: it ends the load and all of its group where we cannot, as we were killed or a disk that hangs holds us. account: whom the load runs as.
-        on_card: the programs on the card now, by their numbers, or None if it does not say."""
+    # Given SECONDS and the load: it ends the load, itself and all else of its group after so long, where we cannot, as we were killed or a disk that hangs holds us. root's, so that the account cannot take it away. Not `timeout`: with a signal to ask first it
+    # watches only the program that it started, and Ubuntu 26.04's (uutils) ends only that one with KILL
+    ENDS = '(sleep "$1"; kill -KILL 0) & shift; "$@"'
+
+    def __init__(self, command, seconds, account, on_card):
+        """account: whom the load runs as. on_card: the programs on the card now, by their numbers, or None if it does not say."""
         self.account, self.on_card = account, on_card
         self.before, self.to_look = None, False
-        super().__init__([timeout, "-s", "KILL", str(round(seconds) + ENDS_ANYHOW), *cardapart.becomes(account), "sh", "-c", command], cardowner.environment(account), seconds)
+        super().__init__(["sh", "-c", self.ENDS, "sh", str(round(seconds) + ENDS_ANYHOW), *cardapart.becomes(account), "sh", "-c", command], cardowner.environment(account), seconds)
 
     def start(self):
         self.before, self.to_look = self.on_card(), True

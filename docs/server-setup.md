@@ -278,7 +278,7 @@ settings file: hours over ssh would hang on the connection. From another machine
 **It never runs as root:** `--card-load-as root` is refused (237, nothing started); a load whose files are root's runs as any account that may use the card and read them.
 The load runs in `/`, so files are named by their whole path: one named from the folder you stand in is refused before anything starts (237).
 
-**The load ends without us too.** It is stopped at its time; should the burn-in itself have been killed, or be held by a disk that hangs, `timeout` ends the load a minute after that. Ctrl-C, a closed window, Ctrl-\ or a kill (TERM) stops all of it; Ctrl-Z does nothing, as a paused burn-in would leave the card unwatched. A clock that is set during it changes neither the looks at the card nor the time.
+**The load ends without us too.** It is stopped at its time; should the burn-in itself have been killed, or be held by a disk that hangs, a small shell of root's ends the load, and all that belongs to its group, a minute after that. Ctrl-C, a closed window, Ctrl-\ or a kill (TERM) stops all of it; Ctrl-Z does nothing, as a paused burn-in would leave the card unwatched. A clock that is set during it changes neither the looks at the card nor the time.
 
 **The card is spared when it gets too hot.** Every 5 seconds the card is asked how far it is from its own highest working temperature. Its load is stopped once 5
 degrees or fewer are left, before the card has to slow itself (or at 80 C, if it does not say its limit), and the check is `NOT OK: the card's load: stopped after 12m:

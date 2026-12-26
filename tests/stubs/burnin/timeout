@@ -1,3 +1,0 @@
-#!/bin/bash --posix
-# Stand-in for timeout -s KILL SECONDS PROGRAM [ARG...]: it becomes the program, which has no end from here. The real one is tried on Linux.
-shift 3; exec "$@"

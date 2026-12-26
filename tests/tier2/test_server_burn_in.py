@@ -54,7 +54,7 @@ class Box:
     def wait_for(self, child, seconds):
         """As the fake clock's wait; but a program that ends by itself is really waited for, so that the clock does not outrun it."""
         name = Path(child.args[0]).name
-        if name != "timeout" and (STUBS / "burnin" / name).exists() and not (self.programs / f"{name}.lasts").exists():
+        if (STUBS / "burnin" / name).exists() and not (self.programs / f"{name}.lasts").exists():
             return child.wait(timeout=30)
         return FakeClock.wait_for(self.clock, child, seconds)
 
