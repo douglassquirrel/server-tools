@@ -7,6 +7,7 @@ import pytest
 from conftest import STUBS
 from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 ME = pwd.getpwuid(os.getuid()).pw_name
 AS_ROOT = ("--card-load-as", "root")
 OUT = "and the card's load would run what that account puts there as root: give --card-load-as ACCOUNT, one that may use the card, such as the one whose program it is; nothing was started\n"
@@ -126,3 +127,60 @@ def test_a_load_without_an_account_is_refused(box, scratch, program, capfd, part
 def test_the_flag_goes_with_the_load_alone(box, capfd, words, why):  # noqa: F811
     assert burn_in(*words) == 2
     assert capfd.readouterr().err == f"server-setup: {why}\n"
+
+
+# The spellings that the first look passed over (gardener's reading of 96f943e, 26 December 2026, mend 1; Settled 308)
+
+REFUSED = "server-setup: here: accept: --card-load: {} can be changed by another account than root ("
+
+
+@WAITING
+@pytest.mark.parametrize("command", [
+    "PATH=/opt/lab:$PATH card-load", "PYTHONPATH=/usr/lib/x:/opt/lab/src card-load", "card-load --files=/opt/x,/opt/lab/it", "card-load /opt/lab/not-there.py",
+    "card-load '/opt/lab/not there.py'; true", "card-load ~/not-there.py", "card-load --model=~/x", "sh -c 'card-load ~/x'", "card-load opt/lab/x.py", "card-load /opt/lab/burn*.py"])
+def test_a_folder_of_an_accounts_is_seen_in_every_spelling(box, program, capfd, monkeypatch, command):  # noqa: F811
+    program.parent.chmod(0o777)
+    monkeypatch.setenv("HOME", "/opt/lab")
+    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
+    err = capfd.readouterr().err
+    assert err.startswith(REFUSED.format("/opt/lab")) and err.endswith(OUT)
+
+
+@WAITING
+@pytest.mark.parametrize("command", ["card-load '/opt/lab/burn it.py'; true", "card-load '/opt/lab/burn it.py'&& true", "card-load /opt/lab/burn*.py", "card-load /opt/*/burn*", "card-load /opt/l?b/[b]urn*py", "card-load 'opt/lab/burn it.py'",
+                                     "(card-load '/opt/lab/burn it.py')", "card-load x#'/opt/lab/burn it.py'"])
+def test_a_file_of_an_accounts_in_a_folder_of_roots_is_seen_in_every_spelling(box, program, capfd, command):  # noqa: F811
+    program.chmod(0o666)
+    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
+    assert capfd.readouterr().err.startswith(REFUSED.format("/opt/lab/burn it.py"))
+
+
+@pytest.mark.parametrize("command", ["card-load > /dev/null 2>&1", "card-load 2> /dev/stderr < /dev/fd/0", "card-load /opt/lab/not-there.py", "card-load /opt/lab/b*.py > /opt/lab/out.log", "card-load http://example.org/x:/y", "card-load \"it's",
+                                     "sh -c '/usr/bin/python3 -c \"" + "x" * 300 + "\"'"])
+def test_what_no_other_account_could_change_is_run_as_root(box, program, command):  # noqa: F811
+    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 0
+
+
+def test_a_device_is_no_program_of_an_accounts():
+    """On this machine itself: everybody may write to /dev/null."""
+    from servertools import serverburncard
+    assert serverburncard.why_not_as_root("true > /dev/null 2> /dev/stderr") is None
+
+
+@WAITING
+@pytest.mark.parametrize("part", ["card", "all"])
+def test_a_file_named_from_the_folder_one_stands_in_is_refused_for_every_account_before_the_blank_disk_is_asked_for(box, becomes, capfd, monkeypatch, tmp_path, part):  # noqa: F811
+    """In `all` it would end in its first second, and the disk be written over for an hour."""
+    (tmp_path / "burn.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    box.put("lsblk.out", "nvme1n1 disk   \n")
+    disks = ("--blank-disk", "/dev/nvme1n1") if part == "all" else ()
+    assert burn_in(part, "--time", "60s", *disks, "--card-load", "card-load burn.py", "--card-load-as", ME) == 237
+    assert capfd.readouterr().err.endswith("--card-load: burn.py: name it by its whole path, as the load does not run in this folder; nothing was started\n") and box.asked == []
+
+
+@pytest.mark.parametrize("command", ["PATH=$PATH:/opt/lab card-load", "PATH=\"/a b:/opt/lab\" card-load", "card-load; cd /opt/lab"])
+def test_the_spellings_that_were_seen_before_still_are(box, program, capfd, command):  # noqa: F811
+    program.parent.chmod(0o777)
+    assert burn_in("card", "--time", "60s", "--card-load", command, *AS_ROOT, "--dry-run") == 237
+    assert capfd.readouterr().err.startswith(REFUSED.format("/opt/lab"))
