@@ -2,6 +2,7 @@
 started. It proves itself each time: it puts a word of its own in each place, and the search counts only if it finds them all. PLAN.md, Settled 180."""
 import argparse
 import calendar
+import contextlib
 import gzip
 import io
 import lzma
@@ -28,6 +29,8 @@ NO_FILES = ("proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securit
             "autofs", "binfmt_misc", "nsfs", "rpc_pipefs", "overlay")
 OWN_PLACES = ("/data/work", "/var/log", "/var/tmp", "/tmp", "/dev/shm")
 SMALL = "/run/credentials"   # where systemd mounts a small folder in memory for each service
+CTIME_KINDS = ("ext4",)      # disks whose change time --since may trust; memory (a map written through keeps its first ctime) and FAT (which keeps none) are read whole
+MARGIN = 600                 # --since spares only what changed this long before TIME: for a clock that is behind, and a page written out late
 NOTED = 5                    # how many files that could not be unpacked are named
 USED_A_RING = "used io_uring, through which it can write files that strace does not see"
 
@@ -46,7 +49,7 @@ watch    Runs a command, and names every path that it, or a program it started, 
 At the machine itself, as root."""
 EXIT_CODES = """\
 exit codes:
-  0  search: the word is nowhere; written: nothing was written; watch: the command wrote only in the folders given
+  0  search: the word is nowhere (with --since: in what was read, which a last line "search of what changed since TIME passed" says); written: nothing was written; watch: the command wrote only in the folders given
   1  search: a word was found; written: something was written; watch: the command wrote elsewhere
   2  bad arguments
   3  search: not complete: something could not be looked at, or the check did not find its own word; watch: not complete: the command failed, wrote in a sandbox, used io_uring, or left no record
@@ -138,43 +141,40 @@ def walk(place, mounts, left_out, unread):
 class _Search:
     """One search: the words, what was found and what could not be looked at."""
 
-    def __init__(self, words, source, since=None):
-        self.words, self.source, self.since = words, source, since
+    def __init__(self, words, source, since=None, swap_files=frozenset()):
+        self.words, self.source, self.since, self.swap_files = words, source, since, swap_files
         self.hits, self.unread, self.packed = {}, [], []
         self.files, self.size = 0, 0
-        self.older = [0, 0, 0]                # left out for --since: paths, of them files, their bytes
+        self.older = [0, 0]                   # files whose reading --since spared, and their bytes
 
     def found(self, path, hits):
         for number, how in hits:
             self.hits.setdefault(path, {}).setdefault(number, set()).add(how)
 
     def is_older(self, entry):
-        """Whether --since leaves this path out: its change time (ctime), which no program can set as it can the modification time, is before the moment given. Counted."""
-        if self.since is None:
-            return False
+        """Whether --since spares the reading of this plain file, on a disk that keeps a ctime: its change time, which a program cannot set back as it can the modification time,
+        is before the moment given, less the margin for a clock that is behind. A swap file never is: the kernel writes into it and leaves its ctime. Counted."""
         held = os.lstat(entry.path)
-        if held.st_ctime >= self.since:
+        if (held.st_dev, held.st_ino) in self.swap_files or held.st_ctime >= self.since - MARGIN:
             return False
-        is_file = stat.S_ISREG(held.st_mode)
-        self.older = [self.older[0] + 1, self.older[1] + is_file, self.older[2] + (held.st_size if is_file else 0)]
+        self.older = [self.older[0] + 1, self.older[1] + held.st_size]
         return True
 
     def left_out(self):
-        """What --since left out, in words."""
-        paths, files, size = self.older
-        return (f"not looked into, as asked: {counted(paths, 'path')} that changed before {_moment(self.since)} by {'its' if paths == 1 else 'their'} ctime, "
-                f"{files} of them {'a file' if files == 1 else 'files'} of {size / 2**30:.1f} GiB: this search says nothing of them")
+        """What --since spared, in words."""
+        files, size = self.older
+        return (f"not read, as asked: {counted(files, 'file')} on {', '.join(CTIME_KINDS)} whose ctime is before {_moment(self.since - MARGIN)} (ten minutes before "
+                f"{_moment(self.since)}, for a clock that is behind), {size / 2**30:.1f} GiB: this search says nothing of what is in {'it' if files == 1 else 'them'}; "
+                "every name, and all on other kinds of disk and in memory, was looked at")
 
-    def look_at(self, path, entry):
-        """Look at one path: its name, where it leads if it is a link, and what it holds if it is a file."""
-        if self.is_older(entry):
-            return
+    def look_at(self, path, entry, by_age=False):
+        """Look at one path: its name, where it leads if it is a link, and what it holds if it is a file. by_age: on a disk where --since may spare the reading of an old file."""
         names = entry.name + (os.readlink(entry.path) if entry.is_symlink() else "")
         self.found(path, [(number, "in its name") for number, word in enumerate(self.words) if word in names])
         if not entry.is_file(follow_symlinks=False):
             return
         here = entry.stat(follow_symlinks=False)
-        if (here.st_dev, here.st_ino) == self.source:
+        if (here.st_dev, here.st_ino) == self.source or (by_age and self.is_older(entry)):
             return
         self.files += 1
         found = leaksearch.look(entry.path, self.words)
@@ -195,11 +195,11 @@ class _Search:
         self.found(f"the disk {device}", [(number, f"from byte {at}" + (f", {how}" if how else "")) for (number, how), at in hits.items()])
 
 
-def look_in(search, place, mounts, left_out):
-    """Look at all that is in one place."""
+def look_in(search, place, mounts, left_out, by_age=False):
+    """Look at all that is in one place. by_age: it is a disk where --since may spare the reading of an old file."""
     for path, entry in walk(place, mounts, left_out, search.unread):
         try:
-            search.look_at(path, entry)
+            search.look_at(path, entry, by_age)
         except FileNotFoundError:
             pass                             # gone while the search went on
         except (leaksearch.Unread, OSError) as error:
@@ -304,7 +304,8 @@ def _report(search, own, notes):
     for where in missed:
         say(f"NOT OK: the check itself: it did not find its own word in {where}")
     if not missed:
-        say(f"ok: the check itself: it found its own word in all {len(own.put)} places and forms it had put it in")
+        by_time = "" if search.since is None else ", in files made just now: this does not prove the choice by time"
+        say(f"ok: the check itself: it found its own word in all {len(own.put)} places and forms it had put it in{by_time}")
     the_word = "the word" if len(words) == 1 else "a word"
     if places:
         say(f"search NOT passed: {counted(places, 'place')} {'holds' if places == 1 else 'hold'} a word")
@@ -312,8 +313,8 @@ def _report(search, own, notes):
     if missed or search.unread:
         say(f"search NOT complete: {the_word} was not found, but not everything could be looked at")
         return 3
-    limit = "" if search.since is None else f" for what changed since {_moment(search.since)}"
-    say(f"search passed{limit}: {'the word is' if len(words) == 1 else 'the words are'} nowhere in the {counted(search.files, 'file')} and {search.size / 2**30:.1f} GiB looked at")
+    head = "search passed" if search.since is None else f"search of what changed since {_moment(search.since)} passed"      # a program reading "search passed" takes it for the whole
+    say(f"{head}: {'the word is' if len(words) == 1 else 'the words are'} nowhere in the {counted(search.files, 'file')} and {search.size / 2**30:.1f} GiB looked at")
     return 0
 
 
@@ -337,10 +338,24 @@ def _word(text, number):
     return text
 
 
+def _swaps(kind):
+    rows = [line.split() for line in _read("/proc/swaps").splitlines()[1:]]
+    return [row[0] for row in rows if len(row) > 1 and row[1] == kind]
+
+
 def swap_disks():
     """The disks, or parts of them, that are used as swap; a swap file is found as a file."""
-    rows = [line.split() for line in _read("/proc/swaps").splitlines()[1:]]
-    return [row[0] for row in rows if len(row) > 1 and row[1] == "partition"]
+    return _swaps("partition")
+
+
+def swap_files():
+    """The swap files, by device and inode: --since never spares their reading."""
+    held = set()
+    for path in _swaps("file"):
+        with contextlib.suppress(OSError):
+            found = os.stat(ROOT + path)
+            held.add((found.st_dev, found.st_ino))
+    return frozenset(held)
 
 
 def do_search(left_out, raw, since=None):
@@ -350,14 +365,14 @@ def do_search(left_out, raw, since=None):
     disks = [*raw, *(disk for disk in swap_disks() if disk not in raw)]
     words, source = read_words()
     own = _OwnWord()
-    search = _Search([*words, own.word], source, since)
+    search = _Search([*words, own.word], source, since, swap_files() if since is not None else frozenset())
     places = [mount.place for mount in looked if not is_in(mount.place, [SMALL])]
     small = len(looked) - len(places)
     say(f"looking in {', '.join(places)}" + (f", and {counted(small, 'place')} under {SMALL}" if small else "") + (f", and at the whole of {', '.join(disks)}" if disks else ""))
     try:
         own.put_in([place for place in OWN_PLACES if os.path.isdir(ROOT + place) and not is_in(place, left_out)])
         for mount in looked:
-            look_in(search, mount.place, mounts, left_out)
+            look_in(search, mount.place, mounts, left_out, since is not None and mount.kind in CTIME_KINDS)
         for disk in disks:
             search.look_at_disk(disk)
     except KeyboardInterrupt:
@@ -480,7 +495,10 @@ def _report_watch(written, code, only, rings):
         say(f"watch NOT passed: the command wrote {counted(len(elsewhere), 'path')} that {'is' if len(elsewhere) == 1 else 'are'} not in {folders}")
         return 1
     if code:
-        say(f"watch NOT complete: the command ended with {code}, so it may not have done all its work; it wrote no file elsewhere")
+        if unseen:
+            say(f"to note: the command {unseen}")
+        seen = f"{counted(len(unknown), 'path')} may lie anywhere on this machine" if unknown else "strace saw it write no file elsewhere"
+        say(f"watch NOT complete: the command ended with {code}, so it may not have done all its work; {seen}")
         return 3
     if unseen:
         say(f"watch NOT complete: the command {unseen}")
@@ -524,7 +542,7 @@ def build_parser():
         one.add_argument("--not-in", metavar="FOLDER", action="append", default=[], help="a folder, or a whole disk by its place, to leave out, such as the private drive's")
         if verb == "search":
             one.add_argument("--raw", metavar="DEVICE", action="append", default=[], help="read a whole disk too, such as /dev/nvme1n1, for what deleted files left; it takes long")
-            one.add_argument("--since", metavar="TIME", type=_since, help="look only into what changed since then, by its change time (ctime): for a word made up at that time; what is older is counted and said")
+            one.add_argument("--since", metavar="TIME", type=_since, help="spare the reading of plain files on ext4 that have not changed since then (by their ctime, less ten minutes): for a word made up at that time, taken on this machine; names, memory and other disks are read always, and what is spared is said")
     one = verbs.add_parser("watch", help="whether a command writes only in the folders given", allow_abbrev=False)
     one.add_argument("--only-in", metavar="FOLDER", action="append", required=True, help="a folder that the command may write in, such as the private drive's")
     return parser
@@ -574,8 +592,10 @@ def main(argv):
             return do_watch(command, args.only_in)
         _check_places(args.not_in, getattr(args, "raw", []))
         since = getattr(args, "since", None)
-        if since is not None and since > time.time():
-            raise Refused(f"--since: {_moment(since)} is later than now")
+        now = time.time()
+        if since is not None and since > now:
+            raise Refused(f"--since: {_moment(since)} is later than this machine's own time, {_moment(now)}: take TIME on this machine, with date -u +%Y-%m-%dT%H:%M:%SZ, "
+                          "before the word is made up")
         return do_search(args.not_in, args.raw, since) if args.verb == "search" else do_written(args.not_in)
     except Refused as refused:
         print(f"leak-check: {refused}; nothing was looked at", file=sys.stderr)

@@ -384,7 +384,6 @@ LEFT_OUT_ONE = (f"to note: not read, as asked: 1 file on ext4 whose ctime is bef
 SELF_SINCE = f"{SELF_WELL}, in files made just now: this does not prove the choice by time"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_leaves_out_what_changed_before_and_says_what_it_left_out(machine, capfd, monkeypatch):
     machine.write("data/work/old/a", WORD)
     machine.write("data/work/new/b", "nothing")
@@ -397,7 +396,6 @@ def test_since_leaves_out_what_changed_before_and_says_what_it_left_out(machine,
 
 # gardener's reading of ef28ea7: what --since must never leave out
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_still_looks_at_the_name_of_what_is_older(machine, capfd, monkeypatch):
     machine.write(f"data/work/old/{WORD}.txt", "nothing")
     older(monkeypatch, "/data/work/old")
@@ -406,7 +404,6 @@ def test_since_still_looks_at_the_name_of_what_is_older(machine, capfd, monkeypa
 
 
 @pytest.mark.parametrize("path", ["dev/shm/segment", "tmp/old"])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_reads_all_that_is_in_memory(machine, capfd, monkeypatch, path):
     machine.write(path, WORD)                            # a map written through after TIME keeps the ctime of its first write
     older(monkeypatch, path)
@@ -414,7 +411,6 @@ def test_since_reads_all_that_is_in_memory(machine, capfd, monkeypatch, path):
     assert f"NOT OK: word 1: /{path}" in lines(capfd)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_reads_a_swap_file_whole(machine, capfd, monkeypatch):
     machine.write("proc/swaps", "Filename Type Size Used Priority\n/swap.img file 100 5 -3\n")
     machine.write("swap.img", WORD)                     # the kernel writes into it and leaves its ctime
@@ -423,7 +419,6 @@ def test_since_reads_a_swap_file_whole(machine, capfd, monkeypatch):
     assert "NOT OK: word 1: /swap.img" in lines(capfd)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_reads_a_disk_that_keeps_no_ctime(machine, capfd, monkeypatch):
     machine.mounts(ROOT + OTHERS + "61 49 8:15 / /boot/efi rw,relatime shared:91 - vfat /dev/vda15 rw\n")
     machine.write("boot/efi/grub.cfg", WORD)            # FAT shows its modification time in the place of a ctime: cp -p keeps it old
@@ -432,17 +427,15 @@ def test_since_reads_a_disk_that_keeps_no_ctime(machine, capfd, monkeypatch):
     assert "NOT OK: word 1: /boot/efi/grub.cfg" in lines(capfd)
 
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@pytest.mark.parametrize("before, found", [pytest.param(1, 1, marks=WAITING), pytest.param(599.5, 1, marks=WAITING), pytest.param(600, 1, marks=WAITING), (600.5, 0)])
+@pytest.mark.parametrize("before, found", [(1, 1), (599.5, 1), (600, 1), (600.5, 0)])
 def test_since_leaves_ten_minutes_for_a_clock_that_is_behind(machine, capfd, monkeypatch, before, found):
     machine.write("data/work/near", WORD)
     older(monkeypatch, "data/work/near", at=1_767_225_600 - before)          # SINCE, less so many seconds
     assert search("--since", SINCE) == found
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_without_seconds_is_taken(machine, capfd, monkeypatch):
     machine.write("data/work/old/a", WORD)
     older(monkeypatch, "/data/work/old")
@@ -485,7 +478,6 @@ def test_without_since_nothing_is_left_out_for_its_age(machine, capfd, monkeypat
     assert "NOT OK: word 1: /data/work/old/a" in lines(capfd)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_since_later_than_this_machines_time_is_refused_with_that_time(machine, capfd, monkeypatch):
     monkeypatch.setattr(leakcheck.time, "time", lambda: 1_767_225_570.0)        # 30 seconds before SINCE, by this machine's clock
     assert search("--since", SINCE) == 4
