@@ -21,7 +21,6 @@ def test_the_cards_load_never_runs_as_root(box, capfd, monkeypatch, name, dry_ru
                                       "such as the one whose program it is; nothing was started\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_load_has_an_end_of_its_own_a_minute_after_its_time(busy, monkeypatch):  # noqa: F811
     """Were our own process killed, or held by a disk that hangs, the card would be under load for ever. KILL, for the whole group at once: asked to stop first (-k), the shell ends, timeout with it, and a program that does not hear TERM goes on (seen on a real machine). root's `timeout` stands before the account's program, so that the account cannot take it away."""
     started = []

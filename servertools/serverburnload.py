@@ -224,7 +224,7 @@ class Card(Load):
         on_card: the programs on the card now, by their numbers, or None if it does not say."""
         self.account, self.on_card = account, on_card
         self.before, self.to_look = None, False
-        super().__init__([timeout, "-k", str(STOP_WAIT), str(round(seconds) + ENDS_ANYHOW), *cardapart.becomes(account), "sh", "-c", command], cardowner.environment(account), seconds)
+        super().__init__([timeout, "-s", "KILL", str(round(seconds) + ENDS_ANYHOW), *cardapart.becomes(account), "sh", "-c", command], cardowner.environment(account), seconds)
 
     def start(self):
         self.before, self.to_look = self.on_card(), True
