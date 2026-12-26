@@ -334,3 +334,53 @@ def test_a_dry_run_with_any_command_says_it_and_changes_nothing(machine, capfd):
     assert run_any(dry_run=True) == 0
     assert "would be written, in place of one that said something else (squirrel may run any command as miao" in capfd.readouterr().out
     assert machine.rule() == RULE and machine.calls() == []
+
+
+# Whose the card is that the rule lets the login run as the account, and what the account may do besides (finding 14 of the table of what runs as root)
+
+@pytest.fixture
+def a_card(machine):
+    """A card on the machine, reached by the link `current`, all root's; and a way to say of one path that it is another account's."""
+    release = machine.root / "opt/server-tools/releases/abc"
+    release.mkdir(parents=True)
+    (release / "card").write_text("", encoding="utf-8")
+    (machine.root / "opt/server-tools/current").symlink_to("releases/abc")
+
+    def open_to_others(path):
+        (machine.root / path).chmod(0o777)
+    return open_to_others
+
+
+def test_a_card_that_only_root_could_change_is_right(machine, a_card):
+    assert run() == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("path", ["opt", "opt/server-tools", "opt/server-tools/releases", "opt/server-tools/releases/abc", "opt/server-tools/releases/abc/card"])
+def test_a_card_that_another_account_could_change_is_refused(machine, a_card, capfd, path):
+    a_card(path)
+    assert run() == 229
+    err = capfd.readouterr().err
+    assert err.startswith(f"server-setup: here: service-account: /{path} can be changed by another account than root (") and err.endswith(
+        f"rwxrwxrwx), who could put another program in the place of {CARD}, which squirrel would run as miao: sudo chown root:root /{path}; sudo chmod go-w /{path}{NOTHING}\n")
+    assert machine.calls() == []
+
+
+def test_a_card_that_is_not_there_yet_is_no_hindrance(machine):
+    assert run() == 0
+
+
+def test_with_any_command_allowed_the_card_is_not_asked_about(machine, a_card):
+    a_card("opt/server-tools")
+    assert run_any() == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("group, line", [("docker", "docker:x:990:ana,miao\n"), ("sudo", "sudo:x:27:miao\n"), ("disk", "disk:x:998:\n")])
+def test_an_account_that_is_in_a_group_as_good_as_root_is_refused(machine, capfd, group, line):
+    """disk here is the account's own first group: its number is that of the account's entry."""
+    machine.append("passwd", MIAO_PASSWD)
+    machine.append("shadow", MIAO_SHADOW)
+    machine.append("group", line)
+    assert run() == 229
+    assert f"the account miao is there, but it is in the group {group}, which is as good as root: it is not changed" in capfd.readouterr().err and machine.calls() == []

@@ -241,3 +241,9 @@ def test_messages_name_the_server_they_are_given(site, answers, capfd, verb, ans
     out, err = capfd.readouterr()
     assert "gex" not in out + err
     assert (out + err).startswith("server-setup: lab")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_names_that_were_looked_up_are_written_where_only_root_reads_them():
+    """Finding 16 of the table of what runs as root: which names the machine asks for says what is done on it."""
+    assert " sh -c 'umask 077; rm -f /run/server-tools-names.txt; exec stdbuf " in servernames.START
