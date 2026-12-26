@@ -209,7 +209,6 @@ def test_a_who_that_is_not_a_projects_name_is_refused_before_connecting(site, di
 
 # ---- gardener's reading of 8859d83 (26 December 2026): what rm sends, and what is neither a file nor a folder ----
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_program_that_is_sent_looks_for_a_module_in_the_folder_it_stands_in(site, disk):
     """rm stands in an account's folder, as root where the login is root: a traceback.py that lies there would be run (M2). -I leaves that folder out."""
     jobs, _clips, _other = disk
@@ -218,7 +217,6 @@ def test_no_program_that_is_sent_looks_for_a_module_in_the_folder_it_stands_in(s
     assert [shlex.split(call[-1])[:3] for call in site.ssh_calls()] == [["python3", "-I", "-c"]] * 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a pipe", "a socket"])
 def test_a_pipe_or_a_socket_is_removed_and_named_as_what_it_is(site, disk, capfd, monkeypatch, what):
     """It said "removed ... (a file: 0 bytes)" of both, and left them there (M7)."""
@@ -234,7 +232,6 @@ def test_a_pipe_or_a_socket_is_removed_and_named_as_what_it_is(site, disk, capfd
     assert capfd.readouterr().out == f"server-copy: removed {jobs / 'odd'} on gex ({what})\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("answer, code, said", [
     ({"error": "shared", "why": "/w may be written in by a group"}, 158, "/w may be written in by a group; nothing was removed"),
     ({"error": "remove_failed", "path": "/w/film/J 1", "strerror": "Permission denied", "removed_before": [], "remaining": ["/w/film/J 1"], "as": "ana"}, 159,

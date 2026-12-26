@@ -293,7 +293,7 @@ def do_ls(args, settings, name, server):
 
 def ask_server(settings, server, question):
     """Ask the server's python3 a question about its files; its answer, decoded."""
-    command = servers.remote(["python3", "-c", LOOK, json.dumps(question)])
+    command = servers.remote(["python3", "-I", "-c", LOOK, json.dumps(question)])
     done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, check=False)
     if done.returncode == 255:
@@ -377,6 +377,8 @@ def pipe(first, second, source, name, server_side, progress):
         raise Refused(f"server-copy: the connection to {name} was lost while copying {source}: the "
                       "copy is not complete. Run it again with --replace once the server can be "
                       "reached.", 153)
+    if server_side == "second" and ssh_code == copyput.REFUSED:
+        raise Refused(f"server-copy: {name} refused {source}, as said above: nothing of it was copied", 156)
     if ssh_code or here_code:
         where = f"tar on {name}: exit {ssh_code}" if ssh_code else f"tar here: exit {here_code}"
         raise Refused(f"server-copy: the copy of {source} failed ({where})", 156)
@@ -414,7 +416,7 @@ def put(args, settings, name, server, progress):
     folder = args.paths[-1]
     sources = [Path(path).absolute() for path in args.paths[:-1]]
     for source in sources:
-        command = servers.remote(copyput.command(folder))
+        command = servers.remote(copyput.command(folder, source.name))
         pipe(["tar", "--no-xattrs", "-C", str(source.parent), "-cf", "-", source.name],
              copyagain.sooner(servers.ssh_argv(settings, server, command)), source, name, "second", progress)
     sent = [item for source in sources for item in files_under(source.parent, [source.name])]

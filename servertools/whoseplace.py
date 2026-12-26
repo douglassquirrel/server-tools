@@ -1,6 +1,7 @@
 """The way to a path of the machine, link by link: whoever owns a folder on it, or a link, decides what lies at its end. Nothing of ours is used here, so that its text can be sent to a server."""
 import os
 import pwd
+import shlex
 import stat
 from pathlib import Path
 
@@ -35,9 +36,18 @@ def _parts(path):
     """The names in a path, one after the other."""
     return [name for name in path.split("/") if name not in ("", ".")]
 
-
 class Shared(Exception):
-    """A place that many may write in: so it is not known whose what is made there is to be. In words."""
+    """A place that many may write in, in words: what is so, and what follows for whoever makes something there."""
+    FOLLOWS = ", so it is not known whose what is made there is to be"
+
+    def __init__(self, what):
+        super().__init__(what + self.FOLLOWS)
+        self.what = what
+
+
+class Nameless(Shared):
+    """A place of a user that this machine does not know: nobody can work there as its owner. In words, with the way on."""
+    FOLLOWS = ""
 
 
 def facts_of(path):
@@ -47,18 +57,56 @@ def facts_of(path):
 
 def account_of(path, top="/"):
     """The number of the account that could change what root would write at this path: the owner of the first folder or link on the way that is there and is not ours; None if only we could. In a folder like /tmp nobody can move away what is another's, so it is passed over; a Shared for
-    any other in which a group or everybody may write."""
-    for place in on_the_way(path, top):
+    any other in which a group or everybody may write, and a Nameless where one on the way belongs to nobody that the machine knows."""
+    return _first_not_ours(on_the_way(path, top))
+
+
+def who_could_move(folder):
+    """The same of the way to a folder that is there: who could put another in its place. Whose the folder itself is does not count."""
+    itself = Path(os.path.realpath(folder))
+    return _first_not_ours([place for place in on_the_way(folder) if place != itself])
+
+
+def _first_not_ours(places):
+    whose = None
+    for place in places:
         try:
             held = facts_of(place)
         except FileNotFoundError:
             continue
         if held.st_uid not in (0, os.getuid()):
-            return held.st_uid
+            whose = held.st_uid
+            break
         others = held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
         if others and not stat.S_ISLNK(held.st_mode) and not held.st_mode & stat.S_ISVTX:
-            raise Shared(f"{place} may be written in by a group or by everybody, so it is not known whose what is made there is to be")
-    return None
+            raise Shared(f"{place} may be written in by a group or by everybody")
+    if whose is not None:
+        _all_have_names(places)
+    return whose
+
+
+def _all_have_names(places):
+    """A Nameless for the first of them whose owner has no name on this machine."""
+    owner = "root"
+    for place in places:
+        try:
+            number = facts_of(place).st_uid
+        except OSError:                      # not there, or behind a file: who makes something there hears of it
+            continue
+        if number in (0, os.getuid()):
+            continue
+        name = name_of(number)
+        if name is None:
+            raise Nameless(f"{place} belongs to user {number}, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from={number} {owner}: {shlex.quote(str(place))}")
+        owner = name
+
+
+def name_of(number):
+    """The name of an account of this machine; None if it has none of that number."""
+    try:
+        return pwd.getpwuid(number).pw_name
+    except KeyError:
+        return None
 
 
 def _groups_of(number):
@@ -66,16 +114,17 @@ def _groups_of(number):
     try:
         account = pwd.getpwuid(number)
     except KeyError:
-        raise Shared(f"a folder on the way belongs to user {number}, whom this machine does not know") from None
+        raise Nameless(f"a folder on the way belongs to user {number}, whom this machine does not know") from None
     return account, os.getgrouplist(account.pw_name, account.pw_gid)
 
 
 def become(number):
-    """Root becomes this account, for good: its groups first, as only root can take them."""
+    """Root becomes this account, for good: its groups first, as only root can take them. The account's name."""
     account, groups = _groups_of(number)
     os.setgroups(groups)
     os.setgid(account.pw_gid)
     os.setuid(number)
+    return account.pw_name
 
 
 def act_as(number):

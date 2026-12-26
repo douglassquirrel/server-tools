@@ -18,6 +18,7 @@ from servertools import (
 )
 
 ANA = 4711
+NOBODYS = 1501                    # the number that a file's owner has on some Mac; 501 is often who runs the tests
 
 
 # server-copy rm
@@ -93,7 +94,7 @@ def owners(monkeypatch):
         found[4] = named.get(str(path), os.getuid())
         return os.stat_result(found)
     monkeypatch.setattr(whoseplace, "facts_of", facts)
-    monkeypatch.setattr(whoseplace, "name_of", {ANA: "ana", 815: "ben"}.get, raising=False)          # 501 is nobody's there: the Mac's number of a file's owner
+    monkeypatch.setattr(whoseplace, "name_of", {ANA: "ana", 815: "ben"}.get, raising=False)          # NOBODYS has none
     return named
 
 
@@ -101,18 +102,17 @@ def test_a_place_that_only_we_could_change_is_nobody_elses(tmp_path, owners):
     assert whoseplace.account_of(f"{tmp_path}/not/there/yet") is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("above, owner", [(None, "root"), (ANA, "ana")])
 def test_a_folder_whose_owner_has_no_name_there_is_refused_with_the_line_that_mends_it(tmp_path, owners, above, owner):
     """An older copy from the Mac left the folder as user 501's: the account above it may not write there, and to become 501 is not possible (M6)."""
     folder = tmp_path.resolve() / "lab/my models"
     folder.mkdir(parents=True)
-    owners[str(folder)] = 501
+    owners[str(folder)] = NOBODYS
     if above:
         owners[str(folder.parent)] = above
     with pytest.raises(whoseplace.Nameless) as caught:
         whoseplace.account_of(f"{folder}/x")
-    assert str(caught.value) == f"{folder} belongs to user 501, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from=501 {owner}: '{folder}'"
+    assert str(caught.value) == f"{folder} belongs to user {NOBODYS}, whom this machine does not know, as an older copy from the Mac left it: sudo chown -R --from={NOBODYS} {owner}: '{folder}'"
 
 
 # server-copy rm, where the login is root
@@ -125,7 +125,6 @@ def as_root(monkeypatch):
     return became
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("whose", ["the folder of the projects", "a link in the place of the project's"])
 def test_rm_as_root_becomes_the_account_that_could_lead_the_projects_folder_elsewhere(monkeypatch, capfd, lab, owners, whose):
     """Whoever owns /data/work puts a link to /var in the place of lab: rm of lab/cache removed /var/cache, with every check passed, and no race (M5). As that account it can remove only what the account could."""
@@ -142,12 +141,11 @@ def test_rm_as_root_becomes_the_account_that_could_lead_the_projects_folder_else
 
 def test_rm_as_root_stays_root_where_only_root_could_though_the_folder_itself_is_an_accounts(monkeypatch, capfd, lab, owners):
     """It holds the open folder then, and removes there what others left too, such as an older copy from the Mac."""
-    owners[f"{lab}/work/lab"], owners[f"{lab}/work/lab/runs"] = ANA, 501
+    owners[f"{lab}/work/lab"], owners[f"{lab}/work/lab/runs"] = ANA, NOBODYS
     became = as_root(monkeypatch)
     assert removed(monkeypatch, capfd, lab, lab / "work/lab/runs/one")[-1] == {"done_all": True} and became == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_rm_as_root_refuses_where_a_group_could_lead_the_projects_folder_elsewhere(monkeypatch, capfd, lab, owners):
     (lab / "work").chmod(0o775)
     became = as_root(monkeypatch)
@@ -156,7 +154,6 @@ def test_rm_as_root_refuses_where_a_group_could_lead_the_projects_folder_elsewhe
     assert became == [] and (lab / "work/lab/runs/one/a.txt").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_rm_says_as_whom_it_failed(monkeypatch, capfd, lab, owners):
     owners[f"{lab}/work"] = ANA
     as_root(monkeypatch)
@@ -244,21 +241,19 @@ def test_put_as_root_refuses_a_folder_that_many_may_write_in(put, tmp_path, capf
     assert not (folder / "in").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("where, owner", [("a folder of root's", "root"), ("an account's folder", "ana")])
 def test_put_as_root_names_the_line_that_mends_what_an_older_copy_left(put, tmp_path, owners, capfd, where, owner):
     """--replace over a copy that kept the Mac's number: the name itself is user 501's (M6)."""
     folder = tmp_path.resolve() / "lab"
     (folder / "clips").mkdir(parents=True)
-    owners[f"{folder}/clips"] = 501
+    owners[f"{folder}/clips"] = NOBODYS
     if owner == "ana":
         owners[str(folder)] = ANA
     assert put(folder, "clips") == (4, [], []), where
-    assert capfd.readouterr().err == (f"server-copy: {folder}/clips belongs to user 501, whom this machine does not know, as an older copy from the Mac left it: "
-                                      f"sudo chown -R --from=501 {owner}: {folder}/clips there, then copy again; nothing was unpacked\n")
+    assert capfd.readouterr().err == (f"server-copy: {folder}/clips belongs to user {NOBODYS}, whom this machine does not know, as an older copy from the Mac left it: "
+                                      f"sudo chown -R --from={NOBODYS} {owner}: {folder}/clips there, then copy again; nothing was unpacked\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_put_as_root_becomes_the_account_whose_the_folder_of_that_name_is(put, tmp_path, owners):
     """The folder copied into is root's, but what is written over lies in an account's, which could put a link there."""
     folder = tmp_path.resolve() / "in"
@@ -267,7 +262,6 @@ def test_put_as_root_becomes_the_account_whose_the_folder_of_that_name_is(put, t
     assert put(folder, "clips") == (None, [ANA], [(UNPACKS, str(folder))])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("what", ["a file", "a link", "nothing"])
 def test_what_is_no_folder_is_put_anew_and_nobody_is_asked_about_it(put, tmp_path, owners, what):
     """tar takes a file or a link of that name away first, and writes through neither."""

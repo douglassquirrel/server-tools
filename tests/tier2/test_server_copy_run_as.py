@@ -102,7 +102,7 @@ def test_without_run_as_sudo_is_never_used(site, sudo_log, tmp_path):
     beat, voice = things(tmp_path)
     assert server_copy("put", beat, voice, site.server / "incoming") == 0
     assert sudo_log() == []
-    assert not any(" sudo " in f" {command} " for command in commands(site))
+    assert not any(shlex.split(command)[0] == "sudo" for command in commands(site))          # the program that is sent names it, in a line for a person to type
 
 
 def test_home_is_refused_with_run_as_before_anything_is_asked(site, sudo_log, capfd, tmp_path):

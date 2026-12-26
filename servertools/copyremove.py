@@ -4,9 +4,10 @@ it does.
 """
 import json
 import os
+import shlex
 import subprocess
 
-from servertools import servers
+from servertools import copyput, servers
 from servertools.copybase import Refused, unreachable
 
 
@@ -26,7 +27,9 @@ REMOVE = r'''
 import json
 import os
 import shutil
+import stat
 import sys
+from servertools import whoseplace
 
 def strictly_inside(path, folder):
     return path.startswith(folder + "/")
@@ -52,8 +55,10 @@ def describe(path):
         c, s = walk_files(path)
         w = "file" if c == 1 else "files"
         return f"a folder: {c} {w}, {s} bytes"
-    st = os.stat(path)
-    return f"a file: {st.st_size} bytes"
+    st = os.lstat(path)
+    if stat.S_ISREG(st.st_mode):
+        return f"a file: {st.st_size} bytes"
+    return "a pipe" if stat.S_ISFIFO(st.st_mode) else "a socket" if stat.S_ISSOCK(st.st_mode) else "a device"
 
 data = json.loads(sys.argv[1])
 pairs = data["pairs"]
@@ -70,11 +75,24 @@ def opened(folder):
         here = inside
     return here
 
-places = []
 for path, folder in pairs:
     if not os.path.lexists(path):
         print(json.dumps({"error": "not_found", "path": path}), flush=True)
         sys.exit(0)
+
+worked_as = None
+try:
+    # whoever could put another folder, or a link, in the place of the project's says what is "inside" it: so root goes on as that account, which removes nothing that it could not remove by itself
+    could = whoseplace.who_could_move(pairs[0][1]) if os.geteuid() == 0 else None
+    if could is not None:
+        worked_as = whoseplace.become(could)
+except whoseplace.Shared as shared:
+    known = not isinstance(shared, whoseplace.Nameless)
+    print(json.dumps({"error": "shared", "why": shared.what + (", who could lead the way to the project's folder elsewhere: give --run-as ACCOUNT" if known else " there, then again")}), flush=True)
+    sys.exit(0)
+
+places = []
+for path, folder in pairs:
     above, name = os.path.split(path.rstrip("/"))
     real_folder = os.path.realpath(folder)
     real_path = os.path.realpath(path)
@@ -97,13 +115,13 @@ for i, (path, folder) in enumerate(pairs):
         if dry_run:
             print(json.dumps({"done": True, "path": path, "kind": kind}), flush=True)
             continue
-        if os.path.islink(name) or os.path.isfile(name):
-            os.remove(name)
-        elif os.path.isdir(name):
+        if os.path.isdir(name) and not os.path.islink(name):
             shutil.rmtree(name)
+        else:
+            os.remove(name)
     except OSError as e:
         remaining = [p for p, _ in pairs[i:]]
-        print(json.dumps({"error": "remove_failed", "path": path, "strerror": e.strerror,
+        print(json.dumps({"error": "remove_failed", "path": path, "strerror": e.strerror, "as": worked_as,
                           "removed_before": removed_before, "remaining": remaining}), flush=True)
         sys.exit(0)
     print(json.dumps({"done": True, "path": path, "kind": kind}), flush=True)
@@ -137,7 +155,7 @@ def _check_paths(who, paths, folders, name):
 def _run_ssh(settings, server, pairs, dry_run):
     """Run the removal script on the server via ssh."""
     payload = {"pairs": pairs, "dry_run": dry_run}
-    command = servers.remote(["python3", "-c", REMOVE, json.dumps(payload)])
+    command = servers.remote(copyput.sent(REMOVE, json.dumps(payload)))
     argv = servers.ssh_argv(settings, server, command)
 
     result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, check=False)
@@ -173,6 +191,8 @@ def _raise_refusal(out, name, who):
     if err_type == "not_found":
         path = out["path"]
         raise Refused(f"server-copy: {path} is not on {name}; nothing was removed", 155)
+    if err_type == "shared":
+        raise Refused(f"server-copy: {out['why']}; nothing was removed", 158)
     if err_type == "changed":
         raise Refused(f"server-copy: a folder on the way to {out['path']} on {name} changed while it was looked at ({out['strerror']}); nothing was removed", 158)
     if err_type == "outside_link":
@@ -183,6 +203,10 @@ def _raise_refusal(out, name, who):
     if err_type == "remove_failed":
         path = out["path"]
         strerror = out["strerror"]
+        account = out.get("as")
+        if account:
+            strerror += (f"; it works as {account} there, who could change the way to {who}'s folder, and removes only what {account} may: "
+                         f"sudo chown -R {account}: {shlex.quote(path)} there, then again")
         removed_before = out.get("removed_before", [])
         remaining = out.get("remaining", [])
         rb_str = ", ".join(removed_before) if removed_before else "nothing"
