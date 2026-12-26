@@ -55,7 +55,6 @@ def status():
     return serverlogstatus.status()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_log_folders_has_done_passes(box, capfd):
     run()
     capfd.readouterr()
@@ -64,7 +63,6 @@ def test_a_machine_log_folders_has_done_passes(box, capfd):
                                        "log-folders status passed: 8 ok, 1 to note"), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
     assert status() == 251
     assert capfd.readouterr() == (said(
@@ -78,7 +76,6 @@ def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
         "log-folders status NOT passed: 4 not ok, 4 ok, 1 to note"), "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("folder", ["data/work", "data/work/log", "data/work/log/audit", "data/work/log/journal"])
 def test_a_folder_of_the_logs_that_another_account_could_change_is_said(box, capfd, folder):
     run()

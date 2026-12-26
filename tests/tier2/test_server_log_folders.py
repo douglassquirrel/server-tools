@@ -163,7 +163,6 @@ def test_a_journal_link_to_another_place_is_refused(machine, capfd):
 LOGS = ["data/work", "data/work/log", "data/work/log/audit", "data/work/log/journal"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("done_before", [False, True])
 @pytest.mark.parametrize("folder", LOGS)
 def test_a_folder_of_the_logs_that_another_account_could_change_is_refused(machine, capfd, folder, done_before):
@@ -182,7 +181,6 @@ def test_a_folder_of_the_logs_that_another_account_could_change_is_refused(machi
     assert sorted(machine.root.rglob("*")) == before and machine.calls == [] and machine.text("etc/audit/auditd.conf") == conf
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("folder", LOGS[1:])
 def test_a_link_in_the_place_of_a_folder_of_the_logs_is_refused(machine, capfd, folder):
     other = machine.path("etc/of the machine")

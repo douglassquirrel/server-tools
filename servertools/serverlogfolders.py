@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from servertools import rootsown
 from servertools.serverplace import Place
 
 ROOT = Path("/")
@@ -74,6 +75,21 @@ def _check_mounts(work_on_system):
     if not found:
         return (f"{WORK} is not a disk of its own: what is written there is in the memory layer, and gone at the next start; "
                 "mount its disk first (to go on all the same: --work-on-the-system-disk)")
+    return None
+
+
+def why_not_roots():
+    """Why the folders of the logs are not root's alone, from /data/work down, in words; None if they are, or are not there yet. Whoever could change one could read, forge or hide the logs, and lead root elsewhere by a link."""
+    for folder in (WORK, LOG_DIR, AUDIT_DIR, JOURNAL_DIR):
+        place = ROOT / folder.lstrip("/")
+        found = rootsown.first_not_ours(place) if os.path.lexists(place) else None
+        if not found:
+            continue
+        says = found.partition(": ")[2]
+        if says == rootsown.NO_FOLDER:
+            return f"{folder} is a link or a file, and no folder: the logs are kept through none: look at it, and take it out of the way"
+        return (f"{folder} can be changed by another account than root ({says}), who could read, forge or take away the logs there, or lead root elsewhere. "
+                f"Look at what lies in it, then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
     return None
 
 
@@ -328,7 +344,7 @@ class _ServiceFail(Exception):
 
 def log_folders(dry_run, work_on_system, log_group=None):
     """Set up log folders on /data/work."""
-    err = _check_root() or _check_mounts(work_on_system) or _check_audit_setup() or _check_journal_link() or _check_existing_files()
+    err = _check_root() or _check_mounts(work_on_system) or why_not_roots() or _check_audit_setup() or _check_journal_link() or _check_existing_files()
     if err:
         return _fail(f"{err}; nothing was changed", 249)
     if log_group:

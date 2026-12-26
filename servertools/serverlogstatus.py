@@ -219,6 +219,12 @@ def _fmt_stat(count, size):
     return f"{count} {plural}, {_fmt_size(size)}"
 
 
+def _check_whose():
+    """Check that nobody but root could change the folders of the logs."""
+    why, wanted = serverlogfolders.why_not_roots(), "root's alone"
+    return serverreport.Check("the folders of the logs", wanted, why or wanted, "not ok" if why else "ok")
+
+
 def _check_kept_there():
     """Check what is kept there."""
     looked = "kept there"
@@ -249,6 +255,7 @@ def status():
         _check_dropins(),
         _check_services(),
         _check_work_mount(),
+        _check_whose(),
         _check_kept_there(),
     ]
     lines = [serverreport.line(c) for c in checks]

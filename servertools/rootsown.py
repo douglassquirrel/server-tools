@@ -9,6 +9,7 @@ import stat
 
 NOT_ROOTS = 4                          # the exit of a script that stopped at such a folder or release
 NOT_KNOWN = "whose it is cannot be read"
+NO_FOLDER = "no folder"                # a link, or a file
 WORDS = ("{folder} can be changed by another account than root ({says}), who could put another release in the place of the one installed. "
          "On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 RELEASE_WORDS = ("{release} is a release that is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
@@ -143,7 +144,7 @@ def first_not_ours(top, inside=False):
     itself must be one. Access rules (setfacl) show as rights of the group, so no group may write, root's own neither."""
     try:
         if not stat.S_ISDIR(os.lstat(top).st_mode):
-            return f"{top}: no folder"
+            return f"{top}: {NO_FOLDER}"
         for path in all_in(top) if inside else [top]:
             held = os.lstat(path)
             if held.st_uid != ours() or (not stat.S_ISLNK(held.st_mode) and held.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
