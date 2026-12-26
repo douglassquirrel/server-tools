@@ -4,7 +4,7 @@ import os
 import shlex
 
 import pytest
-from test_server_boot import PROGRAM, machine, page, said
+from test_server_boot import PROGRAM, RUNNING, machine, page, said
 
 from servertools import rootsown, serverboot
 
@@ -101,3 +101,43 @@ def test_a_program_of_an_accounts_is_asked_none_of_this(machine):
 def test_a_word_too_long_for_a_name_names_no_file(machine):
     """`sh -c` with a long piece: Python up to 3.12 raised "File name too long" for it, and `add` ended in a traceback."""
     assert serverboot.add(page(user="root", argv=[PROGRAM, "-c", "echo " + "x" * 300]), False) == 0
+
+
+# A unit that is there already (what Settled 283 left): `status` looks again
+
+def there(machine):
+    assert serverboot.add(page(user="root"), False) == 0
+    machine.shows(RUNNING)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("path, why", [("opt/in-house-tools", runs(PROGRAM)), (WHO, LOG)])
+def test_status_says_of_a_unit_that_is_there_that_what_it_runs_is_no_longer_roots_alone(machine, capfd, path, why):
+    there(machine)
+    capfd.readouterr()
+    assert serverboot.status("in-house-tools", "page") == 0
+    assert "can be changed" not in capfd.readouterr().out
+    (machine.root / path).chmod(0o775)
+    assert serverboot.status("in-house-tools", "page") == 0          # it runs, and starts with the machine: what its exit code says is a promise
+    line, = [line for line in capfd.readouterr().out.splitlines() if "can be changed" in line]
+    assert line.startswith(said("status", f"NOT SAFE: /{path} can be changed by another account than root (").rstrip("\n")) and line.endswith(f"), {why}. Then remove it here and add it so")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_status_asked_by_another_than_root_says_that_it_did_not_look(machine, capfd, monkeypatch):
+    """What is that account's own would count as ours."""
+    there(machine)
+    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    capfd.readouterr()
+    assert serverboot.status("in-house-tools", "page") == 0
+    assert said("status", "it runs as root: asked by root, this says whether another account could change what it runs").rstrip("\n") in capfd.readouterr().out
+
+
+def test_a_status_of_an_accounts_own_program_is_as_it_was(machine, capfd):
+    assert serverboot.add(page(), False) == 0
+    machine.shows(RUNNING)
+    (machine.root / "opt/in-house-tools").chmod(0o777)
+    capfd.readouterr()
+    assert serverboot.status("in-house-tools", "page") == 0
+    out = capfd.readouterr().out
+    assert "can be changed" not in out and "runs as root" not in out
