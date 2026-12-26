@@ -6,7 +6,7 @@ import sys
 import time
 
 import pytest
-from test_cleanroom_checks import box, cleanroom, job, status  # noqa: F401
+from test_cleanroom_checks import box, cleanroom, job, look, status  # noqa: F401
 from test_cleanroom_close import AGAIN, CLOSED, CLOSING, close, private  # noqa: F401
 from test_cleanroom_drive_in_trouble import PULLED
 from test_cleanroom_edges import at_work
@@ -187,15 +187,14 @@ def test_and_says_so_where_the_stop_waits_for_it():
     assert cardstopwaits.waits_for(9, [], closing=True, cut_off=True) == f" It waits for the end of cleanroom's closing of a private drive, which was cut off ({close_it}), too."
 
 
-# SCOPE: told at the opening
+# SCOPE: told before the opening, while it can be mended: the card.conf that is in force in a session is the machine's own, brought along at each opening
 
 def of_scope(name):
-    return (f"to note: the card's service {name} would run in no group of its own, as /data/work/card-queue/card.conf has no SCOPE: a plain close cannot tell it from other programs then, and may end a film and leave the drive open all the same: "
-            "add the line SCOPE=user (SCOPE=yes where card runs as root)")
+    return (f"to note: the card's services: {name} would run in no group of its own, as card.conf has no SCOPE: a plain close cannot tell it from other programs then, and may end a film and leave the drive open all the same: "
+            "add the line SCOPE=user (SCOPE=yes where card runs as root) to /data/work/card-queue/card.conf")
 
 
 def services(box, conf, more=""):  # noqa: F811
-    """On the drive's layer or the machine: what lies in /data/work once the drive is open."""
     folder = box.root / "data/work/services"
     folder.mkdir(parents=True, exist_ok=True)
     box.write("data/work/services/talk.conf", f"START=true\nSTOP=true\nHEALTH=false\nMAINTAINER=us\n{more}")
@@ -203,22 +202,30 @@ def services(box, conf, more=""):  # noqa: F811
     box.write("data/work/card-queue/card.conf", f"OWNER=ana\n{conf}SERVICES={folder}\n")
 
 
-def test_an_opening_notes_that_card_conf_has_no_scope(ready, capfd):  # noqa: F811
-    services(ready, "")
-    lines, err = opened(capfd)
-    assert err == "" and lines.count(of_scope("talk")) == 1 and lines.index(of_scope("talk")) > lines.index("from now on everything written under /data/work lands on the drive")
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_look_before_an_opening_notes_that_card_conf_has_no_scope(box, capfd):  # noqa: F811
+    services(box, "")
+    left, lines = look(capfd)
+    assert left == 0 and lines.count(of_scope("talk")) == 1
 
 
 @pytest.mark.parametrize("conf, more", [("SCOPE=user\n", ""), ("", "SANDBOX=films\n")])
-def test_and_nothing_where_it_has_one_or_the_service_a_sandbox(ready, capfd, monkeypatch, conf, more):  # noqa: F811
-    services(ready, conf, more)
-    assert not any(line.startswith("to note") for line in opened(capfd)[0])
+def test_and_nothing_where_it_has_one_or_the_service_a_sandbox(box, capfd, conf, more):  # noqa: F811
+    services(box, conf, more)
+    left, lines = look(capfd)
+    assert left == 0 and not any("SCOPE" in line for line in lines)
 
 
-def test_an_opening_after_which_card_cannot_be_asked_goes_well(ready, capfd, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(cardapart, "without_groups", silent, raising=False)
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_is_it_said_again_once_the_drive_is_open(ready, capfd):  # noqa: F811
     services(ready, "")
-    assert opened(capfd)[1] == ""
+    assert not any("SCOPE" in line for line in opened(capfd)[0])
+
+
+def test_a_card_that_gives_no_answer_to_it_is_no_hindrance(box, capfd, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cardapart, "without_groups", silent)
+    services(box, "")
+    assert look(capfd)[0] == 0
 
 
 def test_the_words_of_a_stop_that_was_called_off_are_as_they_were(private, capfd, shutdown):  # noqa: F811
