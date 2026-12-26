@@ -254,3 +254,28 @@ def test_what_is_written_in_dev_and_is_no_character_device_is_named(watched, cap
 def test_the_stand_in_is_a_file_that_runs(watched):
     done = subprocess.run(["strace", "-o", str(watched.folder / "out"), "--", "echo", "hi"], capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout) == (0, "hi\n")
+
+
+# model-manager-tools' wish (Settled 298 (1)): the size and flags of each ring are said; it stays not complete
+
+TWO_KINDS = ("9 io_uring_setup(256, {flags=IORING_SETUP_NO_SQARRAY, sq_entries=256}) = 7<anon_inode:[io_uring]>\n"
+             "9 io_uring_setup(256, {flags=IORING_SETUP_NO_SQARRAY, sq_entries=256}) = 8<anon_inode:[io_uring]>\n"
+             "9 io_uring_setup(64, {flags=IORING_SETUP_SQPOLL, sq_entries=64}) = 9<anon_inode:[io_uring]>\n"
+             "9 io_uring_setup(8, {flags=0, sq_entries=8}) = 10<anon_inode:[io_uring]>\n"
+             "9 io_uring_setup(4, 0x7ffd1234) = 11<anon_inode:[io_uring]>\n")
+RINGS = ("2 rings of 256 entries, flags IORING_SETUP_NO_SQARRAY; a ring of 64 entries, flags IORING_SETUP_SQPOLL; a ring of 8 entries, no flags; "
+         "a ring of 4 entries, flags not shown")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_rings_are_said_with_their_size_and_flags_and_it_stays_not_complete(watched, capfd):
+    watched.trace("/mnt/client/c07/a", more=TWO_KINDS)
+    assert watch() == 3
+    assert said(capfd)[0] == [f"leak-check: watch NOT complete: the command {URING}: {RINGS}"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_so_are_they_where_it_wrote_elsewhere(watched, capfd):
+    watched.trace("/tmp/x", more=TWO_KINDS)
+    assert watch() == 1
+    assert said(capfd)[0][1] == f"leak-check: to note: the command {URING}: {RINGS}"
