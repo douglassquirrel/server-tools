@@ -309,6 +309,16 @@ def remote(parts):
     return " ".join(shlex.quote(part) for part in parts)
 
 
+def card_folder(words):
+    """card's folder on the server, from --dir in the words of the server's card line; None if they name none."""
+    for word, after in zip(words, [*words[1:], None]):
+        if word == "--dir":
+            return after or None
+        if word.startswith("--dir="):
+            return word.partition("=")[2] or None
+    return None
+
+
 def run_as_problem(value):
     if isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", value):
         return None

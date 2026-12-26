@@ -90,18 +90,7 @@ def get_server(args):
 
 def card_folder(settings, name, server):
     """card's folder on the server, from --dir in the server's card line."""
-    words = server["card"]
-    folder = None
-    found_dir_flag = False
-    for word in words:
-        if found_dir_flag:
-            folder = word
-            break
-        if word == "--dir":
-            found_dir_flag = True
-        elif word.startswith("--dir="):
-            folder = word.split("=", 1)[1]
-            break
+    folder = servers.card_folder(server["card"])
     if not folder:
         raise Refused(f"{PROG}: {settings['path']}: [server {name}]'s card line names no folder: give card's folder "
                       "there, as "
