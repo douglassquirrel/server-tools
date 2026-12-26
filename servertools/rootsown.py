@@ -71,10 +71,15 @@ def _first_not_roots(folders):
             found = os.stat(folder)
         except FileNotFoundError:
             continue
-        others = stat.S_IWOTH if found.st_gid == 0 else stat.S_IWOTH | stat.S_IWGRP
-        if found.st_uid != 0 or found.st_mode & others:
+        if not is_roots_alone(found):
             return folder, in_words(found)
     return None
+
+
+def is_roots_alone(found):
+    """Whether nobody but root could change a file or a folder, from its facts: root's own group may write, no other group and nobody else."""
+    others = stat.S_IWOTH if found.st_gid == 0 else stat.S_IWOTH | stat.S_IWGRP
+    return found.st_uid == 0 and not found.st_mode & others
 
 
 def why_not(folders):

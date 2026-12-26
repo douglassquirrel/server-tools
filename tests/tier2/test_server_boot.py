@@ -572,7 +572,6 @@ def test_remove_then_add_again(added):
     assert '"8191"' in added.unit().read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_add_as_another_user_is_refused_while_the_folder_of_the_log_is_the_first_ones(added, capfd):
     assert serverboot.remove("in-house-tools", "page", False) == 0
     capfd.readouterr()

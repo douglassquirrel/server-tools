@@ -29,7 +29,6 @@ def refused(machine, capfd, why):
     return not machine.unit().exists() and machine.given == [] and machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_in_the_projects_place_is_not_followed_to_the_boot_behind_it(machine, capfd):
     """/data/work/WHO -> /: the folder boot there is the machine's own."""
     (machine.root / "boot").mkdir()
@@ -38,26 +37,22 @@ def test_a_link_in_the_projects_place_is_not_followed_to_the_boot_behind_it(mach
     assert refused(machine, capfd, f"/{WHO} is a link: no log is kept through one: take it away")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_link_in_the_place_of_the_work_folder_is_not_followed(machine, capfd):
     (machine.root / WORK).rename(machine.root / "data/elsewhere")
     (machine.root / WORK).symlink_to(machine.root / "data/elsewhere")
     assert refused(machine, capfd, f"/{WORK} is a link: no log is kept through one: take it away")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_folder_that_is_an_accounts_is_refused(machine, capfd):
     machine.owned(WORK, OTHER)
     assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (4711 {GROUP} drwxr-xr-x), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_folder_that_others_may_write_in_is_refused(machine, capfd):
     (machine.root / WORK).chmod(0o757)
     assert refused(machine, capfd, f"/{WORK} can be changed by another account than root (root {GROUP} drwxr-xrwx), who could lead root elsewhere: sudo chown root:root /{WORK}; sudo chmod go-w /{WORK}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_projects_folder_of_a_third_account_is_refused(machine, capfd):
     machine.owned(WHO, OTHER)
     assert refused(machine, capfd, f"/{WHO} belongs to user 4711, and is neither root's nor nobody's, who runs this program: run it as user 4711, or give the folder to one of the two")
@@ -69,7 +64,6 @@ def test_a_projects_folder_of_the_programs_own_account_is_right(machine):
     assert machine.given_to(BOOT) == [(NOBODY.pw_uid, NOBODY.pw_gid)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("owner", "whose"), [(0, "root"), (OTHER, "user 4711")])
 def test_a_folder_boot_that_is_there_and_is_another_accounts_is_given_to_nobody(machine, capfd, owner, whose):
     machine.write(f"{BOOT}/vmlinuz", "the kernel\n")
@@ -90,7 +84,6 @@ def test_a_folder_boot_that_is_there_and_is_the_programs_account_s_is_right(mach
     assert serverboot.add(page(), False) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_took_the_place_of_the_one_just_made_is_not_given_away(machine, capfd, monkeypatch):
     """The account owns the project's folder: between the making and the opening it moves another folder of root's there, one with something in it."""
     machine.owned(WHO, NOBODY.pw_uid)

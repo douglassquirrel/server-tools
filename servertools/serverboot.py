@@ -169,6 +169,8 @@ def add(program, dry_run):
     _why_not(program)
     sset = _check_sandbox(program) if program.sandbox else None
     serverbootlog.check_folder_of_roots_program(program, _output_path(program, sset), in_memory=bool(sset))
+    if not sset:
+        serverbootlog.check_folders(program, _output_path(program, sset))
     text = _unit_text(program, sset)
     if dry_run:
         _say("add", program.who, program.name, f"would write {_shown(unit_file)}:")

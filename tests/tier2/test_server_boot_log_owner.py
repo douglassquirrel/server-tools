@@ -120,7 +120,6 @@ def groups(monkeypatch):
     monkeypatch.setattr(grp, "getgrnam", lambda name: types.SimpleNamespace(gr_name=name, gr_gid=4242))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("group", [None, "miao-logs"])
 def test_a_folder_boot_that_is_a_link_is_refused_and_what_it_points_to_is_as_it_was(machine, groups, capfd, group):
     other = machine.root / "etc/of the machine"
