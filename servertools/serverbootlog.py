@@ -22,6 +22,7 @@ from servertools.serverbootbase import (
     _shown,
     _unit_path,
 )
+from servertools.whoseplace import on_the_way
 
 VARIABLE = "SERVER_BOOT_LOG"
 IN_THE_LOG = f'log=${VARIABLE}; unset {VARIABLE}; if [ -n "$log" ]; then exec >> "$log" 2>&1 || exit 1; fi; exec "$@"'
@@ -143,7 +144,7 @@ def _lead_elsewhere(path, says):
 @contextlib.contextmanager
 def _project_folder(account, folder):
     """/data/work/WHO, open. A _Failed unless /data/work and the folders above it are root's alone, so that nobody else could put another folder there, and this one is root's or the program's account's."""
-    above = rootsown.first_of_these_not_ours(rootsown.on_the_way(_shown(folder.parent.parent), serverbootbase.ROOT))
+    above = rootsown.first_of_these_not_ours(on_the_way(_shown(folder.parent.parent), serverbootbase.ROOT))
     if above:
         raise _lead_elsewhere(*rootsown.shown(above, serverbootbase.ROOT))
     with _no_link(folder.parent) as work:

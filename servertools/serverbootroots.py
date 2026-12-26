@@ -6,6 +6,7 @@ import shlex
 
 from servertools import rootsown, serverbootbase
 from servertools.serverbootbase import _refused
+from servertools.whoseplace import on_the_way
 
 
 def check(program, log, in_memory):
@@ -13,7 +14,7 @@ def check(program, log, in_memory):
     if pwd.getpwnam(program.user).pw_uid != 0:
         return
     for named in _run(program):
-        found = rootsown.first_of_these_not_ours(rootsown.on_the_way(named, serverbootbase.ROOT))
+        found = rootsown.first_of_these_not_ours(on_the_way(named, serverbootbase.ROOT))
         if found:
             path, says = rootsown.shown(found, serverbootbase.ROOT)
             raise _refused(f"{path} can be changed by another account than root ({says}), and this program would run what that account puts there as root: run it as another user, "

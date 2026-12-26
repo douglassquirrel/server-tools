@@ -9,6 +9,7 @@ from pathlib import Path
 
 from servertools import rootsown
 from servertools.serverplace import Place, last_line
+from servertools.whoseplace import on_the_way
 
 ROOT = Path("/")
 SUDOERS_FILE = "/etc/sudoers.d/server-tools-service-account"
@@ -111,7 +112,7 @@ def _bad_account(user, home=None):
 
 def _bad_owner(user, login, card):
     """Why the login should not run this card as the account, in words; None if only root could change it, or it is not there yet."""
-    found = rootsown.first_of_these_not_ours(rootsown.on_the_way(card, ROOT))
+    found = rootsown.first_of_these_not_ours(on_the_way(card, ROOT))
     if not found:
         return None
     path, says = rootsown.shown(found, ROOT)

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from servertools import rootsown
 from servertools.serverplace import Place
+from servertools.whoseplace import on_the_way
 
 ROOT = Path("/")
 WORK = "/data/work"
@@ -81,7 +82,7 @@ def _check_mounts(work_on_system):
 
 def why_not_roots():
     """Why the folders of the logs are not root's alone, from the first folder down, in words; None if they are, or are not there yet. Whoever could change one could read, forge or hide the logs, and lead root elsewhere by a link."""
-    above = rootsown.first_of_these_not_ours(rootsown.on_the_way(os.path.dirname(WORK), ROOT))
+    above = rootsown.first_of_these_not_ours(on_the_way(os.path.dirname(WORK), ROOT))
     if above:
         return _not_roots(*rootsown.shown(above, ROOT))
     for folder in (WORK, *KEPT_IN):
