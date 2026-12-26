@@ -291,12 +291,13 @@ def test_a_witness_exists_only_while_a_drive_is_open(private, capfd):
 
 # A services folder that card cannot list (qiang's Request 24, round 1, finding F2): the drive is closed all the same
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_services_folder_that_cannot_be_listed_does_not_keep_the_drive_open(private, capfd):
     private.write("data/work/card-queue/card.conf", "OWNER=ana\nSERVICES=services\n")
-    lines, err = close(capfd)
+    lines, err = close(capfd, left=1)          # 0 until 26 December 2026: one that is loaded runs on (gardener's N1)
     said = [line for line in lines if line.startswith("the card's services could not be listed, so none was stopped by cleanroom: ")]
     assert err == "" and len(said) == 1 and "does not exist" in said[0]
-    assert calls(private) == CLOSING and lines[-1].startswith("c07 is closed and locked")
+    assert calls(private) == CLOSING and lines[-1] == UNASKED
 
 
 # No drive is left open unsaid (gardener's Request 54)
@@ -361,10 +362,11 @@ def with_a_faulty_service(box):  # noqa: F811
     box.write(STATE, json.dumps({"next": 9, "jobs": [], "reservation": None, "ended": [], "loaded": {"broken": {"since": 1, "job": None}}}))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_close_names_it_and_goes_on(private, capfd):
     with_a_faulty_service(private)
-    lines, _ = close(capfd)
-    assert any(line.startswith("card has broken loaded, and cannot stop it: its service file cannot be used (") for line in lines) and lines[-1] == CLOSED[-1]
+    lines, _ = close(capfd, left=1)          # 0 until 26 December 2026: it runs on, with what it read (gardener's N1)
+    assert any(line.startswith("card has broken loaded, and cannot stop it: its service file cannot be used (") for line in lines) and lines[-1] == UNASKED
 
 
 def test_open_refuses_it_and_puts_all_back(ready, capfd):  # noqa: F811

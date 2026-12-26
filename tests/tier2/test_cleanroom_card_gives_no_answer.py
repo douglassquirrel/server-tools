@@ -82,6 +82,20 @@ def test_a_job_that_was_asked_to_stop_is_not_called_stopped_when_card_falls_sile
     assert err == "" and "whether job 7 (film) has ended is not known" in lines and "job 7 (film) is stopped" not in lines and lines[-1] == UNASKED
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_waiting_job_is_not_called_taken_off_when_card_falls_silent_after_its_notes_failed(private, capfd, monkeypatch, silent):  # noqa: F811
+    """gardener's N2: the look whether it is still there gives no job either where card gives no answer."""
+    from servertools import cardapart
+    queue(private, job(8, "waiting"))
+
+    def unwritten(*_args):
+        raise cardapart.Unwritten("No space left on device")
+    monkeypatch.setattr(cardapart, "ask_stop", unwritten)
+    silent("jobs", after=1)
+    lines, _ = close(capfd, "--stop-now", left=1)
+    assert f"{SILENT}: {NOT_ASKED}" in lines and not any("is taken off the queue" in line for line in lines) and lines[-1] == UNASKED
+
+
 # The services
 
 def test_services_that_were_stopped_before_card_fell_silent_are_told(private, capfd, silent):  # noqa: F811
