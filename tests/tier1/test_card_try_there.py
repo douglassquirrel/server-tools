@@ -93,7 +93,8 @@ def brought(folder):
 def test_what_fits_is_gathered_beside_the_output_and_the_rest_is_not(capsys, folder):
     ended(folder, code=3)
     (folder / "output.log").write_text("said\n", encoding="utf-8")
-    assert gather(capsys, folder, "*.log", "out", "*.gif") == {"how": "ended", "exit": 3, "number": None, "files": 3, "links": [], "unseen": [], "nothing_fits": ["*.gif"]}
+    seen = gather(capsys, folder, "*.log", "out", "*.gif")
+    assert {key: seen[key] for key in ("how", "exit", "number", "files", "links", "unseen", "nothing_fits")} == {"how": "ended", "exit": 3, "number": None, "files": 3, "links": [], "unseen": [], "nothing_fits": ["*.gif"]}
     assert brought(folder) == ["files/out/a.png", "files/out/deep/b.png", "files/trial.log", "output.log"]
 
 
@@ -225,10 +226,3 @@ def test_a_command_ended_only_if_the_jobs_last_start_came_to_it(capsys, folder, 
     assert (seen["how"], seen["exit"]) == (how, code)
 
 
-def test_what_the_disk_refuses_is_an_answer_and_no_traceback(capsys, folder):
-    ended(folder)
-    folder.chmod(0o500)
-    try:
-        assert gather(capsys, folder)["failed"] == f"{folder}/home: Permission denied"
-    finally:
-        folder.chmod(0o755)

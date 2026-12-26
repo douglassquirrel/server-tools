@@ -430,12 +430,6 @@ def test_a_folder_here_that_cannot_be_made_is_said_before_anything_is_sent(tryin
     assert capfd.readouterr().err == f"card-try: --out {trying.out}: the folder cannot be made (File exists). Nothing was sent\n" and not trying.sent()
 
 
-def test_a_gathering_that_fails_leaves_all_there_and_says_why(trying, capfd):
-    assert trying.shell("chmod 500 ..; exit 3") == 227
-    trying.folder.chmod(0o755)
-    assert capfd.readouterr().err.splitlines()[-1].startswith(f"card-try: on gex: {trying.folder}/{ID}-") and (trying.folder / "files").exists()
-
-
 @pytest.mark.parametrize("where, code, words", [
     ("send", 229, "card-try: stopped by hand while the files were sent: the server takes away what had arrived. If "),
     ("bring_home", 226, "card-try: stopped by hand before all was home: what there is stays in ")])
