@@ -19,6 +19,7 @@ from servertools.cardstate import (
     label,
     looking,
     no_such_job,
+    passed_over,
     pending_words,
     run_code,
     turn_key,
@@ -139,6 +140,7 @@ def command_status(folder, args, clock):
         if "LONG_WINDOW" in folder.conf:
             out["long_window"] = window_facts(state, folder.conf, now)
             out["waiting"] = [dict(job, held=held_why(state, folder.conf, job, now)) for job in waiting]
+        out["waiting"] = [dict(job, passed_over=passed_over(state, folder.conf, job, now)) for job in out["waiting"]]
         with_short(out, folder.conf)
         if has_services:
             out["loaded"] = state.get("loaded", {})
@@ -176,7 +178,7 @@ def command_status(folder, args, clock):
         print("Running: nothing.")
     print("Waiting, in turn order:" if waiting else "Waiting: nothing.")
     for job in waiting:
-        why = held_why(state, folder.conf, job, now)
+        why = held_why(state, folder.conf, job, now) or passed_over(state, folder.conf, job, now)
         print(f"  {label(job)}, {why}; {job_line(job)}" if why else f"  {label(job)}, {job_line(job)}")
     print("Ended lately:" if state["ended"] else "Ended lately: nothing.")
     for entry in state["ended"][-10:]:

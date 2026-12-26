@@ -3,7 +3,6 @@
 import json
 import os
 
-import pytest
 from conftest import START, card_main, read_state, write_state
 
 from servertools import cardjobs, cardstate
@@ -27,7 +26,6 @@ def with_loaded(folder, *jobs):
     (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_job_that_goes_first_starts_and_the_one_it_passed_over_keeps_it(clock, folder):
     with_loaded(folder, job(2, ["comfyui"]), job(3, ["qwen"]))
     clock.at(60, still_waits)
@@ -35,7 +33,6 @@ def test_the_job_that_goes_first_starts_and_the_one_it_passed_over_keeps_it(cloc
     assert read_state(folder)["jobs"][0]["passed"] == {"times": 1, "since": START, "by": [3]}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_that_a_job_is_passed_over_and_why(clock, folder, capsys):
     with_loaded(folder, job(2, ["comfyui"]), job(3, ["qwen"]))
     assert card_main(clock, "--dir", str(folder), "status") == 0
@@ -43,7 +40,6 @@ def test_status_says_that_a_job_is_passed_over_and_why(clock, folder, capsys):
     assert f", {WHY};" in line
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_json_says_it_for_each_waiting_job(clock, folder, capsys):
     passed = {"times": 1, "since": START - 60, "by": [9]}
     with_loaded(folder, job(2, ["comfyui"], passed=passed), job(3, ["qwen"]))

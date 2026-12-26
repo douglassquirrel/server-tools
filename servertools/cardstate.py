@@ -23,6 +23,7 @@ from servertools.cardbase import (
 )
 from servertools.cardgiveway import kept_back, note_end
 from servertools.cardhold import standing
+from servertools.cardloaded import goes_first, passed_words
 from servertools.cardstopcommand import run_stop_command
 from servertools.cardwindow import held, size_of
 
@@ -64,14 +65,26 @@ def whose_turn(state, conf, now):
     running = cardshare.running_jobs(state)
     if running and not cardshare.all_share(running):
         return None
+    order = in_turn(state, conf, now)
+    if not order:
+        return None
+    job = goes_first(order, state, conf, now) or order[0]
+    return job["id"] if not running or _why_not_beside(job, running, active_reservation(state, now)) is None else None
+
+
+def in_turn(state, conf, now):
+    """The waiting jobs that a reservation, the long-jobs window and --give-way let start, in turn order."""
     waiting = [job for job in state["jobs"] if job["state"] == "waiting"]
     reservation = active_reservation(state, now)
     if reservation:
         waiting = [job for job in waiting if job["who"] == reservation["who"]]
-    for job in sorted(waiting, key=lambda job: turn_key(job, conf)):
-        if held(state, conf, job, now) is None and kept_back(state, conf, job, now) is None:
-            return job["id"] if not running or _why_not_beside(job, running, reservation) is None else None
-    return None
+    return [job for job in sorted(waiting, key=lambda job: turn_key(job, conf))
+            if held(state, conf, job, now) is None and kept_back(state, conf, job, now) is None]
+
+
+def passed_over(state, conf, job, now):
+    """Why the job waits, where a later one goes first for its loaded service; None otherwise."""
+    return passed_words(in_turn(state, conf, now), state, conf, job, now)
 
 
 def _why_not_beside(job, running, reservation):
@@ -580,6 +593,9 @@ def why_waiting(state, conf, job, now):
             return f"the card is reserved {pending_words(reservation)}"
         return (f"the card is reserved for {reservation['who']} "
                 f"until {clock_time(reservation['until'])}")
+    passed = passed_over(state, conf, job, now)
+    if passed is not None:
+        return passed
     back = kept_back(state, conf, job, now)
     if back is not None:
         return back

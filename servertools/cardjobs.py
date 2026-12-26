@@ -24,6 +24,7 @@ from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
 from servertools.cardjoin import join
 from servertools.cardload import GaveWay, running_user, start_used, stop_unused
+from servertools.cardloaded import note_start
 from servertools.cardservices import (
     check_services,
     get_services_list,
@@ -164,6 +165,15 @@ def queue(folder, args, clock):
     return job
 
 
+def _started(state, conf, job, now):
+    """It is the job's turn: it runs from now, and a job it goes before keeps that; the job."""
+    note_start(state, conf, job, now)
+    job["state"], job["started"], job["taken"] = "running", now, now
+    if job.get("shares"):
+        job["preparing"] = True
+    return job
+
+
 def wait_turn(folder, number, clock):
     """Wait until it is the job's turn, saying why it waits when that changes; mark it running."""
     said = None
@@ -179,11 +189,7 @@ def wait_turn(folder, number, clock):
                 raise CardError("", RUN_CODES["stopped by card stop"])
             reason = why_waiting(state, folder.conf, job, clock.now())
             if reason is None:
-                now = clock.now()
-                job["state"], job["started"], job["taken"] = "running", now, now
-                if job.get("shares"):
-                    job["preparing"] = True
-                return job
+                return _started(state, folder.conf, job, clock.now())
             if stop_signal():
                 record_end(state, job, clock.now(), "card stopped", None)
         if stop_signal():
