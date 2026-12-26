@@ -6,7 +6,7 @@ import re
 import signal
 import subprocess
 
-from servertools import cardroom, sandboxset
+from servertools import cardroom, sandboxset, typed
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
 from servertools.cardservices import (
     find_service_file,
@@ -412,7 +412,8 @@ def _check_sandbox_start(job, service, name):
     if uid != 0:
         msg = (f"card: job {job['id']}: {name} is sandboxed by {service['sandbox']}, and card runs as {uname}, not root: "
                f"systemd lets only root start such a unit. Start the service with server-boot "
-               f"(server-boot --here add --sandbox {service['sandbox']} --user {uname}), not with card: the job is not run.")
+               f"({typed.line('server-boot', '--here', 'add', '--who', 'WHO', '--name', 'NAME', '--user', uname, '--sandbox', service['sandbox'], '--', 'PROGRAM')}), "
+               "not with card: the job is not run.")
         raise CardError(msg, 130)
 
     try:
@@ -423,7 +424,8 @@ def _check_sandbox_start(job, service, name):
 
     if not is_mounted(sset.memory):
         msg = (f"card: job {job['id']}: {name} is sandboxed by {service['sandbox']}, and {sset.memory} is not mounted "
-               f"(server-boot --here mount add makes it): the job is not run.")
+               f"({typed.line('server-boot', '--here', 'mount', 'add', '--path', sset.memory, '--size', 'SIZE', '--mode', 'MODE', '--owner', 'OWNER')} makes it): "
+               "the job is not run.")
         raise CardError(msg, 130)
 
 
@@ -434,7 +436,7 @@ def _check_scope_start(job, name, scope):
         runtime_path = user_runtime_dir(uid)
         if not os.path.isdir(runtime_path):
             msg = (f"card: job {job['id']}: SCOPE=user in card.conf cannot start {name}: {uname}'s user manager is not running "
-                   f"({runtime_path} is missing): turn linger on for {uname} as root (loginctl enable-linger {uname}), "
+                   f"({runtime_path} is missing): turn linger on for {uname} as root (sudo loginctl enable-linger {uname}), "
                    f"or take SCOPE out of card.conf: the job is not run.")
             raise CardError(msg, 130)
         return

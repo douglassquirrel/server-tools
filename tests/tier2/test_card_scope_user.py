@@ -117,7 +117,6 @@ NO_MANAGER = ("card: job 5: SCOPE=user in card.conf cannot start alpha: miao's u
               "turn linger on for miao as root (sudo loginctl enable-linger miao), or take SCOPE out of card.conf: the job is not run.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_user_manager_the_job_is_refused_plainly_before_anything_is_started(clock, folder, marks, memory, scope_log, tmp_path, monkeypatch):
     install(folder, marks, {"alpha": "38G"})
     set_scope(folder, "user")
@@ -131,7 +130,6 @@ def test_with_no_user_manager_the_job_is_refused_plainly_before_anything_is_star
     assert "alpha" not in json.loads((folder / "state.json").read_text(encoding="utf-8")).get("loaded", {})
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_refusal_names_the_account_card_runs_as(clock, folder, marks, memory, scope_log, tmp_path, monkeypatch):
     install(folder, marks, {"beta": "38G"})
     set_scope(folder, "user")

@@ -44,7 +44,6 @@ def test_the_line_that_goes_back_to_the_release_before_is_typed(projects, tmp_pa
 
 # What Settled 299 left: card's two lines for server-boot (forms with words to fill in, filled in here)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_line_that_starts_a_sandboxed_service_with_server_boot_is_typed(clock, folder, marks, stubs, sets, monkeypatch, tmp_path):  # noqa: F811
     install(folder, marks, stubs)
     monkeypatch.setattr(cardload, "running_user", lambda: (1001, "miao"))
@@ -54,7 +53,6 @@ def test_the_line_that_starts_a_sandboxed_service_with_server_boot_is_typed(cloc
     typed(line.replace("WHO", "film").replace("NAME", "page").replace("PROGRAM", "/usr/bin/true"), tmp_path / "typed")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_line_that_makes_the_memory_disk_is_typed(clock, folder, marks, stubs, sets, monkeypatch, tmp_path):  # noqa: F811
     install(folder, marks, stubs)
     monkeypatch.setattr(cardload, "is_mounted", lambda mount: mount != "/run/casual")

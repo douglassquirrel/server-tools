@@ -31,6 +31,7 @@ from servertools import (
     servercard,
     servercarddelta,
     serverinstall,
+    typed,
 )
 from servertools.cardbase import CardError
 
@@ -356,7 +357,7 @@ def test_nor_does_card_go_back_to_it_and_it_says_the_way_back_that_there_is(proj
     there = two_releases_of_which_one_is_not_roots(projects, monkeypatch, A)
     with pytest.raises(releaseinstall.CardError) as caught:
         releaseinstall.go_back(NAME, projects, dry_run)
-    assert (caught.value.code, caught.value.message) == (132, f"card: install-release: {not_roots(there, there / 'run')}; then install it anew from its release file: card install-release FILE --allow-older; nothing was changed")
+    assert (caught.value.code, caught.value.message) == (132, f"card: install-release: {not_roots(there, there / 'run')}; then install it anew from its release file: {typed.line('card', 'install-release', 'FILE', '--allow-older')}; nothing was changed")
     assert current(projects) == f"releases/{B}"
 
 

@@ -3,8 +3,6 @@ import ast
 import re
 from pathlib import Path
 
-import pytest
-
 from servertools import typed
 
 SOURCES = sorted(path for kind in ("cleanroom", "cardstop") for path in Path(typed.__file__).parent.glob(f"{kind}*.py"))
@@ -70,7 +68,6 @@ def every_text(path):
     return [(line, text) for line, text in texts(tree) if not any(id(node) in named for node in ast.walk(tree) if getattr(node, "lineno", None) == line and getattr(node, "value", None) == text)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_message_of_card_or_cleanroom_names_a_command_of_ours_without_its_path():
     found = [f"{path.name}:{line}: {text}" for path in EVERY_SOURCE for line, text in every_text(path)
              if EVERY_NO_PATH.search(text) and not any(form in text for form in USAGE_FORMS)]

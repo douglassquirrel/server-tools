@@ -18,7 +18,7 @@ import shlex
 import pytest
 from conftest import START, STUBS, card_main, read_state, write_state
 
-from servertools import card, cardload
+from servertools import card, cardload, typed
 
 SET = "MEMORY=/run/casual\nALLOW=/data/card-queue\n"
 PROPERTIES = ["ProtectSystem=strict", "ProtectHome=read-only", "PrivateTmp=yes", "NoNewPrivileges=yes", "PrivateDevices=no",
@@ -158,7 +158,7 @@ def test_a_memory_disk_that_is_not_mounted_refuses_the_start_plainly(clock, fold
     with pytest.raises(card.CardError) as caught:
         start_used(clock, folder, ["alpha"])
     assert (caught.value.code, caught.value.message) == (
-        130, "card: job 5: alpha is sandboxed by casual, and /run/casual is not mounted (server-boot --here mount add makes it): the job is not run.")
+        130, f"card: job 5: alpha is sandboxed by casual, and /run/casual is not mounted ({typed.line('server-boot', '--here', 'mount', 'add', '--path', '/run/casual', '--size', 'SIZE', '--mode', 'MODE', '--owner', 'OWNER')} makes it): the job is not run.")
     assert calls(stubs) == [] and not (marks / "alpha.up").exists()
     assert order(stubs) == []
     assert "alpha" not in read_state(folder).get("loaded", {})
@@ -312,7 +312,7 @@ def test_a_service_with_no_sandbox_needs_no_set_folder(clock, folder, marks, stu
 # service with no `SANDBOX=` line is never refused. Written by Miao (task 161).
 
 NOT_ROOT = ("card: job 5: alpha is sandboxed by casual, and card runs as miao, not root: systemd lets only root start such a unit. "
-            "Start the service with server-boot (server-boot --here add --sandbox casual --user miao), not with card: the job is not run.")
+            f"Start the service with server-boot ({typed.line('server-boot', '--here', 'add', '--who', 'WHO', '--name', 'NAME', '--user', 'miao', '--sandbox', 'casual', '--', 'PROGRAM')}), not with card: the job is not run.")
 
 
 def test_card_run_by_a_user_who_is_not_root_refuses_a_sandboxed_service_plainly(clock, folder, marks, stubs, sets, monkeypatch):

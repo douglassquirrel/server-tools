@@ -164,7 +164,6 @@ def test_the_time_that_a_job_took_does_not_hold_that_of_shutdown(clock, folder, 
 # I4: not known is not fine
 
 @pytest.mark.parametrize(("cancel", "why"), [(None, "card.conf has no SHUTDOWN_CANCEL"), ("SHUTDOWN_CANCEL=/usr/bin/false", "SHUTDOWN_CANCEL exit 1")])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_cancelled_plan_whose_stop_may_still_come_has_an_exit_of_its_own(clock, folder, shutdown, stand_in_process, capsys, cancel, why):  # noqa: F811
     new_conf(folder, "SHUTDOWN=/usr/bin/true", *([cancel] if cancel else []))
     planned(clock, folder, stand_in_process)

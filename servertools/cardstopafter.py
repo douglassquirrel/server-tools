@@ -206,7 +206,7 @@ def command_cancel_stop(folder, args, clock):
     elif left:
         why = left if left.startswith("card.conf") else f"SHUTDOWN_CANCEL {left}"
         print(f"card: the plan of the server stop after job {plan['job']} is cancelled, but the server may still stop: it may have been asked to already, and that is not called off ({why}): "
-              "make sure on the server with shutdown -c")
+              "make sure on the server with sudo shutdown -c")
         return MAY_STILL_STOP
     elif asked:
         print(f"card: the planned server stop after job {plan['job']} is cancelled, and SHUTDOWN_CANCEL ran, as the server {asked} asked to stop: look that it stays up.")

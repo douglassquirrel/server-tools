@@ -228,7 +228,7 @@ def go_back(name, projects, dry_run=False):
 
     candidates.sort(key=lambda x: x[1], reverse=True)
     prev_id, prev_time = candidates[0]
-    _check_release_roots_own(base, prev_id, "; then install it anew from its release file: card install-release FILE --allow-older")
+    _check_release_roots_own(base, prev_id, f"; then install it anew from its release file: {typed.line('card', 'install-release', 'FILE', '--allow-older')}")
 
     if dry_run:
         print(f"card: would go back: {base}/current to releases/{prev_id} ({name} {prev_id}, installed {prev_time}; it points to releases/{cur_id}); nothing was changed.")
