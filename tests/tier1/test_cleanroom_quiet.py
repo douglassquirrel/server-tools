@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from servertools import cleanroomquiet
+from servertools import cleanroomquiet, serversensors
 from servertools.stops import STOPS
 
 LINE = ("cleanroom: this has taken over a minute: the drive may not be answering. I go on waiting. If nothing comes for some minutes, switch the machine off and on again: "
@@ -123,3 +123,74 @@ def test_while_the_drive_is_written_out_nobody_is_told_to_switch_off_at_once(qui
     assert screen.getvalue().splitlines()[-1] + "\n" == LINE
     assert ("cleanroom: this has taken over a minute: not all that was written may be on c07 yet, and a slow drive takes long: do not switch the machine off, and do not unplug it. "
             "If nothing comes for an hour, it does not answer: switch the machine off then, and look at its files when it is open again\n") in screen.getvalue()
+
+
+# How much still waits in memory while a drive is written out
+
+FIRST = ("cleanroom: this has taken over a minute: not all that was written may be on c07 yet, and a slow drive takes long: do not switch the machine off, and do not unplug it. "
+         "3.0 GiB wait in the machine's memory to be written, to this drive or another: every 5 minutes I say how much is left. If it has not gone down for an hour, the drive does not answer: "
+         "switch the machine off then, and look at its files when it is open again")
+
+
+not_built = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def waiting(monkeypatch, *amounts):
+    """The machine says these amounts one after the other, and the last from then on."""
+    left = list(amounts)
+    monkeypatch.setattr(serversensors, "unwritten", lambda _root: left.pop(0) if len(left) > 1 else left[0], raising=False)
+
+
+def watch_writing(quiet, screen):
+    """The watcher of a drive that is being written out from its beginning."""
+    watched = watch(quiet, screen)
+    watched.until_written_out()
+    return watched
+
+
+@not_built
+def test_while_a_drive_is_written_out_what_still_waits_is_said_again_and_again(quiet, screen, monkeypatch):
+    waiting(monkeypatch, 3 * 1024 ** 3, 2 * 1024 ** 3 + 512 * 1024 ** 2, 700 * 1024 ** 2)
+    monkeypatch.setattr(quiet, "AGAIN", 0.01, raising=False)
+    with watch_writing(quiet, screen):
+        for _ in range(3):
+            assert screen.shown.acquire(timeout=10)
+    assert screen.getvalue().splitlines()[:3] == [
+        FIRST,
+        "cleanroom: 2.5 GiB still wait in memory to be written (3.0 GiB the last time): as long as it goes down, the drive takes it: go on waiting",
+        "cleanroom: 700.0 MiB still wait in memory to be written (2.5 GiB the last time): as long as it goes down, the drive takes it: go on waiting"]
+
+
+@not_built
+def test_a_new_step_begins_with_the_whole_line_again(quiet, screen, monkeypatch):
+    waiting(monkeypatch, 3 * 1024 ** 3)
+    monkeypatch.setattr(quiet, "AGAIN", 60, raising=False)
+    with watch_writing(quiet, screen) as watched:
+        assert screen.shown.acquire(timeout=10)
+        watched.heard()
+        assert screen.shown.acquire(timeout=10)
+    assert screen.getvalue().splitlines() == [FIRST, FIRST]
+
+
+@not_built
+def test_a_machine_that_stops_saying_how_much_waits_is_not_asked_again(quiet, screen, monkeypatch):
+    waiting(monkeypatch, 3 * 1024 ** 3, None)
+    monkeypatch.setattr(quiet, "AGAIN", 0.01, raising=False)
+    with watch_writing(quiet, screen):
+        assert screen.shown.acquire(timeout=10)
+        assert not screen.shown.acquire(timeout=0.1)
+    assert screen.getvalue().splitlines() == [FIRST]
+
+
+def test_what_waits_is_no_matter_of_the_other_steps(quiet, screen, monkeypatch):
+    waiting(monkeypatch, 3 * 1024 ** 3)
+    monkeypatch.setattr(quiet, "AGAIN", 0.01, raising=False)
+    with watch(quiet, screen):
+        assert screen.shown.acquire(timeout=10)
+        assert not screen.shown.acquire(timeout=0.1)
+    assert screen.getvalue() == LINE
+
+
+@not_built
+def test_it_is_said_every_five_minutes():
+    assert cleanroomquiet.AGAIN == 300

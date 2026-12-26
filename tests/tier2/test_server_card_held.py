@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import shlex
+import shutil
 import time
 
 import pytest
@@ -121,15 +123,73 @@ def answers(site, tmp_path, answer):
     set_setting(site.settings, "card", f"'{other}'")
 
 
-@pytest.mark.parametrize("answer, why", [
-    ('echo \'{"running": null}\'', "its card is older than holds"),
-    ("exit 127", "there is no card there yet")])
-def test_with_no_card_there_yet_or_one_older_than_holds_that_is_said_and_the_install_goes_on(site, install, tmp_path, capfd, answer, why):
-    """Or the first card that knows of holds could never be installed."""
-    answers(site, tmp_path, answer)
+def goes_on(install, capfd, why):
     assert server_card("install") == 0
     assert capfd.readouterr().err.splitlines()[-1] == f"server-card: whether work is going on on gex cannot be told ({why}): ask before you go on."
     assert os.readlink(install / "current") == f"releases/{ID}"
+
+
+def test_with_a_card_older_than_holds_that_is_said_and_the_install_goes_on(site, install, tmp_path, capfd):
+    """Or the first card that knows of holds could never be installed."""
+    answers(site, tmp_path, 'echo \'{"running": null}\'')
+    goes_on(install, capfd, "its card is older than holds")
+
+
+not_built = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def no_program(site, folder=""):
+    """The server's card line names a program that is not there (exit 127), and this folder."""
+    set_setting(site.settings, "card", shlex.join([f"{site.server}/no card", *(["--dir", str(folder)] if folder else [])]))
+
+
+@pytest.mark.parametrize("queue_there", [False, True])
+def test_where_no_card_ever_worked_the_install_goes_on(site, install, capfd, queue_there):
+    """The folder with a card.conf alone is one made ready for the first card."""
+    (site.queue / "state.json").unlink()
+    if not queue_there:
+        shutil.rmtree(site.queue)
+    no_program(site, site.queue)
+    goes_on(install, capfd, "there is no card there yet")
+
+
+def refused(site, install, capfd, why):
+    assert server_card("install") == 144
+    err = capfd.readouterr().err
+    assert err.startswith(f"server-card: whether work is going on on gex cannot be told (card there cannot be started (exit 127), {why}") and err.endswith(". Nothing was installed\n")
+    assert "--although-held NAME" in err and nothing_sent(site, install)
+
+
+@not_built
+def test_a_card_that_cannot_be_started_where_one_has_worked_stops_the_install(site, install, capfd):
+    """127 is also the exit where card is there and its python3, or the path in the settings, is not: a hold may stand."""
+    no_program(site, site.queue)
+    refused(site, install, capfd, f"but one has worked there: {site.queue}/state.json is there). ")
+
+
+@not_built
+def test_a_folder_that_cannot_be_looked_into_is_not_one_where_no_card_worked(site, install, capfd):
+    no_program(site, site.queue)
+    site.queue.chmod(0)
+    try:
+        refused(site, install, capfd, "and whether one has worked there cannot be told: ")
+    finally:
+        site.queue.chmod(0o755)
+
+
+@not_built
+def test_a_card_line_that_names_no_folder_leaves_nowhere_to_look(site, install, capfd):
+    no_program(site)
+    refused(site, install, capfd, "and whether one has worked there cannot be told: the settings' card line names no --dir). ")
+
+
+@not_built
+def test_a_connection_lost_at_the_look_for_an_earlier_card_stops_the_install(site, install, capfd, monkeypatch):
+    no_program(site, site.queue)
+    monkeypatch.setenv("AFTER_TEST_SSH_FAIL_IF", "ls -d")
+    site.ssh_fails.write_text("1\n", encoding="utf-8")
+    assert server_card("install") == 143
+    assert "cannot reach server gex" in capfd.readouterr().err and nothing_sent(site, install)
 
 
 NOT_TOLD = [("echo 'card: no folder' >&2; exit 120", "card status there ended with exit 120"),

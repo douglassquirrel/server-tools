@@ -56,3 +56,21 @@ def test_the_card(text, found):
     ('{"smartctl": {"exit_status": 1}}', None), ("", None), ("not JSON", None), ("[1]", None)])
 def test_a_disk_s_health(text, found):
     assert sensors().read_smart(text) == found
+
+
+not_built = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@not_built
+@pytest.mark.parametrize("text, amount", [("MemTotal: 9 kB\nDirty:  2048 kB\nWriteback:  1024 kB\nWritebackTmp:  512 kB\n", 3072 * 1024), ("Dirty: 0 kB\nWriteback: 0 kB\n", 0),
+                                          ("Dirty: 2048 kB\n", None), ("MemTotal: 9 kB\n", None)])
+def test_what_waits_in_memory_to_be_written_in_bytes(tmp_path, text, amount):
+    """Dirty is what no disk was given yet, Writeback what one is taking: only both together are all."""
+    (tmp_path / "proc").mkdir()
+    (tmp_path / "proc/meminfo").write_text(text, encoding="utf-8")
+    assert sensors().unwritten(tmp_path) == amount
+
+
+@not_built
+def test_what_waits_is_none_where_the_machine_does_not_say(tmp_path):
+    assert sensors().unwritten(tmp_path) is None
