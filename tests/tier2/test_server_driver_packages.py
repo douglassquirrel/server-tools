@@ -409,3 +409,20 @@ def test_the_help_names_the_flag(capfd):
     out = capfd.readouterr().out
     assert ("server-setup [--settings FILE] [--server NAME] driver install [--driver NAME] [--dry-run]\n"
             "server-setup [--settings FILE] [--server NAME] driver install --packages FOLDER [--driver NAME] [--dry-run]\n") in out
+
+
+# A read that the server ends early (gardener's M4 of its reading of da5126d, 26 December 2026): as root the script stops at a folder that another account could change, and "ubuntu-drivers is not on the server" was said
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_folder_that_the_read_itself_refuses_is_said_in_its_own_words(site, answers, dialog, capfd):
+    answers.call(1, "", err=f"{FOLDER} can be changed by another account than root\n", code=4)
+    assert driver(site) == NOT_LISTED
+    assert refused(site, dialog, capfd, f"driver install: {FOLDER} can be changed by another account than root: {NOTHING}")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("folder", [FOLDER, None])
+def test_a_read_that_fails_is_not_taken_for_a_server_without_ubuntu_drivers(site, answers, dialog, capfd, folder):
+    answers.call(1, "", err="mktemp: failed to create directory via template\n", code=1)
+    assert driver(site, folder=folder) == 210
+    assert refused(site, dialog, capfd, "driver: the read failed on the server (exit 1): mktemp: failed to create directory via template: so it is not known which drivers are offered; nothing was changed")

@@ -2,6 +2,7 @@
 change /data/work could put a link in the project's place, and root gave the folder `boot` behind it away: for a link to /, the machine's own, with the kernel in it. So no link is followed, the folders on the way are root's or the program's account's,
 and a `boot` that was there already is given to nobody: it is the account's, or the add is refused. The machine is that of test_server_boot.py, where everything is root's until a test says otherwise."""
 import grp
+import json
 import os
 import pwd
 
@@ -101,3 +102,68 @@ def test_a_folder_that_took_the_place_of_the_one_just_made_is_not_given_away(mac
 def test_a_program_whose_log_is_in_memory_needs_none_of_these_folders(sandbox_machine):
     sandbox_machine.owned(WORK, OTHER)
     assert serverboot.add(sandboxed(), False) == 0
+
+
+# Whose logs lie in the same folder (gardener's M1 and M3 of its reading of da5126d, 26 December 2026)
+
+def neighbour(machine, *lines, name="keeper", **meta):
+    """The unit of another program of the same WHO."""
+    said_of_it = {"who": "in-house-tools", "name": name, "user": "root", "folder": "/", "program": ["/bin/true"], **meta}
+    machine.write(f"etc/systemd/system/server-boot-in-house-tools.{name}.service", "\n".join([f"{serverboot.PREFIX}{json.dumps(said_of_it)}", "[Service]", *lines, ""]))
+
+
+OWN_WHO = "give this program a --who of its own"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("there", [True, False])
+def test_a_folder_boot_in_which_a_program_of_another_accounts_keeps_its_log_is_given_to_nobody(machine, capfd, there):
+    """Its owner could put a link in the place of that log, which root opens at that program's next start: and the line that gave the folder away was ours."""
+    neighbour(machine)
+    if there:
+        machine.write(f"{BOOT}/keeper.log", "root's\n")
+    assert refused(machine, capfd, f"in-house-tools/keeper runs as root and keeps its log in /{BOOT} too, and whoever is given that folder could lead that log elsewhere: {OWN_WHO}")
+
+
+def test_a_program_of_the_same_account_in_the_same_folder_is_no_hindrance(machine):
+    neighbour(machine, user="nobody")
+    assert serverboot.add(page(), False) == 0
+
+
+def test_a_program_of_another_accounts_whose_log_is_in_memory_is_no_hindrance(machine):
+    neighbour(machine, sandbox="casual", memory="/run/casual")
+    assert serverboot.add(page(), False) == 0
+
+
+def test_a_program_whose_own_log_is_in_memory_is_not_asked_who_else_is_there(sandbox_machine):
+    neighbour(sandbox_machine)
+    assert serverboot.add(sandboxed(), False) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_unit_that_cannot_be_read_counts_as_anothers(machine, capfd):
+    neighbour(machine)
+    machine.write("etc/systemd/system/server-boot-in-house-tools.keeper.service", "[Service]\n")
+    assert refused(machine, capfd, f"as whom in-house-tools/keeper runs cannot be read, and it may keep its log in /{BOOT} too, where whoever is given that folder could lead it elsewhere: {OWN_WHO}, or take that unit away first")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_program_of_an_older_release_whose_log_systemd_opens_as_root_is_to_go_first(machine, capfd):
+    neighbour(machine, f"StandardOutput=append:/{BOOT}/keeper.log", user="nobody")
+    assert refused(machine, capfd, f"in-house-tools/keeper is of an older release, which has its log in /{BOOT} opened as root, and whoever is given that folder could lead that log elsewhere: remove it as well, then add both again")
+
+
+@pytest.mark.parametrize("wrong", ["another file", "a second name", "a link", "another account's", "open to others"])
+def test_a_folder_boot_of_roots_with_more_in_it_than_roots_own_logs_is_still_given_to_nobody(machine, capfd, wrong):
+    log = machine.write(f"{BOOT}/page.log", "an older line\n")
+    if wrong == "another file":
+        machine.write(f"{BOOT}/vmlinuz", "the kernel\n")
+    elif wrong == "a second name":
+        os.link(log, machine.root / "etc/also.log")
+    elif wrong == "a link":
+        (machine.root / BOOT / "other.log").symlink_to(log)
+    elif wrong == "another account's":
+        machine.owned(f"{BOOT}/page.log", OTHER)
+    else:
+        (machine.root / BOOT).chmod(0o777)
+    assert refused(machine, capfd, THERE.format("root"))
