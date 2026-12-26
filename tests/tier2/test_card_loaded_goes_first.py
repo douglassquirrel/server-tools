@@ -3,7 +3,6 @@
 import json
 import os
 
-import pytest
 from conftest import START, card_main, read_state, write_state
 
 from servertools import cardjobs, cardstate
@@ -31,10 +30,9 @@ def test_the_job_that_goes_first_starts_and_the_one_it_passed_over_keeps_it(cloc
     with_loaded(folder, job(2, ["comfyui"]), job(3, ["qwen"]))
     clock.at(60, still_waits)
     assert cardjobs.wait_turn(cardstate.Folder(folder), 3, clock)["state"] == "running"
-    assert read_state(folder)["jobs"][0]["passed"] == {"times": 1, "since": START, "by": [3]}
+    assert read_state(folder)["jobs"][0]["passed"] == {"times": 1, "since": START, "by": [3], "for": ["qwen"]}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_that_a_job_is_passed_over_and_why(clock, folder, capsys):
     with_loaded(folder, job(2, ["comfyui"]), job(3, ["qwen"]))
     assert card_main(clock, "--dir", str(folder), "status") == 0
@@ -42,7 +40,6 @@ def test_status_says_that_a_job_is_passed_over_and_why(clock, folder, capsys):
     assert f", {WHY};" in line
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_json_says_it_for_each_waiting_job(clock, folder, capsys):
     passed = {"times": 1, "since": START - 60, "by": [9]}
     with_loaded(folder, job(2, ["comfyui"], passed=passed), job(3, ["qwen"]))
@@ -57,7 +54,6 @@ def no_start():
     raise TimeoutError("job 2 still waits after nearly seven minutes")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_passed_over_for_one_that_never_starts_goes_after_five_minutes(clock, folder):
     """gardener's reading of d09ad33, its 1: the job that would go first never starts (its card run stopped by Ctrl-Z, or an older release that does not know the rule)."""
     with_loaded(folder, job(2, ["comfyui"]), job(3, ["qwen"]))

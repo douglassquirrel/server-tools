@@ -196,12 +196,10 @@ def test_an_idle_sharer_ends_for_a_job_that_needs_its_place_or_the_whole_card():
 
 # gardener's reading of d09ad33: a short job for the loaded service (Request 60) passes nobody while jobs run
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_sharer_passes_a_job_that_cannot_share_though_its_service_is_loaded():
     assert turn(sharer(1, True), one(2, limit=60), sharer(3, limit=60), loaded={"flash": {"since": NOW - 600}}) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharer_that_could_join_is_not_held_for_a_job_that_needs_the_card_alone():
     loaded = {"comfyui": {"since": NOW - 600}, "qwen": {"since": NOW - 600}}
     assert turn(sharer(1, True, service="comfyui", keeps=["qwen"]), sharer(2, service="comfyui", limit=60), one(3, limit=60, uses=["qwen"]), loaded=loaded) == 2

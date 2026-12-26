@@ -60,7 +60,6 @@ def test_a_job_with_no_service_named_would_stop_the_loaded_one_and_is_passed_ove
     assert card.whose_turn(state_of(job(2), job(3, ["qwen"])), CONF, NOW) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_each_time_a_job_is_passed_over_it_is_kept_on_it():
     from servertools import cardloaded  # not there before the code
     state = state_of(job(2, ["comfyui"]), job(3, ["qwen"]), job(4, ["qwen"]))
@@ -78,7 +77,6 @@ def test_the_job_whose_turn_it_was_is_not_said_to_be_passed_over_when_it_starts(
     assert "passed" not in state["jobs"][0] and "passed" not in state["jobs"][1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_why_it_waits_says_that_it_is_passed_over_and_until_when():
     first = state_of(job(2, ["comfyui"]), job(3, ["qwen"]))
     assert cardstate.why_waiting(first, CONF, first["jobs"][0], NOW) == (
@@ -90,12 +88,10 @@ def test_why_it_waits_says_that_it_is_passed_over_and_until_when():
 
 # gardener's reading of d09ad33
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_no_job_passes_where_it_would_stop_what_the_first_one_uses():
     assert card.whose_turn(state_of(job(2, ["whisper"]), job(3, ["qwen"]), loaded=("whisper", "qwen")), CONF, NOW) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_that_was_passed_over_says_so_whenever_it_is_looked_at():
     passed = {"times": 3, "since": NOW - 60, "by": [3, 4, 5], "for": ["qwen"]}
     state = state_of(job(2, ["comfyui"], passed=passed), job(6, ["qwen"]))

@@ -24,7 +24,7 @@ from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
 from servertools.cardjoin import join
 from servertools.cardload import GaveWay, running_user, start_used, stop_unused
-from servertools.cardloaded import note_start
+from servertools.cardloaded import note_start, note_waiting
 from servertools.cardservices import (
     check_services,
     get_services_list,
@@ -190,6 +190,7 @@ def wait_turn(folder, number, clock):
             reason = why_waiting(state, folder.conf, job, clock.now())
             if reason is None:
                 return _started(state, folder.conf, job, clock.now())
+            note_waiting(state, folder.conf, job, clock.now())
             if stop_signal():
                 record_end(state, job, clock.now(), "card stopped", None)
         if stop_signal():

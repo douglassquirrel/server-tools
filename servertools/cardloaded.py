@@ -1,7 +1,10 @@
 """card: a short job for a service that is loaded goes before the short job whose turn it is, where that one would stop the service (model-bench-tools' Request 60; PLAN.md,
-"card: a short job for the loaded model before one that throws it out"). The job passed over keeps on itself how often and since when (`passed`: {"times", "since", "by"}), and is
-taken once it has been passed over TIMES times or for SECONDS, so that none waits for ever: with N short jobs before it, at most N times that. The owner's jobs, jobs put back, long
-ones and those that give way neither pass nor are passed over, and among the jobs of one service the order stays."""
+"card: a short job for the loaded model before one that throws it out"). Only while nothing runs: a job that could join what runs is never held for one that needs the card alone,
+and no sharer starts past a job that cannot share. No job passes where its start would stop a service that the first one uses. The job passed over keeps on itself since when it gives
+way, how often and for which jobs and services (`passed`: {"times", "since", "by", "for"}); its own look notes the time, so that a passing job that never starts cannot hold it. No
+other job starts before it once TIMES have, or SECONDS after the first time: it then waits at most for the end of the last that started. The owner's jobs, jobs put back, long ones
+and those that give way neither pass nor are passed over, and among the jobs of one service the order stays."""
+from servertools import cardshare
 from servertools.cardbase import clock_time, format_name_list
 from servertools.cardwindow import is_long
 
@@ -24,8 +27,9 @@ def _within_limit(job, now):
 
 
 def goes_first(order, state, conf, now):
-    """The job that goes before the first of these waiting jobs (in turn order), as all it uses is loaded and the first would stop some of it; None when the first goes."""
-    if not order:
+    """The job that goes before the first of these waiting jobs (in turn order), with nothing running: all it uses is loaded, the first would stop some of it, and it
+    stops nothing that the first uses; None when the first goes."""
+    if not order or cardshare.running_jobs(state):
         return None
     first, loaded = order[0], set(state.get("loaded", {}))
     stopped = _stops(first, loaded)
@@ -33,9 +37,24 @@ def goes_first(order, state, conf, now):
         return None
     for job in order[1:]:
         uses = set(job.get("uses", []))
-        if _plain_short(job, conf) and uses and uses <= loaded and uses & stopped:
+        if _plain_short(job, conf) and uses and uses <= loaded and uses & stopped and not _stops(job, loaded) & set(first.get("uses", [])):
             return job
     return None
+
+
+def _for(first, other, state):
+    """The loaded services for which the other job goes before the first."""
+    return sorted(set(other.get("uses", [])) & _stops(first, set(state.get("loaded", {}))))
+
+
+def note_waiting(state, conf, job, now):
+    """The job looks, and gives way to a later one: the first time, it keeps the time, from which its limit is counted whether or not that one ever starts."""
+    from servertools.cardstate import in_turn  # cardstate imports this module
+
+    order = in_turn(state, conf, now)
+    other = goes_first(order, state, conf, now) if order and order[0]["id"] == job["id"] else None
+    if other is not None and job.get("passed") is None:
+        job["passed"] = {"times": 0, "since": now, "by": [], "for": _for(job, other, state)}
 
 
 def note_start(state, conf, job, now):
@@ -46,22 +65,33 @@ def note_start(state, conf, job, now):
     other = goes_first(order, state, conf, now)
     if other is None or other["id"] != job["id"]:
         return
-    passed = order[0].get("passed") or {"times": 0, "since": now, "by": []}
-    order[0]["passed"] = {"times": passed["times"] + 1, "since": passed["since"], "by": [*passed["by"], job["id"]]}
+    passed = order[0].get("passed") or {"times": 0, "since": now, "by": [], "for": []}
+    services = sorted({*passed.get("for", []), *_for(order[0], job, state)})
+    order[0]["passed"] = {"times": passed["times"] + 1, "since": passed["since"], "by": [*passed["by"], job["id"]], "for": services}
 
 
 def passed_words(order, state, conf, job, now):
-    """Why this job waits, where a later one goes first for its loaded service, in words; None otherwise."""
+    """Why this job waits, where a later one goes first for its loaded service, or that it was passed over before, in words; None otherwise."""
     other = goes_first(order, state, conf, now) if order and order[0]["id"] == job["id"] else None
+    passed = job.get("passed")
     if other is None:
-        return None
-    services = sorted(set(other.get("uses", [])) & _stops(job, set(state.get("loaded", {}))))
+        return _passed_before(passed) if passed and passed["times"] else None
+    services = _for(job, other, state)
     one = len(services) == 1
     head = (f"job {other['id']} goes first, as it uses {format_name_list(services)}, which {'is' if one else 'are'} loaded, "
             f"and this job would stop {'it' if one else 'them'}: ")
-    passed = job.get("passed")
     if passed is None:
-        return head + f"a job is passed over so {TIMES} times at most, or for {SECONDS // 60} minutes"
+        return head + f"no other job starts before it more than {TIMES} times, nor {SECONDS // 60} minutes after the first"
+    since, last = clock_time(passed["since"]), clock_time(passed["since"] + SECONDS)
+    if not passed["times"]:
+        return head + f"giving way since {since}, no other job starts before it more than {TIMES} times, nor after {last}"
     times = "1 time" if passed["times"] == 1 else f"{passed['times']} times"
-    return (head + f"passed over {times} since {clock_time(passed['since'])}, it goes at the latest after {TIMES - passed['times']} more "
-            f"or at {clock_time(passed['since'] + SECONDS)}")
+    return head + f"passed over {times} since {since}, no other job starts before it after {TIMES - passed['times']} more, nor after {last}"
+
+
+def _passed_before(passed):
+    """That the job was passed over, where none goes before it now."""
+    jobs = format_name_list([str(number) for number in passed["by"]])
+    services = f", for the loaded {format_name_list(passed['for'])}" if passed.get("for") else ""
+    times = "1 time" if passed["times"] == 1 else f"{passed['times']} times"
+    return f"passed over {times} since {clock_time(passed['since'])} ({'job' if len(passed['by']) == 1 else 'jobs'} {jobs}){services}"
