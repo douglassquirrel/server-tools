@@ -27,6 +27,7 @@ from servertools.cardjobs import check_name
 from servertools.serverplace import last_line
 
 PROG = "card-try"
+CHECKOUT = Path(__file__).resolve().parent.parent
 DRIVE_OPEN = cardrelease.DRIVE_OPEN
 CHAIN = 900          # seconds: another project's job that ended so lately may be one of a chain
 FINDS = 3          # looks for a job whose number was not heard when it was stopped by hand: card may be about to queue it
@@ -186,8 +187,8 @@ def in_the_way(status, who, now):
     return "; ".join(said) or None
 
 
-def why_not(seen, name, folder, who, card):
-    """Why nothing is tried now, by what the look at the server saw; None if nothing stands against it. card: what card's status says, read; None without the card or with --join."""
+def why_not(seen, name, folder, way, take_away):
+    """Why nothing is tried now, by what the look at the server saw; None if nothing stands against it. way: what of another project's is in the way, or None; take_away: the line that takes an old folder away."""
     if seen["user"] == 0:
         return f"the login on {name} is root, and what is tried is an account's: give --run-as ACCOUNT"
     if seen["drive"] is True:
@@ -197,15 +198,10 @@ def why_not(seen, name, folder, who, card):
     if not seen["project"]:
         return f"{os.path.dirname(folder)} is not on {name}: --who names the project, whose folder that is"
     if seen["folder"] is True:
-        return f"{folder} is on {name} already, left by an earlier try or made by one that goes on: look at it, bring home what is wanted, then take it away: {take_away_line(name, who, folder)}"
+        return f"{folder} is on {name} already, left by an earlier try or made by one that goes on: look at it, bring home what is wanted, then take it away: {take_away}"
     if seen["folder"]:
         return f"{folder} on {name} cannot be looked at ({seen['folder']})"
-    way = card and in_the_way(card, who, seen["now"])
     return way and f"{way}. To queue the job all the same: --join"
-
-
-def take_away_line(name, who, folder):
-    return shlex.join(["server-copy", "--server", name, "--who", who, "rm", folder])
 
 
 def read_status(answer, name):
@@ -266,7 +262,8 @@ class Trial:
             raise Refused(f"{refused.message}. Nothing was sent", refused.code) from None
         self.since = seen["now"]
         status = read_status(seen["card"], self.name) if self.card else None
-        why = why_not(seen, self.name, self.folder, self.args.who, None if self.args.join else status)
+        way = in_the_way(status, self.args.who, seen["now"]) if status and not self.args.join else None
+        why = why_not(seen, self.name, self.folder, way, self.take_away_line())
         if why:
             raise Refused(f"{why}. Nothing was sent", NOT_NOW)
 
@@ -281,8 +278,20 @@ class Trial:
         if code != 0:
             raise Refused(f"the commit could not be unpacked on {self.name} (exit {code}, its words are above); nothing of it is left there", NOT_SENT)
 
+    def _given(self):
+        """The flags that lead another command of ours to the same server as the same account."""
+        return ["--settings", os.path.abspath(self.settings["path"]), "--server", self.name, *(["--run-as", self.args.run_as] if self.args.run_as else [])]
+
+    def line(self, command, *words):
+        """A line for a person to type here, whole: no command of ours is on a PATH."""
+        return shlex.join([str(CHECKOUT / command), *self._given(), *words])
+
     def take_away_line(self):
-        return take_away_line(self.name, self.args.who, self.folder)
+        return self.line("server-copy", "--who", self.args.who, "rm", self.folder)
+
+    def way_on(self):
+        """What a person does with a folder that stays."""
+        return f"Bring it home: {self.line('server-copy', 'get', self.folder, str(self.home.parent))}, then take it away: {self.take_away_line()}"
 
     # The command
 
@@ -341,9 +350,8 @@ class Trial:
 
     def _copy(self, *words):
         """server-copy, whose own checks and new tries these are; whether it did it. What goes wrong it says itself; what goes well is said here, in fewer words."""
-        given = ["--settings", str(self.settings["path"]), "--server", self.name, *(["--run-as", self.args.run_as] if self.args.run_as else [])]
         with contextlib.redirect_stdout(io.StringIO()):
-            return servercopy.main([*given, *words]) == 0
+            return servercopy.main([*self._given(), *words]) == 0
 
     def bring_home(self, end):
         """Bring home what was gathered; whether all of it came."""
@@ -391,12 +399,12 @@ def finish(trial, by_hand):
     except Refused as refused:
         end, why = {"how": "not known"}, f"{refused.message}: {why}"
     if end["how"] in ("not known", "gone"):
-        job = f" Job {trial.number}: server-card wait {trial.number} --output." if trial.number else ""
-        say(f"{why}. All of it stays in {trial.folder} there.{job} Bring home what is wanted with server-copy get, then take it away: {trial.take_away_line()}")
+        job = f" Its job's end and output: {trial.line('server-card', 'wait', str(trial.number), '--output')}" if trial.number else ""
+        say(f"{why}. All of it stays in {trial.folder} there.{job} {trial.way_on()}")
         return UNKNOWN
     code, words = _ended(end, by_hand)
     if end["how"] != "no job" and not trial.bring_home(end):
-        say(f"{words}, but what it left could not be brought home (above): it stays in {trial.folder} on {trial.name}. Bring it home with server-copy get, then take it away: {trial.take_away_line()}")
+        say(f"{words}, but what it left could not be brought home (above): it stays in {trial.folder} on {trial.name}. {trial.way_on()}")
         return STAYS
     if not trial.take_away():
         say(f"{words}, but {trial.folder} on {trial.name} could not be taken away (above): {trial.take_away_line()}")
@@ -419,7 +427,7 @@ def _run_and_finish(trial):
                 trial.stop()
         return finish(trial, by_hand)
     except KeyboardInterrupt:
-        say(f"stopped by hand before all was home: what there is stays in {trial.folder} on {trial.name}, and the command may go on. Bring home what is wanted with server-copy get, then take it away: {trial.take_away_line()}")
+        say(f"stopped by hand before all was home: what there is stays in {trial.folder} on {trial.name}, and the command may go on. {trial.way_on()}")
         return STAYS
 
 

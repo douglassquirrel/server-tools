@@ -158,7 +158,6 @@ def test_beside_an_open_private_drive_nothing_is_sent(trying, capfd):
     assert not trying.sent()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_left_from_before_is_refused_and_is_as_it_was(trying, capfd):
     trying.folder.mkdir()
     (trying.folder / "log").write_text("the one thing\n", encoding="utf-8")
@@ -248,7 +247,6 @@ def lose(trying, monkeypatch, where, times):
     trying.site.ssh_fails.write_text(f"{times}\n", encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_cannot_be_brought_home_leaves_the_folder_and_says_where(trying, quick, monkeypatch, capfd):
     lose(trying, monkeypatch, "tar -C", 99)
     assert trying.shell("echo x > a.log; exit 3", "--keep", "*.log", clock=quick) == 226
@@ -257,7 +255,6 @@ def test_what_cannot_be_brought_home_leaves_the_folder_and_says_where(trying, qu
                                                        f"Bring it home: {trying.line('server-copy', 'get', str(trying.folder), str(trying.out))}, then take it away: {trying.take_away()}")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_lines_to_type_do_what_they_say_from_any_folder_and_as_the_account_of_the_try(trying, monkeypatch, tmp_path, capfd):
     monkeypatch.setenv("RUNAS_TEST_SUDO_LOG", str(tmp_path / "sudo"))
     monkeypatch.setenv("PATH", f"{STUBS / 'sudo-as'}:{os.environ['PATH']}")
@@ -272,7 +269,6 @@ def test_the_lines_to_type_do_what_they_say_from_any_folder_and_as_the_account_o
     assert (trying.out / trying.folder.name / "files" / "a.log").exists() and not trying.folder.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_cannot_be_taken_away_is_said(trying, capfd):
     assert trying.shell("mkdir shut; echo x > shut/a; chmod 500 shut; exit 3") == 226
     (trying.folder / "files" / "shut").chmod(0o700)
