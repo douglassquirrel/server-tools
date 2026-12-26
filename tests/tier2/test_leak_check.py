@@ -360,3 +360,79 @@ def test_the_help_says_why_no_word_is_taken_as_an_argument(capfd):
     assert leakcheck.main(["--help"]) == 0
     out = capfd.readouterr().out
     assert "The words are never arguments" in out and "  3  " in out
+
+
+# model-manager-tools' wish (Settled 298 (2)): search --since TIME, by the change time (ctime), never the modification time, which a program can set
+
+SINCE = "2026-01-01T00:00:00Z"
+LONG_AGO = 1_700_000_000           # 2023: before SINCE
+
+
+def older(monkeypatch, *marks):
+    """Paths with one of these marks in them changed long ago, by their ctime; all others now."""
+    real = os.lstat
+
+    def lstat(path, **more):
+        found = real(path, **more)
+        return os.stat_result((*found[:9], LONG_AGO)) if any(mark in str(path) for mark in marks) else found
+    monkeypatch.setattr(os, "lstat", lstat)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_leaves_out_what_changed_before_and_says_what_it_left_out(machine, capfd, monkeypatch):
+    machine.write("data/work/old/a", WORD)
+    machine.write("data/work/new/b", "nothing")
+    older(monkeypatch, "/data/work/old")
+    assert search("--since", SINCE) == 0
+    said = lines(capfd)
+    assert said[:3] == [f"looking in {PLACES}",
+                        f"to note: not looked into, as asked: 2 paths that changed before {SINCE} by their ctime, 1 of them a file of 0.0 GiB: this search says nothing of them",
+                        SELF_WELL]
+    assert said[3].startswith(f"search passed for what changed since {SINCE}: the word is nowhere in the ") and len(said) == 4
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_finds_the_word_in_what_changed_after(machine, capfd, monkeypatch):
+    machine.write("data/work/old/a", "nothing")
+    machine.write("data/work/new/b", WORD)
+    older(monkeypatch, "/data/work/old")
+    assert search("--since", SINCE) == 1
+    assert "NOT OK: word 1: /data/work/new/b" in lines(capfd)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_goes_by_the_change_time_never_by_the_time_a_program_set(machine, capfd):
+    hidden = machine.write("data/work/set-back", WORD)
+    os.utime(hidden, (LONG_AGO, LONG_AGO))           # its modification time is set back; its ctime is now
+    assert search("--since", SINCE) == 1
+    assert "NOT OK: word 1: /data/work/set-back" in lines(capfd)
+
+
+def test_without_since_nothing_is_left_out_for_its_age(machine, capfd, monkeypatch):
+    machine.write("data/work/old/a", WORD)
+    older(monkeypatch, "/data/work/old")
+    assert search() == 1
+    assert "NOT OK: word 1: /data/work/old/a" in lines(capfd)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_later_than_now_is_refused(machine, capfd):
+    assert search("--since", "2099-01-01T00:00:00Z") == 4
+    assert capfd.readouterr() == ("", "leak-check: --since: 2099-01-01T00:00:00Z is later than now; nothing was looked at\n")
+
+
+@pytest.mark.parametrize("when", ["yesterday", "2026-01-01 00:00", "2026-01-01T00:00:00", "2026-13-01T00:00:00Z"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_since_that_is_no_time_is_refused(machine, capfd, when):
+    assert search("--since", when) == 2
+    assert f"argument --since: {when!r} is not a time such as 2026-12-26T13:00:00Z (UTC, with its Z)" in capfd.readouterr().err
+    assert machine.left() == []
+
+
+def test_a_shortened_since_is_refused(machine, capfd):
+    assert search("--sinc", SINCE) == 2
+    assert "unrecognized arguments: --sinc" in capfd.readouterr().err
+
+
+def test_written_takes_no_since(machine, capfd):
+    assert leakcheck.main(["written", "--since", SINCE]) == 2
