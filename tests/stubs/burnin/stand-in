@@ -2,7 +2,7 @@
 # Stand-in for the programs of server-setup accept's burn-in (stress-ng, fio, memtester, smartctl, journalctl, nvidia-smi, lsblk, wipefs,
 # dpkg-deb: each a link to this file, on PATH only in those tests). Each call's arguments, then LD_LIBRARY_PATH, each ended by a NUL, go to
 # $BURNIN_TEST_DIR/NAME.calls, the call ended by a record separator (octal 036). It prints NAME.out (or NAME.N.out for call N) and
-# NAME.err if there. With NAME.lasts there, it then goes on until NAME.stop appears (or it is stopped: NAME.stopped is made).
+# NAME.err if there. With NAME.lasts there, it then goes on until NAME.stop appears, or the folder has gone (or it is stopped: NAME.stopped is made).
 # It exits with NAME.N.code, or NAME.code (default 0).
 d=$BURNIN_TEST_DIR; name=${0##*/}
 if [ -e "$d/$name.lasts" ]; then trap ': > "$d/$name.stopped"; exit 0' TERM; fi
@@ -12,6 +12,6 @@ number "$d/$name.count" 0; n=$((v + 1)); echo "$n" > "$d/$name.count"
 if [ -e "$d/$name.$n.out" ]; then cat "$d/$name.$n.out"; elif [ -e "$d/$name.out" ]; then cat "$d/$name.out"; fi
 if [ -e "$d/$name.err" ]; then cat "$d/$name.err" >&2; fi
 if [ -e "$d/$name.lasts" ]; then
-  while [ ! -e "$d/$name.stop" ]; do sleep 0.01; done
+  while [ -e "$d/$name.lasts" ] && [ ! -e "$d/$name.stop" ]; do sleep 0.01; done
 fi
 number "$d/$name.code" 0; number "$d/$name.$n.code" "$v"; exit "$v"

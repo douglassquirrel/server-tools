@@ -4,7 +4,9 @@ drawn and not by a program's exit code alone. Every program is a stand-in (tests
 import json
 import os
 import re
+import shutil
 import signal
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -623,3 +625,16 @@ def test_a_memory_run_whose_disk_health_cannot_be_read_still_passes_with_a_note(
     lines, _ = said(capfd)
     assert "to note: the health of nvme0n1 afterwards: not looked at: smartctl says nothing of it" in lines
     assert lines[-1].startswith("burn-in memory passed:")
+
+
+def test_a_stand_in_ends_once_its_tests_folder_has_gone(box):
+    """One whose test run was cut off went on for days (26 December 2026)."""
+    box.put("fio.lasts")
+    child = subprocess.Popen([str(STUBS / "burnin/fio")])
+    try:
+        box.started("fio")
+        shutil.rmtree(box.programs)
+        assert child.wait(timeout=5) is not None
+    finally:
+        child.kill()
+        child.wait()
