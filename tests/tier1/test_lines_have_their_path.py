@@ -63,9 +63,9 @@ NAMES_NOT_LINES = {"FREEING", "USAGE", "RELEASE_USAGE"}                         
 
 def every_text(path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    named = {id(one) for node in ast.walk(tree) if isinstance(node, ast.Assign) and NAMES_NOT_LINES & {target.id for target in node.targets if isinstance(target, ast.Name)}
-             for one in ast.walk(node.value)}
-    return [(line, text) for line, text in texts(tree) if not any(id(node) in named for node in ast.walk(tree) if getattr(node, "lineno", None) == line and getattr(node, "value", None) == text)]
+    named = {(one.lineno, one.value) for node in ast.walk(tree) if isinstance(node, ast.Assign) and NAMES_NOT_LINES & {target.id for target in node.targets if isinstance(target, ast.Name)}
+             for one in ast.walk(node.value) if isinstance(one, ast.Constant)}
+    return [found for found in texts(tree) if found not in named]
 
 
 def test_no_message_of_card_or_cleanroom_names_a_command_of_ours_without_its_path():
