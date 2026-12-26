@@ -348,22 +348,21 @@ class _Closing:
 
     def give_up(self):
         """Leave the drive open, with work able to go on; what is to be said last of a planned stop of the machine, "" if there is nothing. It raises nothing: that the drive is open must still be said."""
-        of_the_stop = self._stop_that_may_come()
+        may_come = self._stop_that_may_come()
         steps = [self.let_card_go, lambda: at(CLOSING).unlink(missing_ok=True)]
-        may_still_come = self.called_off is None or self.called_off[2]
-        if of_the_stop and may_still_come:
-            steps.append(lambda: self.say(of_the_stop))          # the first of them, as the last is done first: without the mark and the reservation the stop may come there and then
+        if may_come:
+            steps.append(lambda: self.say(may_come))          # the first of them, as the last is done first: without the mark and the reservation the stop may come there and then
         left = cleanroomsteps.undo(steps)
         if left:
             self.say(f"not all could be put back: {'; '.join(left)}")
-        return of_the_stop
+        return may_come or (cleanroomstopwords.called_off(*self.called_off) if self.called_off else "")
 
     def _stop_that_may_come(self):
-        """What a person must know of a stop of the machine, now that the drive stays open: that one stands, was called off, or may be planned; "" if none is."""
-        if self.called_off:
-            return cleanroomstopwords.called_off(*self.called_off)
+        """What a person must know of a stop of the machine that may come, now that the drive stays open: one that could not be called off, and one that stands, or may be planned; "" if none may. It is asked for though one was called off: that may be long ago, and nothing keeps a new plan away."""
         if not self.card and not self.card_unasked:
             return ""
+        old = self.called_off if self.called_off and self.called_off[2] else None
+        words = [cleanroomstopwords.called_off(*old)] if old else []
         planned = None
         try:
             if self.card:
@@ -371,8 +370,10 @@ class _Closing:
         except Exception as error:  # noqa: BLE001
             self._without_card(cleanroomsteps.in_plain_words(error))
         if not self.card:
-            return cleanroomstopwords.not_known(self.card_path)
-        return cleanroomstopwords.stands(planned, self.card, self.notes_failed) if planned else ""
+            words.append(cleanroomstopwords.not_known(self.card_path))
+        elif planned and not (old and planned == old[:2]):          # that one is named already, with the line for a stop that was asked for
+            words.append(cleanroomstopwords.stands(planned, self.card, self.notes_failed))
+        return ". ".join(words)
 
     # Closed
 

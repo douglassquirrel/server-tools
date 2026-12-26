@@ -24,7 +24,6 @@ from servertools import cardapart, cardstopwaits
 RELEASE = Path(__file__).resolve().parents[2]
 CARD = f"sudo {RELEASE}/card --dir /data/work/card-queue"
 CLOSE = f"sudo {RELEASE}/cleanroom close"
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def stands(number):
@@ -91,7 +90,6 @@ def planned_anew(box, number):  # noqa: F811
     return write
 
 
-@WAITING
 @pytest.mark.parametrize("number", [8, 7])
 def test_a_stop_that_was_planned_after_another_was_called_off_is_named(private, capfd, monkeypatch, shutdown, number):  # noqa: F811
     """`less` still holds a file, the close waits for it, and nothing keeps a new plan away; "is called off" was said last, and the machine went off with the drive open."""
@@ -103,7 +101,6 @@ def test_a_stop_that_was_planned_after_another_was_called_off_is_named(private, 
     assert CALLED_OFF in lines and err == f"cleanroom: c07 stays open: stopped by hand. {stands(number)}\n" and lines[-1] == stands(number)
 
 
-@WAITING
 def test_and_beside_one_that_could_not_be_called_off(private, capfd, monkeypatch, shutdown):  # noqa: F811
     may_stop(private, cancel="")
     with_state(private, stop_after=plan(shutdown_at=time.time()))
@@ -112,7 +109,6 @@ def test_and_beside_one_that_could_not_be_called_off(private, capfd, monkeypatch
     assert close(capfd, "--when-done", left=3)[1] == f"cleanroom: c07 stays open: stopped by hand. {MAY_COME}. {stands(8)}\n"
 
 
-@WAITING
 def test_where_card_says_nothing_any_more_it_is_not_known_though_one_was_called_off(private, capfd, monkeypatch, shutdown):  # noqa: F811
     may_stop(private)
     with_state(private, stop_after=plan())
