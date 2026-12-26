@@ -12,6 +12,7 @@ import os
 import re
 
 from servertools import (
+    rootsown,
     serverdriver,
     serverfromfolder,
     serverhold,
@@ -144,6 +145,8 @@ class _Update:
 
     def refused_at_the_read(self, code, err, drivers, out):
         """Why nothing is to be changed, said, and its exit code; None when the update may go on."""
+        if code == rootsown.NOT_ROOTS:
+            return self.fail(f"{serverplace.last_line(err)}: {serverfromfolder.NOTHING}", serverfromfolder.NOT_LISTED)
         if code != 0:
             return self.place.read_failed("update", code, err, REFUSED, after="; nothing was changed")
         if serverplace.refused_under_layer(self.place.name, "update", out):

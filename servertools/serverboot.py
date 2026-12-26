@@ -170,6 +170,7 @@ def add(program, dry_run):
     sset = _check_sandbox(program) if program.sandbox else None
     serverbootroots.check(program, _output_path(program, sset), in_memory=bool(sset))
     if not sset:
+        serverbootlog.check_neighbours(program, _output_path(program, sset))
         serverbootlog.check_folders(program, _output_path(program, sset))
     text = _unit_text(program, sset)
     if dry_run:

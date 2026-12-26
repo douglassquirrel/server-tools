@@ -88,7 +88,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 207 | `hold on` or `off`: the change failed on the server, or left the hold not as asked (what is not is said) |
 | 208 | `hold`: nothing to hold, or the kernel the server boots next cannot be read (nothing is changed) |
 | 209 | `driver install`: the hold is on (run `hold off` first) |
-| 210 | `driver install`: no driver to choose, or the one named is not offered or not open |
+| 210 | `driver install`: no driver to choose, or the one named is not offered or not open; `driver`: which are offered could not be read on the server |
 | 211 | `driver`: the server has no `ubuntu-drivers` (Ubuntu's package `ubuntu-drivers-common`) |
 | 212 | `driver install` or `update`: a process is using the card |
 | 213 | `driver install` or `update`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
@@ -126,7 +126,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 185 | `update --here`: refused before anything was changed (it needs root, or the read failed) |
 | 186 | `packages fetch`: refused: nothing was downloaded, and the folder is as it was |
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
-| 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked; `--packages FOLDER`: another account than root could change it |
+| 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked; `--packages FOLDER`: another account than root could change it, or it is not there |
 | 189 | `--packages FOLDER`: a package wanted is not in the folder, or something it needs is not |
 | 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot` or `log on`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |

@@ -89,7 +89,6 @@ def test_the_folder_of_the_log_is_given_to_the_account(machine):
     assert machine.given_to(BOOT) == [(NOBODY.pw_uid, NOBODY.pw_gid)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_that_an_older_release_left_is_handed_over_with_what_is_in_it(machine):
     machine.write(LOG, "an older line\n")
     assert serverboot.add(page(), False) == 0
@@ -132,7 +131,6 @@ def test_a_folder_boot_that_is_a_link_is_refused_and_what_it_points_to_is_as_it_
     assert machine.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_a_log_group_the_folder_and_an_older_log_get_the_group_and_no_others_may_read_them(machine, groups):
     machine.write(LOG, "an older line\n").chmod(0o644)
     assert serverboot.add(page(log_group="miao-logs"), False) == 0

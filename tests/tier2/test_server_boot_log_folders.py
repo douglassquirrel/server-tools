@@ -115,7 +115,6 @@ def neighbour(machine, *lines, name="keeper", **meta):
 OWN_WHO = "give this program a --who of its own"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("there", [True, False])
 def test_a_folder_boot_in_which_a_program_of_another_accounts_keeps_its_log_is_given_to_nobody(machine, capfd, there):
     """Its owner could put a link in the place of that log, which root opens at that program's next start: and the line that gave the folder away was ours."""
@@ -140,14 +139,12 @@ def test_a_program_whose_own_log_is_in_memory_is_not_asked_who_else_is_there(san
     assert serverboot.add(sandboxed(), False) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_unit_that_cannot_be_read_counts_as_anothers(machine, capfd):
     neighbour(machine)
     machine.write("etc/systemd/system/server-boot-in-house-tools.keeper.service", "[Service]\n")
     assert refused(machine, capfd, f"as whom in-house-tools/keeper runs cannot be read, and it may keep its log in /{BOOT} too, where whoever is given that folder could lead it elsewhere: {OWN_WHO}, or take that unit away first")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_program_of_an_older_release_whose_log_systemd_opens_as_root_is_to_go_first(machine, capfd):
     neighbour(machine, f"StandardOutput=append:/{BOOT}/keeper.log", user="nobody")
     assert refused(machine, capfd, f"in-house-tools/keeper is of an older release, which has its log in /{BOOT} opened as root, and whoever is given that folder could lead that log elsewhere: remove it as well, then add both again")

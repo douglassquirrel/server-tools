@@ -536,7 +536,6 @@ def test_the_help_names_the_form_and_its_exit_code(capfd):
     assert "  185  update --here: refused before anything was changed (it needs root, or the read failed)\n" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_the_read_itself_refuses_has_the_code_of_such_a_folder(here, capfd):
     here.answers.call(1, "", err="/mnt/t7/debs can be changed by another account than root\n", code=4)
     assert update() == NOT_LISTED

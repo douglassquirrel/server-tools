@@ -49,13 +49,13 @@ RELEASE_SH = f"""only_roots_release() {{
 """
 
 
-# only_roots_tree PATH: fails, with the words, if another account than root could change what root is to take from a folder or a file: a folder above it (in one like /tmp nobody can move away what is root's), or itself and all in it. On a disk that is mounted read-only only the
-# folders above its place count, unless the disk is a program of an account's own (FUSE). What is not there is left to whoever asks. In a shell of its own, so that no name of the script is changed.
+# only_roots_tree PATH: prints the real path, which alone is to be used from then on: whoever owns a folder on the way to it could turn a link there once it was looked at. Fails, with the words, if it is not there (its owner could take it away for the look), or if another account than root could change what root is to take from a folder or a file: a folder above it (in one like /tmp nobody can move away what is root's), or itself and all in it. On a disk that is mounted read-only only the
+# folders above its place count, unless the disk is a program of an account's own (FUSE). For another account than root it prints the path as it was given. In a shell of its own, so that no name of the script is changed.
 TREE_WORDS = ("{found} can be changed by another account than root{says}, who could have root install or run something else from {folder}: mount its disk read-only, "
               "or, if you know what is in it, copy it to where only root can write: sudo cp -R {folder} /root/")
 TREE_SH = f"""only_roots_tree() (
-  [ "$(id -u)" = 0 ] || exit 0
-  real=$(readlink -f "$1") && [ -e "$real" ] || exit 0
+  [ "$(id -u)" = 0 ] || {{ printf '%s\\n' "$1"; exit 0; }}
+  real=$(readlink -f "$1") && [ -e "$real" ] || {{ printf '%s is not there\\n' "$1" >&2; exit 1; }}
   no() {{ says=${{2:+ ($2)}}; printf '%s\\n' "{TREE_WORDS.format(found="$1", says="$says", folder="$folder")}" >&2; exit 1; }}
   look() {{ says=$(stat -L -c '%U %G %A' "$1" 2>/dev/null) || no "$1" "{NOT_KNOWN}"; case $says in "root root "????????-?|"root "*" "?????-??-?|"root "*" "?????????[tT]) ;; *) no "$1" "$says" ;; esac; }}
   folder=$1 up=$real still=
@@ -69,19 +69,22 @@ TREE_SH = f"""only_roots_tree() (
     case $rest in */*) rest=${{rest#*/}} ;; *) rest= ;; esac
     look "$at"
   done
-  [ -z "$still" ] || exit 0
+  [ -z "$still" ] || {{ printf '%s\\n' "$real"; exit 0; }}
   first=$(find "$real" \\( ! -user 0 -o ! -type l \\( -perm -020 -o -perm -002 \\) \\) -print 2>/dev/null) || no "$real" "{NOT_KNOWN}"
   [ -z "$first" ] || no "$(printf '%s\\n' "$first" | head -1)"
+  printf '%s\\n' "$real"
 )
 """
 
 
 def roots_tree(path):
-    """The path of this folder or file of the machine, and why root should take nothing from it, in words: "" if only root could change it, if it is not there, or if we are not root."""
+    """The real path of this folder or file of the machine, which alone is to be used from then on, and why root should take nothing from it, in words: "" if only root could change it. Where we are not root, the path as it was given, and ""."""
     if os.geteuid() != 0:
         return path, ""
     done = subprocess.run(["sh", "-c", f'{TREE_SH}only_roots_tree "$1"', "sh", path], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-    return path, "" if done.returncode == 0 else done.stderr.strip() or f"{path}: {NOT_KNOWN}"
+    if done.returncode != 0:
+        return path, done.stderr.strip() or f"{path}: {NOT_KNOWN}"
+    return done.stdout[:-1], ""          # but for the end of its line
 
 
 def guard(*folders):

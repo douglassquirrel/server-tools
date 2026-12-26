@@ -15,8 +15,8 @@ NOT_THERE = 189
 NOTHING = "nothing was installed, nothing was changed"
 ENDS = "SERVER_TOOLS_" + "CHECK_ENDS"         # ends the check's code in the script; put together here so that no line of this file is it
 SOURCE = (
-    # Asked here again, whatever a look said before: between the two lies a question to a person.
-    f'{rootsown.TREE_SH}only_roots_tree "$packages" || exit {rootsown.NOT_ROOTS}',
+    # Asked here again, whatever a look said before: between the two lies a question to a person. From here on the real folder is used, and no link to it.
+    f'{rootsown.TREE_SH}packages=$(only_roots_tree "$packages") || exit {rootsown.NOT_ROOTS}',
     "one=$(mktemp -d /tmp/server-tools-packages.XXXXXX)",
     "trap 'rm -rf \"$one\"' EXIT",
     'mkdir -p "$one/lists/partial" "$one/cache/archives/partial"',
@@ -62,7 +62,7 @@ def config_lines():
 def look_script():
     """The script of the look: arguments, the folder then the packages wanted. It changes nothing but its own temporary folder, which it removes."""
     code = Path(serverpackages.__file__).read_text(encoding="utf-8").rstrip("\n")
-    lines = ["set -u", "packages=$1; shift", f'{rootsown.TREE_SH}said=$(only_roots_tree "$packages" 2>&1) || {{ printf \'@@whose@@ %s\\n\' "$said"; exit 0; }}', f"python3 -I - \"$packages\" <<'{ENDS}'", code, "sys.exit(check(sys.argv[1]))", ENDS, "checked=$?",
+    lines = ["set -u", "packages=$1; shift", f'{rootsown.TREE_SH}said=$(only_roots_tree "$packages" 2>&1) || {{ printf \'@@whose@@ %s\\n\' "$said"; exit 0; }}', 'packages=$said', f"python3 -I - \"$packages\" <<'{ENDS}'", code, "sys.exit(check(sys.argv[1]))", ENDS, "checked=$?",
              'echo "@@check@@ $checked"', '[ "$checked" = 0 ] || exit 0', *SOURCE,
              f'if ! {UPDATE} >/dev/null 2>"$one/said"; then echo "@@index@@ $(tail -1 "$one/said")"; exit 0; fi',
              'for p in "$@"; do if apt-get $from -s install -- "$p" >/dev/null 2>&1; then echo "@@there@@ $p"; else echo "@@absent@@ $p"; fi; done',

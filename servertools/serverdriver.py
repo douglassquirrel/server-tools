@@ -11,7 +11,7 @@ import shlex
 import subprocess
 import sys
 
-from servertools import serverfromfolder, serverhold, serverplace, servers
+from servertools import rootsown, serverfromfolder, serverhold, serverplace, servers
 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 1800
@@ -195,6 +195,13 @@ def _run_read(settings, server, name, folder=None):
                "here; nothing was read.")
         print(msg, file=sys.stderr)
         return None, 203
+    if done.returncode == rootsown.NOT_ROOTS and folder:
+        print(f"server-setup: {name}: driver install: {serverplace.last_line(done.stderr)}: {serverfromfolder.NOTHING}", file=sys.stderr)
+        return None, serverfromfolder.NOT_LISTED
+    if done.returncode != 0:             # the read itself ends with 0 whatever it finds
+        print(f"server-setup: {name}: driver: the read failed on the server (exit {done.returncode}): {serverplace.last_line(done.stderr)}: "
+              "so it is not known which drivers are offered; nothing was changed", file=sys.stderr)
+        return None, 210
     return done.stdout, 0
 
 

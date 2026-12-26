@@ -10,16 +10,25 @@ import contextlib
 import grp
 import os
 import pwd
+import re
 import stat
 
 from servertools import rootsown
-from servertools.serverbootbase import _Failed, _refused, _shown
+from servertools.serverbootbase import (
+    _Failed,
+    _listed,
+    _parse_meta,
+    _refused,
+    _shown,
+    _unit_path,
+)
 
 VARIABLE = "SERVER_BOOT_LOG"
 IN_THE_LOG = f'log=${VARIABLE}; unset {VARIABLE}; if [ -n "$log" ]; then exec >> "$log" 2>&1 || exit 1; fi; exec "$@"'
 AS_ROOT = "its log is opened as root, as an older release had it, and a link in its place would be followed: remove it and add it again"
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK          # a pipe in the log's place does not make us wait
+LOG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\.log")
 
 
 def facts_of(handle):
@@ -31,6 +40,27 @@ def is_opened_as_root(unit_file):
     """Whether the unit is of an older release, which had systemd open the log."""
     return any(line.startswith("StandardOutput=append:") for line in unit_file.read_text(encoding="utf-8").splitlines())
 
+
+
+def check_neighbours(program, log):
+    """Refuse where another program of the same WHO, whose log lies in the same folder, has it opened by another account: whoever is given the folder could put a link in that log's place, and lead the other account elsewhere at that program's next
+    start. A unit that cannot be read counts as another's."""
+    folder = _shown(log.parent)
+    lead = "whoever is given that folder could lead that log elsewhere"
+    for who, name in _listed(program.who):
+        unit_file = _unit_path(who, name)
+        try:
+            meta = _parse_meta(unit_file)
+            as_root = is_opened_as_root(unit_file)
+        except (_Failed, OSError, ValueError):
+            raise _refused(f"as whom {who}/{name} runs cannot be read, and it may keep its log in {folder} too, where whoever is given that folder could lead it elsewhere: "
+                           "give this program a --who of its own, or take that unit away first") from None
+        if "memory" in meta:
+            continue
+        if meta["user"] != program.user:
+            raise _refused(f"{who}/{name} runs as {meta['user']} and keeps its log in {folder} too, and {lead}: give this program a --who of its own")
+        if as_root:
+            raise _refused(f"{who}/{name} is of an older release, which has its log in {folder} opened as root, and {lead}: remove it as well, then add both again")
 
 
 def check_folders(program, log):
@@ -133,12 +163,29 @@ def _make_boot(whole, folder):
 
 
 def _check_boot(handle, folder, account):
-    """A _Failed unless the open folder boot is the account's already, or root's with nothing in it, as one just made is: whoever owns the project's folder can move another folder of root's to its place."""
-    owner = facts_of(handle).st_uid
-    if owner == account.pw_uid or (owner == 0 and not os.listdir(handle)):
+    """A _Failed unless the open folder boot is the account's already, or root's and as root itself left it: empty, as one just made is, or with nothing in it but logs of root's own, as releases before 25 December 2026 left it. Whoever owns the
+    project's folder can move another folder of root's to its place."""
+    found = facts_of(handle)
+    if found.st_uid == account.pw_uid:
         return
-    raise _Failed(f"{_shown(folder)} is there already and belongs to {_name(owner)}, not to {account.pw_name}, and is not given away with what is in it: "
+    if found.st_uid == 0:
+        names = os.listdir(handle)
+        if not names or (rootsown.is_roots_alone(found) and all(_is_roots_log(name, handle) for name in names)):
+            return
+    raise _Failed(f"{_shown(folder)} is there already and belongs to {_name(found.st_uid)}, not to {account.pw_name}, and is not given away with what is in it: "
                   f"look at that, then: sudo chown {account.pw_name}: {_shown(folder)}")
+
+
+def _is_roots_log(name, folder):
+    """Whether this is a program's log that root wrote: a plain file NAME.log of root's, with no other name anywhere."""
+    if not LOG_NAME.fullmatch(name):
+        return False
+    try:
+        with _opened(name, FILE, folder) as handle:
+            found = facts_of(handle)
+    except OSError:          # a link, or gone
+        return False
+    return stat.S_ISREG(found.st_mode) and found.st_nlink == 1 and found.st_uid == 0
 
 
 def _give_log(folder, name, uid, gid, log_group):
