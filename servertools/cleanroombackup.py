@@ -32,6 +32,16 @@ def parse_mark(text):
     return Pair(found["MAIN"], found["BACKUP"])
 
 
+def read_name(place):
+    """What the drive at this place says its own name is (cleanroom/code, written when it is opened as a main drive); None where it says nothing; a Failed if it cannot be read."""
+    try:
+        return at(f"{place}/cleanroom/code").read_text(encoding="utf-8").strip() or None
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise Failed(f"its name cannot be read: {getattr(error, 'strerror', None) or 'it is not text'}") from None
+
+
 def read_mark(place):
     """The pair that the mark of the drive at this place names; None if it has no mark, CUT_OFF if the mark is empty; a Failed if it cannot be read."""
     try:
@@ -45,8 +55,9 @@ def read_mark(place):
 
 # The pair
 
-def check_pair(main, backup, main_mark, backup_mark, adopt):
-    """Whether the second drive is known to be the backup of the first: "ok", or "adopt" (no mark yet, and told to take it over); a Failed in words if not."""
+def check_pair(main, backup, main_mark, backup_mark, adopt, backup_name=None):
+    """Whether the second drive is known to be the backup of the first: "ok", or "adopt" (no mark yet, and told to take it over); a Failed in words if not.
+    backup_name: what the backup's own cleanroom/code says, None where it says nothing: a drive that names itself was opened as a main drive, and is never taken over."""
     if main == backup:
         raise Failed(f"the main drive and its backup must be two drives: {main} was given twice")
     if main_mark is not None:
@@ -56,6 +67,9 @@ def check_pair(main, backup, main_mark, backup_mark, adopt):
             raise Failed(f"{main} is the backup of {backup}, so it cannot be copied from: the main drive goes first: {ours.line('cleanroom', 'backup', backup, main)}")
         raise Failed(f"{main} is the backup of {main_mark.main}, so it cannot be copied from")
     if backup_mark in (None, CUT_OFF):
+        if adopt and backup_name == backup:
+            raise Failed(f"{backup} was opened as a main drive of its own (its cleanroom/code says {backup}), so it may hold work of its own: --adopt does not write over "
+                         f"such a drive; if it is truly to become the backup of {main}, empty it first, by hand")
         if adopt:
             return "adopt"
         raise Failed(f"{backup} has no backup mark, so it is not known to be the backup of {main}: if it is, give --adopt")

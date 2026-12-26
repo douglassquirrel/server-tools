@@ -103,7 +103,8 @@ class _Run:
             self.mounted.append(place)
         self._roots_alone()
         self.say(f"{self.main} is unlocked and mounted read-only at {MAIN_AT}; {self.backup} at {COPY_AT}")
-        self.how = cleanroombackup.check_pair(self.main, self.backup, self._mark_of(self.main, MAIN_AT), self._mark_of(self.backup, COPY_AT), self.adopt)
+        self.how = cleanroombackup.check_pair(self.main, self.backup, self._mark_of(self.main, MAIN_AT), self._mark_of(self.backup, COPY_AT), self.adopt,
+                                              self._name_of(self.backup, COPY_AT))
         if self.how == "ok":
             self.say(f"{self.backup} is the backup of {self.main}, as its mark says")
         else:
@@ -131,6 +132,13 @@ class _Run:
             return cleanroombackup.read_mark(place)
         except Failed as failed:
             raise Failed(f"{code} carries a mark that cannot be read ({failed})") from None
+
+    @staticmethod
+    def _name_of(code, place):
+        try:
+            return cleanroombackup.read_name(place)
+        except Failed as failed:
+            raise Failed(f"{code}: {failed}") from None
 
     def _rsync(self, *flags):
         """rsync; where it fails, each file that it names is said, and how to bring back those that the main drive cannot read."""

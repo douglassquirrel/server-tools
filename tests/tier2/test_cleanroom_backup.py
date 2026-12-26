@@ -423,7 +423,6 @@ def test_the_command_log_is_moved_off_the_work_disk_before_anyone_is_asked_wheth
     assert err == "" and "/data/work is read-only until the next start" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_adopt_refuses_a_drive_that_was_opened_as_a_main_drive_of_its_own(pair, capfd):
     """gardener's reading of 47a72d1: such a drive was written over after two typed codes."""
     (pair.root / MARK).unlink()

@@ -130,13 +130,12 @@ OWN_WORK = ("c08 was opened as a main drive of its own (its cleanroom/code says 
             "if it is truly to become the backup of c07, empty it first, by hand")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_adopt_refuses_a_drive_that_says_its_own_name():
     with pytest.raises(Failed) as refused:
         cleanroombackup.check_pair("c07", "c08", None, None, adopt=True, backup_name="c08")
     assert str(refused.value) == OWN_WORK
 
 
-@pytest.mark.parametrize("name", [None, pytest.param("c07", marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+@pytest.mark.parametrize("name", [None, "c07"])
 def test_adopt_takes_a_drive_that_has_no_name_or_its_main_drives(name):
     assert cleanroombackup.check_pair("c07", "c08", None, None, adopt=True, **({"backup_name": name} if name else {})) == ADOPT
