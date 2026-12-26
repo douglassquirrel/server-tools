@@ -8,7 +8,6 @@ from conftest import STUBS
 from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
 
 ME = pwd.getpwuid(os.getuid()).pw_name
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 AS_ROOT = ("--card-load-as", "root")
 OUT = "and the card's load would run what that account puts there as root: give --card-load-as ACCOUNT, one that may use the card, such as the one whose program it is; nothing was started\n"
 
@@ -77,7 +76,6 @@ def test_roots_own_program_is_run_as_root_from_the_top(box, roots, capfd, monkey
     assert (["sh", "-c", "/opt/lab/burn"], "/") in seen
 
 
-@WAITING
 @pytest.mark.parametrize("command", [
     "burn", "opt/lab/burn", "~/burn", "/opt/lab/burn --hot", "/opt/lab/burn; true", "PATH=/opt/lab:$PATH burn", "'/opt/lab/burn'", "/opt/lab/bur*", "/opt/l?b/burn", "$HOME/burn", "/opt/$X/burn", "cd /opt && lab/burn", "make -C/opt/lab burn",
     "sh -c /opt/lab/burn", "/opt/lab/burn > /dev/null", "/opt/lab/burn\n/opt/lab/burn", "/opt/lab/burn\n", " /opt/lab/burn", "`/opt/lab/burn`", "(/opt/lab/burn)", "/opt/lab/{burn,x}", "/opt/lab/burn\\"])
@@ -112,7 +110,6 @@ def test_so_is_what_a_link_leads_to_and_a_program_of_a_python_environment_with_a
         (box.root / place).chmod(0o755)
 
 
-@WAITING
 @pytest.mark.parametrize("path", ["/opt/lab/not-there", "/opt/lab", "/dev/null"])
 def test_what_is_no_file_is_not_run_as_root(box, roots, capfd, path):  # noqa: F811
     assert as_root(path) == 237
@@ -141,7 +138,6 @@ def test_in_whatever_word_it_stands(box, becomes, capfd, monkeypatch, tmp_path, 
     assert capfd.readouterr().err == "server-setup: here: accept: --card-load: burn.py: name it by its whole path, as the load does not run in this folder; nothing was started\n"
 
 
-@WAITING
 def test_a_piece_of_a_quoted_name_is_no_name(box, program, becomes, capfd, monkeypatch, tmp_path):  # noqa: F811
     (tmp_path / "it.py").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
