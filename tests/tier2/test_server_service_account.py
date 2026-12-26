@@ -366,6 +366,45 @@ def test_a_card_that_another_account_could_change_is_refused(machine, a_card, ca
     assert machine.calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("target", ["/data/lab/tools", "../data/lab/tools"])
+def test_a_link_that_leads_to_another_accounts_link_is_followed_step_by_step(machine, a_card, capfd, target):
+    """The folder that holds the second link is neither above the path as it is named nor above its end (gardener's I1 of its reading of 76beb6e, 26 December 2026)."""
+    (machine.root / "data/lab").mkdir(parents=True)
+    (machine.root / "data/lab/tools").symlink_to(machine.root / "opt/server-tools/releases/abc")
+    (machine.root / "data/lab").chmod(0o777)
+    (machine.root / "opt/tools").symlink_to(str(machine.root) + target if target.startswith("/") else target)
+    assert run(card="/opt/tools/card") == 229
+    assert capfd.readouterr().err.startswith("server-setup: here: service-account: /data/lab can be changed by another account than root (")
+
+
+def test_links_that_lead_round_and_round_are_refused(machine, capfd):
+    (machine.root / "opt").mkdir()
+    (machine.root / "opt/card").symlink_to("other")
+    (machine.root / "opt/other").symlink_to("card")
+    assert run(card="/opt/card") == 229
+    assert "/opt/card can be changed by another account than root (whose it is cannot be read (" in capfd.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_line_takes_a_home_from_who_lives_in_it(machine, capfd):
+    """Her login could write nothing in it any more, and the card would still be hers (I2)."""
+    machine.append("passwd", "ana:x:1007:1007::/home/ana:/bin/bash\n")
+    (machine.root / "home/ana/server-tools").mkdir(parents=True)
+    (machine.root / "home/ana/server-tools/card").write_text("", encoding="utf-8")
+    (machine.root / "home/ana").chmod(0o777)
+    assert run(card="/home/ana/server-tools/card") == 229
+    err = capfd.readouterr().err
+    assert err.startswith("server-setup: here: service-account: /home/ana can be changed by another account than root (") and "chown" not in err
+    assert err.endswith(f"which squirrel would run as miao: it lies in a login's home: install card where only root can write, and give that one as --card{NOTHING}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_account_in_libvirts_group_is_as_good_as_root_too(machine, capfd):
+    """Its members can start a machine that has this one's disks."""
+    test_an_account_that_is_in_a_group_as_good_as_root_is_refused(machine, capfd, "libvirt", "libvirt:x:119:miao\n")
+
+
 def test_a_card_that_is_not_there_yet_is_no_hindrance(machine):
     assert run() == 0
 

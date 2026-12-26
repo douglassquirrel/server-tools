@@ -174,8 +174,38 @@ def test_the_question_asks_which_start_this_is():
     assert asked[asked.index("echo @@start@@") + 1] == "cat /proc/sys/kernel/random/boot_id 2>/dev/null"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_pipe_in_a_files_place_is_not_waited_at(tmp_path):
     """Finding 15 of the table of what runs as root: cat would wait at it, and the question with it."""
     os.mkfifo(tmp_path / "usage.log")
     done = subprocess.run(["sh", "-c", hoursread.question(str(tmp_path))], capture_output=True, text=True, check=False, timeout=3)
-    assert "@@unreadable@@" in done.stdout.splitlines() and done.stdout.splitlines()[-1] == "@@end@@"
+    assert "@@no-file@@" in done.stdout.splitlines() and done.stdout.splitlines()[-1] == "@@end@@"
+
+
+NO_FILE = "there is a link, a pipe or a folder in the place of card's {name} in " + FOLDER + ": take it away, and card makes its own"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name", ["state.json", "usage.log"])
+def test_a_link_in_a_files_place_is_not_followed_and_said_as_what_it_is(tmp_path, name):
+    """gardener's M2 of its reading of 76beb6e, 26 December 2026: root's cat read what lay behind it."""
+    other = tmp_path / "of the machine"
+    other.write_text("a secret\n", encoding="utf-8")
+    (tmp_path / name).symlink_to(other)
+    done = subprocess.run(["sh", "-c", hoursread.question(str(tmp_path))], capture_output=True, text=True, check=False, timeout=3)
+    assert "a secret" not in done.stdout and done.stdout.splitlines().count("@@no-file@@") == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_link_that_leads_nowhere_is_no_file_that_is_not_there(tmp_path):
+    (tmp_path / "usage.log").symlink_to(tmp_path / "gone")
+    done = subprocess.run(["sh", "-c", hoursread.question(str(tmp_path))], capture_output=True, text=True, check=False, timeout=3)
+    assert "@@no-file@@" in done.stdout.splitlines()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("more, name", [({"state": "@@no-file@@"}, "state.json"), ({"usage": "@@no-file@@\n"}, "usage.log")])
+def test_what_is_no_plain_file_is_said_and_not_that_this_user_may_not_read_it(more, name):
+    with pytest.raises(hoursread.Unreadable) as caught:
+        hoursread.read_answer(answer_text(**more), FOLDER)
+    assert str(caught.value) == NO_FILE.format(name=name)
