@@ -231,3 +231,29 @@ def test_the_words_of_a_stop_that_was_called_off_are_as_they_were(private, capfd
     with_state(private, stop_after=plan())
     private.program(812, "less", f"{PLACE}/letter.txt", "0100000")
     assert close(capfd, "--stop-now", left=3)[1].endswith(f". {WAS_OFF}\n")
+
+
+# The two endings that still said nothing (gardener's small one of its reading of 1699a63)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_that_somebody_opened_by_hand_says_that_it_was_not_looked_at(private, capfd):  # noqa: F811
+    private.write("dev/mapper/old-c07", "/dev/sda\n")
+    private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "c07" not in line and "/data/work" not in line))
+    (private.root / "dev/mapper/c07").unlink()
+    err = close(capfd, left=3)[1]
+    assert "c07 is open under another name, old-c07" in err and err.endswith(f". {NOT_LOOKED}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_and_one_that_is_only_unlocked_and_cannot_be_locked(private, capfd):  # noqa: F811
+    private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "c07" not in line and not line.startswith("overlay /data/work ")))
+    (private.folder / "fails-once").write_text(CLOSING[-1], encoding="utf-8")
+    err = close(capfd, left=4)[1]
+    assert "c07 is NOT locked yet, it is still unlocked" in err and err.endswith(f". {NOT_LOOKED}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_where_no_stop_is_planned_card_is_not_asked_to_call_one_off(private, capfd, monkeypatch):  # noqa: F811
+    """While it is asked a Ctrl-C is held back, for up to three minutes, and that was not said."""
+    monkeypatch.setattr(cardapart, "call_stop_off", lambda _card: pytest.fail("it was asked"))
+    assert close(capfd)[0] == CLOSED
