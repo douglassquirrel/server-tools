@@ -4,8 +4,6 @@ import os
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def there():
     from servertools import cardtrythere
@@ -131,7 +129,7 @@ def card(tmp_path, status, output="card: job 7 starts\nsaid\n"):
 
 
 JOB = {"id": 7, "who": "film", "name": "a try", "command": ["./t", "é"]}
-OURS = {"who": "film", "name": "a try", "command": ["./t", "é"]}
+OURS = {"who": "film", "name": "a try", "command": ["./t", "é"], "since": 1000}
 
 
 def test_a_jobs_end_and_output_are_cards_own_record(capsys, folder, tmp_path):
@@ -148,7 +146,7 @@ def test_a_job_that_has_not_ended_goes_on_and_nothing_is_gathered(capsys, folder
 
 
 def test_a_job_whose_number_was_lost_is_found_by_whose_and_what_it_is(capsys, folder, tmp_path):
-    words = card(tmp_path, {"waiting": [{**JOB, "id": 9, "name": "another"}, {**JOB, "id": 8}], "ended": [{**JOB, "how": "ended", "exit": 0}]})
+    words = card(tmp_path, {"waiting": [{**JOB, "id": 9, "name": "another"}, {**JOB, "id": 8}], "ended": [{**JOB, "how": "ended", "exit": 0, "ended": 1001}]})
     assert ask(capsys, "find", card=words, **OURS) == 8
     assert ask(capsys, "find", card=card(tmp_path, {}), **OURS) is None
 
@@ -159,3 +157,18 @@ def test_a_job_that_card_never_took_is_no_job(capsys, folder, tmp_path):
 
 def test_a_card_that_does_not_answer_is_never_told_as_no_job(capsys, folder, tmp_path):
     assert gather(capsys, folder, card=["false"], number=7, **OURS)["how"] == "not known"
+
+
+def test_an_earlier_try_that_was_the_same_is_never_taken_for_this_one(capsys, folder, tmp_path):
+    """Else a job that card did not take would be told as the end of the one before."""
+    assert gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 0, "ended": 999}]}), number=None, **OURS)["how"] == "no job"
+    assert gather(capsys, folder, card=card(tmp_path, {"ended": [{**JOB, "how": "ended", "exit": 4, "ended": 1001}]}), number=None, **OURS)["exit"] == 4
+
+
+def test_what_the_disk_refuses_is_an_answer_and_no_traceback(capsys, folder):
+    ended(folder)
+    folder.chmod(0o500)
+    try:
+        assert gather(capsys, folder)["failed"] == f"{folder}/home: Permission denied"
+    finally:
+        folder.chmod(0o755)

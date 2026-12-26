@@ -36,8 +36,8 @@ def ssh_line(settings, server, words):
     return [sooner.get(word, word) for word in argv]
 
 
-def pass_on(stream, out):
-    """Copy the bytes of stream to out as they come; (the number of the job card said it queued, or None; whether OWN_255 was there)."""
+def pass_on(stream, out, heard=None):
+    """Copy the bytes of stream to out as they come; (the number of the job card said it queued, or None; whether OWN_255 was there). heard: told that number as soon as it is read."""
     number = None
     marked = False
     buffer = b""
@@ -54,16 +54,18 @@ def pass_on(stream, out):
                 m = QUEUED.match(line)
                 if m:
                     number = int(m.group(1))
+                    if heard:
+                        heard(number)
             if line == OWN_255.encode():
                 marked = True
     return (number, marked)
 
 
-def ask(argv):
+def ask(argv, heard=None):
     """Run ssh once, its standard output passed through: (its exit code, or None when the connection was lost; the job's number, or None; whether a signal ended ssh here, which loses the connection too, and is said)."""
     sys.stderr.flush()
     proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    number, marked = pass_on(proc.stderr, sys.stderr.buffer)
+    number, marked = pass_on(proc.stderr, sys.stderr.buffer, heard)
     code = proc.wait()
     if code < 0:
         say(f"{PROG}: ssh was ended here, by signal {-code}: that is no end of the job.")
@@ -93,37 +95,43 @@ def collect(settings, server, words, link):
     return None
 
 
-def _go_on(settings, name, server, words, number, clock):
-    """Wait for the job that goes on at the server."""
+def _collected(settings, name, server, words, number, clock):
+    """The exit code of the job that goes on at the server, once it has ended; None if the connection does not come back."""
     say(f"{PROG}: job {number} goes on at {name}: when it has ended, its whole output follows, from its beginning.")
-    try:
-        idx = words.index("run")
-        wait_words = words[:idx] + ["wait", str(number), "--output"]
-        code = collect(settings, server, wait_words, reconnect.Link(PROG, name, clock, say))
-        if code is not None:
-            return code
-        msg = (f"{PROG}: job {number} goes on at {name} all the same: "
-               f"server-card wait {number} --output gives its exit code and output.")
-        say(msg)
-        return 143
-    except KeyboardInterrupt:
-        msg = (f"{PROG}: stopped waiting. Job {number} goes on at {name}: "
-               f"server-card wait {number} --output gives its exit code and output, "
-               f"server-card stop {number} stops it.")
-        say(msg)
-        return 130
+    idx = words.index("run")
+    wait_words = words[:idx] + ["wait", str(number), "--output"]
+    code = collect(settings, server, wait_words, reconnect.Link(PROG, name, clock, say))
+    if code is None:
+        say(f"{PROG}: job {number} goes on at {name} all the same: "
+            f"server-card wait {number} --output gives its exit code and output.")
+    return code
 
 
-def run(settings, name, server, words, unreachable, clock=None):
-    """`card run`, given whole in `words`; the job's exit code, whatever became of the connection meanwhile, or 143."""
-    clock = clock or Clock
-    code, number, ended_here = ask(ssh_line(settings, server, words))
+def follow(settings, name, server, words, unreachable, clock=None, heard=None):
+    """`card run`, given whole in `words`; the job's exit code, whatever became of the connection meanwhile, or None if that is not known, which is said. heard: told the job's number as soon as card says it."""
+    code, number, ended_here = ask(ssh_line(settings, server, words), heard)
     if code is not None:
         return code
     if number is None:
         say(f"{PROG}: {MAYBE_ANYHOW}" if ended_here else unreachable + MAYBE_QUEUED)
-        return 143
-    return _go_on(settings, name, server, words, number, clock)
+        return None
+    return _collected(settings, name, server, words, number, clock or Clock)
+
+
+def run(settings, name, server, words, unreachable, clock=None):
+    """`card run`, given whole in `words`; the job's exit code, whatever became of the connection meanwhile, or 143."""
+    numbers = []
+    try:
+        code = follow(settings, name, server, words, unreachable, clock, numbers.append)
+    except KeyboardInterrupt:
+        if not numbers:
+            raise
+        number = numbers[0]
+        say(f"{PROG}: stopped waiting. Job {number} goes on at {name}: "
+            f"server-card wait {number} --output gives its exit code and output, "
+            f"server-card stop {number} stops it.")
+        return 130
+    return 143 if code is None else code
 
 
 def wait(settings, name, server, words, unreachable, clock=None):

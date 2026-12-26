@@ -273,11 +273,11 @@ def test_one_that_ended_before_the_job_was_queued_does_not_say_that_the_server_w
                                       "server-card: the job may be queued all the same: look at server-card status before you run it again.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_while_the_connection_holds_says_so_too(site):
     """Before, the person saw a traceback, and nothing of the job that went on."""
+    signal.signal(signal.SIGINT, signal.default_int_handler)          # a suite run in the background was started with Ctrl-C unheard, and so would the program be
     program = subprocess.Popen([str(CARD.parent / "server-card"), "run", "--name", "scene 3", "--who", "film", "--limit", "1m", "--", "sleep", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     assert any("starts: sleep 2" in line for line in program.stderr)
     program.send_signal(signal.SIGINT)
     rest = program.stderr.read()
-    assert (program.wait(), rest.splitlines()[0]) == (130, "server-card: stopped waiting. Job 100 goes on at gex: server-card wait 100 --output gives its exit code and output, server-card stop 100 stops it.")
+    assert (program.wait(), rest.splitlines()[0]) == (130, "server-card: stopped waiting. Job 1 goes on at gex: server-card wait 1 --output gives its exit code and output, server-card stop 1 stops it.")

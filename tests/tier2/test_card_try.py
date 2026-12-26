@@ -12,8 +12,6 @@ import time
 import pytest
 from conftest import CARD, FIRST, STUBS, set_setting
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 ID = FIRST[:12]
 PROGRAM = CARD.parent / "card-try"
 
@@ -76,9 +74,9 @@ def test_the_commands_own_exit_its_output_and_what_it_kept_come_home_and_the_fol
 
 
 def test_the_job_is_stoppable_with_its_limit_and_what_else_card_was_told(trying):
-    assert trying.shell("true", "--expect", "30s") == 0
-    ended, = trying.state()["ended"]
-    assert (ended["who"], ended["name"], ended["limit"], ended["expect"], ended["stoppable"]) == ("film", "a try", 60, 30, True)
+    assert trying.shell(f"cat {shlex.quote(str(trying.site.queue / 'state.json'))} > state", "--expect", "30s", "--keep", "state") == 0
+    job, = json.loads((trying.home() / "files" / "state").read_text(encoding="utf-8"))["jobs"]
+    assert (job["who"], job["name"], job["limit"], job["expect"], job["stoppable"]) == ("film", "a try", 60, 30, True)
 
 
 def test_git_is_asked_for_the_commit_so_that_a_change_not_committed_is_not_sent(trying):
@@ -88,11 +86,11 @@ def test_git_is_asked_for_the_commit_so_that_a_change_not_committed_is_not_sent(
 
 
 def test_only_some_paths_and_files_of_ones_own_are_sent(trying, tmp_path):
-    own = tmp_path / "my settings é.json"
+    own = tmp_path / "my settings $x.json"
     own.write_text("{}\n", encoding="utf-8")
     own.chmod(0o755)
-    assert trying.shell("find . -type f | sort > list; test -x 'my settings é.json'", "--only", "card", "--only", "servertools", "--with", str(own), "--keep", "list") == 0
-    assert (trying.home() / "files" / "list").read_text(encoding="utf-8").splitlines() == ["./card", "./list", "./my settings é.json", "./servertools/__init__.py", "./servertools/card.py"]
+    assert trying.shell("find . -type f | sort > list; test -x 'my settings $x.json'", "--only", "card", "--only", "servertools", "--with", str(own), "--keep", "list") == 0
+    assert (trying.home() / "files" / "list").read_text(encoding="utf-8").splitlines() == ["./card", "./list", "./my settings $x.json", "./servertools/__init__.py", "./servertools/card.py"]
 
 
 @pytest.mark.parametrize("name, why", [("card", "is in the commit too"), ("nowhere", "is not here, or is no plain file"), ("folder", "is not here, or is no plain file")])
@@ -127,7 +125,7 @@ def test_a_job_that_card_does_not_take_leaves_nothing(trying, capfd):
     assert trying.shell("true", "--uses", "nothing-such") == 225
     err = capfd.readouterr().err
     assert err.splitlines()[-1] == "card-try: card did not take the job (its words are above): the command was not run"
-    assert not trying.folder.exists() and not trying.out.exists()
+    assert not trying.folder.exists() and list(trying.out.iterdir()) == []
 
 
 @pytest.mark.parametrize("pattern", ["../*", "/etc/passwd", "a/../../b", "..", ""])
@@ -186,7 +184,7 @@ def test_a_card_that_does_not_say_what_goes_on_stops_it(trying, capfd):
 
 def test_without_the_card_no_job_is_made_and_the_command_sees_no_card_at_the_lowest_priority(trying, capfd):
     before = (trying.site.queue / "state.json").read_bytes()
-    assert trying.shell('echo "card:[$CUDA_VISIBLE_DEVICES]"; nice; echo said >&2; echo x > a.log; exit 4', "--no-card", "--keep", "*.log") == 4
+    assert trying.shell(f'echo "card:[$CUDA_VISIBLE_DEVICES]"; {sys.executable} -c "import os; print(os.nice(0))"; echo said >&2; echo x > a.log; exit 4', "--no-card", "--keep", "*.log") == 4
     assert capfd.readouterr().out == "card:[]\n19\nsaid\n"
     assert (trying.home() / "output.log").read_text(encoding="utf-8") == "card:[]\n19\nsaid\n" and trying.brought() == ["files/a.log", "output.log"]
     assert (trying.site.queue / "state.json").read_bytes() == before and not trying.folder.exists()
@@ -405,3 +403,50 @@ def test_a_server_not_in_the_settings_and_settings_that_are_not_there(trying, ca
     set_setting(trying.site.settings, "key", "keys/none")
     assert trying.shell("true") == 221
     assert trying.site.ssh_calls() == [] and "Traceback" not in capfd.readouterr().err
+
+
+def test_a_folder_here_that_cannot_be_made_is_said_before_anything_is_sent(trying, capfd):
+    trying.out.write_text("a file\n", encoding="utf-8")
+    assert trying.shell("true") == 220
+    assert capfd.readouterr().err == f"card-try: --out {trying.out}: the folder cannot be made (File exists). Nothing was sent\n" and not trying.sent()
+
+
+def test_a_gathering_that_fails_leaves_all_there_and_says_why(trying, capfd):
+    assert trying.shell("chmod 500 ..; exit 3") == 227
+    trying.folder.chmod(0o755)
+    assert capfd.readouterr().err.splitlines()[-1].startswith(f"card-try: on gex: {trying.folder}/{ID}-") and (trying.folder / "files").exists()
+
+
+@pytest.mark.parametrize("where, code, words", [
+    ("send", 229, "card-try: stopped by hand while the files were sent: the server takes away what had arrived. If "),
+    ("bring_home", 226, "card-try: stopped by hand before all was home: what there is stays in ")])
+def test_stopped_by_hand_at_another_moment_what_is_left_is_said(trying, monkeypatch, capfd, where, code, words):
+    from servertools import cardtry
+
+    def interrupted(*_args, **_more):
+        raise KeyboardInterrupt
+    if where == "send":
+        real = subprocess.run
+        monkeypatch.setattr(cardtry.subprocess, "run", lambda argv, **more: interrupted() if "mkdir" in argv[-1] else real(argv, **more))
+    else:
+        monkeypatch.setattr(cardtry.Trial, where, interrupted)
+    assert trying.shell("true") == code
+    assert capfd.readouterr().err.splitlines()[-1].startswith(words)
+
+
+def test_a_command_that_had_ended_when_it_was_stopped_is_told_with_its_exit(trying, monkeypatch, capfd):
+    from servertools import cardtry
+    run = cardtry.Trial.run
+
+    def then_stopped(self):
+        run(self)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(cardtry.Trial, "run", then_stopped)
+    assert trying.shell("exit 3") == 229
+    assert capfd.readouterr().err.splitlines()[-1] == "card-try: stopped by hand: the command had ended with exit 3"
+
+
+def test_without_the_card_what_the_command_left_running_ends_with_it(trying, tmp_path):
+    begun = time.monotonic()
+    assert trying.shell("sleep 50 & echo begun", "--no-card") == 0
+    assert time.monotonic() - begun < 20 and (trying.home() / "output.log").read_text(encoding="utf-8") == "begun\n"

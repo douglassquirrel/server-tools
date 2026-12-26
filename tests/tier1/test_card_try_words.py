@@ -1,8 +1,6 @@
 """Tier 1: what stops a card-try before anything is sent (PLAN.md, "card-try"; Request 78): what the look at the server found, in words."""
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 NOW = 1_800_000_000.0          # 2027-01-15T08:00:00Z
 FREE = {"reservation": None, "running": None, "waiting": [], "ended": [], "reservations_waiting": [], "holds": []}
 

@@ -78,6 +78,8 @@ The seventeenth is **`work-backup`**, run on the machine itself, once a month: i
 The eighteenth is **`which-drive`**, run on the Mac or on Linux before a drive is erased: what each external drive that is plugged in is, by its serial number and a list of your drives, and whether it
 may be erased. It only reads.
 
+The nineteenth is **`card-try`**, run on the Mac: a commit tried on a server's card with nothing installed: its files in a scratch folder there, one command as a card job, what it said and made brought home, and the folder taken away.
+
 ## Requirements
 
 - On the server: `python3` 3.9 or later (any Linux or macOS server has one), and a folder `card`
@@ -111,7 +113,7 @@ export CARD_DIR=~/card-queue
 
 Every user of the card must use the same folder (give it with `--dir DIR` or `CARD_DIR`).
 
-On the Mac, the tools that reach a server (`server-card`, `card-pause`, `after-job`, `server-run`, `server-copy`,
+On the Mac, the tools that reach a server (`server-card`, `card-try`, `card-pause`, `after-job`, `server-run`, `server-copy`,
 `server-up`, `server-hours`, `card-view`, `vmiao-server`, `ning-server`), and `server-settings`, which checks it, read one settings file (see "The settings file" under after-job). They look for
 it in `--settings FILE`, then in `SERVER_TOOLS_SETTINGS`, then as `servers.conf` in the folder you run them from. To
 run them from any folder, name it once in your shell's startup file (`~/.zshrc` for Terminal's zsh), then open a new
@@ -1091,6 +1093,56 @@ server-card: wrote /Volumes/miao-models/server-tools/releases/server-tools-87be0
 Refusals, each 144 and with `nothing was written`: `FOLDER is not a folder`, the file is there already, a checkout that is no git checkout or
 has changes not committed, no such commit, `git made an archive that is no release`, the file could not be written (the stick is
 full). A flag shortened, repeated or given as `--flag=value`, `--out` missing, or `--who` without `--checkout` is 2, with the usage.
+
+## card-try
+
+```
+card-try [--settings FILE] [--server NAME] [--run-as USER] --who WHO --name TEXT --limit TIME --out FOLDER [--expect TIME] [--uses SERVICE]... [--join] [--no-card]
+         [--only PATH]... [--with FILE]... [--keep PATTERN]... [--dry-run] COMMIT -- COMMAND [ARG...]
+```
+
+Tries a commit on a server's card with **nothing installed**, in one command that keeps what it saw (model-manager-tools' Request 78). Run it on the Mac, from the top folder of the checkout whose commit it is:
+
+```
+card-try --server gex --run-as miao --who film --name "release trial" --limit 10m --expect 3m --uses qwen --only film --only trials --keep '*.png' --keep out --out ../tries HEAD -- ./trials/run.sh
+```
+
+1. It looks at the commit and at the server, and refuses what stands against the try (below), before anything is sent.
+2. The commit's files, as git has them (a change that is not committed is not sent), go packed to a new folder there, `PROJECTS/WHO/card-try-COMMIT`. `--only PATH`: only this file or folder of the commit, again for more: a whole checkout can be slow to send. `--with FILE`: a file of your own too,
+   to the top of that folder; never in the place of one of the commit's.
+3. COMMAND runs in it as **one stoppable job of card's**, with `--who`, `--name`, `--limit`, `--expect` and `--uses` as `card run` takes them; card's own lines say its number and what it waits for. A stoppable job that gives way to a reservation is put back and begins again, in the same folder. The output comes as it is
+   said, and a lost connection is waited out, as with `server-card run`.
+4. **Then what it saw comes home,** also when it failed, was stopped or met its limit: to a new folder `COMMIT-TIME` in `--out`, with `output.log` (the whole output, with card's lines) and, under `files/`, every file that a `--keep` asks for. `*` stands for anything, a `/` too; a folder's name for all below it. No link is
+   followed: one that fits is named and not brought.
+5. Only then is the folder there taken away. **What could not be brought home keeps it there** (exit 226), and the last line says where it is and how to take it away.
+6. It ends with COMMAND's own exit code, and the last line says so.
+
+**For invented material only:** all that is kept comes to this Mac.
+
+**It refuses (223, nothing sent):** beside an open private drive; where the folder of an earlier try of the same commit is still there; where the login is root and no `--run-as` is given; and **while another project is at the card:** a job of theirs runs or waits, the card is reserved for them, a `card hold` of theirs stands, or a
+job of theirs ended less than 15 minutes ago (it may be one of a chain). It says whose; `--join` queues the job all the same.
+
+**`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running ends with it. `--uses`,
+`--expect` and `--join` do not go with it.
+
+**Ctrl-C** (a kill or a closed window too) ends the command there, or takes its job off the queue, brings home what there is and takes the folder away: exit 229. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
+
+It needs `python3` (3.9 or later) and `tar` there, and with `--run-as` a sudo rule that lets the login run any command as USER. It starts no service from the folder: card starts what its own settings name.
+
+| Code | Meaning |
+|---|---|
+| COMMAND's own | COMMAND ended by itself |
+| 2 | bad arguments; nothing was sent. (COMMAND's own 2 comes with the line `the command ended with exit 2`) |
+| 220 | the settings, the commit, a file of `--with` or the folder of `--out` cannot be used; nothing was sent |
+| 221 | the server is not in the settings file or not in known_hosts, or its key cannot be read |
+| 222 | the server cannot be reached; nothing was sent |
+| 223 | not now (above), or what stands against it cannot be told; nothing was sent |
+| 224 | the files could not be sent or unpacked; what had arrived is taken away, unless said otherwise |
+| 225 | COMMAND has no exit of its own: card did not take the job, or it was stopped, met its limit or could not start. What there was is home |
+| 226 | something could not be brought home, or the folder there not taken away: the last line says where it is |
+| 227 | how COMMAND ended is not known, and it may go on: the server stayed away for half an hour, say. Its folder stays; the last line says how to go on |
+| 228 | COMMAND's own exit is one of 220 to 229: the last line says which |
+| 229 | stopped by hand |
 
 ## card-pause
 
@@ -2532,6 +2584,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 26 December 2026, 18:20Z: **new: `card-try`** (model-manager-tools' Request 78): a commit tried on a server's card in one command, with nothing installed; its output and what `--keep` asks for come home before the scratch folder goes. "card-try" above says how. And **`server-card run` stopped with Ctrl-C** while the connection holds now says that the job goes on and how to collect or stop it (exit 130); before, it ended with a traceback.
 - 26 December 2026, 17:55Z: **`cleanroom close` and `backup`, where a drive takes over a minute to be written out, say how much still waits in memory,** and again every 5 minutes: a number that goes down says to wait. **`server-card install` stops (144) where the server's card cannot be started (exit 127) though one has worked there** (its folder holds a `state.json`), or where that cannot be told: a hold may stand. Before, it said "there is no card there yet" and went on. `--although-held NAME` is the way past, as for every other doubt.
 - 26 December 2026, 17:36Z: **safety: `cleanroom backup --adopt` refuses a drive that was opened as a main drive of its own** (its `cleanroom/code` names it): it could be written over after the two codes were typed. And `close --when-done` says a program once, not again for each file it opens.
 - 26 December 2026, 17:21Z: **`leak-check search --since`, after gardener's reading:** it spares only the reading of old plain files on ext4, ten minutes before TIME; names, memory, swap files and other disks are read always; the last line is `search of what changed since TIME passed`. **For private material only on a machine without a swap file, with TIME taken on that machine** (gardener, on 60c231f); turn no swap off before the search. `leak-check watch` names the rings of a command that fails too.
