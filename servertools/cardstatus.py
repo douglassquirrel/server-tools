@@ -106,10 +106,10 @@ def loaded_line(record):
     return "Loaded: " + "; ".join(parts) + "."
 
 
-def _stop_line(state, holds, held):
+def _stop_line(folder, state, holds, held):
     """The line about a planned server stop, or one that is over with nobody told; None if there is nothing to tell."""
     if state.get("stop_after"):
-        return plan_line(state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"], drive_is_closing(), closing_was_cut_off()))
+        return plan_line(folder, state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"], drive_is_closing(), closing_was_cut_off()))
     return over_line(state["stop_over"]) if state.get("stop_over") else None
 
 
@@ -124,7 +124,7 @@ def command_status(folder, args, clock):
     has_services = bool(folder.conf.get("SERVICES"))
     inst = installed_now()
     holds = standing(state, now)
-    stop_line = _stop_line(state, holds, held)
+    stop_line = _stop_line(folder, state, holds, held)
     if args.json:
         out = {"reservation": held, "running": running[0] if running else None,
                "waiting": waiting, "ended": state["ended"][-10:],

@@ -241,10 +241,7 @@ def test_check_of_a_service_not_there_names_three_with_commas(clock, folder, ser
     assert capsys.readouterr().err == "card: there is no service 'zeta': the services are alpha, beta and gamma\n"
 
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
-@pytest.mark.parametrize("start, noted", [pytest.param("tmux new-session -d -s big run", True, marks=WAITING), pytest.param("sh -c 'tmux new-session -d -s big run'", True, marks=WAITING), ("tmux -S /run/x.sock new-session -d run", False), ("tmux -L big new-session -d run", False), ("true tmuxed", False)])
+@pytest.mark.parametrize("start, noted", [("tmux new-session -d -s big run", True), ("sh -c 'tmux new-session -d -s big run'", True), ("tmux -S /run/x.sock new-session -d run", False), ("tmux -L big new-session -d run", False), ("true tmuxed", False)])
 def test_check_notes_a_start_that_shares_its_tmux_with_everybody(clock, folder, services, capsys, tmp_path, monkeypatch, start, noted):
     """Whatever else the account starts in that tmux server counts as the service's then: a film in it would be ended by a plain `cleanroom close` (gardener's M2 of its reading of 1699a63)."""
     from servertools import cardservices

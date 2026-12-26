@@ -210,8 +210,8 @@ def test_refuses_a_second_plan(clock, folder, shutdown, stand_in_process, capsys
     plan_after(clock, folder, 5)
     assert plan_after(clock, folder, 6) == 121
     assert capsys.readouterr().err == (
-        "card: a server stop is already planned, after job 5 (local-llm-trial): cancel it first with card "
-        "cancel-stop\n")
+        "card: a server stop is already planned, after job 5 (local-llm-trial): cancel it "
+        f"first: {typed.card(folder, 'cancel-stop')}\n")
 
 
 def test_refuses_a_job_that_has_ended_or_is_not_there(clock, folder, shutdown, capsys):
@@ -280,7 +280,7 @@ def test_cancel_after_shutdown_ran_without_shutdown_cancel_says_to_do_it_by_hand
     end(stand_in_process)
     any_change(clock, folder)
     assert card(clock, folder, "cancel-stop") == 126
-    assert "card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand (shutdown -c)" in capsys.readouterr().err
+    assert "card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand (sudo shutdown -c)" in capsys.readouterr().err
 
 
 def test_cancel_whose_shutdown_cancel_fails_says_the_server_may_still_stop(clock, folder, shutdown, stand_in_process,
@@ -361,7 +361,7 @@ def test_status_says_when_nobody_looks_for_the_stop_any_more(clock, folder, shut
     capsys.readouterr()
     card(clock, folder, "status")
     assert ("Server stop: after job 5 ends and the card is empty, until 20:00Z (local-llm-trial). Its helper is gone, so it comes only when somebody uses card after that: "
-            "card cancel-stop, then plan it again.") in capsys.readouterr().out.splitlines()
+            f"{typed.card(folder, 'cancel-stop')}, then plan it again.") in capsys.readouterr().out.splitlines()
 
 
 def test_a_helper_that_cannot_be_started_refuses_the_plan(clock, folder, shutdown, stand_in_process, monkeypatch, capsys):

@@ -170,7 +170,7 @@ def test_where_the_plan_cannot_be_taken_away_the_card_stays_reserved(private, ca
     monkeypatch.setattr(cardapart, "call_stop_off", unwritten)
     lines, err = close(capfd, "--when-done")
     assert err == "" and f"card's notes on c07 could not be written ({NO_SPACE})" in lines and stands(8, NO_SPACE) in lines
-    assert "the card is still reserved on c07, for 24 hours at most: card release frees it, and lets the machine's planned stop come at once: card cancel-stop before it" in lines
+    assert f"the card is still reserved on c07, for 24 hours at most: {typed.card('/data/work/card-queue', 'cancel-stop')} first, or the machine's planned stop comes at once; then {typed.card('/data/work/card-queue', 'release')} frees it" in lines
     assert "stop shutdown" not in shutdown() and state(private)["reservation"] is not None and lines[-1] == CLOSED[-1]
 
 
@@ -179,7 +179,7 @@ def test_a_card_that_gives_no_answer_to_it_keeps_no_drive_open(private, capfd, m
 
     def silent(*_args):
         raise cardapart.CardUnusable("card cannot be asked: it gave no answer")
-    monkeypatch.setattr(cardapart, "call_stop_off", silent)
+    monkeypatch.setattr(cardapart, "planned_stop", silent)
     lines, err = close(capfd, left=1)
     assert err == "" and lines[-1] == UNASKED
 
@@ -189,8 +189,8 @@ def test_a_card_that_gives_no_answer_to_it_keeps_no_drive_open(private, capfd, m
 def test_a_plain_close_is_marked_before_card_is_asked_too(private, capfd, monkeypatch):  # noqa: F811
     """card's planned stop does not come while the mark is there (test_card_stop_after.py)."""
     from servertools import cardapart
-    seen, real = [], cardapart.call_stop_off
-    monkeypatch.setattr(cardapart, "call_stop_off", lambda folder: (seen.append(private.read("run/miao/closing").split()[0]), real(folder))[1])
+    seen, real = [], cardapart.planned_stop
+    monkeypatch.setattr(cardapart, "planned_stop", lambda folder: (seen.append(private.read("run/miao/closing").split()[0]), real(folder))[1])
     assert close(capfd)[0] == CLOSED and seen == ["c07"] and not (private.root / "run/miao/closing").exists()
 
 
@@ -221,7 +221,7 @@ def test_where_card_gives_no_answer_that_a_stop_may_be_planned_is_said(private, 
 
     def silent(*_args):
         raise cardapart.CardUnusable("card cannot be asked: it gave no answer")
-    monkeypatch.setattr(cardapart, "call_stop_off", silent)
+    monkeypatch.setattr(cardapart, "planned_stop", silent)
     assert close(capfd, left=1)[0].count(NOT_KNOWN) == 1
 
 

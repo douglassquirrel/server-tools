@@ -17,6 +17,8 @@ from test_cleanroom_open import (  # noqa: F401
     ready,
 )
 
+from servertools import typed
+
 STATE = "data/work/card-queue/state.json"
 CLOSING = [f"syncfs {PLACE}", f"systemctl stop {PAGE}", "systemctl restart auditd", f"syncfs {PLACE}", "umount /data/work", f"umount {LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
 CLOSED = ["stopped: in-house-tools/page", "the command log is in memory now, until the next start", "leak check: nothing was written to the machine's own disks while c07 was open",
@@ -238,7 +240,7 @@ def test_what_was_written_to_the_machines_disks_is_listed(private, capfd):
 def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(private, capfd, call, where):
     (private.folder / "fails-once").write_text(call, encoding="utf-8")
     _, err = close(capfd, left=4)
-    assert err.startswith(f"cleanroom: {call.split()[0]}: for the test; c07 is NOT locked yet, it is still {where}: run cleanroom close again, and do not unplug it; if it says the same again: sudo ")
+    assert err.startswith(f"cleanroom: {call.split()[0]}: for the test; c07 is NOT locked yet, it is still {where}: close it again ({typed.line('cleanroom', 'close')}), and do not unplug it; if it says the same again: sudo ")
     lines, err = close(capfd)
     assert err == "" and lines[-1] == CLOSED[-1] and not list(private.root.glob("dev/mapper/*"))
 
@@ -335,7 +337,7 @@ def test_after_a_cut_off_backup_one_close_locks_both_and_only_then_says_unplug(c
 def test_the_second_that_cannot_be_locked_is_named_and_nothing_may_be_unplugged(cut_off, capfd):
     (cut_off.folder / "fails-once").write_text("cryptsetup close c08", encoding="utf-8")
     lines, err = close(capfd, left=4)
-    assert err == "cleanroom: cryptsetup: for the test; c08 is NOT locked yet, it is still unlocked: run cleanroom close again, and do not unplug it; if it says the same again: sudo cryptsetup close c08; or shut the machine down: once it is off, the drive is locked\n"
+    assert err == f"cleanroom: cryptsetup: for the test; c08 is NOT locked yet, it is still unlocked: close it again ({typed.line('cleanroom', 'close')}), and do not unplug it; if it says the same again: sudo cryptsetup close c08; or shut the machine down: once it is off, the drive is locked\n"
     assert not any("you can unplug" in line for line in lines)
 
 

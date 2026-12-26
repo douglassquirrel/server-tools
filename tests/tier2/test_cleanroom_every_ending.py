@@ -51,7 +51,7 @@ def pulled_out_at_the_end(box, monkeypatch):  # noqa: F811
 # I1: not locked, or pulled out
 
 def test_not_locked_after_card_gave_no_answer_says_that_a_stop_may_still_come(private, capfd, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(cardapart, "call_stop_off", silent)
+    monkeypatch.setattr(cardapart, "planned_stop", silent)
     cannot_be_unmounted(private)
     err = close(capfd, left=4)[1]
     assert "c07 is NOT locked yet" in err and err.endswith(f". W{ASKED_FOR}\n")
@@ -75,7 +75,7 @@ def test_and_nothing_of_one_that_was_called_off(private, capfd, shutdown):  # no
 
 
 def test_a_drive_that_was_pulled_out_after_card_gave_no_answer_says_so_too(private, capfd, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(cardapart, "call_stop_off", silent)
+    monkeypatch.setattr(cardapart, "planned_stop", silent)
     pulled_out_at_the_end(private, monkeypatch)
     lines = close(capfd, left=1)[0]
     assert PULLED in lines and lines[-2] == f"w{ASKED_FOR}" and lines[-1].startswith("c07 is let go")
@@ -87,7 +87,7 @@ def test_ctrl_c_before_card_is_asked_says_that_it_was_not_looked_at(private, cap
     def by_hand(_code):
         raise KeyboardInterrupt
     monkeypatch.setattr(cleanroomchecks, "is_there", by_hand)
-    assert close(capfd, left=3)[1] == f"cleanroom: stopped by hand; c07 is open at {PLACE}: do not unplug anything, and run cleanroom close again. {NOT_LOOKED}\n"
+    assert close(capfd, left=3)[1] == f"cleanroom: stopped by hand; c07 is open at {PLACE}: do not unplug anything, and close again: {typed.line('cleanroom', 'close')}. {NOT_LOOKED}\n"
 
 
 def test_so_does_a_fault_before_that(private, capfd, monkeypatch):  # noqa: F811
@@ -141,7 +141,7 @@ def test_ctrl_c_during_the_looks_before_it_is_heard_at_once(private, capfd, monk
 # I4: the mark of a closing that was killed
 
 CUT_OFF = ("no private drive is open, but the closing of c07 was cut off before its leak check: while its mark (/run/miao/closing) is there, no planned stop of the machine comes, and programs that look for it start nothing: "
-           "run sudo ./cleanroom close")
+           f"run: {typed.line('cleanroom', 'close')}")
 
 
 def test_status_names_the_mark_where_no_drive_is_open_too(box, capfd):  # noqa: F811
@@ -154,9 +154,9 @@ def test_status_names_the_mark_where_no_drive_is_open_too(box, capfd):  # noqa: 
 
 
 def test_the_mark_says_which_process_closes(private, capfd, monkeypatch):  # noqa: F811
-    seen, real = [], cardapart.call_stop_off
+    seen, real = [], cardapart.planned_stop
     monkeypatch.setattr(cardstate, "boot_id", lambda: "this-boot")
-    monkeypatch.setattr(cardapart, "call_stop_off", lambda folder: (seen.append(private.read(MARK)), real(folder))[1])
+    monkeypatch.setattr(cardapart, "planned_stop", lambda folder: (seen.append(private.read(MARK)), real(folder))[1])
     assert close(capfd)[0] == CLOSED and seen == [f"c07\n{os.getpid()} this-boot\n"]
 
 
@@ -191,7 +191,7 @@ def test_and_says_so_where_the_stop_waits_for_it():
 
 def of_scope(name):
     return (f"to note: the card's services: {name} would run in no group of its own, as card.conf has no SCOPE: a plain close cannot tell it from other programs then, and may end a film and leave the drive open all the same: "
-            "add the line SCOPE=user (SCOPE=yes where card runs as root) to /data/work/card-queue/card.conf")
+            "add the line SCOPE=user (SCOPE=yes where card runs as root) to /data/work/card-queue/card.conf, and once, for the account that card runs as: sudo loginctl enable-linger NAME")
 
 
 def services(box, conf, more=""):  # noqa: F811
@@ -235,7 +235,6 @@ def test_the_words_of_a_stop_that_was_called_off_are_as_they_were(private, capfd
 
 # The two endings that still said nothing (gardener's small one of its reading of 1699a63)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_somebody_opened_by_hand_says_that_it_was_not_looked_at(private, capfd):  # noqa: F811
     private.write("dev/mapper/old-c07", "/dev/sda\n")
     private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "c07" not in line and "/data/work" not in line))
@@ -244,7 +243,6 @@ def test_a_drive_that_somebody_opened_by_hand_says_that_it_was_not_looked_at(pri
     assert "c07 is open under another name, old-c07" in err and err.endswith(f". {NOT_LOOKED}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_one_that_is_only_unlocked_and_cannot_be_locked(private, capfd):  # noqa: F811
     private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "c07" not in line and not line.startswith("overlay /data/work ")))
     (private.folder / "fails-once").write_text(CLOSING[-1], encoding="utf-8")
@@ -252,7 +250,6 @@ def test_and_one_that_is_only_unlocked_and_cannot_be_locked(private, capfd):  # 
     assert "c07 is NOT locked yet, it is still unlocked" in err and err.endswith(f". {NOT_LOOKED}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_no_stop_is_planned_card_is_not_asked_to_call_one_off(private, capfd, monkeypatch):  # noqa: F811
     """While it is asked a Ctrl-C is held back, for up to three minutes, and that was not said."""
     monkeypatch.setattr(cardapart, "call_stop_off", lambda _card: pytest.fail("it was asked"))

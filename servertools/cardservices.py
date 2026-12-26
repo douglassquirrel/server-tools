@@ -408,7 +408,17 @@ def do_check_service(folder, name):
 
     progs_str = ", ".join(programs)
     print(f"card: service {name}: the file is right, and its programs are there ({progs_str}).")
+    if _shares_a_tmux(service_data["start"]):
+        print(f"card: service {name}: its START begins a tmux with no socket of its own (-S FILE or -L NAME): what else is started in that tmux counts as the service's, and may be ended with it")
     return 0
+
+
+def _shares_a_tmux(start):
+    """Whether a START's words begin a tmux in the server that every program of the account shares; the words of an sh -c among them."""
+    words = [word for part in start for word in part.split()]
+    begins = [number for number, word in enumerate(words) if word.rpartition("/")[2] == "tmux"]
+    options = [words[number + 1:number + 1 + next((at for at, word in enumerate(words[number + 1:]) if not word.startswith("-")), 0)] for number in begins]
+    return any(not any(word.startswith(("-S", "-L")) for word in given) for given in options)
 
 
 def find_service_file(folder, name):

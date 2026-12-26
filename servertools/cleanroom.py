@@ -103,7 +103,7 @@ def do_open(args):
         return fail(str(not_opened), not_opened.code)
     for words in wrong:
         fail(words, 1)
-    say(f"{args.code} is open at {cleanroomchecks.place_of(args.code)}. When you are done: sudo ./cleanroom close")
+    say(f"{args.code} is open at {cleanroomchecks.place_of(args.code)}. When you are done: {typed.line('cleanroom', 'close')}")
     if hides:
         return fail(f"{args.code} hides something of the machine's, named above: this session uses what is on the drive", 5)
     return 1 if wrong else 0
@@ -152,7 +152,7 @@ def do_status(_args):
     if not (busy or half) and cleanroomchecks.at(CLOSING).exists():
         how = (f"{cleanroomchecks.open_in_words(drives)}, but a closing of it was cut off" if drives else
                f"no private drive is open, but the closing of {cleanroomchecks.opened_before() or 'one'} was cut off before its leak check")
-        half = f"{how}: while its mark ({CLOSING}) is there, no planned stop of the machine comes, and programs that look for it start nothing: run sudo ./cleanroom close{' again' if drives else ''}"
+        half = f"{how}: while its mark ({CLOSING}) is there, no planned stop of the machine comes, and programs that look for it start nothing: {'close it again' if drives else 'run'}: {typed.line('cleanroom', 'close')}"
     if trouble or half:
         return fail(trouble or half, 3)
     say(_which_is_open(drives))
@@ -169,11 +169,11 @@ def _in_trouble(drives, machine):
     gone = [code for code, place in drives if place and not cleanroomchecks.is_there(code)]
     if gone:
         was = "was pulled out while it was" if len(gone) == 1 else "were pulled out while they were"
-        return f"{' and '.join(gone)} {was} open: what is written there now is lost: do no more work; run sudo ./cleanroom close, and restart"
+        return f"{' and '.join(gone)} {was} open: what is written there now is lost: do no more work; run {typed.line('cleanroom', 'close')}, and restart"
     failed = [code for code, place in drives if place and cleanroomsteps.gave_up(place)]
     if failed:
         return (f"the machine stopped writing on {' and '.join(failed)} after a fault: what was written last is not on it, and nothing more will be: do no more work; "
-                "run sudo ./cleanroom close, and restart")
+                f"run {typed.line('cleanroom', 'close')}, and restart")
     return ""
 
 
@@ -182,14 +182,14 @@ def _half_open(drives, machine):
     if not drives:
         return ""
     if len(drives) > 1:
-        return f"{cleanroomchecks.open_in_words(drives)}: that is no session, but what a backup leaves that was cut off: do not unplug them: run sudo ./cleanroom close"
+        return f"{cleanroomchecks.open_in_words(drives)}: that is no session, but what a backup leaves that was cut off: do not unplug them: run {typed.line('cleanroom', 'close')}"
     code, place = drives[0]
     if place is None:
-        return f"{cleanroomchecks.open_in_words(drives)}: do not unplug it: run sudo ./cleanroom close"
+        return f"{cleanroomchecks.open_in_words(drives)}: do not unplug it: run {typed.line('cleanroom', 'close')}"
     if cleanroomchecks.WORK in machine.writable:
-        return f"{code} is at {place}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run sudo ./cleanroom close, and restart"
+        return f"{code} is at {place}, but its opening was not finished, and {cleanroomchecks.WORK} can still be written: do no private work; run {typed.line('cleanroom', 'close')}, and restart"
     if not (cleanroomchecks.has_overlay(machine, place) and cleanroomchecks.at(cleanroomsteps.OPEN).exists()):
-        return f"{code} is at {place}, but it is only half open: an opening or a closing of it was cut off: do no private work; run sudo ./cleanroom close, and restart"
+        return f"{code} is at {place}, but it is only half open: an opening or a closing of it was cut off: do no private work; run {typed.line('cleanroom', 'close')}, and restart"
     return ""
 
 
@@ -247,4 +247,4 @@ def main(argv):
     except Failed as failed:
         return fail(f"{str(failed).partition('; nothing was changed')[0]}; nothing was changed", 3)
     except Exception as error:  # noqa: BLE001 (a traceback ends with 1, which says that the drive is closed, or open)
-        return fail(f"{cleanroomsteps.in_plain_words(error)}: do not unplug anything: sudo ./cleanroom status says what is open; if that fails too, shut the machine down: once it is off, every drive is locked", 6)
+        return fail(f"{cleanroomsteps.in_plain_words(error)}: do not unplug anything: {typed.line('cleanroom', 'status')} says what is open; if that fails too, shut the machine down: once it is off, every drive is locked", 6)

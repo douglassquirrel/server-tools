@@ -230,7 +230,7 @@ def job(number, state, pid=None):
 @pytest.mark.parametrize("jobs, words", [([job(7, "running"), job(8, "waiting")], "2 run or wait"), ([job(8, "waiting")], "1 runs or waits")])
 def test_a_job_of_the_card_is_refused_whether_it_runs_or_waits(box, capfd, jobs, words):
     box.write("data/work/card-queue/state.json", json.dumps({"next": 9, "jobs": jobs, "reservation": None, "ended": []}))
-    refused_for(capfd, f"the card's jobs: {words}: card status says which (expected none)")
+    refused_for(capfd, f"the card's jobs: {words}: {typed.card('/data/work/card-queue', 'status')} says which (expected none)")
 
 
 def test_a_job_that_a_power_cut_ended_is_no_hindrance(box, capfd):
@@ -314,7 +314,7 @@ def test_status_with_a_drive_that_was_opened_only_half_way(box, capfd):
     """cleanroom was killed before /data/work was made read-only: the log and the programs may still be on the machine's own disk."""
     box.write("dev/mapper/c07", "/dev/sda\n")
     box.write("proc/mounts", box.read("proc/mounts") + "/dev/mapper/c07 /mnt/client/c07 ext4 rw,nosuid,nodev 0 0\n")
-    assert status(capfd) == (3, ("", "cleanroom: c07 is at /mnt/client/c07, but its opening was not finished, and /data/work can still be written: do no private work; run sudo ./cleanroom close, and restart\n"))
+    assert status(capfd) == (3, ("", f"cleanroom: c07 is at /mnt/client/c07, but its opening was not finished, and /data/work can still be written: do no private work; run {typed.line('cleanroom', 'close')}, and restart\n"))
 
 
 # Refusals and flags
@@ -372,7 +372,7 @@ UNLOCKED = "c08 is unlocked, though it is mounted nowhere"
 
 def test_status_names_a_drive_that_is_only_unlocked(box, capfd):
     box.write("dev/mapper/c08", "")
-    assert status(capfd) == (3, ("", f"cleanroom: {UNLOCKED}: do not unplug it: run sudo ./cleanroom close\n"))
+    assert status(capfd) == (3, ("", f"cleanroom: {UNLOCKED}: do not unplug it: run {typed.line('cleanroom', 'close')}\n"))
 
 
 def test_status_names_every_drive_that_is_open(box, capfd):
@@ -381,7 +381,7 @@ def test_status_names_every_drive_that_is_open(box, capfd):
     box.write("dev/mapper/c08", "/dev/sdb\n")
     box.write("proc/mounts", box.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro") + "/dev/mapper/c07 /mnt/cleanroom-backup/main ext4 ro 0 0\n/dev/mapper/c08 /mnt/cleanroom-backup/copy ext4 rw 0 0\n")
     code, (out, err) = status(capfd)
-    assert code == 3 and out == "" and "c07 is open at /mnt/cleanroom-backup/main; c08 is open at /mnt/cleanroom-backup/copy" in err and "run sudo ./cleanroom close" in err
+    assert code == 3 and out == "" and "c07 is open at /mnt/cleanroom-backup/main; c08 is open at /mnt/cleanroom-backup/copy" in err and f"run {typed.line('cleanroom', 'close')}" in err
 
 
 @pytest.mark.parametrize("args", [("open", "c07"), ("backup", "c07", "c09")])

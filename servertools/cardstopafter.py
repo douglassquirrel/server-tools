@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from servertools import cardstate
+from servertools import cardstate, typed
 from servertools.cardbase import (
     CardError,
     clock_time,
@@ -117,12 +117,12 @@ def _is_mine(state):
     return bool(plan) and plan["shutdown_at"] is None and plan.get("looker") == os.getpid()
 
 
-def planned_job(state, number):
+def planned_job(folder, state, number):
     """The job a server stop may be planned after: waiting or running; else a refusal."""
     plan = state.get("stop_after")
     if plan:
         raise CardError(f"card: a server stop is already planned, after job {plan['job']} ({plan['who']}): cancel it "
-                        "first with card cancel-stop", 121)
+                        f"first: {typed.card(folder.path, 'cancel-stop')}", 121)
     job = next((other for other in state["jobs"] if other["id"] == number), None)
     if job is None and end_of(state, number):
         raise CardError(f"card: job {number} has already ended: name a job that waits or runs", 121)
@@ -141,12 +141,12 @@ def command_stop_after(folder, args, clock):
     until = now + args.within
     if args.dry_run:
         state = looking(folder, now)
-        job, more = planned_job(state, args.job), _what_stands(state, now, until) + how
+        job, more = planned_job(folder, state, args.job), _what_stands(state, now, until) + how
         print(f"card: would stop the server after {label(job)} ends and the card is empty, until "
               f"{clock_time(until)}, with: {' '.join(shlex.quote(part) for part in folder.conf['SHUTDOWN'])}{more}")
         return 0
     with folder.changing(now) as state:
-        job, more = planned_job(state, args.job), _what_stands(state, now, until) + how
+        job, more = planned_job(folder, state, args.job), _what_stands(state, now, until) + how
         try:
             helper = start_helper(folder.path, until)
         except OSError as error:
@@ -251,30 +251,31 @@ def _cancel(folder, state, plan, who, clock):
 
 def _call_off(folder):
     """Run SHUTDOWN_CANCEL; a CardError with the way on if it does not work."""
+    again = typed.card(folder.path, "cancel-stop")
     if not folder.conf.get("SHUTDOWN_CANCEL"):
         raise CardError("card: the server's shutdown has already been asked for, and card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand "
-                        "(shutdown -c), add a line SHUTDOWN_CANCEL=shutdown -c to card.conf, then card cancel-stop again", 126)
+                        f"(sudo shutdown -c), add a line SHUTDOWN_CANCEL=shutdown -c to card.conf, then again: {again}", 126)
     why, _lines = run_stop_command(folder, "SHUTDOWN_CANCEL")
     if why:
         why = f"it {why}" if why == "could not start" else why
-        raise CardError(f"card: SHUTDOWN_CANCEL failed ({why}): the server may still stop, and the plan stays: call it off on the server by hand (shutdown -c), "
-                        "then card cancel-stop again", 126)
+        raise CardError(f"card: SHUTDOWN_CANCEL failed ({why}): the server may still stop, and the plan stays: call it off on the server by hand (sudo shutdown -c), "
+                        f"then again: {again}", 126)
 
 
-def plan_line(plan, waits=""):
+def plan_line(folder, plan, waits=""):
     """status's line about a planned server stop, with the words about what it waits for besides the jobs (waits_for)."""
     if plan["shutdown_at"] is not None:
         return f"Server stop: asked of the server at {clock_time(plan['shutdown_at'])}, after job {plan['job']} ({plan['who']})."
     asking = plan.get("asking")
     if asking and is_alive(asking["pid"]):
         return f"Server stop: being asked of the server since {clock_time(asking['at'])}, after job {plan['job']} ({plan['who']})."
-    helped = helper_lives(plan)
+    helped, call_off = helper_lives(plan), typed.card(folder.path, "cancel-stop")
     failed = plan.get("failed")
     if failed:
         again = f"It is tried again until {clock_time(plan['until'])}." if helped else (
-            "Its helper is gone, so it is tried again only when somebody uses card: card cancel-stop, then plan it again.")
+            f"Its helper is gone, so it is tried again only when somebody uses card: {call_off}, then plan it again.")
         return f"Server stop: FAILED at {clock_time(failed['at'])} ({failed['why']}), after job {plan['job']} ({plan['who']}): the server is still running. {again}"
-    gone = "" if helped else " Its helper is gone, so it comes only when somebody uses card after that: card cancel-stop, then plan it again."
+    gone = "" if helped else f" Its helper is gone, so it comes only when somebody uses card after that: {call_off}, then plan it again."
     return (f"Server stop: after job {plan['job']} ends and the card is empty, until "
             f"{clock_time(plan['until'])} ({plan['who']}).{waits}{gone}")
 

@@ -35,14 +35,14 @@ from test_cleanroom_open import (  # noqa: F401
 )
 from test_cleanroom_stops import stop, unlocked
 
-from servertools import cardapart, cleanroomclose, cleanroomquiet, cleanroomsteps
+from servertools import cardapart, cleanroomclose, cleanroomquiet, cleanroomsteps, typed
 
 SYNCFS = f"syncfs {PLACE}"
 OVER_A_MINUTE = "this has taken over a minute: "
 NOT_OFF = (f"{OVER_A_MINUTE}not all that was written may be on c07 yet, and a slow drive takes long: do not switch the machine off, and do not unplug it. "
            "If nothing comes for an hour, it does not answer: switch the machine off then, and look at its files when it is open again")
 OFF = f"{OVER_A_MINUTE}the drive may not be answering."
-AGAIN = "run cleanroom backup c07 c08 --adopt again"
+AGAIN = f"run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08', '--adopt')}"
 
 
 # 1. Written out first, and nobody is told to switch off before it is
@@ -168,14 +168,14 @@ def test_a_drive_with_an_empty_mark_is_never_copied_from(pair, capfd):  # noqa: 
 def test_open_refuses_a_drive_with_an_empty_mark_and_says_the_ways_on(ready, capfd):  # noqa: F811
     a_drive_with(ready, "c08", "")
     refused_backup(ready, capfd, "c08", "c08 carries an empty backup mark: a first backup onto it was cut off: open its main drive instead, and run that backup again with --adopt "
-                                        "(if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost)")
+                                        f"(if the main drive is lost or broken: {typed.line('cleanroom', 'open', 'c08', '--the-main-drive-is-lost')})")
 
 
 def test_a_drive_with_an_empty_mark_can_be_opened_when_the_main_drive_is_lost(ready, capfd):  # noqa: F811
     a_drive_with(ready, "c08", "")
     capfd.readouterr()
     assert cleanroom("open", "c08", "--the-main-drive-is-lost") == 0
-    assert "cleanroom: c08 was the backup of another drive and is the main drive now: it needs a backup of its own (cleanroom backup c08 NEWCODE --adopt)\n" in capfd.readouterr().out
+    assert f"cleanroom: c08 was the backup of another drive and is the main drive now: it needs a backup of its own ({typed.line('cleanroom', 'backup', 'c08', 'NEWCODE', '--adopt')})\n" in capfd.readouterr().out
     assert not (ready.root / "mnt/client/c08/.cleanroom-pair").exists() and (ready.root / "mnt/client/c08/cleanroom/was-a-backup").exists()
 
 
@@ -183,7 +183,7 @@ def test_run_it_again_says_adopt_where_it_was_given(pair, capfd):  # noqa: F811
     new_backup(pair)
     (pair.folder / "rsync-dry-2").write_text(">fc.t...... changed.txt\n", encoding="utf-8")
     lines, _ = backed_up(capfd, "--adopt", left=1)
-    assert f"NOT the same after the copy: changed.txt: {AGAIN} after the restart" in lines
+    assert f"NOT the same after the copy: changed.txt: after the restart, {AGAIN}" in lines
 
 
 def test_run_it_again_says_adopt_also_after_a_copy_that_stopped_half_way(pair, capfd):  # noqa: F811
@@ -207,7 +207,7 @@ def test_an_lsblk_that_fails_each_time_does_not_refuse_the_closing_and_forbids_t
     lines, err = close(capfd, left=3)
     assert unlocked(private) == [] and marks(private) == []
     assert lines == ["whether c07 is still plugged in cannot be told (lsblk: for the test): it is closed as if it were", *CLOSED[:3], "c07 is closed and locked"]
-    assert err == "cleanroom: whether a private drive is open under another name cannot be told (lsblk: for the test): do not unplug anything before the restart\n"
+    assert err == "cleanroom: whether a private drive is open under another name cannot be told (lsblk: for the test): do not unplug anything before the restart. Whether a stop of the machine is planned was not looked at\n"
 
 
 # 5. A queue of card's that cannot be read: said, and it keeps no drive open (until 25 December 2026, 22:41Z, it did)
@@ -222,7 +222,7 @@ def test_a_queue_that_cannot_be_read_is_said_and_the_drive_is_closed(private, ca
 
 # 6. What nobody expected
 
-FAULT = "a fault in cleanroom itself (ValueError: odd): do not unplug anything: sudo ./cleanroom status says what is open; if that fails too, shut the machine down: once it is off, every drive is locked"
+FAULT = f"a fault in cleanroom itself (ValueError: odd): do not unplug anything: {typed.line('cleanroom', 'status')} says what is open; if that fails too, shut the machine down: once it is off, every drive is locked"
 
 
 @pytest.mark.parametrize("args, name", [(("close",), "servertools.cleanroomclose._close_all"), (("status",), "servertools.cleanroomchecks.all_open"), (("open", "c07", "--dry-run"), "servertools.cleanroom._look")])
@@ -268,7 +268,7 @@ def test_a_card_process_that_stands_still_with_cards_lock_does_not_hold_cleanroo
     timer.cancel()
     os.close(held[0])
     assert not freed and err == "cleanroom: c07 stays open: stopped by hand\n" and "closing" not in marks(private)
-    assert lines[-1] == "the card is still reserved on c07, for 24 hours at most: card release frees it"
+    assert lines[-1] == f"the card is still reserved on c07, for 24 hours at most: {typed.card('/data/work/card-queue', 'release')} frees it"
     assert json.loads(private.read(STATE))["reservation"] is not None
 
 

@@ -156,5 +156,5 @@ def command_hold(folder, args, clock):
 
     print(line)
     if end is None:
-        say_if_stopping(state)
+        say_if_stopping(folder, state)
     return 0

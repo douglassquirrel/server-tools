@@ -10,7 +10,7 @@ from test_cleanroom_checks import box, cleanroom  # noqa: F401
 from test_cleanroom_close import CLOSED, close, job, private, queue  # noqa: F401
 from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F401
 
-from servertools import cleanroomclose, cleanroomsteps
+from servertools import cleanroomclose, cleanroomsteps, typed
 
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
@@ -132,7 +132,7 @@ def test_a_stop_while_it_copies_locks_both_and_one_that_cannot_be_locked_is_name
     monkeypatch.setattr(cleanroombackuprun._Run, "copy", lambda self: stop(number))
     (pair.folder / "fails").write_text("cryptsetup close c08\n", encoding="utf-8")
     _, err = backed_up(capfd, left=4)
-    assert unlocked(pair) == ["c08"] and "the copy stopped half way" in err and "c08 is NOT locked: do not unplug it: run sudo ./cleanroom close" in err
+    assert unlocked(pair) == ["c08"] and "the copy stopped half way" in err and f"c08 is NOT locked: do not unplug it: run {typed.line('cleanroom', 'close')}" in err
 
 
 @pytest.mark.parametrize("call", ["umount", "cryptsetup close"])

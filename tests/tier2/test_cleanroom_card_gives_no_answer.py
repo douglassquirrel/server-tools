@@ -21,6 +21,8 @@ from test_cleanroom_close import (  # noqa: F401
 from test_cleanroom_drive_in_trouble import unlocked
 from test_cleanroom_open import calls, ready  # noqa: F401
 
+from servertools import typed
+
 QUEUE = "/data/work/card-queue"
 NOT_ASKED = "so card's jobs were not looked at, and none of its services was stopped"
 SILENT = "card cannot be asked: it gave no answer within 90 seconds, and was ended"
@@ -57,14 +59,14 @@ def test_card_that_does_not_name_its_jobs_keeps_no_drive_open(private, capfd, si
 def test_card_that_cannot_be_reserved_is_not_asked_again(private, capfd, silent):  # noqa: F811
     silent("reserve")
     lines, err = close(capfd, "--stop-now", left=1)
-    assert err == "" and f"{SILENT}: {NOT_ASKED}" in lines and "the card may still be reserved on c07, for 24 hours at most: card release frees it" in lines and unlocked(private) == []
+    assert err == "" and f"{SILENT}: {NOT_ASKED}" in lines and f"the card may still be reserved on c07, for 24 hours at most: {typed.card('/data/work/card-queue', 'release')} frees it" in lines and unlocked(private) == []
 
 
 def test_a_lock_that_is_taken_between_the_look_and_the_release_does_not_hold_the_closing(private, capfd, silent):  # noqa: F811
     """A5: from here on no Ctrl-C is heard."""
     silent("release")
     lines, err = close(capfd, "--stop-now")
-    assert err == "" and SILENT in lines and "the card may still be reserved on c07, for 24 hours at most: card release frees it" in lines and lines[-1] == CLOSED and unlocked(private) == []
+    assert err == "" and SILENT in lines and f"the card may still be reserved on c07, for 24 hours at most: {typed.card('/data/work/card-queue', 'release')} frees it" in lines and lines[-1] == CLOSED and unlocked(private) == []
 
 
 def test_a_running_job_that_card_does_not_answer_for_keeps_the_drive_open_with_a_way_on(private, capfd, silent):  # noqa: F811

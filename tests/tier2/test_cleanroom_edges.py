@@ -24,7 +24,7 @@ from test_cleanroom_open import (  # noqa: F401
 from test_cleanroom_pages import CONF, EVERYDAY, VOICE, WOULD_START
 from test_cleanroom_stops import STOPS, stop, stop_after, unlocked
 
-from servertools import cleanroombackuprun, cleanroomclose, cleanroomopen, cleanroomsteps
+from servertools import cleanroombackuprun, cleanroomclose, cleanroomopen, cleanroomsteps, typed
 
 real_ask = cleanroombackuprun.ask
 MARKS = ("open", "client", "closing")
@@ -82,7 +82,7 @@ def test_when_the_first_cannot_be_unmounted_the_second_is_closed_and_the_first_i
     (cut_off.folder / "fails").write_text(f"umount {COPIES}/main\n", encoding="utf-8")
     lines, err = close(capfd, left=4)
     assert unlocked(cut_off) == ["c07"] and "c08 is closed and locked, but c07 is still open: do not unplug anything yet" in lines
-    assert err.startswith(f"cleanroom: umount: for the test; c07 is NOT locked yet, it is still open: run cleanroom close again, and do not unplug it; if it says the same again: sudo umount {COPIES}/main; sudo cryptsetup close c07; ")
+    assert err.startswith(f"cleanroom: umount: for the test; c07 is NOT locked yet, it is still open: close it again ({typed.line('cleanroom', 'close')}), and do not unplug it; if it says the same again: sudo umount {COPIES}/main; sudo cryptsetup close c07; ")
     assert not any("you can unplug" in line for line in lines) and marks(cut_off)
 
 
@@ -162,7 +162,7 @@ def test_a_fault_of_our_own_before_the_copy_locks_both(pair, capfd, monkeypatch)
 def test_a_fault_of_our_own_after_the_word_is_given_locks_both(pair, capfd, monkeypatch, step):  # noqa: F811
     monkeypatch.setattr(cleanroombackuprun._Run, step, odd)
     _, err = backed_up(capfd, left=4)
-    assert unlocked(pair) == [] and err.startswith(f"cleanroom: {FAULT}") and err.endswith(("both drives are locked; restart the machine\n", "run cleanroom backup c07 c08 again\n"))
+    assert unlocked(pair) == [] and err.startswith(f"cleanroom: {FAULT}") and err.endswith(("both drives are locked; restart the machine\n", f"run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08')}\n"))
 
 
 def test_a_backup_whose_leak_check_cannot_be_made_says_so(pair, capfd, monkeypatch):  # noqa: F811
@@ -188,7 +188,7 @@ def opened_by_hand(box, at=None):  # noqa: F811
 def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, capfd, place, words):  # noqa: F811
     opened_by_hand(box, place)
     assert status(capfd) == (3, ("", f"cleanroom: {words}\n"))
-    assert close(capfd, left=3) == ([], f"cleanroom: {words}\n")
+    assert close(capfd, left=3) == ([], f"cleanroom: {words}. Whether a stop of the machine is planned was not looked at\n")
     capfd.readouterr()
     assert cleanroom("open", "c08", "--dry-run") == 3
     assert capfd.readouterr() == ("", f"cleanroom: {words}; nothing was changed\n") and calls(box) == [] and unlocked(box) == ["old-c07"]
@@ -199,7 +199,7 @@ def test_the_session_beside_it_is_closed_and_unplug_is_not_said(private, capfd):
     private.write("dev/mapper/luks-c08", "/dev/sdb\n")
     lines, err = close(capfd, left=3)
     assert unlocked(private) == ["luks-c08"] and lines == [*CLOSED[:3], "c07 is closed and locked"]
-    assert err == "cleanroom: c08 is open under another name, luks-c08, not by cleanroom: lock it by hand (sudo cryptsetup close luks-c08), and do not unplug it before\n"
+    assert err == "cleanroom: c08 is open under another name, luks-c08, not by cleanroom: lock it by hand (sudo cryptsetup close luks-c08), and do not unplug it before. Whether a stop of the machine is planned was not looked at\n"
 
 
 def test_an_encrypted_disk_that_is_no_private_drive_is_nobodys_business(box, capfd):  # noqa: F811
@@ -321,7 +321,7 @@ def test_status_does_not_call_a_half_made_opening_open(private, capfd, gone):  #
         private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if not line.startswith("overlay /data/work")))
     else:
         (private.root / gone).unlink()
-    assert status(capfd) == (3, ("", f"cleanroom: c07 is at {PLACE}, but it is only half open: an opening or a closing of it was cut off: do no private work; run sudo ./cleanroom close, and restart\n"))
+    assert status(capfd) == (3, ("", f"cleanroom: c07 is at {PLACE}, but it is only half open: an opening or a closing of it was cut off: do no private work; run {typed.line('cleanroom', 'close')}, and restart\n"))
 
 
 def test_a_close_with_the_mark_gone_locks_it(private, capfd):  # noqa: F811

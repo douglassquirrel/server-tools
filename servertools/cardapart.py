@@ -101,9 +101,10 @@ def call_stop_off(card):
     return None if found is None else _in_order(found, int, str, str)
 
 
-def loaded_services(card):
-    """The names of the services that card has loaded. It may have to ask each for its health."""
-    return [_clean(_the(str, name)) for name in _the(list, _ask_there(_queue(card), "loaded", within=SERVICES_WITHIN))]
+def running_services(card):
+    """Whether card.conf has SCOPE, by which card gives each service a group of its own; and the names of the services that run, or may. Each is asked for its health."""
+    scoped, names = _in_order(_ask_there(_queue(card), "loaded", within=SERVICES_WITHIN), bool, list)
+    return scoped, [_clean(_the(str, name)) for name in names]
 
 
 def without_groups(card):

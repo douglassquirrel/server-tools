@@ -18,6 +18,7 @@ from servertools import (
 )
 from servertools.cardbase import format_name_list
 from servertools.cardhold import going_on
+from servertools.cardstate import CLOSING
 from servertools.serverplace import Place, last_line
 from servertools.serverreadonly import Failed
 from servertools.serverreport import Check
@@ -303,8 +304,15 @@ def _card(card):
         number = len(cardapart.jobs_of(card)) if card else 0
     except Failed as failed:
         return [_check("the card's jobs", "none", str(failed), False)]
-    found = f"{number} {'runs or waits' if number == 1 else 'run or wait'}: card status says which" if number else "none"
+    found = f"{number} {'runs or waits' if number == 1 else 'run or wait'}: {typed.card(card, 'status')} says which" if number else "none"
     return [_check("the card's jobs", "none", found, not number), *(_besides_its_jobs(card) if card else [])]
+
+
+def _cut_off():
+    """What a closing leaves that was cut off before the end of its leak check, named only where it is there: an opening would begin the time anew from which that check counts, and what the session before left on the machine's own disks would never be told."""
+    if not at(CLOSING).exists():
+        return []
+    return [_check("a closing that was cut off", "none", f"its leak check is not made: {typed.line('cleanroom', 'close')} makes it", False)]
 
 
 def _besides_its_jobs(card):
@@ -327,7 +335,7 @@ def _no_scope(card):
     one = len(names) == 1
     words = (f"{format_name_list(names)} would run in no group of {'its' if one else 'their'} own, as card.conf has no SCOPE: "
              f"a plain close cannot tell {'it' if one else 'them'} from other programs then, and may end a film and leave the drive open all the same: "
-             f"add the line SCOPE=user (SCOPE=yes where card runs as root) to {card}/card.conf") if names else ""
+             f"add the line SCOPE=user (SCOPE=yes where card runs as root) to {card}/card.conf, and once, for the account that card runs as: sudo loginctl enable-linger NAME") if names else ""
     return [Check("the card's services", "", words, "to note")] if names else []
 
 
@@ -481,7 +489,7 @@ def _must_be_empty(folders):
 
 def look(code, settings, machine, network_may_be_open, none_started=False):
     """All that must be so before this drive is opened. none_started: open will start no program of server-boot's again."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), _drive(code), *_card(settings.card), *_no_scope(settings.card), _writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), *_cut_off(), _drive(code), *_card(settings.card), *_no_scope(settings.card), _writers(),
             *_must_be_empty(settings.empty), _must_not_run(settings.pages, NONE_STARTED if none_started else FIRST)]
 
 
@@ -492,5 +500,5 @@ def _no_drive_before():
 
 def look_for_backup(main, backup, machine, network_may_be_open, settings):
     """All that must be so before a backup drive is brought up to date from its main drive."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), _drive(main), _drive(backup), *_card(settings.card), _writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), *_cut_off(), _drive(main), _drive(backup), *_card(settings.card), _writers(),
             _must_not_run(settings.pages, NONE_STARTED)]

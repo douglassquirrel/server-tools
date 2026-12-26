@@ -4,11 +4,12 @@ import errno
 import json
 import os
 import shlex
+from collections import namedtuple
 
 import pytest
 from conftest import START, STUBS, card_main, end, other_job, read_state, write_state
 
-from servertools import cardstate, cardstopafter
+from servertools import cardstate, cardstopafter, typed
 
 REAL_HELPER = cardstopafter.start_helper             # before the stand-in that every test has
 THIS, BEFORE = "11111111-2222-3333-4444-555555555555", "99999999-8888-7777-6666-555555555555"
@@ -245,20 +246,24 @@ def test_a_helper_whose_scope_is_refused_is_started_without_one(folder, monkeypa
 
 def test_status_of_a_failed_stop_whose_helper_is_gone_says_both(folder):
     plan = {"job": 5, "who": "lab", "given": START, "until": START + 3600, "shutdown_at": None, "failed": {"at": START, "why": "SHUTDOWN exit 1"}}
-    assert cardstopafter.plan_line(plan) == (
+    assert cardstopafter.plan_line(Queue(folder), plan) == (
         "Server stop: FAILED at 08:00Z (SHUTDOWN exit 1), after job 5 (lab): the server is still running. Its helper is gone, so it is tried again only when somebody uses card: "
-        "card cancel-stop, then plan it again.")
+        f"{typed.card(folder, 'cancel-stop')}, then plan it again.")
 
 
 def test_status_says_that_a_helper_of_another_boot_is_gone_though_its_number_is_in_use(clock, folder, shutdown, stand_in_process, boot):
     plan = {"job": 5, "who": "lab", "given": START, "until": START + 3600, "shutdown_at": None, "looker": os.getpid(), "boot": BEFORE}
-    assert "Its helper is gone" in cardstopafter.plan_line(plan)
-    assert "Its helper is gone" not in cardstopafter.plan_line({**plan, "boot": THIS})
+    assert "Its helper is gone" in cardstopafter.plan_line(Queue(folder), plan)
+    assert "Its helper is gone" not in cardstopafter.plan_line(Queue(folder), {**plan, "boot": THIS})
 
 
 # Work that comes once the stop is asked
 
-STOPPING = "the server is being stopped, asked at 08:00Z after job 5 (lab): card cancel-stop calls it off"
+Queue = namedtuple("Queue", "path")
+
+
+def stopping(folder):
+    return f"the server is being stopped, asked at 08:00Z after job 5 (lab): {typed.card(folder, 'cancel-stop')} calls it off"
 
 
 @pytest.mark.parametrize("more", [[], ["--dry-run"], ["--no-wait"]])
@@ -267,7 +272,7 @@ def test_no_job_is_queued_on_a_server_that_is_being_stopped(clock, folder, shutd
     capsys.readouterr()
     clock.sleep(1)
     assert card(clock, folder, "run", "--who", "film", "--name", "b", "--limit", "1m", *more, "--", "/usr/bin/true") == 121
-    assert capsys.readouterr().err == f"card: {STOPPING}. The job was not queued.\n"
+    assert capsys.readouterr().err == f"card: {stopping(folder)}. The job was not queued.\n"
     assert read_state(folder)["jobs"] == [] and calls(shutdown) == ["stop shutdown -h +10"]
 
 
@@ -276,7 +281,7 @@ def test_a_reservation_and_a_hold_say_that_the_server_is_being_stopped(clock, fo
     asked(clock, folder, stand_in_process)
     capsys.readouterr()
     assert card(clock, folder, *words) == 0
-    assert capsys.readouterr().err == f"card: {STOPPING}\n"
+    assert capsys.readouterr().err == f"card: {stopping(folder)}\n"
 
 
 def test_after_the_stop_is_called_off_jobs_are_taken_again(clock, folder, shutdown, stand_in_process):
@@ -292,8 +297,8 @@ def test_a_stop_that_could_not_be_called_off_is_not_forgotten(clock, folder, shu
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "1")
     capsys.readouterr()
     assert card(clock, folder, "cancel-stop") == 126
-    assert capsys.readouterr().err == ("card: SHUTDOWN_CANCEL failed (exit 1): the server may still stop, and the plan stays: call it off on the server by hand (shutdown -c), "
-                                       "then card cancel-stop again\n")
+    assert capsys.readouterr().err == ("card: SHUTDOWN_CANCEL failed (exit 1): the server may still stop, and the plan stays: call it off on the server by hand (sudo shutdown -c), "
+                                       f"then again: {typed.card(folder, 'cancel-stop')}\n")
     assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z, after job 5 (lab)."]
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "0")
     assert card(clock, folder, "cancel-stop") == 0
@@ -305,8 +310,8 @@ def test_a_shutdown_cancel_that_cannot_start_keeps_the_plan_too(clock, folder, s
     asked(clock, folder, stand_in_process)
     capsys.readouterr()
     assert card(clock, folder, "cancel-stop") == 126
-    assert capsys.readouterr().err == ("card: SHUTDOWN_CANCEL failed (it could not start): the server may still stop, and the plan stays: call it off on the server by hand (shutdown -c), "
-                                       "then card cancel-stop again\n")
+    assert capsys.readouterr().err == ("card: SHUTDOWN_CANCEL failed (it could not start): the server may still stop, and the plan stays: call it off on the server by hand (sudo shutdown -c), "
+                                       f"then again: {typed.card(folder, 'cancel-stop')}\n")
     assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z, after job 5 (lab)."]
 
 
@@ -316,5 +321,5 @@ def test_without_shutdown_cancel_the_plan_stays_and_the_way_on_is_said(clock, fo
     capsys.readouterr()
     assert card(clock, folder, "cancel-stop") == 126
     assert capsys.readouterr().err == ("card: the server's shutdown has already been asked for, and card.conf has no SHUTDOWN_CANCEL, so the plan stays: call it off on the server by hand "
-                                       "(shutdown -c), add a line SHUTDOWN_CANCEL=shutdown -c to card.conf, then card cancel-stop again\n")
+                                       f"(sudo shutdown -c), add a line SHUTDOWN_CANCEL=shutdown -c to card.conf, then again: {typed.card(folder, 'cancel-stop')}\n")
     assert told(clock, folder, capsys) == ["Server stop: asked of the server at 08:00Z, after job 5 (lab)."]

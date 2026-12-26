@@ -114,7 +114,7 @@ def command_reserve(folder, args, clock):
     else:
         print(f"card: reserved for {args.who} until {clock_time(now + args.duration)}. "
               f"{effect_on(running, args.who)}")
-    say_if_stopping(state)
+    say_if_stopping(folder, state)
     return 0
 
 
@@ -143,7 +143,7 @@ def dry_reserve(folder, args, clock):
     else:
         print(f"card: would reserve for {args.who} until {clock_time(now + args.duration)}. "
               f"{effect_on(running, args.who)}")
-    say_if_stopping(state)
+    say_if_stopping(folder, state)
     return 0
 
 

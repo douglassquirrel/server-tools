@@ -45,12 +45,12 @@ def test_what_somebody_elses_tmux_started_refuses_the_close(talk, capfd, steps, 
     assert close(capfd, left=3) == ([], REFUSED) and "marked" not in steps
 
 
-def test_a_service_that_was_loaded_before_scope_was_set_is_stopped_first_and_what_that_may_end_is_said(talk, capfd, steps):  # noqa: F811
-    """card.conf has SCOPE now, and nothing runs in a group of the service's: nobody can tell its programs from others."""
+def test_a_service_that_was_loaded_before_scope_was_set_refuses_the_close_and_the_way_on_is_named(talk, capfd, steps):  # noqa: F811
+    """card.conf has SCOPE now, and nothing runs in a group of the service's: nobody can tell its programs from others, and a film that ended cannot be made good (gardener's M1 of its reading of 1699a63; it was stopped first, and that was said)."""
     talk.write("proc/700/cgroup", "0::/user.slice\n")
     pane(talk, 1)
     lines, err = close(capfd, left=3)
-    assert lines[0] == MAY_END and "marked" in steps and "(the card's service talk was stopped" in err
+    assert lines == [] and "marked" not in steps and "in use by python (53761)" in err and err.endswith("close with --stop-now, which stops it\n")
 
 
 def test_it_is_said_where_card_conf_has_no_scope_too(talk, capfd):  # noqa: F811

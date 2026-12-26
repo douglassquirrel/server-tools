@@ -173,12 +173,12 @@ def _stop(folder, _tell, number):
 
 
 def _loaded(folder, _tell):
-    """The name of each service that is loaded, also of one on card's record whose file has a fault or is gone."""
+    """Whether card.conf has SCOPE; and the name of each service that runs, as its HEALTH answers, or that may run, as it is on card's record and its file has a fault or is gone. One on the record that does not answer has died unseen."""
     queue = _queue(folder)
     usable, _unusable, _wrong = get_services_list(queue)
-    loaded = looking(queue, time()).get("loaded", {})
-    found = [service["name"] for service in usable if cardload.is_loaded(service["name"], loaded, service)]
-    return sorted({*found, *loaded})
+    unknown = set(looking(queue, time()).get("loaded", {})) - {service["name"] for service in usable}
+    answers = {service["name"] for service in usable if cardload.ask_health(service)}
+    return [bool(queue.conf.get("SCOPE")), sorted(answers | unknown)]
 
 
 def _without_groups(folder, _tell):

@@ -146,7 +146,7 @@ def test_once_the_drive_is_closed_only_a_stop_that_was_asked_for_can_still_come(
     """The plan is on the drive, and that is locked: card status would show the machine's own queue (I4)."""
     def silent(*_args):
         raise cardapart.CardUnusable("card cannot be asked: it gave no answer")
-    monkeypatch.setattr(cardapart, "call_stop_off", silent)
+    monkeypatch.setattr(cardapart, "planned_stop", silent)
     lines, err = close(capfd, left=1)
     words = "whether a stop of the machine was planned is not known: only one that was asked for already can still come: sudo shutdown -c calls it off"
     assert err == "" and lines.count(words) == 1 and lines.index(words) > lines.index(CLOSED[1]) and lines[-1] == UNASKED and not any("card status" in line for line in lines)
@@ -200,7 +200,7 @@ def test_a_job_that_begins_between_the_look_and_the_mark_refuses_it_too(private,
 
 # M4: a mark that a killed closing left behind
 
-CUT_OFF = f"c07 is open at {PLACE}, but a closing of it was cut off: while its mark (/run/miao/closing) is there, no planned stop of the machine comes, and programs that look for it start nothing: run sudo ./cleanroom close again"
+CUT_OFF = f"c07 is open at {PLACE}, but a closing of it was cut off: while its mark (/run/miao/closing) is there, no planned stop of the machine comes, and programs that look for it start nothing: close it again: {typed.line('cleanroom', 'close')}"
 
 
 def test_status_names_a_closing_that_was_cut_off_and_the_next_close_ends_well(private, capfd):  # noqa: F811

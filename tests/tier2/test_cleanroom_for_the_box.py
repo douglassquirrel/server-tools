@@ -137,11 +137,11 @@ def back(*names):
     """The lines, for these files of c07."""
     files = [f"  sudo cp -p {one} {other}; sudo cmp {one} {other}" for one, other in names]
     return ["if c07's are the damaged ones, make no backup; bring the good ones back from c08, by hand, and then run this again:",
-            "  sudo ./cleanroom open c07",
+            f"  {typed.line('cleanroom', 'open', 'c07')}",
             "  sudo cryptsetup open --readonly /dev/disk/by-label/c08 c08; sudo install -d -m 700 /run/cleanroom-back; sudo mkdir -p /run/cleanroom-back/c08; sudo mount -o ro,nosuid,nodev /dev/mapper/c08 /run/cleanroom-back/c08",
             "  then of the next lines those whose file is damaged on c07; cmp says nothing where the two are the same:",
             *files,
-            "  sudo umount /run/cleanroom-back/c08; sudo cryptsetup close c08; sudo ./cleanroom close",
+            f"  sudo umount /run/cleanroom-back/c08; sudo cryptsetup close c08; {typed.line('cleanroom', 'close')}",
             "  sudo reboot          (once it said that c07 is closed and locked)",
             "  if it said NOT all as well: after the restart begin these lines again from the first, before any backup: a file on c07 may be half a one, and the backup would copy it over the good one"]
 

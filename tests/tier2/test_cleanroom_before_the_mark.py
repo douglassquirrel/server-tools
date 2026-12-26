@@ -10,7 +10,6 @@ from test_cleanroom_whose_program import MAY_END
 
 from servertools import cardapart, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 SCRIPT = "/data/work/lab/transcript.txt"
 FILM = f"cleanroom: c07 stays open: in use by python3 (812): {SCRIPT}: {AGAIN}"
 
@@ -30,7 +29,6 @@ def service(machine, health):
 
 # M1: a service that has died, or that somebody else started
 
-@WAITING
 @pytest.mark.parametrize("scope", [True, False])
 def test_a_service_on_cards_record_that_has_died_hinders_no_look(talk, capfd, steps, scope):  # noqa: F811
     if not scope:
@@ -42,7 +40,6 @@ def test_a_service_on_cards_record_that_has_died_hinders_no_look(talk, capfd, st
     assert close(capfd, left=3) == ([], f"{FILM}\n") and "marked" not in steps
 
 
-@WAITING
 def test_with_scope_one_that_answers_and_runs_in_no_group_of_its_own_refuses_the_close_and_names_the_way(talk, capfd, steps):  # noqa: F811
     """Loaded before SCOPE was set, or started by somebody else. A refusal costs a line; a film that ended cannot be made good."""
     without_a_group(talk)
@@ -60,7 +57,6 @@ def test_without_scope_it_goes_on_and_says_what_that_may_end(talk, capfd, steps)
 
 # I1: a program that ends between the two looks
 
-@WAITING
 def test_a_program_that_has_ended_since_it_was_found_is_nobodys(talk, capfd):  # noqa: F811
     from servertools import cleanroomservices
     gone = (4711, "python3", SCRIPT, "/user.slice")
@@ -72,7 +68,6 @@ def test_a_program_that_has_ended_since_it_was_found_is_nobodys(talk, capfd):  #
 
 # M3: where card is not asked
 
-@WAITING
 @pytest.mark.parametrize("how", ["no answer", "a wrong line in the settings", "no CARD"])
 def test_where_card_is_not_asked_a_program_refuses_the_close_before_the_mark_all_the_same(private, capfd, monkeypatch, steps, how):  # noqa: F811
     if how == "no answer":
@@ -90,7 +85,6 @@ def test_where_card_is_not_asked_a_program_refuses_the_close_before_the_mark_all
 CUT_OFF = f"a closing that was cut off: its leak check is not made: {typed.line('cleanroom', 'close')} makes it (expected none)"
 
 
-@WAITING
 @pytest.mark.parametrize("args", [("open", "c07"), ("open", "c07", "--dry-run"), ("backup", "c07", "c08", "--dry-run")])
 def test_no_drive_is_opened_while_the_mark_of_a_closing_is_there(ready, capfd, args):  # noqa: F811
     """`open` wrote /run/miao/opened anew, from which moment the leak check counts: what the first session left on the machine's disks was never told."""

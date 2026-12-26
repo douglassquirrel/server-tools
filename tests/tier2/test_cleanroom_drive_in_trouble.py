@@ -36,6 +36,7 @@ from servertools import (
     cleanroomlock,
     cleanroomquiet,
     cleanroomsteps,
+    typed,
 )
 
 NOTES = "card's notes on c07 could not be written (Is a directory)"
@@ -63,7 +64,7 @@ def test_a_stop_while_it_waits_for_the_job_that_filled_the_drive_says_that_it_st
     monkeypatch.setattr(cleanroomclose, "sleep", lambda _seconds: (full(private), stop()))
     lines, err = close(capfd, "--when-done", left=3)
     assert err == "cleanroom: c07 stays open: stopped by hand\n" and unlocked(private) == ["c07"] and "closing" not in marks(private)
-    assert lines[-2:] == [NOTES, "the card is still reserved on c07, for 24 hours at most: card release frees it"]
+    assert lines[-2:] == [NOTES, f"the card is still reserved on c07, for 24 hours at most: {typed.card('/data/work/card-queue', 'release')} frees it"]
 
 
 def test_when_done_closes_a_full_drive_once_its_job_has_ended(private, capfd, monkeypatch):  # noqa: F811
@@ -111,7 +112,7 @@ def test_a_fault_of_our_own_at_one_drive_does_not_keep_the_other_open(cut_off, c
 def test_a_drive_that_will_not_be_locked_comes_with_the_lines_to_do_it_by_hand(private, capfd):  # noqa: F811
     (private.folder / "fails").write_text("umount /data/work\n", encoding="utf-8")
     _, err = close(capfd, left=4)
-    assert err == (f"cleanroom: umount: for the test; c07 is NOT locked yet, it is still open: run cleanroom close again, and do not unplug it; if it says the same again: sudo umount /data/work; sudo umount {LOWER}; "
+    assert err == (f"cleanroom: umount: for the test; c07 is NOT locked yet, it is still open: close it again ({typed.line('cleanroom', 'close')}), and do not unplug it; if it says the same again: sudo umount /data/work; sudo umount {LOWER}; "
                    f"sudo umount {PLACE}; sudo cryptsetup close c07; or shut the machine down: once it is off, the drive is locked\n")
 
 
@@ -141,7 +142,7 @@ PULLED = "c07 was pulled out while it was open: what was written in its last mom
 @pytest.mark.parametrize("back", [(), ({**DRIVE, "path": "/dev/sdc"},)])
 def test_status_says_that_a_drive_was_pulled_out(private, capfd, back):  # noqa: F811
     private.drives(*back)
-    assert status(capfd) == (3, ("", "cleanroom: c07 was pulled out while it was open: what is written there now is lost: do no more work; run sudo ./cleanroom close, and restart\n"))
+    assert status(capfd) == (3, ("", f"cleanroom: c07 was pulled out while it was open: what is written there now is lost: do no more work; run {typed.line('cleanroom', 'close')}, and restart\n"))
 
 
 def test_pulled_out_while_a_closing_waits_it_is_let_go_at_once(private, capfd, monkeypatch):  # noqa: F811

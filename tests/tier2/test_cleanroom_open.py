@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from test_cleanroom_checks import AUDIT, box, cleanroom, everything  # noqa: F401
 
+from servertools import typed
+
 PAGE = "server-boot-in-house-tools.page.service"
 PLACE = "/mnt/client/c07"
 HELD = f"{PLACE}/cleanroom"
@@ -89,7 +91,7 @@ def test_the_steps_in_their_order(ready, capfd):
                      "from now on everything written under /data/work lands on the drive", "the FOLDER lines of /etc/cleanroom.conf are not used any more: they can be taken out",
                      "started again, with its output on the drive: in-house-tools/page",
                      "beside the drive, as added with no condition on one (--only-if-exists or --not-if-exists /run/miao/open): in-house-tools/page",
-                     f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
+                     f"c07 is open at {PLACE}. When you are done: {typed.line('cleanroom', 'close')}"]
 
 
 def test_the_free_space_of_the_drive_is_said_as_soon_as_it_is_mounted(ready, capfd):
@@ -231,7 +233,7 @@ def test_the_marks_say_which_drive_is_open(ready, capfd):
 def test_ones_own_drive_has_its_own_place_and_is_no_clients(ready, capfd):
     ready.drives({"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "i01", "model": None, "serial": None})
     lines, _ = opened(capfd, "i01")
-    assert lines[-1] == "i01 is open at /mnt/identity. When you are done: sudo ./cleanroom close"
+    assert lines[-1] == f"i01 is open at /mnt/identity. When you are done: {typed.line('cleanroom', 'close')}"
     assert "mount -o ro,nosuid,nodev /dev/mapper/i01 /mnt/identity" in calls(ready)
     assert not (ready.root / "run/miao/client").exists() and ready.read("run/miao/opened") == "i01\n"
 
@@ -285,7 +287,7 @@ def test_the_pages_can_be_left_stopped(ready, capfd):
     lines, err = opened(capfd, more=("--pages-stopped",))
     assert err == "" and calls(ready) == OPENING[:-1]
     assert PAGE not in active(ready)
-    assert lines[-2:] == [LEFT_STOPPED, f"c07 is open at {PLACE}. When you are done: sudo ./cleanroom close"]
+    assert lines[-2:] == [LEFT_STOPPED, f"c07 is open at {PLACE}. When you are done: {typed.line('cleanroom', 'close')}"]
     assert not any("started again" in line for line in lines)
 
 
@@ -521,13 +523,13 @@ def refused_backup(box, capfd, code, words):  # noqa: F811
 
 def test_a_backup_drive_is_refused_and_the_main_drive_named(ready, capfd):
     a_drive_with(ready, "c08", "MAIN=c07 BACKUP=c08\n")
-    refused_backup(ready, capfd, "c08", "c08 is the backup of c07: open c07, the main drive, instead (if the main drive is lost or broken: cleanroom open c08 --the-main-drive-is-lost)")
+    refused_backup(ready, capfd, "c08", f"c08 is the backup of c07: open c07, the main drive, instead (if the main drive is lost or broken: {typed.line('cleanroom', 'open', 'c08', '--the-main-drive-is-lost')})")
     assert ready.read("mnt/client/c08/.cleanroom-pair") == "MAIN=c07 BACKUP=c08\n"
 
 
 def test_the_backup_of_ones_own_drive_is_refused_in_the_same_way(ready, capfd):
     a_drive_with(ready, "i02", "MAIN=i01 BACKUP=i02\n")
-    refused_backup(ready, capfd, "i02", "i02 is the backup of i01: open i01, the main drive, instead (if the main drive is lost or broken: cleanroom open i02 --the-main-drive-is-lost)")
+    refused_backup(ready, capfd, "i02", f"i02 is the backup of i01: open i01, the main drive, instead (if the main drive is lost or broken: {typed.line('cleanroom', 'open', 'i02', '--the-main-drive-is-lost')})")
 
 
 def test_a_mark_that_cannot_be_read_is_refused_too(ready, capfd):
@@ -546,7 +548,7 @@ def test_when_the_main_drive_is_lost_the_backup_can_be_opened_and_becomes_the_ma
     capfd.readouterr()
     assert cleanroom("open", "c08", "--the-main-drive-is-lost") == 0
     said = capfd.readouterr().out
-    assert "cleanroom: c08 was the backup of c07 and is the main drive now: it needs a backup of its own (cleanroom backup c08 NEWCODE --adopt)\n" in said
+    assert f"cleanroom: c08 was the backup of c07 and is the main drive now: it needs a backup of its own ({typed.line('cleanroom', 'backup', 'c08', 'NEWCODE', '--adopt')})\n" in said
     assert not (ready.root / "mnt/client/c08/.cleanroom-pair").exists()
     assert ready.read("mnt/client/c08/cleanroom/was-a-backup") == "MAIN=c07 BACKUP=c08\n"
 

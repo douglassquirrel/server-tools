@@ -10,6 +10,7 @@ from servertools import (
     cleanroomquiet,
     cleanroomsteps,
     cleanroomtop,
+    typed,
 )
 from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
@@ -230,7 +231,7 @@ class _Run:
 
     def again(self):
         """How this run is asked for once more."""
-        return f"run cleanroom backup {self.main} {self.backup}{' --adopt' if self.adopt else ''} again"
+        return f"run once more: {typed.line('cleanroom', 'backup', self.main, self.backup, *(['--adopt'] if self.adopt else []))}"
 
     def write_record(self, result):
         """Keep the record of the run on the backup; it is not copied, and never over another."""
@@ -272,7 +273,7 @@ def _locked(run):
 def _still_unlocked(run):
     """Which of the two drives is not locked, or may not be, in words; "" if both are."""
     left = [code for code in (run.main, run.backup) if cleanroomsteps.may_be_unlocked(code)]
-    return f"; {' and '.join(left)} {'is' if len(left) == 1 else 'are'} NOT locked: do not unplug {'it' if len(left) == 1 else 'them'}: run sudo ./cleanroom close" if left else ""
+    return f"; {' and '.join(left)} {'is' if len(left) == 1 else 'are'} NOT locked: do not unplug {'it' if len(left) == 1 else 'them'}: run {typed.line('cleanroom', 'close')}" if left else ""
 
 
 def _not_done(run, why):
@@ -317,7 +318,7 @@ def _ended(run, names, after):
     if same:
         say("copied, and compared: the two are the same")
     else:
-        say(f"NOT the same after the copy: {', '.join(names)}: {run.again()} after the restart")
+        say(f"NOT the same after the copy: {', '.join(names)}: after the restart, {run.again()}")
     try:
         with cleanroomquiet.Quiet(backup, after=after) as quiet:
             run.write_record(result)

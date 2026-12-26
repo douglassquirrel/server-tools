@@ -17,7 +17,7 @@ from test_cleanroom_open import (  # noqa: F401
 )
 from test_cleanroom_stops import unlocked
 
-from servertools import cardapart, cleanroomsteps
+from servertools import cardapart, cleanroomsteps, typed
 from servertools.serverreadonly import Failed
 
 CONF = "data/work/card-queue/card.conf"
@@ -201,4 +201,4 @@ def test_a_pipe_put_in_the_place_of_the_lock_once_the_card_is_held_does_not_hold
         return real_open(path, *more, **others)
     monkeypatch.setattr("builtins.open", opening)
     lines, _ = close(capfd, "--stop-now")
-    assert waited == [] and lines[-1] == CLOSED and "the card is still reserved on c07, for 24 hours at most: card release frees it" in lines
+    assert waited == [] and lines[-1] == CLOSED and f"the card is still reserved on c07, for 24 hours at most: {typed.card('/data/work/card-queue', 'release')} frees it" in lines

@@ -165,7 +165,7 @@ def test_a_drive_that_is_not_known_to_be_the_backup_is_refused(pair, capfd):
 def test_the_backup_given_first_is_refused_and_the_right_order_said(pair, capfd):
     drives(pair, "c08", "c07")
     (pair.root / MARK).rename(pair.root / MAIN / ".cleanroom-pair")      # the mark is on c08, which is now given first
-    refused(pair, capfd, "c08 is the backup of c07, so it cannot be copied from: the main drive goes first: cleanroom backup c07 c08", code="c08 c07", locked=("c07", "c08"))
+    refused(pair, capfd, f"c08 is the backup of c07, so it cannot be copied from: the main drive goes first: {typed.line('cleanroom', 'backup', 'c07', 'c08')}", code="c08 c07", locked=("c07", "c08"))
 
 
 def test_the_backup_of_another_drive_is_refused(pair, capfd):
@@ -249,7 +249,7 @@ def test_a_failed_first_copy_leaves_the_drive_without_a_mark(pair, capfd):
 def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair, capfd):
     (pair.folder / "fails").write_text("rsync -aHAXc --delete\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
-    assert err == ("cleanroom: rsync: for the test; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run cleanroom backup c07 c08 again\n")
+    assert err == (f"cleanroom: rsync: for the test; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08')}\n")
     assert calls(pair)[-6:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]
     assert pair.read("run/miao/opened") == "c08\n"
 
@@ -257,7 +257,7 @@ def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair
 def test_a_difference_after_the_copy_is_said_and_the_run_is_not_called_well(pair, capfd):
     (pair.folder / "rsync-dry-2").write_text(">fc.t...... changed.txt\n", encoding="utf-8")
     lines, _err = backed_up(capfd, left=1)
-    assert "NOT the same after the copy: changed.txt: run cleanroom backup c07 c08 again after the restart" in lines
+    assert f"NOT the same after the copy: changed.txt: after the restart, run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08')}" in lines
     assert calls(pair)[-4:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07"]
 
 
@@ -295,7 +295,7 @@ def test_something_written_to_the_machines_own_disks_is_said_and_the_run_is_not_
 def test_a_drive_that_will_not_unmount_at_the_end_is_said_and_locking_is_tried_all_the_same(pair, capfd):
     (pair.folder / "fails").write_text(f"umount /{COPY}\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
-    assert err.endswith("cleanroom: umount: for the test; c08 is NOT locked: do not unplug it: run sudo ./cleanroom close; restart the machine\n")
+    assert err.endswith(f"cleanroom: umount: for the test; c08 is NOT locked: do not unplug it: run {typed.line('cleanroom', 'close')}; restart the machine\n")
     assert calls(pair)[-4:] == ["cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]
 
 
@@ -325,7 +325,7 @@ def test_the_dry_run_names_a_job_of_the_card_and_changes_nothing(pair, capfd):
     pair.write("data/work/card-queue/state.json", '{"next": 9, "jobs": [{"id": 7, "who": "film", "name": "x", "command": ["sleep"], "state": "running", "pid": 1, "limit": 60, "stoppable": false, "queued": 1.0, "started": 2.0, "uses": [], "keeps": []}], "reservation": null, "ended": []}')
     assert cleanroom("backup", "c07", "c08") == 3
     lines = [line[len("cleanroom: "):] for line in capfd.readouterr().out.splitlines()]
-    assert "NOT OK: the card's jobs: 1 runs or waits: card status says which (expected none)" in lines
+    assert f"NOT OK: the card's jobs: 1 runs or waits: {typed.card('/data/work/card-queue', 'status')} says which (expected none)" in lines
     assert lines[-1] == "nothing was changed" and calls(pair) == []
 
 

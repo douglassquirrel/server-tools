@@ -202,8 +202,8 @@ class _Closing:
         except cardapart.CardUnusable as failed:         # where nothing is heard any more: it is not waited for longer than its time
             self.say(str(failed))
             held = "may still be"
-        but = ", and lets the machine's planned stop come at once: card cancel-stop before it" if self.stop_stands else ""
-        self.say(f"the card {held} reserved on {self.code}, for 24 hours at most: card release frees it{but}")
+        first = f"{typed.card(self.card_path, 'cancel-stop')} first, or the machine's planned stop comes at once; then " if self.stop_stands else ""
+        self.say(f"the card {held} reserved on {self.code}, for 24 hours at most: {first}{typed.card(self.card_path, 'release')} frees it")
 
     def drop_waiting(self):
         """Take the jobs that wait off the queue."""
@@ -232,12 +232,14 @@ class _Closing:
         if not self.card and not self.card_unasked:
             return
         unwritten, planned = None, self._planned()
-        if planned:
-            number, who = planned
-            self.say(f"the machine's stop that is planned after job {number} ({who}) is being called off: Ctrl-C is heard once card has answered (three minutes at most)")
+        self.stop_not_known = not self.card
+        if not planned:                      # none can come that is planned from now on: our mark holds it back, and where the drive stays open it is asked for again
+            return
+        number, who = planned
+        self.say(f"the machine's stop that is planned after job {number} ({who}) is being called off: Ctrl-C is heard once card has answered (three minutes at most)")
         with holding_stops():                # once card is asked to call it off, a Ctrl-C waits for its answer, for which it has a limit of time: else nobody knows whether the plan is gone
             try:
-                self.called_off = self._ask(cardapart.call_stop_off) if self.card else None
+                self.called_off = self._ask(cardapart.call_stop_off)
             except cardapart.Unwritten as error:
                 self.stop_stands = True
                 self._not_written(error)
@@ -290,7 +292,7 @@ class _Closing:
         """See that nothing runs on the drive, in the way asked for; a StaysOpen if something does."""
         if way == "plain":                   # what refuses it is looked for before the mark: who sees the mark ends its own work, and that would be for nothing
             self._no_job()
-            self._nothing_open(self._others_than_services())
+            self._no_others_than_services()
         self._mark()
         if way == "plain":
             self._no_job()                   # one that began meanwhile
@@ -313,23 +315,29 @@ class _Closing:
             words = ", ".join(f"{label(job)} {'runs' if job['state'] == 'running' else 'waits'}" for job in jobs)
             raise StaysOpen(f"{words}: let {'it' if len(jobs) == 1 else 'them'} end, or close with --when-done or --stop-now")
 
-    def _nothing_open(self, held):
+    def _nothing_open(self, held, more=""):
         if held:
-            raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}")
+            raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}{more}")
 
-    def _others_than_services(self):
-        """The programs that have anything of the drive open and are no service of card's: those are stopped later. None where a service is loaded that has no group of its own, as nobody can tell it from others then: that is said."""
-        if not self.card or not cleanroomservices.none_of_cards(self.others()):
-            return []
+    def _no_others_than_services(self):
+        """A StaysOpen if a program has anything of the drive open that is no service of card's: those are stopped later. Where card is not asked none is stopped, so any program refuses it. A service that runs in no group of its own cannot be told from others: with SCOPE in card.conf that is not usual, and
+        whatever is found refuses it; without SCOPE no service has one, so the closing goes on, and what that may end is said."""
+        if not self.card:
+            self._nothing_open(self.others())
+            return
+        if not cleanroomservices.none_of_cards(self.others()):
+            return
         try:
-            loaded = self._ask(cardapart.loaded_services)
+            scoped, running = self._ask(cardapart.running_services)
         except cardapart.CardUnusable as failed:
             self._without_card(failed)
-            return []
-        mixed = sorted(set(loaded) - cleanroomservices.with_groups())
-        if mixed:
+            self._nothing_open(self.others())
+            return
+        mixed = sorted(set(running) - cleanroomservices.with_groups())
+        if mixed and not scoped:
             self.say(cleanroomservices.cannot_be_told(mixed))
-        return [] if mixed else cleanroomservices.none_of_cards(self.others())          # looked at again: card may have taken its time
+            return
+        self._nothing_open(cleanroomservices.none_of_cards(self.others()), cleanroomservices.if_a_services(mixed) if mixed else "")          # looked at again: card may have taken its time
 
     def _mark(self):
         """Mark that the drive is being closed, and by which process, for the words where one was cut off; that it could not be marked keeps no drive open."""
@@ -507,7 +515,7 @@ def _not_locked(why, code, mounted, of_the_stop=""):
     """The error for a drive that is not locked, with a way on for a fault that comes back each time, and what is known of a planned stop of the machine."""
     lost = ", and not all that was written is on it" if cleanroomsteps.was_unwritten(code) else ""
     last = f". {of_the_stop[0].upper()}{of_the_stop[1:]}" if of_the_stop else ""
-    return NotLocked(f"{why}; {code} is NOT locked yet, it is still {'open' if mounted else 'unlocked'}{lost}: run cleanroom close again, and do not unplug it; if it says the same again: "
+    return NotLocked(f"{why}; {code} is NOT locked yet, it is still {'open' if mounted else 'unlocked'}{lost}: close it again ({typed.line('cleanroom', 'close')}), and do not unplug it; if it says the same again: "
                      f"{cleanroomchecks.by_hand(code, mounted)}; or shut the machine down: once it is off, the drive is locked{last}")
 
 
@@ -517,7 +525,7 @@ def _lock_only(code):
     try:
         cleanroomsteps.lock(code)
     except Failed as failed:
-        raise _not_locked(failed, code, []) from None
+        raise _not_locked(failed, code, [], cleanroomstopwords.NOT_LOOKED) from None
 
 
 def _say_lost(code, say):
@@ -573,7 +581,7 @@ def close_drive(way, say):
             return _the_end(_close_all(way, say), say)
         except KeyboardInterrupt:        # between two drives, or before the first
             left = cleanroomchecks.all_open(Machine())
-            words = f"{cleanroomchecks.open_in_words(left)}: do not unplug anything, and run cleanroom close again. {cleanroomstopwords.NOT_LOOKED}" if left else "no private drive is open"
+            words = f"{cleanroomchecks.open_in_words(left)}: do not unplug anything, and close again: {typed.line('cleanroom', 'close')}. {cleanroomstopwords.NOT_LOOKED}" if left else "no private drive is open"
             raise StaysOpen(f"stopped by hand; {words}") from None
 
 
@@ -624,7 +632,7 @@ def _the_end(ended, say):
     if closed:
         say(_closed_words(closed, by_hand, UNASKED in ended.values()))
     if by_hand:
-        raise StaysOpen(by_hand)
+        raise StaysOpen(f"{by_hand}. {cleanroomstopwords.NOT_LOOKED}")
     return 0 if clean and all(how == WELL for how in ended.values()) else 1
 
 
@@ -654,7 +662,7 @@ def _none_was_open(say):
     """No drive is open. If the marks of one are there, its closing was cut off once it was locked, or it was locked by hand: the leak check is made now, and they go."""
     by_hand = cleanroomchecks.opened_by_hand(Machine())
     if by_hand:
-        raise StaysOpen(by_hand)
+        raise StaysOpen(f"{by_hand}. {cleanroomstopwords.NOT_LOOKED}")
     lost = cleanroomsteps.unwritten()
     for code in lost:
         _say_lost(code, say)

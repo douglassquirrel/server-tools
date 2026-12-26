@@ -4,6 +4,7 @@ import re
 import shlex
 from collections import namedtuple
 
+from servertools import typed as ours
 from servertools.cleanroomchecks import CODE, at, place_of
 from servertools.serverreadonly import Failed
 
@@ -52,7 +53,7 @@ def check_pair(main, backup, main_mark, backup_mark, adopt):
         if main_mark == CUT_OFF:
             raise Failed(f"{main} carries an empty backup mark: a first backup onto it was cut off, so it cannot be copied from")
         if main_mark.main == backup:
-            raise Failed(f"{main} is the backup of {backup}, so it cannot be copied from: the main drive goes first: cleanroom backup {backup} {main}")
+            raise Failed(f"{main} is the backup of {backup}, so it cannot be copied from: the main drive goes first: {ours.line('cleanroom', 'backup', backup, main)}")
         raise Failed(f"{main} is the backup of {main_mark.main}, so it cannot be copied from")
     if backup_mark in (None, CUT_OFF):
         if adopt:
@@ -110,11 +111,11 @@ def lines_to_bring_back(main, backup, names):
     at_backup, at_main = f"{BACK_AT}/{backup}", place_of(main)
     files = [(typed(f"{at_backup}/{name}"), typed(f"{at_main}/{name}")) for name in names]
     return [f"if {main}'s are the damaged ones, make no backup; bring the good ones back from {backup}, by hand, and then run this again:",
-            f"  sudo ./cleanroom open {main}",
+            f"  {ours.line('cleanroom', 'open', main)}",
             f"  sudo cryptsetup open --readonly /dev/disk/by-label/{backup} {backup}; sudo install -d -m 700 {BACK_AT}; sudo mkdir -p {at_backup}; sudo mount -o ro,nosuid,nodev /dev/mapper/{backup} {at_backup}",
             f"  then of the next lines those whose file is damaged on {main}; cmp says nothing where the two are the same:",
             *(f"  sudo cp -p {good} {bad}; sudo cmp {good} {bad}" for good, bad in files),
-            f"  sudo umount {at_backup}; sudo cryptsetup close {backup}; sudo ./cleanroom close",
+            f"  sudo umount {at_backup}; sudo cryptsetup close {backup}; {ours.line('cleanroom', 'close')}",
             f"  sudo reboot          (once it said that {main} is closed and locked)",
             f"  if it said NOT all as well: after the restart begin these lines again from the first, before any backup: a file on {main} may be half a one, and the backup would copy it over the good one"]
 
@@ -128,7 +129,7 @@ def why_stop(changes, total, newer, allow, right, main, backup):
     if changes.doubtful and not right:
         one = len(changes.doubtful) == 1
         words.append(f"{len(changes.doubtful)} {'file has' if one else 'files have'} the same size and time on both drives, but other content (named above): one of the two is damaged, and it is not known which: "
-                     f"look at {'it' if one else 'them'} on {main} (cleanroom open {main}); if {main}'s {'is' if one else 'are'} right, --the-main-drive-is-right copies {'it' if one else 'them'}; "
+                     f"look at {'it' if one else 'them'} on {main} ({ours.line('cleanroom', 'open', main)}); if {main}'s {'is' if one else 'are'} right, --the-main-drive-is-right copies {'it' if one else 'them'}; "
                      f"if {'it is the damaged one' if one else 'they are the damaged ones'}, the lines above bring the good {'one' if one else 'ones'} back from {backup}")
     return "; ".join(words)
 

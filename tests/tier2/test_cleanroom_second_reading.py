@@ -19,7 +19,7 @@ from test_cleanroom_close import close, private  # noqa: F401
 from test_cleanroom_open import PLACE, a_drive_with, opened, ready  # noqa: F401
 from test_cleanroom_stops import unlocked
 
-from servertools import cleanroombackup, cleanroomsteps
+from servertools import cleanroombackup, cleanroomsteps, typed
 
 C08 = "mnt/client/c08"
 LOST = "--the-main-drive-is-lost"
@@ -90,7 +90,7 @@ def test_status_says_during_the_session_that_the_drive_takes_no_more(private, ca
     capfd.readouterr()
     assert cleanroom("status") == 3
     assert capfd.readouterr().err == ("cleanroom: the machine stopped writing on c07 after a fault: what was written last is not on it, and nothing more will be: do no more work; "
-                                      "run sudo ./cleanroom close, and restart\n")
+                                      f"run {typed.line('cleanroom', 'close')}, and restart\n")
 
 
 def test_a_drive_that_cleanroom_never_made_writable_is_no_fault(private, capfd):  # noqa: F811
@@ -115,7 +115,7 @@ def test_a_close_after_one_that_could_not_lock_the_drive_says_it_again(private, 
     fault(private, PLACE)
     (private.folder / "fails-once").write_text("cryptsetup close c07\n", encoding="utf-8")
     lines, err = close(capfd, left=4)
-    assert NOT_ALL in lines and "c07 is NOT locked yet, it is still unlocked, and not all that was written is on it: run cleanroom close again" in err
+    assert NOT_ALL in lines and f"c07 is NOT locked yet, it is still unlocked, and not all that was written is on it: close it again ({typed.line('cleanroom', 'close')})" in err
     lines, _ = close(capfd, left=1)
     assert EARLIER in lines and lines[-1] == LOCKED
 
@@ -157,7 +157,7 @@ def test_a_file_that_differs_in_its_content_alone_stops_the_run_and_is_named(pai
     assert [line for line in lines if "same size and time, but" in line] == NAMED
     assert "  changed: changed.txt" in lines and "  changed: grown.txt" in lines and "  changed: voice.wav" not in lines
     assert err == ("cleanroom: stopped, before anything was copied: 2 files have the same size and time on both drives, but other content (named above): one of the two is damaged, and it is not known which: "
-                   f"look at them on c07 (cleanroom open c07); if c07's are right, {RIGHT} copies them; if they are the damaged ones, the lines above bring the good ones back from c08; c08 and c07 are locked, and all is as it was\n")
+                   f"look at them on c07 ({typed.line('cleanroom', 'open', 'c07')}); if c07's are right, {RIGHT} copies them; if they are the damaged ones, the lines above bring the good ones back from c08; c08 and c07 are locked, and all is as it was\n")
     assert REAL not in calls(pair) and pair.asked == []
 
 
@@ -218,9 +218,9 @@ def test_when_the_memory_cannot_be_let_go_the_two_are_not_called_the_same(pair, 
 # gardener's three small ones of 25 December 2026, 17:23Z
 
 BACK = ["if c07's are the damaged ones, make no backup; bring the good ones back from c08, by hand, and then run this again:",
-        "  sudo ./cleanroom open c07",
+        f"  {typed.line('cleanroom', 'open', 'c07')}",
         "  sudo cp -p /run/cleanroom-back/c08/voice.wav /mnt/client/c07/voice.wav; sudo cmp /run/cleanroom-back/c08/voice.wav /mnt/client/c07/voice.wav",
-        "  sudo umount /run/cleanroom-back/c08; sudo cryptsetup close c08; sudo ./cleanroom close"]          # word for word in test_cleanroom_for_the_box.py
+        f"  sudo umount /run/cleanroom-back/c08; sudo cryptsetup close c08; {typed.line('cleanroom', 'close')}"]          # word for word in test_cleanroom_for_the_box.py
 
 
 def test_how_a_good_file_comes_back_from_the_backup_is_said_where_the_run_stops(pair, capfd):  # noqa: F811

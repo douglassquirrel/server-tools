@@ -22,6 +22,6 @@ def called_off(number, who, why):
 
 
 def not_known(folder):
-    """folder: card's; None where the settings that name it cannot be read."""
-    look = typed.card(folder, "status") if folder else "card status"
-    return f"Whether a stop of the machine is planned is not known, and it may come at any moment, {OPEN_THEN}: {look} says it"
+    """folder: card's; None where the settings that name it cannot be read, so that nobody can be told where to look."""
+    way = f"{typed.card(folder, 'status')} says it" if folder else "sudo shutdown -c calls off one that was asked for already"
+    return f"Whether a stop of the machine is planned is not known, and it may come at any moment, {OPEN_THEN}: {way}"
