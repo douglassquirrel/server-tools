@@ -92,14 +92,14 @@ def test_when_both_are_in_use_both_are_named(cut_off, capfd):  # noqa: F811
     _, err = close(capfd, left=3)
     assert unlocked(cut_off) == ["c07", "c08"]
     assert err == (f"cleanroom: c07 stays open: in use by rsync (812): {COPIES}/main/letter.txt: {AGAIN}; c08 stays open: in use by rsync (812): {COPIES}/copy/letter.txt: {AGAIN}: "
-                   "do not unplug anything\n")
+                   "do not unplug anything. Whether a stop of the machine is planned was not looked at\n")
 
 
 def test_stopped_by_hand_at_the_first_the_second_is_not_begun_and_is_named(cut_off, capfd, monkeypatch):  # noqa: F811
     cut_off.program(812, "rsync", f"{COPIES}/main/letter.txt", "0100000")
     monkeypatch.setattr(cleanroomclose, "sleep", lambda _seconds: stop())
     _, err = close(capfd, "--when-done", left=3)
-    assert unlocked(cut_off) == ["c07", "c08"] and err == f"cleanroom: c07 stays open: stopped by hand; c08 is open at {COPIES}/copy: do not unplug anything\n"
+    assert unlocked(cut_off) == ["c07", "c08"] and err == f"cleanroom: c07 stays open: stopped by hand; c08 is open at {COPIES}/copy: do not unplug anything. Whether a stop of the machine is planned was not looked at\n"
 
 
 # A fault half way: no traceback, and the drives are locked

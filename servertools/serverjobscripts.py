@@ -166,7 +166,16 @@ done
 """ + WHOSE_FOLDERS + r"""
 is_roots() { case $(stat -L -c '%U %G %A' "$1") in """ + SAYS_ROOTS + r""") ;; *) false ;; esac; }
 could_move_it() { [ -e "$1" ] && ! is_roots "$1"; }
-if could_move_it "$above" || could_move_it "$work" || { [ -e "$top" ] && [ "$(stat -c %U "$top")" != root ]; }; then
+could_lead_it() {          # any folder on the way but the project's own two, which are looked at by themselves
+  while IFS= read -r place; do
+    case $place in "$top"|"$dir"|"$(readlink -f "$top")"|"$(readlink -f "$dir")") continue ;; esac
+    if could_move_it "$place"; then return 0; fi
+  done <<PLACES
+$places
+PLACES
+  return 1
+}
+if could_lead_it || { [ -e "$top" ] && [ "$(stat -c %U "$top")" != root ]; }; then
   # The account's own folder, or one that it could move away: it makes the folder of its runs itself, and is given nothing, as what lies there may have been put in that place by it.
   runuser -u "$user" -- mkdir -p "$dir" || { echo "$user cannot make $dir: give it $top, or start the run under another --who" >&2; exit 3; }
   [ "$(stat -c %U "$dir")" = "$user" ] || { echo "$dir is not $user's, in a folder that is: look at what lies in it, and move it aside first" >&2; exit 3; }

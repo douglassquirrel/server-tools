@@ -366,6 +366,15 @@ def drive_is_closing():
     return True
 
 
+def closing_was_cut_off():
+    """Whether the closing that left the mark is known to be at work no more: for the words alone. The stop is held back all the same, as a drive may be open, and it would end the session with no leak check."""
+    try:
+        _code, number, boot = Path(CLOSING).read_text(encoding="utf-8").split()
+        return not still_here({"pid": int(number), "boot": boot})
+    except (OSError, ValueError):            # none, or an older release's, which names no process
+        return False
+
+
 def _ask_for_the_stop(folder):
     """Run SHUTDOWN; (why it failed or None, its lines of output). One that did not end in its time may have worked, so it counts as asked: asked again each minute, each `shutdown -h +10` would put the one before it off."""
     why, lines = run_stop_command(folder, "SHUTDOWN")

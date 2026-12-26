@@ -106,6 +106,11 @@ def loaded_services(card):
     return [_clean(_the(str, name)) for name in _the(list, _ask_there(_queue(card), "loaded", within=SERVICES_WITHIN))]
 
 
+def without_groups(card):
+    """The names of the services that card would start in no group of their own, so that nobody could tell their programs from others."""
+    return [_clean(_the(str, name)) for name in _the(list, _ask(card, "without groups"))]
+
+
 def ask_stop(card, number):
     """Have card stop a job, or take it off its queue, without waiting for that; an Unwritten if it could not be noted."""
     _ask(card, "stop", str(number))

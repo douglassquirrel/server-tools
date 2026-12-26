@@ -99,7 +99,8 @@ def _all_have_names(places):
             continue
         says, path = f"{place} belongs to user {number}, whom this machine does not know, as an older copy from the Mac left it", shlex.quote(str(place))
         if any(one.is_symlink() and not (_is_ours(one) and _is_ours(one.parent)) for one in places):
-            raise Nameless(f'{says}; a link on the way is not root\'s, so look first where that lies, and whose it is: ls -ld "$(readlink -f {path})"')
+            real = f'"$(readlink -f {path})"'
+            raise Nameless(f"{says}; a link on the way is not root's, so look first where that lies, and whose it is: ls -ld {real}; then give it to whoever is to have it: sudo chown -R --from={number} NAME: {real}")
         holder = facts_of(os.path.realpath(place.parent)).st_uid
         raise Nameless(f"{says}: sudo chown -R --from={number} {(holder != os.getuid() and name_of(holder)) or 'root'}: {path}")
 

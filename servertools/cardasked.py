@@ -181,6 +181,12 @@ def _loaded(folder, _tell):
     return sorted({*found, *loaded})
 
 
+def _without_groups(folder, _tell):
+    """The name of each service that card would start in no group of its own: it has no sandbox, and card.conf no SCOPE."""
+    queue = _queue(folder)
+    return [] if queue.conf.get("SCOPE") else sorted(service["name"] for service in get_services_list(queue)[0] if "sandbox" not in service)
+
+
 def _services(folder, tell):
     """Stop each service that card has loaded, and note it in card's state."""
     queue = _queue(folder)
@@ -215,7 +221,7 @@ def _stop_service(queue, service, tell):
 
 
 ASKED = {"jobs": _jobs, "holds": _holds, "conf": _conf, "lock": _lock_is_free, "reserve": _reserve, "release": _release, "stop": _stop, "services": _services,
-         "planned": _planned_stop, "call off": _call_stop_off, "loaded": _loaded}
+         "planned": _planned_stop, "call off": _call_stop_off, "loaded": _loaded, "without groups": _without_groups}
 
 if __name__ == "__main__":
     main(sys.argv[1:])

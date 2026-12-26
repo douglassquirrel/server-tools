@@ -4,6 +4,7 @@ from servertools import typed
 # once the drive is locked: the plan went with it, and `card status` shows the machine's own queue
 NOT_KNOWN_CLOSED = "whether a stop of the machine was planned is not known: only one that was asked for already can still come: sudo shutdown -c calls it off"
 OPEN_THEN = "with the drive open"
+NOT_LOOKED = "Whether a stop of the machine is planned was not looked at"
 
 
 def stands(planned, folder, full):

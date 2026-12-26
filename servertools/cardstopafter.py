@@ -26,6 +26,7 @@ from servertools.cardstate import (
     Folder,
     active_reservation,
     being_asked,
+    closing_was_cut_off,
     drive_is_closing,
     end_of,
     end_plan,
@@ -158,7 +159,7 @@ def command_stop_after(folder, args, clock):
 
 def _what_stands(state, now, until):
     """A line about what the stop waits for besides the jobs, "" if there is nothing."""
-    words = waits_for(until, standing(state, now), active_reservation(state, now), state["reserve_queue"], drive_is_closing())
+    words = waits_for(until, standing(state, now), active_reservation(state, now), state["reserve_queue"], drive_is_closing(), closing_was_cut_off())
     return f"\ncard:{words}" if words else ""
 
 

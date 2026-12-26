@@ -15,7 +15,7 @@ NOT_KNOWN = "whose it is cannot be read"
 NO_FOLDER = "no folder"                # a link, or a file
 NOT_WHOLE = "{folder} is no whole path (it does not begin at /), so whether another account than root could change it is not known"
 WORDS = ("{folder} can be changed by another account than root ({says}), who could put another release in the place of the one installed. "
-         "On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+         "On that machine look at what lies in it, its releases too (sudo find {folder}/ ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 RELEASE_WORDS = ("{release} is a release that is not root's alone ({first}): an account put it there, or could change it still, and what root or another person runs from it would be theirs. "
                  "Take it out of the way: sudo mv {release} {base}/{id}.not-roots")
 # The same where current points to it: once it is moved away the project has no release at all, and with it no card or no server-job.

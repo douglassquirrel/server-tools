@@ -50,7 +50,7 @@ def as_root(monkeypatch):
 
 def words(folder, says):
     return (f"{folder} can be changed by another account than root ({says or 'whose it is cannot be read'}), who could put another release in the place of the one installed. "
-            f"On that machine look at what lies in it, its releases too (sudo find {folder} ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
+            f"On that machine look at what lies in it, its releases too (sudo find {folder}/ ! -user root), then: sudo chown root:root {folder}; sudo chmod go-w {folder}")
 
 
 # server-card install

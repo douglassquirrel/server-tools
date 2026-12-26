@@ -1,9 +1,11 @@
 """cleanroom close: a private drive closed in one of three ways, so that nothing runs on it, its logs are whole, and it is locked before anyone is told to unplug it. What is mounted from the
 drive is read from the machine, never from notes of ours, so a session that went badly can be closed too. PLAN.md, Settled 183."""
+import os
 from time import monotonic, sleep
 
 from servertools import (
     cardapart,
+    cardstate,
     cleanroomchecks,
     cleanroomquiet,
     cleanroomservices,
@@ -40,11 +42,11 @@ RUN_ON = "ard's services may still run with what they read: restart the machine 
 
 
 class StaysOpen(Exception):
-    """The drive is as open as it was: why, in words, and whether somebody stopped the closing by hand."""
+    """The drive is as open as it was: why, in words; whether somebody stopped the closing by hand; and whether it was not looked at if a stop of the machine is planned, which is said last, once for all drives."""
 
-    def __init__(self, words, by_hand=False):
+    def __init__(self, words, by_hand=False, not_looked=False):
         super().__init__(words)
-        self.by_hand = by_hand
+        self.by_hand, self.not_looked = by_hand, not_looked
 
 
 class NotLocked(Exception):
@@ -229,32 +231,39 @@ class _Closing:
         held back by our mark (cardstate.drive_is_closing), and by the reservation, which is kept then."""
         if not self.card and not self.card_unasked:
             return
-        with holding_stops():                # once card is asked, a Ctrl-C waits for its answer, for which it has a limit of time: else nobody knows whether the plan is gone
-            planned = None
+        unwritten, planned = None, self._planned()
+        if planned:
+            number, who = planned
+            self.say(f"the machine's stop that is planned after job {number} ({who}) is being called off: Ctrl-C is heard once card has answered (three minutes at most)")
+        with holding_stops():                # once card is asked to call it off, a Ctrl-C waits for its answer, for which it has a limit of time: else nobody knows whether the plan is gone
             try:
-                if self._card_answers():
-                    planned = self._ask(cardapart.call_stop_off)
+                self.called_off = self._ask(cardapart.call_stop_off) if self.card else None
             except cardapart.Unwritten as error:
                 self.stop_stands = True
                 self._not_written(error)
-                self._name_the_stop(error)
+                unwritten = error
             except cardapart.CardUnusable as failed:
                 self._without_card(failed)
             self.stop_not_known = not self.card
-            if planned:
-                self.called_off = planned
-                number, who, why = planned
+            if self.called_off:
+                number, who, why = self.called_off
                 how = (f"could not be called off, so the machine may go off in the midst of the closing: {why}" if why else
                        "is called off, as it would have come in the midst of the closing: stop the machine yourself once the drive is unplugged, if it is wanted still")
                 self.say(f"the machine's stop that was planned after job {number} ({who}) {how}")
+        if unwritten:
+            self._name_the_stop(unwritten)
+
+    def _planned(self):
+        """The stop that is planned, as card says; None if none is, or card is not asked any more."""
+        try:
+            return self._ask(cardapart.planned_stop) if self._card_answers() else None
+        except cardapart.CardUnusable as failed:
+            self._without_card(failed)
+            return None
 
     def _name_the_stop(self, error):
         """Say which stop stands, as card could not write that it is called off. A plan may be there or not, for all that a full drive tells: so it is asked for."""
-        try:
-            planned = self._ask(cardapart.planned_stop)
-        except cardapart.CardUnusable as failed:
-            self._without_card(failed)
-            return
+        planned = self._planned()
         if planned:
             number, who = planned
             self.say(f"the machine's stop that is planned after job {number} ({who}) could not be called off, as card's notes cannot be written ({error}): it is held back until the closing is over. "
@@ -323,9 +332,9 @@ class _Closing:
         return [] if mixed else cleanroomservices.none_of_cards(self.others())          # looked at again: card may have taken its time
 
     def _mark(self):
-        """Mark that the drive is being closed; that it could not be marked keeps no drive open."""
+        """Mark that the drive is being closed, and by which process, for the words where one was cut off; that it could not be marked keeps no drive open."""
         try:
-            cleanroomsteps.write(CLOSING, f"{self.code}\n")
+            cleanroomsteps.write(CLOSING, f"{self.code}\n{os.getpid()} {cardstate.boot_id()}\n")
         except Failed as failed:
             self.say(f"{failed}: programs that look for it may start something new, and a stop of the machine that is planned may come in the midst of the closing")
 
@@ -356,6 +365,16 @@ class _Closing:
         if left:
             self.say(f"not all could be put back: {'; '.join(left)}")
         return may_come or (cleanroomstopwords.called_off(*self.called_off) if self.called_off else "")
+
+    def without_overlay(self):
+        """Whether card's queue in force is the machine's own, as the drive's is not laid over it: that one is not asked."""
+        return bool(self.card_path) and cleanroomchecks.WORK not in self.mounted
+
+    def stop_asked_for(self):
+        """What is to be said of a stop of the machine where the closing went on and did not end well: only one that was asked for already can come then, as the mark is there still; "" if none can."""
+        if self.called_off and self.called_off[2]:
+            return cleanroomstopwords.called_off(*self.called_off)
+        return cleanroomstopwords.NOT_KNOWN_CLOSED if self.stop_not_known else ""
 
     def _stop_that_may_come(self):
         """What a person must know of a stop of the machine that may come, now that the drive stays open: one that could not be called off, and one that stands, or may be planned; "" if none may. It is asked for though one was called off: that may be long ago, and nothing keeps a new plan away."""
@@ -477,15 +496,19 @@ def _pulled_out(closing):
     closing.let_go()
     leak_check([code], closing.say)
     marks_away()
+    of_the_stop = closing.stop_asked_for()
+    if of_the_stop:
+        closing.say(of_the_stop)
     but = ", but it is still unlocked until the restart" if cleanroomsteps.may_be_unlocked(code) else ""
     closing.say(f"{code} is let go{but}. Restart the machine now, before anything else: sudo reboot; then open {code} again and look at its files")
 
 
-def _not_locked(why, code, mounted):
-    """The error for a drive that is not locked, with a way on for a fault that comes back each time."""
+def _not_locked(why, code, mounted, of_the_stop=""):
+    """The error for a drive that is not locked, with a way on for a fault that comes back each time, and what is known of a planned stop of the machine."""
     lost = ", and not all that was written is on it" if cleanroomsteps.was_unwritten(code) else ""
+    last = f". {of_the_stop[0].upper()}{of_the_stop[1:]}" if of_the_stop else ""
     return NotLocked(f"{why}; {code} is NOT locked yet, it is still {'open' if mounted else 'unlocked'}{lost}: run cleanroom close again, and do not unplug it; if it says the same again: "
-                     f"{cleanroomchecks.by_hand(code, mounted)}; or shut the machine down: once it is off, the drive is locked")
+                     f"{cleanroomchecks.by_hand(code, mounted)}; or shut the machine down: once it is off, the drive is locked{last}")
 
 
 def _lock_only(code):
@@ -538,7 +561,7 @@ def _close_whatever_comes(code, place, way, say):
     except Exception as error:  # noqa: BLE001
         words = cleanroomsteps.in_plain_words(error)
         if code in dict(cleanroomchecks.all_open(Machine())):
-            return None, StaysOpen(f"{code} stays open: {words}{OR_OFF}")
+            return None, StaysOpen(f"{code} stays open: {words}{OR_OFF}", not_looked=True)
         say(f"{code}: {words}")
         return UNSURE, None
 
@@ -550,7 +573,7 @@ def close_drive(way, say):
             return _the_end(_close_all(way, say), say)
         except KeyboardInterrupt:        # between two drives, or before the first
             left = cleanroomchecks.all_open(Machine())
-            words = f"{cleanroomchecks.open_in_words(left)}: do not unplug anything, and run cleanroom close again" if left else "no private drive is open"
+            words = f"{cleanroomchecks.open_in_words(left)}: do not unplug anything, and run cleanroom close again. {cleanroomstopwords.NOT_LOOKED}" if left else "no private drive is open"
             raise StaysOpen(f"stopped by hand; {words}") from None
 
 
@@ -585,6 +608,8 @@ def _not_all(failed, gone):
     words = "; ".join([*map(str, failed.values()), *([cleanroomchecks.open_in_words(rest)] if rest else [])])
     if len(failed) + len(rest) > 1:
         words += ": do not unplug anything"
+    if any(getattr(why, "not_looked", False) for why in failed.values()):
+        words += f". {cleanroomstopwords.NOT_LOOKED}"
     return (NotLocked if any(isinstance(why, NotLocked) for why in failed.values()) else StaysOpen)(words)
 
 
@@ -662,12 +687,12 @@ def _empty_and_shut(closing, way):
             words += f" (the card's service{'' if one else 's'} {', '.join(closing.services)} {'was' if one else 'were'} stopped; card starts {'it' if one else 'them'} when a job needs {'it' if one else 'them'})"
         words += "".join(f" ({name} {cleanroomsteps.MAY_BE_STOPPED})" for name in closing.stopping)
         words += f". {of_the_stop}" if of_the_stop else ""
-        raise StaysOpen(f"{closing.code} stays open: {words}", by_hand) from why
+        raise StaysOpen(f"{closing.code} stays open: {words}", by_hand, closing.without_overlay()) from why
     try:
         closing.shut()
     except Exception as error:
         if isinstance(error, _PulledOut) or closing.gone():
             raise _PulledOut from error
-        raise _not_locked(cleanroomsteps.in_plain_words(error), closing.code, _mounts_of(closing.code, closing.place)) from error
+        raise _not_locked(cleanroomsteps.in_plain_words(error), closing.code, _mounts_of(closing.code, closing.place), closing.stop_asked_for()) from error
     if closing.stop_not_known:
         closing.say(cleanroomstopwords.NOT_KNOWN_CLOSED)

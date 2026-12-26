@@ -127,16 +127,16 @@ def _as_its_account(path):
 
 def _shared_place(split_pairs):
     """Why something that is to be made lies where many may write, so that it is not known whose it is to be; None if nothing does."""
-    try:
-        for pair in split_pairs:
-            for path in pair:
-                if not os.path.lexists(ROOT / path.lstrip("/")):
-                    whoseplace.account_of(path, ROOT)
-    except whoseplace.Shared as shared:
-        found = str(shared) if isinstance(shared, whoseplace.Nameless) else f"{shared}: sudo chmod go-w {shlex.quote(shared.place)}"
-        return found.replace(os.path.realpath(ROOT).rstrip("/"), "")
-    except OSError:                      # a file on the way, say: whoever makes something there says it, in words
-        pass
+    for path in (path for pair in split_pairs for path in pair):
+        if os.path.lexists(ROOT / path.lstrip("/")):
+            continue
+        try:
+            whoseplace.account_of(path, ROOT)
+        except whoseplace.Shared as shared:
+            found = str(shared) if isinstance(shared, whoseplace.Nameless) else f"{shared}: sudo chmod go-w {shlex.quote(shared.place)}"
+            return found.replace(os.path.realpath(ROOT).rstrip("/"), "")
+        except OSError:                  # a file on the way, say: whoever makes something there says it, in words
+            continue
     return None
 
 

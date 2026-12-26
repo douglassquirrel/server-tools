@@ -105,7 +105,7 @@ def test_a_fault_of_our_own_at_one_drive_does_not_keep_the_other_open(cut_off, c
     real = cleanroomclose._close_one
     monkeypatch.setattr(cleanroomclose, "_close_one", lambda code, *more: odd() if code == "c07" else real(code, *more))
     _, err = close(capfd, left=3)
-    assert unlocked(cut_off) == ["c07"] and err == "cleanroom: c07 stays open: a fault in cleanroom itself (ValueError: odd); if it says the same again, shut the machine down: once it is off, the drive is locked\n"
+    assert unlocked(cut_off) == ["c07"] and err == "cleanroom: c07 stays open: a fault in cleanroom itself (ValueError: odd); if it says the same again, shut the machine down: once it is off, the drive is locked. Whether a stop of the machine is planned was not looked at\n"
 
 
 def test_a_drive_that_will_not_be_locked_comes_with_the_lines_to_do_it_by_hand(private, capfd):  # noqa: F811

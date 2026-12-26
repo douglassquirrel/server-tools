@@ -160,14 +160,14 @@ def test_when_done_waits_for_the_job_and_starts_no_other(private, capfd):
 
     def wait(_seconds):
         now = state(private)
-        seen.append(([one["id"] for one in now["jobs"]], (now["reservation"] or {}).get("who"), private.read("run/miao/closing")))
+        seen.append(([one["id"] for one in now["jobs"]], (now["reservation"] or {}).get("who"), private.read("run/miao/closing").split()[0]))
         if len(seen) == 3:
             ends(private, 7)
     from servertools import cleanroomclose
     cleanroomclose.sleep = wait
     lines, err = close(capfd, "--when-done")
     assert err == "" and lines == ["job 8 (film) was waiting, and is taken off the queue", "waiting for job 7 (film) to end; Ctrl-C leaves the drive open", *CLOSED]
-    assert seen == [([7], "ana", "c07\n")] * 3
+    assert seen == [([7], "ana", "c07")] * 3
     assert state(private)["reservation"] is None and calls(private) == CLOSING
 
 

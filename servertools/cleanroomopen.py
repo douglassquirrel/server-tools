@@ -8,6 +8,7 @@ from servertools import (
     cleanroomchecks,
     cleanroomlayer,
     cleanroomquiet,
+    cleanroomservices,
     cleanroomsteps,
     cleanroomtop,
 )
@@ -177,6 +178,15 @@ class _Opening:
         if [folder for folder in self.settings.folders if folder != self.settings.card]:
             self.say(f"the FOLDER lines of {cleanroomchecks.SETTINGS} are not used any more: they can be taken out")
 
+    def note_scope(self):
+        """Note it where a plain close could not tell the card's services from other programs. Asked once the overlay is there, as the drive may have a card.conf of its own. It only tells: where card cannot be asked, the closing says so."""
+        try:
+            names = cardapart.without_groups(self.settings.card) if self.settings.card else []
+        except Failed:
+            return
+        if names:
+            self.say(cleanroomservices.no_scope(names, self.settings.card))
+
     def _mark_opened(self):
         """At once, not at the end: if we are killed half way, another drive must still wait for a restart."""
         before = cleanroomchecks.opened_before()
@@ -264,6 +274,7 @@ def _open_and_start(opening, device, stack):
         quiet, say = stack.enter_context(cleanroomquiet.Quiet(opening.code, ". Ctrl-C is heard once this step has ended")), opening.say
         opening.say = lambda line: (say(line), quiet.heard())
         opening.open()
+        opening.note_scope()
         seen = cleanroomtop.look(opening.place)
         wrong = [*([seen] if seen else []), *opening.start_again()]
         ignore_stops()                   # it is open, and that must be said

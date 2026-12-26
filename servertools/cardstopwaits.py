@@ -5,12 +5,18 @@ from servertools import typed
 from servertools.cardbase import clock_time, day_time, format_name_list
 
 
-def waits_for(until, holds, reservation=None, queue=(), closing=False):
-    """The words, with a space before them, about these holds, the reservation in force, those that wait to reserve, and a private drive that is being closed (closing), for a plan whose time is over at `until`; "" if there is none."""
+def _closing(cut_off):
+    end_it = typed.line("cleanroom", "close")
+    return f"cleanroom's closing of a private drive, which was cut off ({end_it})," if cut_off else f"cleanroom's closing of a private drive (if none is at work: {end_it})"
+
+
+def waits_for(until, holds, reservation=None, queue=(), closing=False, cut_off=False):
+    """The words, with a space before them, about these holds, the reservation in force, those that wait to reserve, and a private drive that is being closed (closing), or whose closing is known to be at work no more (cut_off), for a plan whose time
+    is over at `until`; "" if there is none."""
     stands = [(f"hold {hold['id']}", f"{hold['who']}, until ", hold["who"], hold["until"]) for hold in holds]
     stands += [(f"{one['who']}'s reservation", "until ", one["who"], one.get("until")) for one in ([reservation] if reservation else [])]
     stands += [(f"{one['who']}'s reservation", "", one["who"], None) for one in queue]          # its time has not begun
-    stands += [(f"cleanroom's closing of a private drive (if none is at work: {typed.line('cleanroom', 'close')})", "", None, None)] if closing else []
+    stands += [(_closing(cut_off), "", None, None)] if closing else []
     if not stands:
         return ""
     named = [name if end is None else f"{name} ({before}{_moment(end, until)})" for name, before, _who, end in stands]

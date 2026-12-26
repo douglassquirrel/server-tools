@@ -12,6 +12,7 @@ from test_cleanroom_drive_in_trouble import PULLED
 from test_cleanroom_edges import at_work
 from test_cleanroom_holds_and_stops import (  # noqa: F401
     CALLED_OFF,
+    HEARD_LATER,
     may_stop,
     plan,
     shutdown,
@@ -30,10 +31,8 @@ from servertools import (
     typed,
 )
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOT_LOOKED = "Whether a stop of the machine is planned was not looked at"
 ASKED_FOR = "hether a stop of the machine was planned is not known: only one that was asked for already can still come: sudo shutdown -c calls it off"
-HEARD_LATER = "the machine's stop that is planned after job 7 (lab) is being called off: Ctrl-C is heard once card has answered (three minutes at most)"
 
 
 def silent(*_args):
@@ -51,7 +50,6 @@ def pulled_out_at_the_end(box, monkeypatch):  # noqa: F811
 
 # I1: not locked, or pulled out
 
-@WAITING
 def test_not_locked_after_card_gave_no_answer_says_that_a_stop_may_still_come(private, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cardapart, "call_stop_off", silent)
     cannot_be_unmounted(private)
@@ -59,7 +57,6 @@ def test_not_locked_after_card_gave_no_answer_says_that_a_stop_may_still_come(pr
     assert "c07 is NOT locked yet" in err and err.endswith(f". W{ASKED_FOR}\n")
 
 
-@WAITING
 def test_and_after_a_stop_that_could_not_be_called_off(private, capfd, shutdown):  # noqa: F811
     may_stop(private, cancel="")
     with_state(private, stop_after=plan(shutdown_at=time.time()))
@@ -77,7 +74,6 @@ def test_and_nothing_of_one_that_was_called_off(private, capfd, shutdown):  # no
     assert CALLED_OFF in lines and err.endswith("once it is off, the drive is locked\n")
 
 
-@WAITING
 def test_a_drive_that_was_pulled_out_after_card_gave_no_answer_says_so_too(private, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cardapart, "call_stop_off", silent)
     pulled_out_at_the_end(private, monkeypatch)
@@ -87,7 +83,6 @@ def test_a_drive_that_was_pulled_out_after_card_gave_no_answer_says_so_too(priva
 
 # I1: before anything was asked
 
-@WAITING
 def test_ctrl_c_before_card_is_asked_says_that_it_was_not_looked_at(private, capfd, monkeypatch):  # noqa: F811
     def by_hand(_code):
         raise KeyboardInterrupt
@@ -95,7 +90,6 @@ def test_ctrl_c_before_card_is_asked_says_that_it_was_not_looked_at(private, cap
     assert close(capfd, left=3)[1] == f"cleanroom: stopped by hand; c07 is open at {PLACE}: do not unplug anything, and run cleanroom close again. {NOT_LOOKED}\n"
 
 
-@WAITING
 def test_so_does_a_fault_before_that(private, capfd, monkeypatch):  # noqa: F811
     def broken(*_args):
         raise RuntimeError("for the test")
@@ -112,7 +106,6 @@ def no_overlay(private):  # noqa: F811
     return private
 
 
-@WAITING
 def test_and_a_drive_without_its_overlay(no_overlay, capfd):
     lines, err = close(capfd, left=3)
     assert err == f"cleanroom: c07 stays open: in use by less (812): {PLACE}/letter.txt: {AGAIN}. {NOT_LOOKED}\n" and NOT_LOOKED not in lines
@@ -120,14 +113,12 @@ def test_and_a_drive_without_its_overlay(no_overlay, capfd):
 
 # I3: Ctrl-C that waits is announced
 
-@WAITING
 def test_before_ctrl_c_is_held_back_it_is_said_for_how_long(private, capfd, shutdown):  # noqa: F811
     may_stop(private)
     with_state(private, stop_after=plan())
     assert close(capfd)[0] == [HEARD_LATER, CALLED_OFF, *CLOSED]
 
 
-@WAITING
 @pytest.mark.parametrize("slow", ["lock_is_free", "planned_stop"])
 def test_ctrl_c_during_the_looks_before_it_is_heard_at_once(private, capfd, monkeypatch, shutdown, slow):  # noqa: F811
     """The look at card's lock takes up to 90 seconds; the one at the plan, after a full drive was found, as many again."""
@@ -153,7 +144,6 @@ CUT_OFF = ("no private drive is open, but the closing of c07 was cut off before 
            "run sudo ./cleanroom close")
 
 
-@WAITING
 def test_status_names_the_mark_where_no_drive_is_open_too(box, capfd):  # noqa: F811
     """Killed between the locking and the leak check: the machine's own queue is in force again, and a stop that is planned there was held back for good."""
     box.write("run/miao/opened", "c07\n")
@@ -163,7 +153,6 @@ def test_status_names_the_mark_where_no_drive_is_open_too(box, capfd):  # noqa: 
         assert status(capfd)[0] == 0
 
 
-@WAITING
 def test_the_mark_says_which_process_closes(private, capfd, monkeypatch):  # noqa: F811
     seen, real = [], cardapart.call_stop_off
     monkeypatch.setattr(cardstate, "boot_id", lambda: "this-boot")
@@ -185,7 +174,6 @@ def ended_process():
     return child.pid
 
 
-@WAITING
 def test_card_tells_a_closing_that_was_cut_off_from_one_at_work(mark):
     assert not cardstate.closing_was_cut_off()
     for text, cut_off in ((f"c07\n{os.getpid()} this-boot\n", False), (f"c07\n{ended_process()} this-boot\n", True), (f"c07\n{os.getpid()} another\n", True), ("c07\n", False), ("c07\nx y\n", False)):
@@ -194,7 +182,6 @@ def test_card_tells_a_closing_that_was_cut_off_from_one_at_work(mark):
         assert cardstate.drive_is_closing()          # for the words alone: the stop is held back as before
 
 
-@WAITING
 def test_and_says_so_where_the_stop_waits_for_it():
     close_it = typed.line("cleanroom", "close")
     assert cardstopwaits.waits_for(9, [], closing=True, cut_off=True) == f" It waits for the end of cleanroom's closing of a private drive, which was cut off ({close_it}), too."
@@ -216,7 +203,6 @@ def services(box, conf, more=""):  # noqa: F811
     box.write("data/work/card-queue/card.conf", f"OWNER=ana\n{conf}SERVICES={folder}\n")
 
 
-@WAITING
 def test_an_opening_notes_that_card_conf_has_no_scope(ready, capfd):  # noqa: F811
     services(ready, "")
     lines, err = opened(capfd)

@@ -116,6 +116,7 @@ def test_a_card_that_falls_silent_after_it_named_its_jobs_is_refused(box, capfd,
 # While a drive is closed
 
 CALLED_OFF = "the machine's stop that was planned after job 7 (lab) is called off, as it would have come in the midst of the closing: stop the machine yourself once the drive is unplugged, if it is wanted still"
+HEARD_LATER = "the machine's stop that is planned after job 7 (lab) is being called off: Ctrl-C is heard once card has answered (three minutes at most)"
 
 
 def test_a_stop_that_was_planned_in_the_session_does_not_cut_the_closing_off(private, capfd, shutdown):  # noqa: F811
@@ -125,7 +126,7 @@ def test_a_stop_that_was_planned_in_the_session_does_not_cut_the_closing_off(pri
     from servertools import cleanroomclose
     cleanroomclose.sleep = lambda _seconds: ends(private, 7)
     lines, err = close(capfd, "--when-done")
-    assert (err, lines) == ("", ["waiting for job 7 (film) to end; Ctrl-C leaves the drive open", CALLED_OFF, *CLOSED])
+    assert (err, lines) == ("", ["waiting for job 7 (film) to end; Ctrl-C leaves the drive open", HEARD_LATER, CALLED_OFF, *CLOSED])
     assert "stop shutdown" not in shutdown() and state(private)["stop_after"] is None and state(private)["reservation"] is None
 
 
@@ -133,7 +134,7 @@ def test_a_plain_close_calls_off_a_stop_that_only_a_hold_kept_back(private, capf
     may_stop(private)
     with_state(private, holds=[HOLD], stop_after=plan())
     lines, _ = close(capfd)
-    assert lines == [CALLED_OFF, *CLOSED] and "stop shutdown" not in shutdown() and calls(private) == CLOSING
+    assert lines == [HEARD_LATER, CALLED_OFF, *CLOSED] and "stop shutdown" not in shutdown() and calls(private) == CLOSING
 
 
 def test_a_stop_that_was_asked_for_already_is_called_off_on_the_server(private, capfd, shutdown):  # noqa: F811
@@ -146,7 +147,7 @@ def test_a_stop_that_cannot_be_called_off_is_said_in_cards_words_and_the_drive_i
     may_stop(private, cancel="")
     with_state(private, stop_after=plan(shutdown_at=time.time()))
     lines, err = close(capfd)
-    [said] = [line for line in lines if line.startswith("the machine's stop")]
+    [said] = [line for line in lines if line.startswith("the machine's stop that was planned")]
     assert said.startswith("the machine's stop that was planned after job 7 (lab) could not be called off, so the machine may go off in the midst of the closing: the server's shutdown has already been asked for, and card.conf has no SHUTDOWN_CANCEL")
     assert err == "" and lines[-1] == CLOSED[-1]
 
@@ -154,7 +155,7 @@ def test_a_stop_that_cannot_be_called_off_is_said_in_cards_words_and_the_drive_i
 def test_a_stop_that_may_still_come_after_the_plan_is_gone_is_said(private, capfd, shutdown):  # noqa: F811
     may_stop(private, cancel="")
     with_state(private, holds=[HOLD], stop_after=plan(failed={"at": 1, "why": "SHUTDOWN exit 1"}))
-    [said] = [line for line in close(capfd)[0] if line.startswith("the machine's stop")]
+    [said] = [line for line in close(capfd)[0] if line.startswith("the machine's stop that was planned")]
     assert "could not be called off, so the machine may go off in the midst of the closing: the plan of the server stop after job 7 is cancelled, but the server may still stop" in said
 
 
@@ -189,8 +190,8 @@ def test_a_plain_close_is_marked_before_card_is_asked_too(private, capfd, monkey
     """card's planned stop does not come while the mark is there (test_card_stop_after.py)."""
     from servertools import cardapart
     seen, real = [], cardapart.call_stop_off
-    monkeypatch.setattr(cardapart, "call_stop_off", lambda folder: (seen.append(private.read("run/miao/closing")), real(folder))[1])
-    assert close(capfd)[0] == CLOSED and seen == ["c07\n"] and not (private.root / "run/miao/closing").exists()
+    monkeypatch.setattr(cardapart, "call_stop_off", lambda folder: (seen.append(private.read("run/miao/closing").split()[0]), real(folder))[1])
+    assert close(capfd)[0] == CLOSED and seen == ["c07"] and not (private.root / "run/miao/closing").exists()
 
 
 def test_the_mark_is_where_card_looks_for_it():
