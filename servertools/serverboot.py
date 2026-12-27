@@ -77,13 +77,17 @@ def _unquoted(word):
     return re.sub(r'\\(x[0-9a-f]{2}|[\\"nt])|%%', plain, word)
 
 
+def _env_of(unit_text):
+    """The variables that add was given, as KEY=VALUE: they stand in the unit's own lines only."""
+    return [_unquoted(line[len('Environment="'):-1]) for line in unit_text.splitlines()
+            if line.startswith('Environment="') and not line.startswith(f'Environment="{serverbootlog.VARIABLE}=')]
+
+
 def _given_too(unit_text, meta):
-    """What add was given beside the account, the folder, the sandbox and the program, as it is typed: --env and --stop-wait stand in the unit's own lines only. "" if nothing."""
-    words = []
+    """What add was given beside the account, the folder, the sandbox and the program, as it is typed: --stop-wait too stands in the unit's own lines only. "" if nothing."""
+    words = [word for item in _env_of(unit_text) for word in ("--env", item)]
     for line in unit_text.splitlines():
-        if line.startswith('Environment="') and not line.startswith(f'Environment="{serverbootlog.VARIABLE}='):
-            words += ["--env", _unquoted(line[len('Environment="'):-1])]
-        elif line.startswith("TimeoutStopSec=") and line != f"TimeoutStopSec={STOP_WAIT}":
+        if line.startswith("TimeoutStopSec=") and line != f"TimeoutStopSec={STOP_WAIT}":
             words += ["--stop-wait", f"{line.partition('=')[2]}s"]
     for key, flag in (("log_group", "--log-group"), ("only_if", "--only-if-exists"), ("not_if", "--not-if-exists")):
         if meta.get(key):
@@ -207,9 +211,9 @@ def list_all(who):
     return 0
 
 
-def _say_who_could_change(who, name, meta, log):
+def _say_who_could_change(who, name, meta, env, log):
     """Of a program that runs as root itself: whether another account could change what it runs. `add` refuses that; the unit may be older, or a folder have been given away since."""
-    program = SimpleNamespace(user=meta["user"], argv=meta["program"], folder=meta["folder"])
+    program = SimpleNamespace(user=meta["user"], argv=meta["program"], folder=meta["folder"], env=env)
     if not serverbootroots.runs_as_root(program):
         return
     if os.geteuid() != 0:          # what is the asker's own would count as root's
@@ -240,7 +244,8 @@ def status(who, name):
         _say("status", who, name, f"starts with the machine, as {meta['user']}, in {meta['folder']}: {shlex.join(meta['program'])}")
     else:
         _say("status", who, name, f"does NOT start with the machine (systemd says {fields.get('UnitFileState', '')}): remove it and add it again")
-    too = _given_too(_unit_path(who, name).read_text(encoding="utf-8"), meta)
+    unit_text = _unit_path(who, name).read_text(encoding="utf-8")
+    too = _given_too(unit_text, meta)
     if too:
         _say("status", who, name, f"to add it again as it is, give it too: {too}")
     sandbox = meta.get("sandbox")
@@ -253,7 +258,7 @@ def status(who, name):
         _say("status", who, name, f"its output goes to {_shown(out_path)}")
     if serverbootlog.is_opened_as_root(_unit_path(who, name)):
         _say("status", who, name, serverbootlog.AS_ROOT)
-    _say_who_could_change(who, name, meta, out_path)
+    _say_who_could_change(who, name, meta, _env_of(unit_text), out_path)
     if running and enabled:
         return 0
     if not running and _passed_over(fields):

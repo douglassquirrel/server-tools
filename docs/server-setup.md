@@ -130,7 +130,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
 | 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked; `--packages FOLDER`: another account than root could change it, or it is not there |
 | 189 | `--packages FOLDER`: a package wanted is not in the folder, or something it needs is not |
-| 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot` or `log on`: refused while the system disk is read-only |
+| 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot`, `log on` or `log off`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
 | 247 | `folder-links`: refused: nothing was changed |
@@ -1048,7 +1048,7 @@ and the account that logged in behind it, through sudo too.
   minutes, and only a new ssh call that comes through the wrapper stops it. If that call fails, `log on` says so (222)
   and the setting goes by itself, so nobody is shut out.
 - `log off` takes away exactly what `log on` set up, with no dialog: our four files, the setuid, the audit log's
-  ceiling (back to the values `log on` found) and the message of the day (back on). tlog and auditd stay installed.
+  ceiling (back to the values `log on` found) and the message of the day (back on). tlog and auditd stay installed. Refused under `read-only on` (244), where the next start would undo it.
 - `--dry-run`, with `on` or `off`, says what it would change, and changes nothing.
 - **`log on --packages FOLDER`** takes tlog and auditd from a folder of packages on the server (a drive plugged into it; `server-setup
   packages fetch` made the folder) and from nowhere else, so the step needs no network. FOLDER is the folder's path on the server and begins

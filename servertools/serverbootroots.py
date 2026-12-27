@@ -3,10 +3,13 @@ or root may have given a folder away since. A program of an account's own is ask
 import os
 import pwd
 import shlex
+from pathlib import Path
 
-from servertools import rootsown, serverbootbase
+from servertools import commandwords, rootsown, serverbootbase
 from servertools.serverbootbase import _refused
 from servertools.whoseplace import on_the_way
+
+SCRATCH = ("TMPDIR", "TMP", "TEMP")          # variables that name a place for scratch files, such as /tmp, in which all may write: nothing there is run
 
 
 def check(program, log, in_memory):
@@ -41,14 +44,21 @@ def why_not(program, log, in_memory):
 
 
 def _run(program):
-    """What the program runs, or may run: itself, each file among its arguments (a script, say), named by its whole path or from the folder that it runs in, and that folder."""
-    named = [os.path.normpath(os.path.join(program.folder, word)) for word in program.argv[1:]]
-    return [program.argv[0], *filter(_is_file, named), program.folder]
+    """What the program runs, or may run: itself, each file that its arguments name (a script, the line of an sh -c, a --config=FILE) by its whole path or from the folder that it runs in, each file or folder that a variable of its names so (PYTHONPATH), and that folder."""
+    files = [path for word in program.argv[1:] for path in _paths(program, word) if _is(Path.is_file, path)]
+    pairs = [item.partition("=") for item in program.env]
+    held = [path for key, _, value in pairs if key not in SCRATCH for path in _paths(program, value) if _is(Path.exists, path)]
+    return [program.argv[0], *files, *held, program.folder]
 
 
-def _is_file(path):
-    """Whether a file of the machine has this name. A word that no file can have as its name, as it is too long, has none."""
+def _paths(program, word):
+    """The paths that a word may name, itself first and then those within it."""
+    return [os.path.normpath(os.path.join(program.folder, one)) for one in (word, *commandwords.within(word, pieces=True)) if one]
+
+
+def _is(kind, path):
+    """Whether the machine has a path of this kind (Path.is_file, Path.exists). A word that no file can have as its name, as it is too long, names none."""
     try:
-        return (serverbootbase.ROOT / path.lstrip("/")).is_file()
+        return kind(serverbootbase.ROOT / path.lstrip("/"))
     except OSError:
         return False

@@ -93,7 +93,6 @@ def test_under_the_layer_log_status_says_what_is_there(site, answers, capfd):
 
 # log off
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 def test_under_the_layer_log_off_is_refused_too(site, answers, dialog, capfd, more):
     """It said "log off: done", and the next start undid it (gardener's reading of 7be9521, 27 December 2026, B3)."""

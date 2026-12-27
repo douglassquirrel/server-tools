@@ -6,11 +6,10 @@ import pytest
 from test_server_boot import PROGRAM, RUNNING, machine, page, said
 from test_server_boot_roots_program import refused, runs
 
-from servertools import serverboot
+from servertools import commandwords, serverboot
 
 __all__ = ["machine"]
 FILE = "/srv/lab/run.sh"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -21,30 +20,25 @@ def theirs(machine):
     return machine
 
 
-@waiting
 @pytest.mark.parametrize("line", [f"{FILE} --port 1", f"cd /; {FILE}", f"exec {FILE}>/dev/null 2>&1", f"A=1 {FILE}&", f"echo $({FILE})", f". {FILE}", f"sh -c '{FILE} --port 1'", f"/usr/bin/env -S '{FILE} x'", f"it's {FILE} not a line"])
 def test_a_file_in_the_line_of_a_shell_counts(theirs, capfd, line):
     assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=["/bin/sh", "-c", line])
 
 
-@waiting
 def test_one_that_is_named_from_the_folder_that_it_runs_in_counts_there_too(theirs, capfd):
     assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=["/bin/sh", "-c", "exec ./run.sh --port 1"], folder="/srv/lab")
 
 
-@waiting
-@pytest.mark.parametrize("word",[f"--config={FILE}", f"-Dfile={FILE}", f"--models=a,{FILE}"])
+@pytest.mark.parametrize("word", [f"--config={FILE}", f"-Dfile={FILE}", f"--models=a,{FILE}"])
 def test_a_file_after_an_equals_sign_counts(theirs, capfd, word):
     assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=[PROGRAM, word])
 
 
-@waiting
-@pytest.mark.parametrize("value",[FILE, f"/usr/lib:{FILE}"])
+@pytest.mark.parametrize("value", [FILE, f"/usr/lib:{FILE}"])
 def test_a_file_that_a_variable_names_counts(theirs, capfd, value):
     assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), env=["PORT=8190", f"BASH_ENV={value}"])
 
 
-@waiting
 def test_a_folder_that_a_variable_names_counts_too(theirs, capfd):
     """PYTHONPATH: what lies in it is run."""
     (theirs.root / "srv/lab").chmod(0o777)
@@ -58,7 +52,13 @@ def test_what_is_roots_alone_is_no_hindrance_in_any_of_them(machine):
     assert serverboot.add(given, False) == 0
 
 
-@waiting
+def test_a_place_for_scratch_files_is_no_hindrance(machine):
+    """/tmp may be written in by all, and is every program's default."""
+    (machine.root / "tmp").mkdir()
+    (machine.root / "tmp").chmod(0o1777)
+    assert serverboot.add(page(user="root", env=["TMPDIR=/tmp"]), False) == 0
+
+
 def test_status_looks_at_the_variables_of_a_unit_that_is_there(machine, capfd):
     machine.write("srv/lab/it's 100%.py", "")
     assert serverboot.add(page(user="root", folder="/opt", env=["PYTHONSTARTUP=/srv/lab/it's 100%.py"]), False) == 0
@@ -76,9 +76,6 @@ def test_an_accounts_own_program_is_asked_none_of_this(theirs):
     assert serverboot.add(page(argv=["/bin/sh", "-c", FILE], env=[f"BASH_ENV={FILE}"]), False) == 0
 
 
-@waiting
-@pytest.mark.parametrize("command, some",[("a 'b c' d", ["a", "b c", "b", "c", "d"]), ("x --y=/z", ["--y=/z", "/z"]), ("a;b&&c|d", ["a", "b", "c", "d"]), ("it's /x y", ["/x"]), ("P=/a:/b", ["/a", "/b", "/a:/b"])])
+@pytest.mark.parametrize("command, some", [("a 'b c' d", ["a", "b c", "b", "c", "d"]), ("x --y=/z", ["--y=/z", "/z"]), ("a;b&&c|d", ["a", "b", "c", "d"]), ("it's /x y", ["/x"]), ("P=/a:/b", ["/a", "/b", "/a:/b"])])
 def test_the_words_of_a_command(command, some):
-    """One home for it: the card's load is taken apart so too (serverburncard)."""
-    from servertools import commandwords
-    assert set(some) <= set(commandwords.within(command))
+    assert set(some) <= set(commandwords.within(command, pieces=True))

@@ -16,6 +16,8 @@ PROVE = "systemctl stop server-tools-log-revert.timer && echo @@kept@@"
 LAYERED_MSG = ("log on: the system disk is read-only under a layer in memory: what log on writes now would be gone at the next start, "
                "and the command log with it: at the machine, run server-setup read-only off --here and restart it first; "
                "nothing was changed")
+LAYERED_OFF = ("log off: the system disk is read-only under a layer in memory: what log off takes away now would be back at the next start: "
+               "at the machine, run server-setup read-only off --here and restart it first; nothing was changed")
 
 
 def _write_lines(path, text, mode):
@@ -349,6 +351,10 @@ def log_off(settings, server, name, dry_run=False):
         _print_out(name, "log off: already off (none of our files; Ubuntu's message of the day not marked): "
                          "nothing changed")
         return 0
+
+    if facts.get("layered"):
+        _print_err(name, LAYERED_OFF)
+        return 244
 
     if dry_run:
         _say_would_off(name, ours, marked)
