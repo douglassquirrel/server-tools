@@ -167,7 +167,6 @@ def test_what_vmiao_server_shows_of_card_says_that_a_drive_is_open(aws_site, clo
     assert said.endswith(f"card: could not be asked (a private drive ({marks}/open is there, or cannot be looked at): {NOW})\n") and "secret" not in said
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("words, code", [(["log", "status"], 220), (["block", "report"], 225), (["names", "report"], 228)])
 def test_nor_do_server_setups_reports_of_what_went_on(private, capfd, words, code):
     """What programs of the session asked for by name, or tried to reach; each says it as a read that failed."""

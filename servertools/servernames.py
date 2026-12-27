@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-from servertools import servers
+from servertools import drivemarks, servers
 
 TIME_LIMIT = 120
 MINUTES = 90
@@ -150,7 +150,7 @@ def summary(facts):
 
 def _read_watch_state(settings, server, name):
     cmd = "sh -s"
-    rc, stdout, stderr = _ssh(settings, server, cmd, READ)
+    rc, stdout, stderr = _ssh(settings, drivemarks.asking(server), cmd, READ)
 
     if rc is None:
         msg = f"server-setup: {name} did not answer within {TIME_LIMIT:g} seconds: nothing was read."
