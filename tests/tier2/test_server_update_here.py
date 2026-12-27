@@ -34,6 +34,9 @@ from servertools import (
     serverupdate,
 )
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
 REFUSED, NOT_LISTED = 185, 188
 AS_LISTED = "430 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 LOOKED = f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@would@@ 0\n@@upgrades@@ 3\n"
@@ -147,6 +150,7 @@ def words_of(here):
 
 # The whole update, at the keyboard.
 
+@WAITING
 def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_puts_the_hold_back(here, capfd):
     whole(here)
     assert update() == 0
@@ -156,9 +160,9 @@ def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_put
         "update: the kernel booted next, 7.0.0-1024-aws, has the NVIDIA module 595.112.07, as the driver",
         "hold complete (3 of 3 held, and our file)", DONE), "")
     assert [call[:2] for call in here.sh_calls()] == [["-s", "--"]] * 6 and here.sudo_calls() == []
-    assert words_of(here) == [[FOLDER], [FOLDER], [FOLDER], [FOLDER], [], []]
+    assert words_of(here) == [[FOLDER], [FOLDER], [FOLDER], [], [], []]
     sent = [here.answers.sent(number) for number in range(1, 7)]
-    assert sent == [read_script(), look_script(), upgrade_script(), read_script(), HOLD_ON_SCRIPT, serverhold.READ + "\n"]
+    assert sent == [read_script(), look_script(), upgrade_script(), serverupdate.READ + "\n", HOLD_ON_SCRIPT, serverhold.READ + "\n"]
     assert here.keyboard.asked == [QUESTION]
 
 
@@ -305,15 +309,6 @@ def test_a_hold_that_is_not_complete_afterwards_is_207(here, capfd):
     out, err = capfd.readouterr()
     assert "hold not complete (1 of 3 held" in out and DONE not in out
     assert err == "server-setup: here: update: upgraded, but the hold is not complete, as said above: run this update again\n"
-
-
-def test_a_machine_that_cannot_be_read_after_the_upgrade_is_207(here, capfd):
-    whole(here)
-    here.answers.call(4, "", err="sh: 1: apt-get: Input/output error\n", code=2)
-    assert update() == 207
-    assert capfd.readouterr().err == ("server-setup: here: update: the upgrade was made, but this machine could not be read again (exit 2): the "
-                                      "hold may be off: run this update again\n")
-    assert len(here.sh_calls()) == 4
 
 
 # The read's script and the upgrade's script, run here against the stand-in apt-get.
@@ -540,3 +535,80 @@ def test_a_folder_that_the_read_itself_refuses_has_the_code_of_such_a_folder(her
     here.answers.call(1, "", err="/mnt/t7/debs can be changed by another account than root\n", code=4)
     assert update() == NOT_LISTED
     assert refused(here, capfd, f"update: /mnt/t7/debs can be changed by another account than root: {NOTHING}")
+
+
+# The drive may be gone once apt has read all it needs (gardener's reading of 7be9521, D M2): nothing after the upgrade asks for the folder.
+
+NOT_KNOWN = ("update: the upgrade was made, but this machine could not be read again ({}): whether the kernel booted next has the driver's module is "
+             "not known: do not restart this machine; the hold {}")
+
+
+@WAITING
+def test_a_machine_that_cannot_be_read_again_gets_its_hold_back_and_is_not_to_be_restarted(here, capfd):
+    whole(here)
+    here.answers.call(4, "", err="sh: 1: apt-get: Input/output error\n", code=2)
+    here.answers.call(5, hold_part("7.0.0-1024-aws", held=(), file=None))
+    here.answers.call(6)
+    here.answers.call(7, HELD_AGAIN)
+    assert update() == 207
+    out, err = capfd.readouterr()
+    assert err == f"server-setup: here: {NOT_KNOWN.format('exit 2', 'was put back; then run this update again')}\n"
+    assert out.endswith(said("hold complete (3 of 3 held, and our file)"))
+    assert [here.answers.sent(number) for number in (5, 6, 7)] == [serverhold.READ + "\n", HOLD_ON_SCRIPT, serverhold.READ + "\n"]
+
+
+@WAITING
+def test_one_that_cannot_be_read_at_all_is_told_that_its_hold_is_off(here, capfd):
+    whole(here)
+    here.answers.call(4, "", code=2)
+    here.answers.call(5, "", code=2)
+    assert update() == 207
+    assert capfd.readouterr().err == f"server-setup: here: {NOT_KNOWN.format('exit 2', 'is NOT complete: run this update again')}\n"
+    assert len(here.sh_calls()) == 5
+
+
+def nothing_new(**parts):
+    return read_answer(**dict({"sim": (), "kernel_now": "7.0.0-1021-aws"}, **parts))
+
+
+@WAITING
+def test_with_nothing_to_update_a_hold_that_is_off_is_put_back(here, capfd):
+    """So "run this update again" is right where only packages other than the kernel had changed."""
+    here.answers.call(1, nothing_new(held=("linux-aws",), file=None))
+    here.answers.call(2)
+    here.answers.call(3, hold_part("7.0.0-1021-aws"))
+    assert update() == 0
+    assert capfd.readouterr() == (said("update: nothing to update, and the server runs its newest kernel; the hold was not complete, and is put back",
+                                       "hold complete (3 of 3 held, and our file)"), "")
+    assert here.answers.sent(2) == serverhold.change_script("on", HELD[1:], FILE.splitlines(), serverhold.HOLD_FILE)
+    assert here.keyboard.asked == []
+
+
+@WAITING
+def test_with_nothing_to_update_a_hold_that_cannot_be_put_back_is_207(here, capfd):
+    here.answers.call(1, nothing_new(held=(), file=None))
+    here.answers.call(2, "", err="cannot write\n", code=1)
+    here.answers.call(3, hold_part("7.0.0-1021-aws", held=(), file=None))
+    assert update() == 207
+    assert capfd.readouterr().err == "server-setup: here: update: the hold is not complete, as said above: run this update again\n"
+
+
+@WAITING
+def test_a_dry_run_with_nothing_to_update_says_that_the_hold_is_off_and_leaves_it(here, capfd):
+    here.answers.call(1, nothing_new(held=(), file=None))
+    assert update("--dry-run") == 0
+    assert capfd.readouterr() == (said("update: nothing to update, and the server runs its newest kernel; the hold is not complete, and would be put back",
+                                       "--dry-run: nothing was changed"), "")
+    assert len(here.sh_calls()) == 1
+
+
+@WAITING
+@pytest.mark.parametrize("more", [(), ("--dry-run",)])
+@pytest.mark.parametrize("module, named", [("595.110.01", "595.110.01"), ("", "none")])
+def test_with_nothing_to_update_a_module_that_is_not_the_drivers_is_216(here, capfd, module, named, more):
+    """The update before it could not look: this one is the person's only way to hear it."""
+    here.answers.call(1, nothing_new(next_module=module))
+    assert update(*more) == 216
+    assert capfd.readouterr() == ("", (f"server-setup: here: update: nothing to update, but the kernel booted next, 7.0.0-1021-aws, has the NVIDIA module "
+                                      f"{named}, not 595.112.07 as the driver: do not restart this machine; the hold is on\n"))
+    assert len(here.sh_calls()) == 1
