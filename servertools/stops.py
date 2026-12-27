@@ -32,6 +32,20 @@ def holding_stops():
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
+@contextlib.contextmanager
+def putting_off_stops():
+    """A signal that comes while the block starts a program is heard after it: before that nobody knows the program's number, and it would run on. Not by blocking the signal, which the program would inherit and then not hear when we ask it to end."""
+    came = []
+    before = {number: signal.signal(number, lambda number, _frame: came.append(number)) for number in STOPS}
+    try:
+        yield
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
+        if came:
+            signal.raise_signal(came[0])
+
+
 def hear_stops():
     """The next signal ends the run, once; also after ignore_stops, or after a first one. What each signal did before."""
     return {number: signal.signal(number, _stop) for number in STOPS}

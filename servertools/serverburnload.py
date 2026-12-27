@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from servertools import cardapart, cardowner
+from servertools import cardapart, cardowner, stops
 from servertools.cardbase import format_duration
 from servertools.serverplace import last_line
 from servertools.serverprograms import answer
@@ -64,8 +64,9 @@ class Load:
         self.child, self.gone = None, False
         try:
             self.output = tempfile.TemporaryFile()  # noqa: SIM115 (closed by stop)
-            self.child = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=self.output, stderr=subprocess.STDOUT, env=self.environment,
-                                          start_new_session=True, cwd=self.folder)
+            with stops.putting_off_stops():
+                self.child = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=self.output, stderr=subprocess.STDOUT, env=self.environment,
+                                              start_new_session=True, cwd=self.folder)
         except OSError as error:
             self.end(f"{Path(self.argv[0]).name} cannot be started: {error.strerror}")
 

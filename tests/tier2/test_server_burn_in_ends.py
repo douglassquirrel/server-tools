@@ -247,7 +247,6 @@ def stopped_in_a_start(monkeypatch):
             child.wait()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("at", [1, 2])
 def test_a_stop_while_a_pass_is_started_ends_that_pass_too(box, scratch, stopped_in_a_start, capfd, at):  # noqa: F811
     """Else that fio would write the scratch file anew after it was removed."""
@@ -261,7 +260,6 @@ def test_a_stop_while_a_pass_is_started_ends_that_pass_too(box, scratch, stopped
     assert len(started) == 1 and started[0].poll() is not None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_while_the_cards_load_is_started_ends_it(busy, stopped_in_a_start, capfd):  # noqa: F811
     """Else the card would be under load for all of its time with nobody watching its heat."""
     started = stopped_in_a_start("card-load")
