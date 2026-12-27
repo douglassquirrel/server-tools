@@ -148,3 +148,25 @@ def test_a_program_whose_open_files_cannot_be_listed_is_still_looked_at(ready, c
         refused_for(capfd, REFUSED)
     finally:
         shut.chmod(0o755)
+
+
+# What stands there at rest, seen on a real server on 27 December 2026: the home of the account that card runs as lies in the work disk
+
+BUS = "user.slice/user-999.slice/user@999.service/session.slice/dbus.service"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("verb", ["open", "backup"])
+def test_the_message_bus_of_an_account_whose_home_is_there_stops_nothing(request, capfd, verb):
+    """systemd starts it in the account's home and it stays for as long as the account lingers; it copies nothing."""
+    machine = request.getfixturevalue("ready" if verb == "open" else "pair")
+    stands(machine, 700, "dbus-daemon", "/data/work/miao-home", BUS)
+    capfd.readouterr()
+    assert cleanroom(verb, "c07", *(["c08"] if verb == "backup" else [])) == 0
+    assert "standing in" not in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("group", [f"{BUS}/more", "user.slice/user-999.slice/user@999.service/app.slice/dbus.service", "user.slice/user-999.slice/user@999.service/app.slice/server-job-film-light.service"])
+def test_but_no_other_program_of_that_account(box, capfd, group):  # noqa: F811
+    stands(box, 700, "sh", TAKES, group)
+    refused_for(capfd, REFUSED)
