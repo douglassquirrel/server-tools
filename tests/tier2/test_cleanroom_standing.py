@@ -9,12 +9,15 @@ from test_cleanroom_close import close, private  # noqa: F401
 from test_cleanroom_every_ending import services
 from test_cleanroom_open import PLACE, active, calls, not_opened, opened, ready  # noqa: F401
 
-from servertools import cleanroomchecks
+from servertools import cleanroomchecks, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 TAKES = "/data/work/film-director-tools/takes"
 COPY = f"sh (700): {TAKES}"
-STANDS = f"still writing on /data/work, or standing in it: {COPY}"
-REFUSED = f"programs standing in /data/work: {COPY}: somebody's shell leaves it with cd /, and a copy to the Mac ends by itself (expected none but those that are stopped for the drive)"
+STANDS = f"still writing on /data/work, or standing in it: {COPY} (cd / leaves it)"
+REFUSED = f"programs standing in /data/work: {COPY}: somebody's shell leaves it with cd /, a copy to the Mac ends by itself, and anything else has to be ended (expected none but those that are stopped for the drive)"
 RELEASE = "/data/work/server-tools/releases/abc"
 
 
@@ -43,6 +46,7 @@ def comes_later(monkeypatch):
     return arm
 
 
+@WAITING
 def test_a_copy_that_begins_after_the_first_two_looks_stops_the_opening(ready, comes_later, capfd):  # noqa: F811
     comes_later(ready)
     assert cleanroom("open", "c07") == 3
@@ -50,6 +54,7 @@ def test_a_copy_that_begins_after_the_first_two_looks_stops_the_opening(ready, c
     assert not list(ready.root.glob("dev/mapper/*"))
 
 
+@WAITING
 def test_and_the_backup_and_all_is_put_back(pair, comes_later, capfd):  # noqa: F811
     comes_later(pair)
     capfd.readouterr()
@@ -81,22 +86,25 @@ def test_the_mark_is_there_before_it_is_looked_who_stands_there(request, monkeyp
 
 # The first look
 
+@WAITING
 def test_somebody_who_stands_there_is_refused_before_the_passphrase(box, capfd):  # noqa: F811
     stands(box, 700, "sh", TAKES)
     refused_for(capfd, REFUSED)
 
 
+@WAITING
 def test_and_by_a_backup_before_both_drives_are_read_whole(pair, capfd):  # noqa: F811
     stands(pair, 700, "sh", TAKES)
     assert cleanroom("backup", "c07", "c08") == 3
     assert f"cleanroom: NOT OK: {REFUSED}\n" in capfd.readouterr().out and calls(pair) == []
 
 
+@WAITING
 @pytest.mark.parametrize("group", ["user.slice/user-1000.slice/user@1000.service/card-service-voice.scope", "system.slice/card-svc-voice.service"])
 def test_a_service_of_cards_is_stopped_later_and_only_noted(box, capfd, group):  # noqa: F811
     stands(box, 700, "python3", TAKES, group)
     code, lines = look(capfd)
-    assert code == 0 and f"to note: programs standing in /data/work: python3 (700): {TAKES}: nothing is opened while one stands there once the machine's own programs are stopped" in lines
+    assert code == 0 and f"to note: programs standing in /data/work: python3 (700): {TAKES}: nothing is opened while one stands there once the machine's own programs are stopped (somebody's shell leaves it with cd /)" in lines
 
 
 def test_where_a_service_runs_in_no_group_of_its_own_nobody_is_refused_yet(ready, capfd):  # noqa: F811
@@ -128,6 +136,7 @@ def test_and_backs_up(pair):  # noqa: F811
     assert cleanroom("backup", "c07", "c08") == 0
 
 
+@WAITING
 def test_another_shell_of_the_same_login_is_not_in_our_line(ready, capfd):  # noqa: F811
     typed_in_the_release(ready)
     stands(ready, 700, "sh", TAKES, parent=400)
@@ -143,6 +152,7 @@ def test_who_began_us_and_writes_there_is_named_all_the_same(ready, capfd):  # n
     assert code == 3 and "NOT OK: programs writing on /data/work: bash (501): /data/work/said.log (expected none)" in lines
 
 
+@WAITING
 def test_a_program_whose_open_files_cannot_be_listed_is_still_looked_at(ready, capfd):  # noqa: F811
     stands(ready, 700, "sh", TAKES)
     shut = ready.root / "proc/700/fd"
@@ -168,39 +178,156 @@ def test_the_message_bus_of_an_account_whose_home_is_there_stops_nothing(request
     assert "standing in" not in capfd.readouterr().out
 
 
+@WAITING
 @pytest.mark.parametrize("group", [f"{BUS}/more", "user.slice/user-999.slice/user@999.service/app.slice/dbus.service", "user.slice/user-999.slice/user@999.service/app.slice/server-job-film-light.service"])
 def test_but_no_other_program_of_that_account(box, capfd, group):  # noqa: F811
     stands(box, 700, "sh", TAKES, group)
     refused_for(capfd, REFUSED)
 
 
-# The closing: who stood in the work disk from before the opening stands in the machine's own disk below the drive's layer, under the same path
+# The closing: who stood in the work disk from before the opening stands in the machine's own disk below the drive's layer, under the same path. The kernel's numbers of the filesystems as seen on a real overlay (26.04, kernel 7.0): the layer has its own,
+# and the lower disk, bound elsewhere, keeps the disk's; a program's own file and what it has mapped have the number of where they were opened
+
+LAYER, DISK = 62, 64769
+USES = "cleanroom: c07 stays open: in use by"
+SHELLS = "(cd / leaves it)"
+
 
 @pytest.fixture
 def devices(monkeypatch):
-    """The filesystem that a folder is on: this one for where a program stands, and another for the drive's layer."""
-    def are(stands_on, layer=52):
-        monkeypatch.setattr(cleanroomchecks, "_device", lambda path: stands_on if "/proc/" in str(path) else layer, raising=False)
-    return are
+    """The filesystem that each thing is on: the layer for the work disk, the disk for what is below it, and for a program's links what is said here (the disk, if nothing is)."""
+    said = {}
+
+    def device(path):
+        path = str(path)
+        if "/proc/" in path:
+            return said.get(path.partition("/proc/")[2], DISK)
+        return {"cleanroom-lower": DISK, "work": LAYER}.get(os.path.basename(path), 7)
+    monkeypatch.setattr(cleanroomchecks, "_device", device, raising=False)
+    return said
 
 
 @pytest.mark.parametrize("name, group", [("dbus-daemon", BUS), ("bash", "user.slice/session-4.scope")])
 def test_who_stands_below_the_layer_keeps_no_drive_open(private, devices, capfd, name, group):  # noqa: F811
     """The shell that ./cleanroom open was typed in, and the message bus: seen on a real machine."""
-    devices(66305)
     stands(private, 700, name, RELEASE, group)
     assert close(capfd)[1] == "" and not list(private.root.glob("dev/mapper/*"))
 
 
-@pytest.mark.parametrize("stands_on", [52, None])
-def test_who_stands_in_the_layer_or_cannot_be_told_still_does(private, devices, capfd, stands_on):  # noqa: F811
-    devices(stands_on)
+@WAITING
+@pytest.mark.parametrize("stands_on", [LAYER, None, 66])
+def test_who_stands_in_the_layer_or_in_a_mount_within_it_or_cannot_be_told_still_does(private, devices, capfd, stands_on):  # noqa: F811
+    """66: a memory disk mounted in the layer. Only who stands on the machine's own disk is passed over."""
+    devices["700/cwd"] = stands_on
     stands(private, 700, "bash", TAKES)
-    assert close(capfd, left=3)[1].startswith(f"cleanroom: c07 stays open: in use by bash (700): {TAKES}: ")
+    assert close(capfd, left=3)[1].startswith(f"{USES} bash (700): {TAKES} {SHELLS}: ")
 
 
 def test_and_who_has_a_file_open_there_wherever_he_stands(private, devices, capfd):  # noqa: F811
-    devices(66305)
     stands(private, 700, "less", RELEASE)
     os.symlink(f"{TAKES}/letter.txt", private.root / "proc/700/fd/3")
-    assert close(capfd, left=3)[1].startswith(f"cleanroom: c07 stays open: in use by less (700): {TAKES}/letter.txt: ")
+    assert close(capfd, left=3)[1].startswith(f"{USES} less (700): {TAKES}/letter.txt: ")
+
+
+VENV = "/data/work/model-manager-tools/envs/voice"
+
+
+def maps(box, number, path, area="7f0000000000-7f0000001000"):  # noqa: F811
+    """A library that a program has mapped, with no file open: in the kernel's list, and as the link that leads to it."""
+    box.write(f"proc/{number}/maps", f"560000000000-560000001000 r-xp 00000000 fd:01 12 /usr/bin/python3.14\n{area} r--p 00000000 00:3e 13 {path}\n7ffc00000000-7ffc00001000 rw-p 00000000 00:00 0 [stack]\n")
+    (box.root / f"proc/{number}/map_files").mkdir(exist_ok=True)
+    os.symlink(path, box.root / f"proc/{number}/map_files/{area}")
+    return f"{number}/map_files/{area}"
+
+
+@WAITING
+@pytest.mark.parametrize("folder", [RELEASE, "/"])
+def test_a_program_that_was_started_from_the_layer_is_named_wherever_it_stands(private, devices, capfd, folder):  # noqa: F811
+    """By its whole path, from the shell that the drive was opened in: unmounting would fail, and nobody would be named."""
+    stands(private, 700, "python3", folder)
+    os.symlink(f"{VENV}/bin/python3", private.root / "proc/700/exe")
+    devices["700/exe"] = LAYER
+    assert close(capfd, left=3)[1].startswith(f"{USES} python3 (700): {VENV}/bin/python3: end it, and close again")
+
+
+@WAITING
+@pytest.mark.parametrize("folder", [RELEASE, "/"])
+def test_and_so_is_one_that_has_a_library_of_the_layer_mapped(private, devices, capfd, folder):  # noqa: F811
+    stands(private, 700, "python3", folder)
+    devices[maps(private, 700, f"{VENV}/lib/numpy.so")] = LAYER
+    assert close(capfd, left=3)[1].startswith(f"{USES} python3 (700): {VENV}/lib/numpy.so: end it, and close again")
+
+
+def test_but_not_one_that_was_started_and_mapped_before_the_drive_was_opened(private, devices, capfd):  # noqa: F811
+    stands(private, 700, "python3", RELEASE)
+    os.symlink(f"{VENV}/bin/python3", private.root / "proc/700/exe")
+    maps(private, 700, f"{VENV}/lib/numpy.so")
+    assert close(capfd)[1] == ""
+
+
+@WAITING
+def test_where_the_drive_cannot_be_unmounted_who_was_passed_over_is_named(private, devices, capfd):  # noqa: F811
+    stands(private, 700, "bash", RELEASE)
+    (private.folder / "fails").write_text("umount /data/work\n", encoding="utf-8")
+    err = close(capfd, left=4)[1]
+    assert err.startswith(f"cleanroom: umount: for the test (passed over, as they stand on the machine's own disk below the drive: bash (700): {RELEASE}); c07 is NOT locked yet, ")
+
+
+# `close` typed in the layer (gardener, 27 December 2026, 09:39Z, point 5)
+
+HERE = "/data/work/server-tools/releases/abc"
+
+
+def typed_in(box, *numbers, path=HERE):  # noqa: F811
+    """A shell, its sudo and we ourselves; those of these numbers stand in the layer."""
+    line = [(501, "bash", 400), (502, "sudo", 501), (os.getpid(), "python3", 502)]
+    for number, name, parent in line:
+        stands(box, number, name, path if number in numbers else "/", parent=parent)
+
+
+@WAITING
+@pytest.mark.parametrize("words", [(), ("--when-done",), ("--stop-now",)])
+def test_a_close_typed_in_the_layer_says_cd_and_the_line_and_waits_for_nothing(private, devices, capfd, monkeypatch, words):  # noqa: F811
+    monkeypatch.setattr("servertools.cleanroomclose.sleep", lambda _seconds: pytest.fail("it waits for itself"))
+    typed_in(private, 501, 502, os.getpid())
+    devices.update({f"{number}/cwd": LAYER for number in (501, 502, os.getpid())})
+    assert close(capfd, *words, left=3)[1].startswith(f"cleanroom: c07 stays open: this shell stands on the drive ({HERE}): type cd / first, and then {typed.line('cleanroom', 'close', *words)}")
+    assert not (private.root / "run/miao/closing").exists()
+
+
+@WAITING
+def test_and_so_where_only_the_shell_that_we_were_begun_by_stands_there(private, devices, capfd):  # noqa: F811
+    typed_in(private, 501)
+    devices["501/cwd"] = LAYER
+    assert "this shell stands on the drive" in close(capfd, left=3)[1]
+
+
+def test_but_the_shell_that_the_drive_was_opened_in_closes_it_too(private, devices, capfd):  # noqa: F811
+    typed_in(private, 501, 502, os.getpid())
+    assert close(capfd)[1] == ""
+
+
+@WAITING
+def test_a_message_bus_that_began_in_the_session_is_named_with_the_line_that_ends_it(private, devices, capfd):  # noqa: F811
+    """Tried on a real machine: it ends alone, and the services of the account run on."""
+    stands(private, 700, "dbus-daemon", "/data/work/miao-home", BUS)
+    devices["700/cwd"] = LAYER
+    assert close(capfd, left=3)[1].startswith(f"{USES} dbus-daemon (700): /data/work/miao-home (an account's message bus: sudo kill 700 ends it alone): end it, and close again")
+
+
+@WAITING
+def test_and_when_done_says_so_while_it_waits(private, devices, capfd, monkeypatch):  # noqa: F811
+    stands(private, 700, "dbus-daemon", "/data/work/miao-home", BUS)
+    devices["700/cwd"] = LAYER
+    monkeypatch.setattr("servertools.cleanroomclose.sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    lines, _ = close(capfd, "--when-done", left=3)
+    assert "waiting for dbus-daemon (700): /data/work/miao-home (an account's message bus: sudo kill 700 ends it alone) to end; Ctrl-C leaves the drive open" in lines
+
+
+# The words of the opening's refusals
+
+@WAITING
+@pytest.mark.parametrize("group", ["user.slice/user-7.slice/app.slice/x", f"evil.slice/{BUS}"])
+def test_a_group_that_only_ends_as_a_bus_does_is_no_bus(box, capfd, group):  # noqa: F811
+    stands(box, 700, "sh", TAKES, group)
+    refused_for(capfd, REFUSED)
