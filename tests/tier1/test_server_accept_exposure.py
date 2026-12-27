@@ -7,7 +7,7 @@ from servertools import serveraccept, serverclock, serverexposure
 
 LITTLE = ("@@cpu@@ -\n@@cores@@ 2\n@@threads@@ 2\n@@release@@ \n@@kernel@@ \n@@memory@@ \n@@modules@@\n@@edac@@ 0\n@@card@@\n@@cuda@@ \n"
           "@@pci@@\n@@disks@@\n@@errors@@\n@@links@@\n@@radios@@\n")
-EXPOSURE = ("@@sshd@@\npasswordauthentication no\npermitrootlogin prohibit-password\n@@keylogins@@\n2\n@@listening@@\n"
+EXPOSURE = ("@@sshd@@\npasswordauthentication no\nkbdinteractiveauthentication no\nusepam yes\npermitrootlogin prohibit-password\n@@keylogins@@\n2\n@@listening@@\n"
             'tcp   LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n@@firewall@@\nStatus: active\n@@exposure_end@@\n')
 CLOCK = "@@clock@@\n2026-12-19 12:23:15\n@@clockset@@\nTimezone=UTC\nNTP=no\n@@clock_end@@\n"
 END = "@@end@@\n"

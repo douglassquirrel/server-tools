@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+from conftest import STUBS
 from test_cleanroom_stops import STOPS, stop
 from test_server_update import answers, dialog, holds  # noqa: F401
 from test_server_update import read_answer as answer_over_ssh
@@ -136,22 +137,21 @@ def test_a_hold_that_the_update_before_it_left_off_is_put_back_beside_them(here,
     assert capfd.readouterr().err == f"server-setup: here: {CUT_OFF}; the hold was put back\n"
 
 
+def unwhole(tmp_path):
+    """What this part of the read finds, run by the real sh with the stand-in for dpkg-query."""
+    done = subprocess.run(["sh", "-c", serverupdate.UNWHOLE_READ], capture_output=True, text=True, check=False,
+                          env={"PATH": f"{STUBS / 'dpkg'}:/usr/bin:/bin", "DPKG_TEST_SAYS": str(tmp_path / "says")})
+    return serverupdate.read_update(done.stdout)["unwhole"]
+
+
 def test_what_dpkg_says_of_each_package_is_read(tmp_path):
     """Whole is: installed, taken away, or its settings left; and never one that must be installed again."""
-    found = tmp_path / "dpkg-query"
-    found.write_text("#!/bin/sh\ncase \"$*\" in *Status-Abbrev*Package*) printf '%s\\n' 'ii  bash' 'hi  linux-aws' 'rc  old' 'un  never' 'iU  a' 'iF  b' 'iHR c' 'iiR d' 'it  e' 'iW  f' ;; esac\n", encoding="utf-8")
-    found.chmod(0o755)
-    part = serverupdate.UNWHOLE_READ
-    assert part in serverupdate.READ
-    done = subprocess.run(["sh", "-c", part], capture_output=True, text=True, check=False, env={"PATH": f"{tmp_path}:/usr/bin:/bin"})
-    assert serverupdate.read_update(done.stdout)["unwhole"] == ["a", "b", "c", "d", "e", "f"]
+    (tmp_path / "says").write_text("ii  bash\nhi  linux-aws\nrc  old\nun  never\niU  a\niF  b\niHR c\niiR d\nit  e\niW  f\n", encoding="utf-8")
+    assert serverupdate.UNWHOLE_READ in serverupdate.READ and unwhole(tmp_path) == ["a", "b", "c", "d", "e", "f"]
 
 
 def test_a_dpkg_that_does_not_answer_is_not_taken_for_whole(tmp_path):
-    (tmp_path / "dpkg-query").write_text("#!/bin/sh\nexit 2\n", encoding="utf-8")
-    (tmp_path / "dpkg-query").chmod(0o755)
-    done = subprocess.run(["sh", "-c", serverupdate.UNWHOLE_READ], capture_output=True, text=True, check=False, env={"PATH": f"{tmp_path}:/usr/bin:/bin"})
-    assert serverupdate.read_update(done.stdout)["unwhole"] == ["dpkg's record cannot be read"]
+    assert unwhole(tmp_path) == ["dpkg's record cannot be read"]
 
 
 # Over ssh the same words

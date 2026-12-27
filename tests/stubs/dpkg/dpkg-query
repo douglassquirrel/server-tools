@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for dpkg-query -W (on PATH only in the tests that run a server's script themselves): it gives $DPKG_TEST_SAYS, a file with the state and the name of each package; with no such file it fails, with 2.
+[ -e "$DPKG_TEST_SAYS" ] || { echo "dpkg-query: error: parsing file '/var/lib/dpkg/status'" >&2; exit 2; }
+cat "$DPKG_TEST_SAYS"

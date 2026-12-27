@@ -6,7 +6,7 @@ from test_server_network import CLOSED, NOW
 
 from servertools import serverclock, serverexposure, servernetworkstatus
 
-EXPOSURE = ("@@sshd@@\npasswordauthentication no\npermitrootlogin prohibit-password\n@@keylogins@@\n2\n@@listening@@\n"
+EXPOSURE = ("@@sshd@@\npasswordauthentication no\nkbdinteractiveauthentication no\nusepam yes\npermitrootlogin prohibit-password\n@@keylogins@@\n2\n@@listening@@\n"
             'tcp   LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n@@firewall@@\nStatus: active\n@@exposure_end@@\n')
 CLOCK = "@@clock@@\n2026-12-19 12:23:15\n@@clockset@@\nTimezone=UTC\nNTP=no\n@@clock_end@@\n"
 

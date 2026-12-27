@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for journalctl over the kernel's log (on PATH only in the tests that run a server's script themselves). $KERNLOG_TEST_LOG is the log, in journalctl's short form; with no such file it says why and ends with 1, as where nobody may read
+# it. -n 1 gives its last line, -o cat only what the kernel said; --since and --until are passed over, but where they stand and $KERNLOG_TEST_LOG.since is there, that is given in its place.
+log=$KERNLOG_TEST_LOG
+[ -e "$log" ] || { echo "No journal files were opened due to insufficient permissions." >&2; exit 1; }
+case " $* " in *" --since "*) if [ -e "$log.since" ]; then log=$log.since; fi ;; esac
+case " $* " in *" -n 1 "*) tail -n 1 "$log" ;; *" -o cat "*) sed 's/.* kernel: //' "$log" ;; *) cat "$log" ;; esac

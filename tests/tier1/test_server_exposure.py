@@ -18,7 +18,7 @@ PASSWORD = "passwordauthentication"
 ROOT = "permitrootlogin"
 
 
-def answer(sshd=("passwordauthentication no", "permitrootlogin prohibit-password"), keylogins="3", listening=(SSH4, SSH6),
+def answer(sshd=("passwordauthentication no", "kbdinteractiveauthentication no", "usepam yes", "permitrootlogin prohibit-password"), keylogins="3", listening=(SSH4, SSH6),
            firewall="Status: active", end=True):
     """An answer to serverexposure.READ, inside the longer text of another command's, with its markers."""
     lines = ["@@cpu@@ some cpu", "@@sshd@@", *sshd, "@@keylogins@@", keylogins, "@@listening@@", *listening, "@@firewall@@", firewall]
@@ -48,7 +48,7 @@ def test_the_read_asks_for_the_four_things_and_ends_with_its_own_marker():
 
 def test_the_answer_is_read_into_facts():
     assert facts(listening=(SSH4, SSH6, DHCP, RESOLVE, AVAHI, LOCAL6)) == {
-        "sshd": {"passwordauthentication": "no", "permitrootlogin": "prohibit-password"}, "keylogins": 3, "firewall": "Status: active",
+        "sshd": {"passwordauthentication": "no", "kbdinteractiveauthentication": "no", "usepam": "yes", "permitrootlogin": "prohibit-password"}, "keylogins": 3, "firewall": "Status: active",
         "listening": [("tcp", "0.0.0.0", "22", "sshd"), ("tcp", "::", "22", "sshd"), ("udp", "192.168.1.20", "68", "systemd-network"),
                       ("tcp", "127.0.0.53", "53", "systemd-resolve"), ("udp", "::", "5353", "avahi-daemon"), ("tcp", "::1", "631", "")]}
 
@@ -143,3 +143,28 @@ def test_the_firewall_is_ok_on_and_noted_off(line, found, verdict):
 def test_there_are_five_checks_in_this_order():
     assert [c.looked for c in checks()] == ["ssh logins with a password", "ssh login as root", "what listens on the network",
                                             "what listens on this machine only", "the firewall (ufw)"]
+
+
+# A password comes in by keyboard-interactive too, where PAM asks for it (gardener's Request 108, 4)
+
+KEYBOARD, PAM = "kbdinteractiveauthentication", "usepam"
+WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@pytest.mark.parametrize("sshd, found, verdict", [
+    pytest.param((f"{PASSWORD} no", f"{KEYBOARD} yes", f"{PAM} yes"), "on, and 3 logins with a key are shown: turn it off (KbdInteractiveAuthentication no in sshd's settings)", "not ok", marks=WAITS),
+    pytest.param((f"{PASSWORD} yes", f"{KEYBOARD} yes", f"{PAM} yes"), "on, and 3 logins with a key are shown: turn it off (PasswordAuthentication no and KbdInteractiveAuthentication no in sshd's settings)", "not ok", marks=WAITS),
+    ((f"{PASSWORD} no", f"{KEYBOARD} yes", f"{PAM} no"), "off", "ok"),
+    ((f"{PASSWORD} no", f"{KEYBOARD} no", f"{PAM} yes"), "off", "ok"),
+    pytest.param((f"{PASSWORD} no", f"{KEYBOARD} yes"), "not known: sshd's settings could not be read whole", "to note", marks=WAITS),
+    pytest.param((f"{PASSWORD} no", f"{PAM} yes"), "not known: sshd's settings could not be read whole", "to note", marks=WAITS),
+])
+def test_a_password_that_pam_asks_for_counts(sshd, found, verdict):
+    got = check("ssh logins with a password", sshd=(*sshd, f"{ROOT} no"))
+    assert (got.found, got.verdict) == (found, verdict)
+
+
+@WAITS
+def test_the_read_asks_sshd_for_all_three_settings():
+    for name in (PASSWORD, KEYBOARD, PAM):
+        assert name in serverexposure.READ
