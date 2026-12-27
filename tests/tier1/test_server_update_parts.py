@@ -71,6 +71,6 @@ def test_the_constants():
     assert serverupdate.BOOT_READ == "cat /proc/sys/kernel/random/boot_id"
     assert (serverupdate.TIME_LIMIT, serverupdate.UPGRADE_TIME_LIMIT) == (120, 1800)
     assert (serverupdate.POLL, serverupdate.BACK_WITHIN) == (15, 600)
-    assert serverupdate.UPGRADE == ("DEBIAN_FRONTEND=noninteractive apt-get update -q && DEBIAN_FRONTEND=noninteractive "
+    assert serverupdate.UPGRADE == ("DEBIAN_FRONTEND=noninteractive apt-get update -q -o APT::Update::Error-Mode=any && DEBIAN_FRONTEND=noninteractive "
                                     "apt-get -y -q -o Dpkg::Options::=--force-confold dist-upgrade")
     assert serverupdate.REBOOT == "nohup sh -c 'sleep 2; systemctl reboot' >/dev/null 2>&1 &\n"

@@ -39,7 +39,8 @@ for t in {' '.join(TIMERS)}; do
 done
 echo @@wanted@@
 for p in "$@"; do echo "$p $(dpkg-query -W -f='${{db:Status-Abbrev}}' "$p" 2>/dev/null)"; done
-echo "@@upgrades@@ $(apt-get -s full-upgrade 2>/dev/null | grep -c '^Inst')"
+sim=$(apt-get -s full-upgrade 2>&1) || {{ printf '%s\\n' "$sim" | tail -n 1 >&2; exit 1; }}
+echo "@@upgrades@@ $(printf '%s\\n' "$sim" | grep -c '^Inst')"
 if [ -e /var/run/reboot-required ]; then echo '@@reboot@@ yes'; else echo '@@reboot@@ no'; fi
 echo "@@ufw@@ $(ufw status 2>/dev/null | head -1)"
 echo "@@ufwpkg@@ $(dpkg-query -W -f='${{db:Status-Abbrev}}' ufw 2>/dev/null)"
@@ -58,7 +59,7 @@ UPDATES_OFF = f"""\
 printf '%s\\n' "// server-tools' server-setup first-boot: no automatic updates; remove this file to have them again." \\
   'APT::Periodic::Update-Package-Lists "0";' 'APT::Periodic::Unattended-Upgrade "0";' > {UPDATES_FILE}
 """
-FETCH = "apt-get update $apt >/dev/null\n"
+FETCH = "apt-get update -o APT::Update::Error-Mode=any $apt >/dev/null\n"          # without it apt warns of a source that it could not reach, and ends with 0
 SNAPD_OUT = f"""\
 apt-get purge -y snapd $apt >/dev/null
 printf '%s\\n' "# server-tools' server-setup first-boot: snapd is kept out; remove this file to allow it again." \\

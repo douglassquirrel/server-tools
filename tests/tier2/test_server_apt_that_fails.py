@@ -7,9 +7,6 @@ from conftest import STUBS
 
 from servertools import serverfirstboot, serverupdate
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 INST = "Inst libc6 [2.43-2] (2.43-3 stand-in [amd64])\n"
 FIRST_BOOT = serverfirstboot.READ.replace(". /etc/os-release; ", "")          # a Mac has none
 
@@ -36,14 +33,12 @@ def test_what_an_upgrade_would_change_is_read(ran, script, mark):
     assert done.returncode == 0 and mark in done.stdout
 
 
-@WAITING
 @pytest.mark.parametrize("script", [serverupdate.READ, FIRST_BOOT], ids=["update", "first-boot"])
 def test_an_apt_that_cannot_say_what_would_change_ends_the_read_with_its_words(ran, script):
     done, _ = ran(script, fails="simulated-upgrade")
     assert done.returncode == 1 and done.stderr.splitlines()[-1] == "E: Unmet dependencies."
 
 
-@WAITING
 @pytest.mark.parametrize("script", [serverupdate.UPGRADE, serverfirstboot.START + serverfirstboot.FETCH], ids=["update", "first-boot"])
 def test_lists_that_could_not_be_fetched_are_a_failure(ran, script):
     """apt-get update warns and ends with 0 where no source can be reached, unless it is told that any failure counts."""

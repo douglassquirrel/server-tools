@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 21:11Z: **`server-setup update` and `first-boot` stop where the package lists cannot be fetched** (215; `first-boot` names the step), and refuse where apt cannot say what an upgrade would change: before, they went on with the old lists and said "upgraded", or "nothing to update". One source that cannot be reached is enough: take it out, or run it again.
 - 27 December 2026, 20:57Z: **`cleanroom open` and `backup`, stopped by hand, try for five seconds to unmount a drive that is still in use:** `rsync` had ended and its own children had not, so the backup stayed unlocked, and was said to be, until `close`.
 - 27 December 2026, 20:39Z: **safety: `cleanroom` and `work-backup`, stopped while `cryptsetup` unlocks a drive, ask it to end and wait for it** (30 seconds, then it is killed). Killed half way, as before, it could leave the drive so that nobody could tell whether it was unlocked, and `cleanroom` said "NOT locked" and asked for a restart. A stop in the very instant in which `cryptsetup` is started leaves none at its prompt.
 - 27 December 2026, 20:20Z: **privacy: `leak-check search` no longer passes over a damaged journal:** `journalctl` leaves out what is damaged, says nothing and ends with 0, so the search said "nowhere" of a log that nobody had read. Each journal is verified now, and a damaged one makes the search *not complete* (3).

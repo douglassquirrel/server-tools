@@ -15,13 +15,13 @@ UPGRADE_TIME_LIMIT = 1800
 POLL = 15
 BACK_WITHIN = 600
 BOOT_READ = "cat /proc/sys/kernel/random/boot_id"
-UPGRADE = ("DEBIAN_FRONTEND=noninteractive apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get -y -q "
+UPGRADE = ("DEBIAN_FRONTEND=noninteractive apt-get update -q -o APT::Update::Error-Mode=any && DEBIAN_FRONTEND=noninteractive apt-get -y -q "
            "-o Dpkg::Options::=--force-confold dist-upgrade")
 REBOOT = "nohup sh -c 'sleep 2; systemctl reboot' >/dev/null 2>&1 &\n"
 PKG_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*")
 
 READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kernel_now@@ $(uname -r)\"; "
-        "echo @@sim@@; apt-get -s -q dist-upgrade 2>/dev/null | grep -E '^(Inst|Remv) '; "
+        "echo @@sim@@; sim=$(apt-get -s -q dist-upgrade 2>&1) || { printf '%s\\n' \"$sim\" | tail -n 1 >&2; exit 1; }; printf '%s\\n' \"$sim\" | grep -E '^(Inst|Remv) '; "
         "echo @@heldnew@@; for p in $(apt-mark showhold); do echo \"$p $(dpkg-query -W -f='${Version}' \"$p\" "
         "2>/dev/null) $(apt-cache policy \"$p\" 2>/dev/null | sed -n 's/^ *Candidate: //p')\"; done; "
         "k=$(readlink /boot/vmlinuz 2>/dev/null | sed 's|.*vmlinuz-||'); "
