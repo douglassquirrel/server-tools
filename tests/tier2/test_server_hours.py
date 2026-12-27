@@ -263,7 +263,7 @@ def test_a_shortened_flag_is_refused(site, answer, capfd, short):
 def test_the_help_names_every_exit_code(capfd):
     assert server_hours("--help") == 0
     said = capfd.readouterr().out
-    assert re.findall(r"^  (\d+) ", said, re.MULTILINE) == ["0", "2", "145", "146", "147", "148", "149"]
+    assert re.findall(r"^  (\d+) ", said, re.MULTILINE) == ["0", "2", "145", "146", "147", "148", "149", "223"]
 
 
 def test_the_program_runs(site, answer):
