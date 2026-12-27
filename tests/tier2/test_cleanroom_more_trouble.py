@@ -205,7 +205,7 @@ def test_a_stick_whose_label_is_no_text_keeps_no_drive_open(private, capfd):  # 
 def test_an_lsblk_that_fails_each_time_does_not_refuse_the_closing_and_forbids_the_unplugging(private, capfd):  # noqa: F811
     (private.folder / "lsblk-fails").touch()
     lines, err = close(capfd, left=3)
-    assert unlocked(private) == [] and marks(private) == []
+    assert unlocked(private) == [] and "open" in marks(private)          # what cannot be told is not "none is open": the marks stay until the restart, which is asked for, and no everyday page starts (Settled 325)
     assert lines == ["whether c07 is still plugged in cannot be told (lsblk: for the test): it is closed as if it were", *CLOSED[:3], "c07 is closed and locked"]
     assert err == "cleanroom: whether a private drive is open under another name cannot be told (lsblk: for the test): do not unplug anything before the restart. Whether a stop of the machine is planned was not looked at\n"
 
