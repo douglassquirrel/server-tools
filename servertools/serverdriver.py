@@ -312,6 +312,9 @@ def _read_again(settings, server, name):
         print(f"server-setup: {name}: driver install: the install was made, but the server stopped answering before "
               "it could be read again; see server-setup driver list", file=sys.stderr)
         return None, 203
+    if done.returncode != 0:          # the read itself ends with 0 whatever it finds
+        print(f"server-setup: {name}: driver install: the install was made, but the read after it failed on the server (exit {done.returncode}): {serverplace.last_line(done.stderr)}; see server-setup driver list", file=sys.stderr)
+        return None, 210
     return read_drivers(done.stdout), 0
 
 

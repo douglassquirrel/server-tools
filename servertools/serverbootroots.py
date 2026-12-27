@@ -10,6 +10,8 @@ from servertools.serverbootbase import _refused
 from servertools.whoseplace import on_the_way
 
 SCRATCH = ("TMPDIR", "TMP", "TEMP")          # variables that name a place for scratch files, such as /tmp, in which all may write: nothing there is run
+SHELL_LINE = ("it runs a line given to a shell (sh -c), and what such a line runs cannot all be told: another account's file may be run as root at each start. "
+              "Put the line in a file in which only root can write, with #!/bin/sh as its first line, and add that file; or run it as another user")
 
 
 def check(program, log, in_memory):
@@ -28,7 +30,9 @@ def runs_as_root(program):
 
 
 def why_not(program, log, in_memory):
-    """Why a program should not run as root, by what another account could change, in words; None if nothing."""
+    """Why a program should not run as root, by what another account could change, or by what cannot be told, in words; None if nothing."""
+    if commandwords.gives_a_shell_a_line(program.argv):
+        return SHELL_LINE
     for named in _run(program):
         found = rootsown.first_of_these_not_ours(on_the_way(named, serverbootbase.ROOT))
         if found:
@@ -44,7 +48,7 @@ def why_not(program, log, in_memory):
 
 
 def _run(program):
-    """What the program runs, or may run: itself, each file that its arguments name (a script, the line of an sh -c, a --config=FILE) by its whole path or from the folder that it runs in, each file or folder that a variable of its names so (PYTHONPATH), and that folder."""
+    """What the program runs, or may run: itself, each file that its arguments name (a script, a --config=FILE, a word of several) by its whole path or from the folder that it runs in, each file or folder that a variable of its names so (PYTHONPATH), and that folder."""
     files = [path for word in program.argv[1:] for path in _paths(program, word) if _is(Path.is_file, path)]
     pairs = [item.partition("=") for item in program.env]
     held = [path for key, _, value in pairs if key not in SCRATCH for path in _paths(program, value) if _is(Path.exists, path)]

@@ -26,7 +26,8 @@ Run at a machine itself, as root, after a private session. Nothing is installed,
 **`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`; a disk that is read-only by now is looked at too, for what was written there before;
 each file is listed with its time. `/boot/grub/grubenv` is there after every start: GRUB writes it.
 **Each folder too, with a `/` at its end,** in which something was made, renamed or taken away since: a file that was made and deleted again leaves only that, and is not gone from an unencrypted disk. A file whose facts cannot be read is `NOT OK`. On a disk with FAT (`/boot/efi`) only the files' own dates can be looked at, as FAT keeps no time of a change: that is said each time.
-**What it cannot see:** a file that never had a name (a program can ask the kernel for one), and what was written straight to a disk below its filesystem. `cleanroom close` makes this same look, from the moment at which the drive was opened.
+**A place that is no disk of this machine** as far as can be told (ZFS, a network folder, one that a virtual machine's host shares) is not looked at, and is named: `NOT OK: NOT looked at: /mnt/models (zfs, no disk of this machine), which can be written: what was written there is not known`, exit 1; one that cannot be written is only noted.
+**What it cannot see:** a file that never had a name (a program can ask the kernel for one), what was written straight to a disk below its filesystem, and a disk that was mounted, written to and unmounted again before the look. `cleanroom close` makes this same look, from the moment at which the drive was opened.
 
 On a throwaway Ubuntu 26.04 machine with the command log on, 20 December 2026, the word left by real programs in every way we could think of:
 
@@ -95,7 +96,7 @@ that something else is mounted over; other machines' disks (said as `not looked 
 | Code | Meaning |
 |---|---|
 | 0 | `search`: the word is nowhere (with `--since`: in what was read, and the last line says so); `written`: nothing was written; `watch`: the command wrote only in the folders given |
-| 1 | `search`: a word was found; `written`: something was written; `watch`: the command wrote elsewhere |
+| 1 | `search`: a word was found; `written`: something was written, or a place that can be written was not looked at; `watch`: the command wrote elsewhere |
 | 2 | bad arguments |
 | 3 | `search`: not complete: something could not be looked at, the check did not find its own word, or it was stopped by hand; `watch`: the command failed, wrote in a sandbox, used `io_uring`, or left no record |
 | 4 | refused: nothing was looked at |

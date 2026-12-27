@@ -51,12 +51,12 @@ At the machine itself, as root."""
 EXIT_CODES = """\
 exit codes:
   0  search: the word is nowhere (with --since: in what was read, which a last line "search of what changed since TIME passed" says); written: nothing was written; watch: the command wrote only in the folders given
-  1  search: a word was found; written: something was written; watch: the command wrote elsewhere
+  1  search: a word was found; written: something was written, or a place that can be written was not looked at; watch: the command wrote elsewhere
   2  bad arguments
   3  search: not complete: something could not be looked at, or the check did not find its own word; watch: not complete: the command failed, wrote in a sandbox, used io_uring, or left no record
   4  refused: nothing was looked at"""
 
-Mount = namedtuple("Mount", "place device kind number root")
+Mount = namedtuple("Mount", "place device kind number root writable")
 
 
 class Refused(Exception):
@@ -90,8 +90,23 @@ def read_mounts():
         first, _, last = line.partition(" - ")
         words, rest = first.split(), last.split()
         place = re.sub(r"\\([0-7]{3})", lambda code: chr(int(code[1], 8)), words[4])
-        found[place] = Mount(place, rest[1], rest[0], words[2], words[3])
+        writable = "ro" not in ",".join([words[5], *rest[2:3]]).split(",")          # the mount's own options, and those of what is mounted
+        found[place] = Mount(place, rest[1], rest[0], words[2], words[3], writable)
     return found
+
+
+def is_elsewhere(device, kind):
+    """Whether what is mounted keeps files in a place that cannot be told to be a disk of this machine, and so is not looked at: ZFS, a network folder, one that a virtual machine's host shares."""
+    return not device.startswith("/dev/") and kind not in IN_MEMORY and kind not in NO_FILES
+
+
+def elsewhere(mounts, left_out):
+    """Those mounts, but for the places left out."""
+    return [mount for mount in sorted(mounts.values()) if is_elsewhere(mount.device, mount.kind) and not is_in(mount.place, left_out)]
+
+
+def _of_no_disk(mount):
+    return f"{mount.place} ({mount.kind}, no disk of this machine)"
 
 
 def is_in(path, folders):
@@ -100,19 +115,17 @@ def is_in(path, folders):
 
 
 def choose(mounts, left_out):
-    """The places to look in, each disk once, and what is said of those that are no disk of this machine."""
-    looked, strange, whole = [], [], {mount.number for mount in mounts.values() if mount.root == "/"}
+    """The places to look in, each disk once."""
+    looked, whole = [], {mount.number for mount in mounts.values() if mount.root == "/"}
     for mount in sorted(mounts.values()):
-        if is_in(mount.place, left_out) or mount.kind in NO_FILES:
+        if is_in(mount.place, left_out) or mount.kind in NO_FILES or is_elsewhere(mount.device, mount.kind):
             continue
-        if not mount.device.startswith("/dev/") and mount.kind not in IN_MEMORY:
-            strange.append(f"not looked at: {mount.place} ({mount.kind}, no disk of this machine)")
-        elif mount.root == "/" and mount.number in whole:
+        if mount.root == "/" and mount.number in whole:
             whole.discard(mount.number)      # the same disk mounted again elsewhere is passed over
             looked.append(mount)
         elif mount.number not in {other.number for other in mounts.values() if other.root == "/"}:
             looked.append(mount)             # only a folder of that disk is mounted
-    return looked, strange
+    return looked
 
 
 def walk(place, mounts, left_out, unread):
@@ -362,7 +375,7 @@ def swap_files():
 def do_search(left_out, raw, since=None):
     """Look for the words everywhere; the exit code."""
     mounts = read_mounts()
-    looked, strange = choose(mounts, left_out)
+    looked, strange = choose(mounts, left_out), [f"not looked at: {_of_no_disk(mount)}" for mount in elsewhere(mounts, left_out)]
     disks = [*raw, *(disk for disk in swap_disks() if disk not in raw)]
     words, source = read_words()
     own = _OwnWord()
@@ -390,7 +403,7 @@ def _moment(seconds):
 
 def kept_disks(mounts, left_out):
     """The disks of the machine itself that outlive a restart."""
-    return [mount for mount in choose(mounts, left_out)[0] if mount.kind not in IN_MEMORY]
+    return [mount for mount in choose(mounts, left_out) if mount.kind not in IN_MEMORY]
 
 
 def _files_and_folders(mount, mounts, left_out, unread):
@@ -420,10 +433,14 @@ def written_since(moment, left_out):
     return sorted(found), unread
 
 
-def only_dates(left_out):
-    """What written_since cannot tell of the kept disks, in words: those with FAT keep no time of a change; "" if there is none."""
-    places = [mount.place for mount in kept_disks(read_mounts(), left_out) if mount.kind in DATES_ALONE]
-    return f"on {', '.join(places)} only the files' own dates can be looked at (FAT keeps no time of a change): one that was put there with its old date is not seen" if places else ""
+def not_told(left_out):
+    """What written_since cannot tell, in words, a line each: first what is only to be noted (disks with FAT keep no time of a change; a place that it does not look at and that cannot be written), then the places that it does not look at and that can be written: with one of those it is not known that nothing was."""
+    mounts = read_mounts()
+    places = [mount.place for mount in kept_disks(mounts, left_out) if mount.kind in DATES_ALONE]
+    dates = [f"on {', '.join(places)} only the files' own dates can be looked at (FAT keeps no time of a change): one that was put there with its old date is not seen"] if places else []
+    passed_over = elsewhere(mounts, left_out)
+    return ([*dates, *(f"not looked at: {_of_no_disk(mount)}" for mount in passed_over if not mount.writable)],
+            [f"NOT looked at: {_of_no_disk(mount)}, which can be written: what was written there is not known" for mount in passed_over if mount.writable])
 
 
 def written_lines(found, unread):
@@ -444,12 +461,10 @@ def do_written(left_out):
     started = int(re.search(r"^btime (\d+)$", _read("/proc/stat"), re.MULTILINE)[1])
     found, unread = written_since(started, left_out)
     say(f"written since the start, {_moment(started)}, and kept: {_how_many(found)} on {', '.join(mount.place for mount in kept_disks(read_mounts(), left_out)) or 'no disk'}")
-    for line in written_lines(found, unread):
+    notes, unknown = not_told(left_out)
+    for line in [*written_lines(found, unread), *(f"NOT OK: {line}" for line in unknown), *(f"to note: {note}" for note in notes)]:
         say(line)
-    dates = only_dates(left_out)
-    if dates:
-        say(f"to note: {dates}")
-    return 1 if found or unread else 0
+    return 1 if found or unread or unknown else 0
 
 
 def _where_in_dev(path):

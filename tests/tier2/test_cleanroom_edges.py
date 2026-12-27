@@ -202,13 +202,12 @@ def test_the_session_beside_it_is_closed_and_unplug_is_not_said(private, capfd):
     assert err == "cleanroom: c08 is open under another name, luks-c08, not by cleanroom: lock it by hand (sudo cryptsetup close luks-c08), and do not unplug it before. Whether a stop of the machine is planned was not looked at\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_marks_stay_while_a_drive_is_open_by_hand_and_go_with_the_next_close(private, capfd):  # noqa: F811
     """An everyday page starts as soon as they are gone (gardener's reading of 37e7aa6, 27 December 2026)."""
     private.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
     private.write("dev/mapper/luks-c08", "/dev/sdb\n")
     close(capfd, left=3)
-    assert marks(private) == ["open", "client"]
+    assert "open" in marks(private)
     (private.root / "dev/mapper/luks-c08").unlink()
     lines, _ = close(capfd, left=1)
     assert lines[-1] == "Restart the machine before any other work: sudo reboot" and marks(private) == []

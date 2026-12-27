@@ -39,7 +39,6 @@ def test_a_drive_pulled_out_that_is_still_unlocked_keeps_its_marks(private, capf
     assert lines[-2:] == [f"not all could be let go: cryptsetup: for the test; {STAY}", f"c07 is let go, but it is still unlocked until the restart. {RESTART}"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_closed_again_once_nothing_uses_it_the_marks_go(private, capfd):  # noqa: F811
     private.drives()
     cannot(private, "cryptsetup close")
@@ -49,7 +48,6 @@ def test_closed_again_once_nothing_uses_it_the_marks_go(private, capfd):  # noqa
     assert (lines, err) == ([EARLIER, CLOSED[2], NOT_WELL_NOR_CARD], "") and unlocked(private) == [] and marks(private) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_each_close_after_that_says_so_until_the_restart(private, capfd):  # noqa: F811
     """After it was let go whole, "nothing to do" with 0 followed (gardener's reading of 37e7aa6, 27 December 2026)."""
     private.drives()
@@ -58,7 +56,6 @@ def test_and_each_close_after_that_says_so_until_the_restart(private, capfd):  #
     assert close(capfd, left=1) == ([EARLIER, "no private drive is open", RUN_ON], "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_whose_services_were_stopped_before_the_drive_was_pulled_out_is_not_said_to_run_on(private, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.umount
 
@@ -73,7 +70,6 @@ def test_card_whose_services_were_stopped_before_the_drive_was_pulled_out_is_not
     assert close(capfd, left=1)[0] == [EARLIER, CLOSED[2], NOT_WELL]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_is_a_backups_drive_as_the_backup_stopped_them_itself(cut_off, capfd):  # noqa: F811
     cut_off.drives()
     cannot(cut_off, "cryptsetup close c07", "cryptsetup close c08")
@@ -83,7 +79,6 @@ def test_nor_is_a_backups_drive_as_the_backup_stopped_them_itself(cut_off, capfd
     assert lines[-1] == ("c07 and c08 are closed and locked, but NOT all that was written reached c07 and c08: restart the machine before any other work (sudo reboot), then look at their files again, before any backup")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_is_mounted_still_is_no_disk_of_the_machines_to_the_leak_check(private, capfd):  # noqa: F811
     """What was written on it is encrypted; its names were listed as written to the machine's own disks."""
     private.drives()
@@ -121,7 +116,6 @@ def test_after_a_backup_the_marks_stay_while_the_other_drive_is_open(cut_off, ca
     assert "c08 is NOT locked yet" in err and unlocked(cut_off) == ["c08"] and "open" in marks(cut_off) and (cut_off.root / "run/miao/backup").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_once_the_other_is_closed_they_stay_for_the_one_that_was_pulled_out(cut_off, capfd):  # noqa: F811
     cut_off.write("run/miao/backup", "c08\n")
     cut_off.drives({"path": "/dev/sdb", "fstype": "crypto_LUKS", "label": "c08", "model": "PSSD T7", "serial": "S5TXNS0T222222A"})

@@ -31,13 +31,11 @@ def test_only_a_call_that_says_so_is_not():
     assert asked_for(servers.unasked(SERVER)) == "echo hello" and "first" not in SERVER
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_those_that_say_so_are_these_alone():
     saying = {path.name for path in CODE.glob("*.py") if re.search(r"\bunasked\(", path.read_text(encoding="utf-8")) and path.name != "servers.py"}
     assert saying == set(NEED_NOT)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("empty", [[], (), "", False])
 def test_an_empty_question_is_an_error_and_no_way_not_to_ask(empty):
     """One that came to be empty by a slip was "do not ask" (gardener's reading of 37e7aa6, 27 December 2026)."""

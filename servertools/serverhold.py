@@ -326,6 +326,9 @@ def _finish_action(settings, server, name, action, report_fn, target_set):
     out2, code2 = _read_after(settings, server, name, action, "the change was made", quiet=True)
     if code2 is None:
         return 203
+    if code2 not in (0, 203):          # 203: no answer; else run_read has said what failed there
+        print(f"server-setup: {name}: hold {action}: the change was made, but it could not be read again, as said above; see server-setup hold status", file=sys.stderr)
+        return code2
     if code2 != 0:
         print(f"server-setup: {name}: hold {action}: the change was made, but the server stopped answering before it "
               "could be read again; see server-setup hold status", file=sys.stderr)

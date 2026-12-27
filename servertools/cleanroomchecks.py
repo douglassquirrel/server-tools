@@ -11,6 +11,7 @@ from collections import namedtuple
 
 from servertools import (
     cardapart,
+    leakcheck,
     plainfile,
     servernetwork,
     servernotraces,
@@ -26,6 +27,7 @@ from servertools.serverreport import Check
 
 SETTINGS = "/etc/cleanroom.conf"
 NO_CARD = f"no CARD line of {SETTINGS} names card's folder"
+BEGUN_BEFORE = f"What was begun on a Mac with server-run before this goes on beside the drive, and what it reads under {WORK} then comes to the Mac: end it first"          # it asks nothing (servers.unasked) and stands in no place where `open` would see it
 AUDIT = "auditd"
 LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, while a drive's layer lies over it
 CODE = re.compile(r"[a-z][0-9]{2,3}")
@@ -264,7 +266,7 @@ def _network(may_be_open):
         return _check("the network", "closed", "cannot be read", False)
     wrong = _problems(servernetwork.closed_checks(facts))
     if wrong and may_be_open:
-        return Check("the network", "", f"open, as told: {wrong}", "to note")
+        return Check("the network", "", f"open, as told: {wrong}. {BEGUN_BEFORE}", "to note")
     return _check("the network", "closed", wrong or "closed", not wrong)
 
 
@@ -286,11 +288,11 @@ def _work_disk(machine):
 
 
 def _other_disks(machine):
-    """The disks besides the work disk that programs can write on in the session, named only where there is one: what they write there outlives it, temporary files and those that are deleted again too."""
+    """The disks besides the work disk that programs can write on in the session, and the places that the leak check does not look at, each named only where there is one: what is written there outlives the session, temporary files and those that are deleted again too."""
     others = [place for place in machine.writable if place != WORK]
-    if not others:
-        return []
-    return [Check("other disks that can be written", "", f"{', '.join(others)}: what a program writes there in the session stays on this machine, and the leak check at the close names it", "to note")]
+    beyond = sorted(f"{place} ({kind})" for device, place, kind, options in machine.mounts if "rw" in options and leakcheck.is_elsewhere(device, kind))
+    return [*([Check("other disks that can be written", "", f"{', '.join(others)}: what a program writes there in the session stays on this machine, and the leak check at the close names it", "to note")] if others else []),
+            *([Check("places that can be written and that the leak check cannot look at", "", f"{', '.join(beyond)}: what a program writes there in the session is not known at the close, which then ends with 1", "to note")] if beyond else [])]
 
 
 def _before(code):

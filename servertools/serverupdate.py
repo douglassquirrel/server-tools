@@ -349,6 +349,9 @@ def _step_upgrade(settings, server, name, h_facts):
 
 def _step_read_again(settings, server, name):
     u_facts2, _d_facts2, h_facts2, code2 = _get_facts(settings, server, name, quiet=True)
+    if code2 not in (0, 203):          # 203: no answer; else _get_facts has said what failed there
+        print(f"server-setup: {name}: update: the upgrade was made, but it could not be read again, as said above; the hold may be off; see server-setup hold status", file=sys.stderr)
+        return None, None, code2
     if code2 != 0:
         print(f"server-setup: {name}: update: the upgrade was made, but the server stopped answering before it could "
               "be read again; the hold may be off; see server-setup hold status", file=sys.stderr)

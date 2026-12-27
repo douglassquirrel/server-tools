@@ -96,6 +96,7 @@ class _Closing:
         self.notes_failed, self.passed = False, set()                # passed: the numbers of jobs that wait, and that card cannot take off its queue
         self.stop_stands = self.stop_not_known = False               # a planned stop of the machine that could not be called off for want of room for card's notes; card did not say whether one is planned
         self.called_off = None                                       # the planned stop that card was asked to call off: after which job, whose, and why it could not, "" if it was
+        self.services_stopped = not over                             # card's are all known to be stopped; without the drive's layer it is a backup, which stopped them itself, or a closing before this one kept what it knew (note_card)
         self.programs_stopped = self.log_moved = self.unwritten = False          # unwritten: not all that was written reached the drive
         self.below, self.only_stand = [], set()                      # as last looked at: who stands below the drive's layer, and is passed over; the numbers of those that only stand on the drive
 
@@ -301,7 +302,9 @@ class _Closing:
         if self._card_answers():
             try:
                 cardapart.stop_services(self.card, self.services, self.stopping)
+                self.services_stopped = True
             except cardapart.Unwritten as stopped:           # all are stopped, and that could not be noted
+                self.services_stopped = True
                 self.say(str(stopped))
             except cardapart.ServicesLeft as left:
                 self.card_unasked = True
@@ -512,19 +515,21 @@ def leak_check(codes, say):
         say(f"leak check: NOT made: {OPENED} cannot be read ({error.strerror}), so it is not known since when to look")
         return False
     try:
-        found, unread = leakcheck.written_since(since, [])
-        dates = leakcheck.only_dates([])
+        private = [place for _, place in cleanroomchecks.all_open(Machine()) if place]          # one that would not be let go is no disk of the machine's own
+        found, unread = leakcheck.written_since(since, private)
+        notes, unknown = leakcheck.not_told(private)
     except Exception as error:  # noqa: BLE001 (the drives are locked already: what is left must still be done and said)
         say(f"leak check: NOT made: {error if isinstance(error, leakcheck.Refused) else cleanroomsteps.in_plain_words(error)}")
         return False
-    if not found and not unread:
-        say(f"leak check: nothing was written to the machine's own disks while {were} open{f'; but {dates}' if dates else ''}")
+    if not (found or unread or unknown):
+        say("; but ".join([f"leak check: nothing was written to the machine's own disks while {were} open", *notes]))
         return True
-    say(f"leak check: NOT OK: written to the machine's own disks while {were} open:")
-    for line in leakcheck.written_lines(found, unread):
+    if found or unread:
+        say(f"leak check: NOT OK: written to the machine's own disks while {were} open:")
+    else:
+        say(f"leak check: NOT OK: nothing was written to the disks that were looked at while {were} open, but not all were:")
+    for line in [*leakcheck.written_lines(found, unread), *unknown, *(f"to note: {note}" for note in notes)]:
         say(line)
-    if dates:
-        say(f"to note: {dates}")
     return False
 
 
@@ -541,6 +546,9 @@ def _pulled_out(closing):
     ignore_stops()                     # it is locked as far as it can be, whatever comes
     closing.quiet.is_gone()
     code = closing.code
+    cleanroomsteps.note_unwritten(code)          # each close until the restart says both again: it may find the drive locked, or lock it, and nothing else tells it that this is not well
+    if not closing.services_stopped:
+        cleanroomsteps.note_card(True)
     if cleanroomchecks.find_drives(code):
         closing.say(f"{code} was pulled out while it was open, and put back in: nothing that was written after that is on it, and what was written just before may be lost")
     else:
@@ -678,9 +686,9 @@ def _the_end(ended, say):
         return _none_was_open(say)
     closed = [code for code, how in ended.items() if how not in PULLED_OUT]
     clean = not closed or leak_check(closed, say)
-    if HELD not in ended.values():
-        marks_away()
     by_hand = _opened_by_hand()
+    if HELD not in ended.values() and not by_hand:
+        marks_away()
     if closed:
         say(_closed_words(closed, by_hand, UNASKED in ended.values()))
     if by_hand:
@@ -721,10 +729,12 @@ def _none_was_open(say):
     unasked = cleanroomsteps.card_was_unasked()
     restart = f"C{RUN_ON}: sudo reboot" if unasked else "Restart the machine before any other work: sudo reboot"
     if not any(at(mark).exists() for mark in LEFT_BEHIND):
-        say("no private drive is open: nothing to do")
-        if unasked:
-            say(restart)
-        return 1 if lost or unasked else 0
+        if not lost and not unasked:
+            say("no private drive is open: nothing to do")
+            return 0
+        say("no private drive is open")
+        say(restart)
+        return 1
     code = cleanroomchecks.opened_before() or "the drive"
     ignore_stops()
     say(f"no private drive is open, but {code} was not closed to the end: what was left is done now")

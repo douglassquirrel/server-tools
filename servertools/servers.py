@@ -283,9 +283,12 @@ def check_server(settings, name, program, need_all=True):
     return server
 
 
+UNASKED = object()          # a server's `first` for a call that asks nothing: a value of its own, so that no list that came to be empty by a slip means the same
+
+
 def unasked(server):
     """This server, for a call that need not ask for a private drive first: one that shows nothing of the work disk and does nothing to it, or whose words are the person's own. Who may say so is named in tests/tier1/test_asking_is_the_rule.py."""
-    return dict(server, first=[])
+    return dict(server, first=UNASKED)
 
 
 def ssh_argv(settings, server, command):
@@ -293,7 +296,9 @@ def ssh_argv(settings, server, command):
     first = server.get("first")
     if first is None:
         first = drivemarks.beside_none()
-    if first:
+    if not first:
+        raise ValueError("no question for a private drive: servers.unasked is the only way to leave it out")
+    if first is not UNASKED:
         command = remote([*first, "sh", "-c", command])
     if server.get("run_as"):
         user = server["run_as"]

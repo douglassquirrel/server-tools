@@ -263,7 +263,6 @@ def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reac
     assert lines[0] == EARLIER and err == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_with_nothing_else_left_to_do_it_asks_for_the_restart(private, capfd):  # noqa: F811
     """It said "nothing to do" beside that."""
     fault(private, PLACE)

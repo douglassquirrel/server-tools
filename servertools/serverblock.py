@@ -252,7 +252,7 @@ def block_on(settings, server, name, minutes=MINUTES, dry_run=False):
 
 def block_keep(settings, server, name):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
-    argv = servers.ssh_argv(settings, server, cmd)
+    argv = servers.ssh_argv(settings, servers.unasked(server), cmd)          # it only tightens: refused beside a private drive, the block's timer would end it in the midst of the session
     done = servers.run_ssh(argv, TIME_LIMIT, input=KEEP)
     if done is None or done.returncode == 255:
         _print_err(name, "block keep: the server did not answer: see server-setup block status")

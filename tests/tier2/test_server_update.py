@@ -297,7 +297,6 @@ def test_the_read_after_the_upgrade_not_answering_is_203(site, answers, dialog, 
                                       "hold status\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_read_after_the_upgrade_that_fails_there_is_no_server_that_stopped_answering(site, answers, dialog, holds, capfd):
     """As where a private drive was opened meanwhile (gardener's reading of 37e7aa6, 27 December 2026)."""
     answers.call(1, BEFORE)

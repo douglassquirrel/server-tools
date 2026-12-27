@@ -349,7 +349,6 @@ def test_a_read_after_not_answering_is_203_the_change_made(site, answers, capfd)
                    "could be read again; see server-setup hold status\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_read_after_that_fails_there_is_no_server_that_stopped_answering(site, answers, capfd):
     """As where a private drive was opened meanwhile (gardener's reading of 37e7aa6, 27 December 2026)."""
     answers.call(1, COMPLETE)

@@ -300,7 +300,6 @@ def test_a_read_again_not_answering_is_203_the_install_made(site, answers, dialo
                                       "list\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_read_again_that_fails_there_is_not_a_driver_that_is_not_installed(site, answers, dialog, capfd):
     """It ended with 214, "not installed" (gardener's reading of 37e7aa6, 27 December 2026)."""
     answers.call(1, read_answer(**FRESH))

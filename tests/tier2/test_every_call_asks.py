@@ -218,7 +218,6 @@ def test_each_verb_that_goes_to_a_server_is_among_them():
         assert set(actions) - NEED_NOT.get(name, set()) == {words[1] for words, _code, _why in VERBS if words[0] == name}, name
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_block_keep_keeps_the_block_beside_a_drive_too(private, capfd, monkeypatch):
     """Refused, the timer of `block on` would lift the block in the midst of the session (gardener's reading of 37e7aa6, 27 December 2026)."""
     monkeypatch.setattr(serverblock, "KEEP", "echo @@kept@@\n")

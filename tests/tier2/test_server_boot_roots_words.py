@@ -26,7 +26,6 @@ LINE = ("it runs a line given to a shell (sh -c), and what such a line runs cann
         "or run it as another user")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("argv", [
     ["/bin/sh", "-c", "cd /srv/lab && ./run.sh"], ["/bin/sh", "-c", FILE], ["/usr/bin/bash", "-lc", "true"], ["/bin/bash", "-o", "pipefail", "-c", "true"], ["/bin/bash", "--norc", "-ec", "true"], ["/bin/bash", "--rcfile", "/root/rc", "-c", "true"],
     ["/usr/bin/env", "A=1", "sh", "-c", "true"], ["/usr/bin/nice", "-n", "5", "/bin/dash", "-c", "true"], ["/usr/bin/env", "-S", "sh -c 'cd /srv/lab && ./run.sh'"]])
@@ -45,7 +44,6 @@ def test_a_shell_that_is_given_a_file_is_not_nor_a_program_with_a_c_of_its_own(m
     assert serverboot.add(page(user="root", argv=argv), False) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_status_says_it_of_a_unit_that_an_older_release_added(theirs, capfd, monkeypatch):
     with monkeypatch.context() as older:
         older.setattr(serverbootroots, "check", lambda *_args, **_more: None)
