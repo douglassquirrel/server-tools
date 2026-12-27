@@ -6,7 +6,7 @@ import pytest
 from servertools import copyagain, copyremove, servercopy, servers
 from servertools.copybase import Refused
 
-SAID = ("server-copy: not removed, as it is new on gex, or of another size there than what came home: {}; nothing was removed. "
+SAID = ("server-copy: not removed, as it is new on gex, or was written again there since it was copied: {}; nothing was removed. "
         "What came home is whole; for the rest, get again with --replace --remove\n")
 
 
@@ -30,6 +30,7 @@ def get(*paths):
     return servercopy.main(["--remove", "--who", "film", "get", *map(str, paths)])
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("change, named", [
     (lambda j: (j / "out" / "b.png").write_text("late\n"), "J1/out/b.png"),
     (lambda j: (j / "out" / "a.png").write_text("pixels and more\n"), "J1/out/a.png"),
@@ -47,6 +48,7 @@ def test_what_is_new_or_of_another_size_keeps_all_of_it(site, disk, early, capfd
     assert "removed /" not in out.out
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_path_that_changed_keeps_the_other_too(site, disk, early, capfd, tmp_path):
     jobs, clips, _other = disk
     early(lambda: (jobs / "J2" / "new.txt").write_text("n\n"))
@@ -55,6 +57,7 @@ def test_one_path_that_changed_keeps_the_other_too(site, disk, early, capfd, tmp
     assert capfd.readouterr().err.endswith(SAID.format("J2/new.txt"))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_single_file_that_grew_stays(site, disk, early, capfd, tmp_path):
     _jobs, clips, _other = disk
     early(lambda: (clips / "c1.mp4").write_text("a longer clip\n"))
@@ -63,6 +66,7 @@ def test_a_single_file_that_grew_stays(site, disk, early, capfd, tmp_path):
     assert capfd.readouterr().err.endswith(SAID.format("c1.mp4"))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_of_many_new_files_ten_are_named_and_the_rest_counted(site, disk, early, capfd, tmp_path):
     jobs, _clips, _other = disk
     early(lambda: [(jobs / "J2" / f"n{i:02}").write_text("n\n") for i in range(12)])
@@ -115,14 +119,50 @@ def test_rm_asks_for_no_list(site, disk, capfd):
     assert not (jobs / "J1").exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_name_with_an_accent_is_compared_as_the_server_spells_it(site, disk, capfd):
     """Not by a copy: the stand-in for the server's tar is the Mac's, which spells such a name anew."""
     jobs, _clips, _other = disk
     (jobs / "J2" / "Zoë").write_text("odd\n", encoding="utf-8")
     settings = servers.read_settings(site.settings, "server-copy")
     server = dict(servers.check_server(settings, "gex", "server-copy"), name="gex")
-    came = [["J2/in.txt", 3], ["J2/Zoë", 4]]
+    came = [["J2/in.txt", 3, (jobs / "J2" / "in.txt").stat().st_mtime_ns], ["J2/Zoë", 4, (jobs / "J2" / "Zoë").stat().st_mtime_ns]]
     with pytest.raises(Refused, match="J2/Zoë; nothing was removed"):
         copyremove.remove(settings, server, "film", [str(jobs / "J2")], False, came[:1])
     copyremove.remove(settings, server, "film", [str(jobs / "J2")], False, came)
     assert not (jobs / "J2").exists()
+
+
+# The same size with other content: a checkpoint that a training writes over itself (gardener, 27 December 2026)
+
+def again(path):
+    """Written again, as many bytes as before."""
+    path.write_text("x" * len(path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_file_that_was_written_again_at_the_same_size_stays(site, disk, early, capfd, tmp_path):
+    jobs, _clips, _other = disk
+    early(lambda: again(jobs / "J1" / "job.json"))
+    assert get(jobs / "J1", tmp_path / "home") == 157
+    assert (jobs / "J1" / "job.json").exists() and capfd.readouterr().err.endswith(SAID.format("J1/job.json"))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_one_that_was_written_again_while_it_was_copied_stays(site, disk, monkeypatch, capfd, tmp_path):
+    """Its time is asked before its copy begins: which of the two came home nobody knows."""
+    jobs, _clips, _other = disk
+    real = servercopy.pipe
+
+    def pipe(*args):
+        again(jobs / "J1" / "job.json")
+        return real(*args)
+    monkeypatch.setattr(servercopy, "pipe", pipe)
+    assert get(jobs / "J1", tmp_path / "home") == 157
+    assert (jobs / "J1" / "job.json").exists() and capfd.readouterr().err.endswith(SAID.format("J1/job.json"))
+
+
+def test_a_get_that_removes_nothing_asks_the_server_no_more_than_before(site, disk, tmp_path):
+    jobs, _clips, _other = disk
+    assert servercopy.main(["get", str(jobs / "J1"), str(tmp_path / "home")]) == 0
+    assert len(site.ssh_calls()) == 3
