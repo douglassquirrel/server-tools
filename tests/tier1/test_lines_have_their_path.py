@@ -3,7 +3,12 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 from servertools import typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 SOURCES = sorted(path for kind in ("cleanroom", "cardstop") for path in Path(typed.__file__).parent.glob(f"{kind}*.py"))
 NO_PATH = re.compile(r"\./(cleanroom|card)\b|(?<![\w/.-])(cleanroom (open|close|status|backup(?! of ))|card (cancel-stop|release|status|stop|reserve|hold|run|log|free))\b")
@@ -72,3 +77,28 @@ def test_no_message_of_card_or_cleanroom_names_a_command_of_ours_without_its_pat
     found = [f"{path.name}:{line}: {text}" for path in EVERY_SOURCE for line, text in every_text(path)
              if EVERY_NO_PATH.search(text) and not any(form in text for form in USAGE_FORMS)]
     assert found == []
+
+
+# server-boot and server-setup at the machine's own keyboard (gardener's reading of 7be9521, D improve 1: the way back from a closed network was a line that no shell finds)
+
+SERVER_SOURCES = sorted(path for path in Path(typed.__file__).parent.glob("server*.py") if path.name != "serverbootcli.py")          # that one holds the usage alone
+AT_THE_KEYBOARD = re.compile(r"\./server-(boot|setup)\b|(?<![\w/.-])(server-boot --here|server-setup ([a-z-]+ ){1,2}--here|server-setup read-only (on|off))\b")
+
+
+@WAITING
+def test_no_message_of_server_boot_or_server_setup_has_a_person_type_a_line_without_its_path():
+    found = [f"{path.name}:{line}: {text}" for path in [*SERVER_SOURCES, *EVERY_SOURCE] for line, text in every_text(path)
+             if AT_THE_KEYBOARD.search(text) and not text.startswith("# server-tools' ")]          # the first line of a file that we write says whose it is
+    assert found == []
+
+
+def test_that_look_finds_each_kind():
+    lines = ["type sudo ./server-setup read-only off --here", "server-boot --here list says what there is", "run server-setup network reopen --here", "server-setup read-only off first",
+             "sudo /opt/x/server-setup network reopen --here", "see server-setup hold status"]
+    assert [bool(AT_THE_KEYBOARD.search(line)) for line in lines] == [True, True, True, True, False, False]
+
+
+@WAITING
+def test_a_line_that_the_mac_says_for_the_server_names_the_release_installed_there():
+    """This Mac's own folder is no path on the server."""
+    assert typed.there("server-setup", "read-only", "off", "--here") == "sudo /data/work/server-tools/current/server-setup read-only off --here"
