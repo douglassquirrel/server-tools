@@ -15,7 +15,9 @@ set -eu
 minutes=$1
 if nft list table inet server-tools-block >/dev/null 2>&1; then echo @@already@@; exit 0; fi
 cat > /run/server-tools-block-off.sh <<'OFF'
+nft list tables >/dev/null 2>&1 || exit 1
 nft delete table inet server-tools-block 2>/dev/null || true
+if nft list table inet server-tools-block >/dev/null 2>&1; then exit 1; fi          # still there: it is not ended, and nothing says so
 auditctl -d always,exit -F arch=b64 -S connect -F a2=16 -F key=server-tools-connect >/dev/null 2>&1 || true
 auditctl -d always,exit -F arch=b64 -S connect -F a2=28 -F key=server-tools-connect >/dev/null 2>&1 || true
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-block.ended
@@ -44,24 +46,31 @@ auditctl -a always,exit -F arch=b64 -S connect -F a2=28 -F key=server-tools-conn
 echo @@on@@
 """
 
-OFF = """\
+TABLE = "nft list table inet server-tools-block >/dev/null 2>&1"
+ASKED = 'nft list tables >/dev/null 2>&1 || { echo "nft cannot be asked: whether the block is on is not known" >&2; exit 1; }'
+
+OFF = f"""\
 set -eu
-if nft list table inet server-tools-block >/dev/null 2>&1; then echo @@was-on@@; else echo @@was-off@@; fi
+{ASKED}
+if {TABLE}; then echo @@was-on@@; else echo @@was-off@@; fi
+if [ -e /run/server-tools-block-off.sh ]; then /bin/sh /run/server-tools-block-off.sh || true; elif {TABLE}; then nft delete table inet server-tools-block || true; fi
+if {TABLE}; then echo "the block is still on: nft did not take it away" >&2; exit 1; fi
 systemctl stop server-tools-block-off.timer 2>/dev/null || true
-if [ -e /run/server-tools-block-off.sh ]; then /bin/sh /run/server-tools-block-off.sh; fi
 echo @@off@@
 """
 
-KEEP = """\
+KEEP = f"""\
 set -eu
-if ! nft list table inet server-tools-block >/dev/null 2>&1; then echo @@not-on@@; exit 0; fi
+{ASKED}
+if ! {TABLE}; then echo @@not-on@@; exit 0; fi
 systemctl stop server-tools-block-off.timer 2>/dev/null || true
 rm -f /run/server-tools-block.until
 echo @@kept@@
 """
 
-STATUS = """\
-if nft list table inet server-tools-block >/dev/null 2>&1; then echo "@@on@@ yes"; else echo "@@on@@ no"; fi
+STATUS = f"""\
+{ASKED}
+if {TABLE}; then echo "@@on@@ yes"; else echo "@@on@@ no"; fi
 for part in since until ended; do echo "@@$part@@ $(cat /run/server-tools-block.$part 2>/dev/null)"; done
 echo "@@rules@@ $(auditctl -l 2>/dev/null | grep -c 'key=server-tools-connect')"
 """

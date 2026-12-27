@@ -7,9 +7,6 @@ from conftest import STUBS
 
 from servertools import serverblock
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 UNKNOWN = "nft cannot be asked: whether the block is on is not known"
 
 
@@ -38,7 +35,6 @@ def test_off_takes_the_table_away_and_notes_when(box):
     assert "stop server-tools-block-off.timer" in (box.folder / "calls").read_text(encoding="utf-8")
 
 
-@WAITING
 def test_a_block_that_does_not_go_is_a_failure_and_keeps_its_timer(box):
     (box.folder / "stuck").touch()
     code, said, why = box.run(serverblock.OFF)
@@ -46,20 +42,17 @@ def test_a_block_that_does_not_go_is_a_failure_and_keeps_its_timer(box):
     assert not box.ended.exists() and not (box.folder / "calls").exists()
 
 
-@WAITING
 def test_one_begun_by_an_older_release_whose_way_back_says_nothing_is_looked_at_too(box):
     (box.folder / "stuck").touch()
     (box.folder / "run" / "server-tools-block-off.sh").write_text("nft delete table inet server-tools-block 2>/dev/null || true\n", encoding="utf-8")
     assert box.run(serverblock.OFF)[0] == 1
 
 
-@WAITING
 def test_one_whose_way_back_is_lost_is_taken_away_all_the_same(box):
     (box.folder / "run" / "server-tools-block-off.sh").unlink()
     assert box.run(serverblock.OFF) == (0, ["@@was-on@@", "@@off@@"], "") and not (box.folder / "table").exists()
 
 
-@WAITING
 @pytest.mark.parametrize("script", [serverblock.OFF, serverblock.KEEP, serverblock.STATUS], ids=["off", "keep", "status"])
 def test_an_nft_that_cannot_be_asked_is_no_word_on_the_block(box, script):
     (box.folder / "blind").touch()

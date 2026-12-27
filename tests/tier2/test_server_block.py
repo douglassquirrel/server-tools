@@ -27,26 +27,16 @@ def dialog(tmp_path, monkeypatch):
     return stand_in
 
 
-KEEP = """\
-set -eu
-if ! nft list table inet server-tools-block >/dev/null 2>&1; then echo @@not-on@@; exit 0; fi
-systemctl stop server-tools-block-off.timer 2>/dev/null || true
-rm -f /run/server-tools-block.until
-echo @@kept@@
-"""
-OFF = """\
-set -eu
-if nft list table inet server-tools-block >/dev/null 2>&1; then echo @@was-on@@; else echo @@was-off@@; fi
-systemctl stop server-tools-block-off.timer 2>/dev/null || true
-if [ -e /run/server-tools-block-off.sh ]; then /bin/sh /run/server-tools-block-off.sh; fi
-echo @@off@@
-"""
+
+OFF, KEEP, STATUS = serverblock.OFF, serverblock.KEEP, serverblock.STATUS          # they run themselves in test_server_block_looked.py
 ON = """\
 set -eu
 minutes=$1
 if nft list table inet server-tools-block >/dev/null 2>&1; then echo @@already@@; exit 0; fi
 cat > /run/server-tools-block-off.sh <<'OFF'
+nft list tables >/dev/null 2>&1 || exit 1
 nft delete table inet server-tools-block 2>/dev/null || true
+if nft list table inet server-tools-block >/dev/null 2>&1; then exit 1; fi          # still there: it is not ended, and nothing says so
 auditctl -d always,exit -F arch=b64 -S connect -F a2=16 -F key=server-tools-connect >/dev/null 2>&1 || true
 auditctl -d always,exit -F arch=b64 -S connect -F a2=28 -F key=server-tools-connect >/dev/null 2>&1 || true
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-block.ended
@@ -74,12 +64,6 @@ auditctl -a always,exit -F arch=b64 -S connect -F a2=16 -F key=server-tools-conn
 auditctl -a always,exit -F arch=b64 -S connect -F a2=28 -F key=server-tools-connect >/dev/null
 echo @@on@@
 """
-STATUS = """\
-if nft list table inet server-tools-block >/dev/null 2>&1; then echo "@@on@@ yes"; else echo "@@on@@ no"; fi
-for part in since until ended; do echo "@@$part@@ $(cat /run/server-tools-block.$part 2>/dev/null)"; done
-echo "@@rules@@ $(auditctl -l 2>/dev/null | grep -c 'key=server-tools-connect')"
-"""
-
 PROVE = "nft list table inet server-tools-block >/dev/null && echo @@through@@"
 WORDS = ("Block every new outgoing connection from gex for 90 minutes? Every project's jobs there lose the internet "
          "meanwhile; answers to connections made to it (our ssh) still pass. It goes by itself after 90 minutes.")
@@ -106,8 +90,7 @@ def commands(site):
 # ---- the scripts and the read ----
 
 def test_the_scripts_are_the_ones_proved_on_the_test_machine():
-    assert (serverblock.ON, serverblock.OFF, serverblock.KEEP, serverblock.STATUS, serverblock.PROVE) == (
-        ON, OFF, KEEP, STATUS, PROVE)
+    assert (serverblock.ON, serverblock.PROVE) == (ON, PROVE)
     assert (serverblock.MINUTES, serverblock.TIME_LIMIT) == (90, 120)
 
 

@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 21:13Z: **`server-setup block off` says "done" only once the block is seen to be gone;** where `nft` does not take it away it ends with 225, and the timer stays. `block off`, `keep` and `status` fail where `nft` cannot be asked, and no longer say that the block is off or not on.
 - 27 December 2026, 21:11Z: `server-boot --here mount list` says a memory disk that systemd does not answer for, or whose file is not as it was written, and ends with 248: such a one was left out of the list.
 - 27 December 2026, 21:11Z: **`server-setup update` and `first-boot` stop where the package lists cannot be fetched** (215; `first-boot` names the step), and refuse where apt cannot say what an upgrade would change: before, they went on with the old lists and said "upgraded", or "nothing to update". One source that cannot be reached is enough: take it out, or run it again.
 - 27 December 2026, 20:57Z: **`cleanroom open` and `backup`, stopped by hand, try for five seconds to unmount a drive that is still in use:** `rsync` had ended and its own children had not, so the backup stayed unlocked, and was said to be, until `close`.
