@@ -58,7 +58,6 @@ def test_card_view_shows_that_a_drive_is_open_and_nothing_of_the_session(private
     assert look["status"] is None and look["processes"] == [] and NOW in look["problem"] and look["reachable"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_view_on_the_server_itself_shows_no_more_than_that(private):
     """Its page may be looked at through a tunnel to the Mac (gardener's reading of 7be9521, 27 December 2026, B4)."""
     server = {"address": cardview.HERE, "card": [str(cardview.CARD_PROGRAM), "--dir", str(private.queue)], "processes": ["echo", "1,secret"], "llama_swap": ["echo", "secret"]}

@@ -1912,7 +1912,7 @@ a phone's width.
   the commands the settings file's `processes` and `llama_swap` lines would. It is still read only,
   still on 127.0.0.1 with a token, still in the foreground until Ctrl-C; it opens no browser where
   the server has no `open` program. To see the page from the Mac, reach its port through an ssh
-  tunnel yourself.
+  tunnel yourself. Beside a private drive it shows nothing but that one is open (see "server-card").
 - **On this Mac only.** It serves on 127.0.0.1, never on the network, and every address needs the
   random token in the link it printed (403 without it). It runs no background process: the page
   stops answering when the command stops, and says so.

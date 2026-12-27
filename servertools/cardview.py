@@ -196,7 +196,7 @@ class Panel:
             if wrong:
                 return {"settings": wrong}
         if self.here:
-            argv = ["sh", "-c", remote_command(self.server)]
+            argv = drivemarks.beside_none("sh", "-c", remote_command(self.server))          # the page may be looked at through a tunnel
         else:
             argv = servers.ssh_argv(self.settings, self.server, remote_command(self.server))
         try:
@@ -207,7 +207,7 @@ class Panel:
         if done.returncode == 255 and not self.here:
             said = [line for line in done.stderr.splitlines() if line.strip()]
             return unreachable(said[-1] if said else "ssh failed (exit 255)")
-        if done.returncode == servers.NOT_FIRST and not self.here:
+        if done.returncode == servers.NOT_FIRST:
             return dict(unreachable(drivemarks.refusal(done.stderr) or "the server shows nothing now"), reachable=True)
         return read_answer(done.stdout, done.stderr)
 

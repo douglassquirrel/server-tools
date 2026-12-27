@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from test_cardview_page import NOW, answer
 
-from servertools import cardview
+from servertools import cardview, drivemarks
 
 
 def test_here_takes_the_folder_and_two_optional_commands_split_into_words(monkeypatch):
@@ -80,7 +80,7 @@ def test_a_look_here_runs_the_one_command_in_sh_here_and_not_ssh():
     panel = here_panel(run)
     look = panel.look()
     argv, given = calls[0]
-    assert argv == ["sh", "-c", cardview.remote_command(panel.server)]
+    assert argv == drivemarks.beside_none("sh", "-c", cardview.remote_command(panel.server))
     assert given["stdin"] == subprocess.DEVNULL and given["timeout"] == 60
     assert look["reachable"] is True and look["status"] is not None
 
