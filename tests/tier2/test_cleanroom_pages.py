@@ -20,9 +20,6 @@ from test_cleanroom_open import (  # noqa: F401
 
 from servertools import cleanroomopen, cleanroomsteps, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
@@ -88,7 +85,6 @@ WOULD_START = ("in-house-tools/page was added without --not-if-exists /run/miao/
                f"{typed.line('server-setup', 'read-only', 'on', '--here')}; restart")
 
 
-@WAITING
 @pytest.mark.parametrize("condition", [None, "/run/other"])
 def test_one_that_open_would_start_again_is_refused_and_what_is_missing_is_named(named, capfd, condition):
     of_server_boot(named, condition)
@@ -282,7 +278,6 @@ def by_unit(ready):  # noqa: F811
     return ready
 
 
-@WAITING
 @pytest.mark.parametrize("runs", [True, False])
 def test_its_unit_without_the_condition_is_refused_whether_it_runs_or_not(by_unit, capfd, runs):
     if not runs:

@@ -19,14 +19,13 @@ from servertools import (
     servernetworkoff,
     serverplace,
     serverupdate,
+    typed,
 )
 
 REFUSED, NOT_AS_ASKED, LEFT = 185, 207, 184
 WORD = "update"
 UPGRADE = "DEBIAN_FRONTEND=noninteractive apt-get $from -y -q -o Dpkg::Options::=--force-confold dist-upgrade"
 SIMULATED, CANDIDATE = "apt-get -s -q dist-upgrade", "apt-cache policy"
-ORDER = ("the order on a machine whose system disk is read-only: close the private drives; server-setup read-only off --here and restart; "
-         "this update; restart; server-setup accept --here; server-setup read-only on --here")
 AGAIN = "run this update again"
 # The read's part on the machine as the upgrade would leave it. Nothing of it is said when dpkg's record cannot be copied or apt cannot simulate.
 AFTER = (
@@ -45,6 +44,16 @@ DRIVER = ("nvidia-headless-no-dkms-", "nvidia-driver-")
 KERNEL_IMAGE = re.compile(r"linux-image-(?:unsigned-)?(\d.*)")
 MODULE_OF = re.compile(r"nvidia-kernel-common-[a-z0-9.+-]+ \(>= (\d[0-9.]*)")
 UNKNOWN = "what the upgrade would leave could not be worked out"
+
+
+def _setup(*words):
+    """A line of server-setup's at this machine."""
+    return typed.line("server-setup", *words, "--here")
+
+
+def _order():
+    return (f"the order on a machine whose system disk is read-only: close the private drives; {_setup('read-only', 'off')} and restart; "
+            f"this update; restart; {_setup('accept')}; {_setup('read-only', 'on')}")
 
 
 def read_script():
@@ -150,7 +159,7 @@ class _Update:
         if code != 0:
             return self.place.read_failed("update", code, err, REFUSED, after="; nothing was changed")
         if serverplace.refused_under_layer(self.place.name, "update", out):
-            return self.fail(ORDER, 244)
+            return self.fail(_order(), 244)
         if "index" in drivers:
             return self.fail(f"apt cannot read the index of {self.folder} on the server ({drivers['index']}): {serverfromfolder.NOTHING}",
                              serverfromfolder.NOT_LISTED)
@@ -271,8 +280,8 @@ class _Update:
                  else "no NVIDIA driver installed: no module to match")
         if not self.hold_on(hold):
             return self.fail(f"upgraded, but the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
-        self.say("done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then server-setup accept --here (and "
-                 "server-setup read-only on --here, if it was on before)")
+        self.say("done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then "
+                 f"{_setup('accept')} (and {_setup('read-only', 'on')}, if it was on before)")
         return 0
 
 

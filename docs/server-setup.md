@@ -426,7 +426,7 @@ server-setup: here: network off: reboot now, so that the Wi-Fi and Bluetooth mod
 After the restart the link was down, no address had been taken since the start, and none of the three modules could be loaded; the undo line
 brought the network back. It has not yet been tried on a machine with Wi-Fi or Bluetooth.
 
-Since 20 December 2026 it names the better way back first: `to open it again, at this keyboard: server-setup network reopen --here; if that will not
+Since 20 December 2026 it names the better way back first: `to open it again, at this keyboard: sudo /data/work/server-tools/current/server-setup network reopen --here; if that will not
 run, the last resort follows`, and then the long line above, which stays as the last resort.
 
 ### network reopen
@@ -448,7 +448,7 @@ It says what it found, asks you to type `reopen`, and **undoes exactly what `net
    **restart**: the links come up, and the radios' modules load, at the next start. It does not bring a link up now.
 
 It does **not** touch the firewall, the ssh settings or any network's name or password. Under the read-only root (`read-only on`) it is refused (238),
-nothing changed, and says what to type first: `sudo ./server-setup read-only off --here`, then `sudo reboot`, since what it does in `/etc` would be lost at
+nothing changed, and says what to type first: `sudo /data/work/server-tools/current/server-setup read-only off --here`, then `sudo reboot`, since what it does in `/etc` would be lost at
 the next start. If it stops part way (a file it cannot remove, a boot image that cannot be made: the file is put back so that the next run makes it again,
 and it says the network may stay down at the next start), it ends 239, and **run again finishes the job**. With nothing of `network off`'s left, it says so
 and does nothing. It is the same program from the T7's `tools/` folder, so it is there if the box's own copy is damaged.
@@ -782,7 +782,7 @@ server-setup: here: no-traces on: wrote /etc/systemd/system/var-tmp.mount: /var/
 server-setup: here: no-traces on: wrote /etc/systemd/system/local-fs.target.wants/var-tmp.mount: and so from every start on
 server-setup: here: no-traces on: added to /etc/bash.bashrc: bash keeps no history
 server-setup: here: no-traces on: made GRUB's settings anew
-server-setup: here: no-traces on: restart now: sudo reboot; then: sudo ./server-setup no-traces status --here
+server-setup: here: no-traces on: restart now: sudo reboot; then: sudo /data/work/server-tools/current/server-setup no-traces status --here
 $ sudo reboot
 $ sudo ./server-setup no-traces status --here
 server-setup: here: no-traces status: ok: swap: none (expected none)

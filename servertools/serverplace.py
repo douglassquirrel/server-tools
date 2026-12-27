@@ -4,13 +4,18 @@ the same script and the same answer. PLAN.md, "server-setup at the box".
 import os
 import sys
 
-from servertools import servers
+from servertools import servers, typed
 
 TIME_LIMIT = 120
-# What a read asks, and what is said, where a change must not be made under server-setup read-only on.
+# What a read asks: whether the system disk is under a layer in memory (server-setup read-only on).
 LAYER_READ = 'echo "@@layer@@ $(findmnt -no FSTYPE / 2>/dev/null)"'
-LAYERED = ("the system disk is read-only under a layer in memory: what is installed now is gone at the next start, but a new kernel stays on /boot without its modules: "
-           "at the machine, run server-setup read-only off --here and restart it first; nothing was changed")
+
+
+def layered(name):
+    """What is said where a change must not be made under server-setup read-only on, of this machine ("here") or of a server that a Mac asked."""
+    line = (typed.line if name == "here" else typed.there)("server-setup", "read-only", "off", "--here")
+    return ("the system disk is read-only under a layer in memory: what is installed now is gone at the next start, but a new kernel stays on /boot without its modules: "
+            f"at the machine, run {line} and restart it first; nothing was changed")
 
 
 def last_line(text):
@@ -23,7 +28,7 @@ def refused_under_layer(name, verb, answer):
     """Whether the read's answer says that the system disk is under its layer in memory, which is then said."""
     if "@@layer@@ overlay" not in answer.splitlines():
         return False
-    print(f"server-setup: {name}: {verb}: {LAYERED}", file=sys.stderr)
+    print(f"server-setup: {name}: {verb}: {layered(name)}", file=sys.stderr)
     return True
 
 

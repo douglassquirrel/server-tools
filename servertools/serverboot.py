@@ -11,9 +11,8 @@ from types import SimpleNamespace
 
 from servertools import plainfile, sandboxset, serverbootlog, serverbootroots
 from servertools.serverbootbase import (
-    AGAIN,
-    NOT_MOUNTED,
     PREFIX,
+    _again,
     _by_name,
     _by_program,
     _called,
@@ -23,9 +22,11 @@ from servertools.serverbootbase import (
     _fail,
     _Failed,
     _how_words,
+    _line,
     _listed,
     _memory_not_mounted,
     _mount_failed,
+    _not_mounted,
     _output_of,
     _output_path,
     _parse_meta,
@@ -154,7 +155,7 @@ def _after_start(who, name, added=False):
     sleep(3)
     try:
         fields = _show_unit(_unit_name(who, name))
-        words, running = _how_words(fields)
+        words, running = _how_words(fields, _again(who, name))
     except _Failed as failed:
         raise _Failed(f"{failed.words}; it was added: look again with status" if added else failed.words) from None
     if not running:
@@ -171,7 +172,7 @@ def add(program, dry_run):
     _check_layered()
     unit_file = _unit_path(program.who, program.name)
     if unit_file.exists():
-        raise _refused("it is there already: server-boot --here restart starts it anew; to change it, remove it first")
+        raise _refused(f"it is there already: {_line('restart', '--who', program.who, '--name', program.name)} starts it anew; to change it, remove it first")
     _why_not(program)
     sset = _check_sandbox(program) if program.sandbox else None
     serverbootroots.check(program, _output_path(program, sset), in_memory=bool(sset))
@@ -205,7 +206,7 @@ def list_all(who):
         return 0
     for project, name in found:
         try:
-            _say("list", project, name, _how_words(_show_unit(_unit_name(project, name)))[0])
+            _say("list", project, name, _how_words(_show_unit(_unit_name(project, name)), _again(project, name))[0])
         except _Failed as failed:
             return _fail("list", project, name, failed.words, failed.code)
     return 0
@@ -229,15 +230,15 @@ def status(who, name):
     """Say how a program is, and whether it starts with the machine; 0 only if it runs and does."""
     meta = _parse_meta(_there(who, name))
     fields = _show_unit(_unit_name(who, name))
-    words, running = _how_words(fields)
+    words, running = _how_words(fields, _again(who, name))
     memory = meta.get("memory")
     mem_failed = memory and _mount_failed(f"{memory.lstrip('/').replace('/', '-')}.mount")
     work_failed = _mount_failed()
     if not running:
         if mem_failed:
-            words = f"not running: {_memory_not_mounted(memory)}"
+            words = f"not running: {_memory_not_mounted(memory, who, name)}"
         elif work_failed:
-            words = f"not running: {NOT_MOUNTED}"
+            words = f"not running: {_not_mounted(who, name)}"
     enabled = fields.get("UnitFileState", "") == "enabled"
     _say("status", who, name, words)
     if enabled:
@@ -277,7 +278,7 @@ def stop(who, name):
         return 0
     _called("stop", unit)
     _quiet("reset-failed", unit)
-    _say("stop", who, name, f"stopped, until the machine's next start or {AGAIN}")
+    _say("stop", who, name, f"stopped, until the machine's next start or {_again(who, name)}")
     return 0
 
 
@@ -300,9 +301,9 @@ def start(who, name):
             meta = {}
         memory = meta.get("memory")
         if memory and _mount_failed(f"{memory.lstrip('/').replace('/', '-')}.mount"):
-            raise _Failed(_memory_not_mounted(memory)) from None
+            raise _Failed(_memory_not_mounted(memory, who, name)) from None
         if _mount_failed():
-            raise _Failed(NOT_MOUNTED) from None
+            raise _Failed(_not_mounted(who, name)) from None
         raise
     _say("start", who, name, _after_start(who, name))
     return 0
@@ -324,9 +325,9 @@ def restart(who, name):
             meta = {}
         memory = meta.get("memory")
         if memory and _mount_failed(f"{memory.lstrip('/').replace('/', '-')}.mount"):
-            raise _Failed(_memory_not_mounted(memory)) from None
+            raise _Failed(_memory_not_mounted(memory, who, name)) from None
         if _mount_failed():
-            raise _Failed(NOT_MOUNTED) from None
+            raise _Failed(_not_mounted(who, name)) from None
         raise
     _say("restart", who, name, _after_start(who, name))
     return 0

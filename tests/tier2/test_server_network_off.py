@@ -8,9 +8,6 @@ from conftest import STUBS
 
 from servertools import serversetup, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 NOW = 1_800_000_000.0
 MODULES = "etc/modprobe.d/server-tools-no-radio.conf"
 LINKS = "etc/systemd/network/00-server-tools-off.network"
@@ -119,7 +116,6 @@ def said(capfd):
     return [line.removeprefix(start) for line in out.splitlines()], err
 
 
-@WAITING
 def test_everything_is_closed_and_said(machine, capfd):
     assert off() == 0
     lines, err = said(capfd)
@@ -379,7 +375,6 @@ def test_with_no_dracut_the_boot_image_is_left_alone(machine):
     assert (machine.calls("update-initramfs"), (machine.root / "etc/dracut.conf.d").exists()) == ([], False)
 
 
-@WAITING
 def test_under_a_read_only_system_disk_it_is_refused(machine, capfd):
     """What it writes would go to the layer in memory, and the network would open again at the next start."""
     machine.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")

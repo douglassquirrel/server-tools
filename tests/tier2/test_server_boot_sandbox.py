@@ -32,9 +32,6 @@ from servertools import (
     typed,
 )
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 SET = "MEMORY=/run/casual\nALLOW=/data/work/model-manager-tools/cache\nALLOW=/data/card-queue\nALLOW=/data/hf/modules\n"
 MOUNT_UNIT = '# server-boot mount {"path": "/run/casual", "size": "4G", "mode": "0700", "owner": "root"}\n[Mount]\nWhere=/run/casual\n'
 MEMORY_LOG = "run/casual/in-house-tools-page.log"
@@ -182,7 +179,6 @@ def test_a_set_file_others_can_write_is_refused(machine, capfd):
     refused(capfd, "sandbox set casual: casual.conf can be written by others than the user running this: no set is read from it")
 
 
-@WAITING
 def test_a_memory_disk_that_server_boot_did_not_add_is_refused(machine, capfd):
     (machine.root / UNITS / "run-casual.mount").unlink()
     assert serverboot.add(sandboxed(), False) == 247
@@ -190,14 +186,12 @@ def test_a_memory_disk_that_server_boot_did_not_add_is_refused(machine, capfd):
     assert not machine.unit().exists()
 
 
-@WAITING
 def test_a_mount_unit_that_is_not_ours_is_not_a_memory_disk(machine, capfd):
     machine.write(f"{UNITS}/run-casual.mount", "[Mount]\nWhere=/run/casual\n")
     assert serverboot.add(sandboxed(), False) == 247
     refused(capfd, f"/run/casual is not a memory disk added by server-boot: add it first ({typed.line('server-boot', '--here', 'mount', 'add', '--help')} says how)")
 
 
-@WAITING
 def test_a_memory_disk_that_is_not_mounted_is_refused(machine, capfd):
     machine.shows("ActiveState=inactive\nSubState=dead\n", "run-casual.mount")
     assert serverboot.add(sandboxed(), False) == 247
@@ -250,7 +244,6 @@ def test_status_of_a_program_that_is_not_sandboxed_is_as_before(machine, capfd):
     assert "sandboxed" not in capfd.readouterr().out
 
 
-@WAITING
 def test_status_of_a_stopped_program_whose_memory_disk_is_not_mounted_says_so(added, capfd):
     added.shows(STOPPED, PAGE)
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")
@@ -272,7 +265,6 @@ def test_log_before_anything_was_written_says_so(added, capfd):
     assert capfd.readouterr() == ("", said("log", "it has written nothing yet"))
 
 
-@WAITING
 def test_a_start_that_fails_with_the_memory_disk_gone_says_what_to_do(added, capfd):
     added.shows(STOPPED, PAGE)
     added.fails("start", "Failed to start: dependency failed")
@@ -283,7 +275,6 @@ def test_a_start_that_fails_with_the_memory_disk_gone_says_what_to_do(added, cap
         f"then {AGAIN}"))
 
 
-@WAITING
 def test_a_restart_that_fails_with_the_memory_disk_gone_says_what_to_do(added, capfd):
     added.fails("restart", "Failed to restart: dependency failed")
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")

@@ -7,9 +7,6 @@ from test_server_read_only import LAYER, PLAIN, REAL, Machine
 
 from servertools import serverbox, servernotraces, serverreadonly, serversetup, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 GRUB = "etc/default/grub.d/80-server-tools-no-traces.cfg"
 SLEEP = "etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf"
 SYSCTL = "etc/sysctl.d/90-server-tools-no-traces.conf"
@@ -68,7 +65,6 @@ def started(machine):
 
 # On
 
-@WAITING
 def test_on_writes_every_setting_and_says_what_each_is_for(machine, capfd):
     assert no_traces("on") == 0
     assert capfd.readouterr() == (said(*(line.format("wrote", "added to") for line in ON), "made GRUB's settings anew", RESTART, verb="on"), "")
@@ -126,7 +122,6 @@ def test_on_twice_changes_nothing_the_second_time(machine, capfd):
     assert everything(machine) == before
 
 
-@WAITING
 def test_on_again_sets_only_what_is_missing(machine, capfd):
     no_traces("on")
     (machine.root / SLEEP).unlink()
@@ -135,7 +130,6 @@ def test_on_again_sets_only_what_is_missing(machine, capfd):
     assert capfd.readouterr().out == said(f"wrote /{SLEEP}: {WHOLE[SLEEP]}", RESTART, verb="on")
 
 
-@WAITING
 def test_our_own_file_with_other_words_is_written_anew(machine, capfd):
     no_traces("on")
     right = machine.read(SLEEP)
@@ -218,7 +212,6 @@ def test_no_bash_settings_to_add_to_is_refused(machine, capfd):
     refused(machine, capfd, "on", f"/{BASHRC} cannot be read: No such file or directory")
 
 
-@WAITING
 def test_grub_that_fails_is_said_and_the_next_run_goes_on_from_there(machine, capfd):
     machine.fails("update-grub", "update-grub: no room on /boot")
     assert no_traces("on") == 253

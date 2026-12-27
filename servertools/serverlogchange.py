@@ -8,16 +8,17 @@ import shlex
 import subprocess
 import sys
 
-from servertools import serverdriver, serverfromfolder, serverlog, serverplace, servers
+from servertools import serverdriver, serverfromfolder, serverlog, serverplace, servers, typed
 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 900
 PROVE = "systemctl stop server-tools-log-revert.timer && echo @@kept@@"
+OFF = typed.there("server-setup", "read-only", "off", "--here")
 LAYERED_MSG = ("log on: the system disk is read-only under a layer in memory: what log on writes now would be gone at the next start, "
-               "and the command log with it: at the machine, run server-setup read-only off --here and restart it first; "
+               f"and the command log with it: at the machine, run {OFF} and restart it first; "
                "nothing was changed")
 LAYERED_OFF = ("log off: the system disk is read-only under a layer in memory: what log off takes away now would be back at the next start: "
-               "at the machine, run server-setup read-only off --here and restart it first; nothing was changed")
+               f"at the machine, run {OFF} and restart it first; nothing was changed")
 
 
 def _write_lines(path, text, mode):

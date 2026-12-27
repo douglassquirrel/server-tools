@@ -4,7 +4,7 @@ import os
 import re
 from collections import namedtuple
 
-from servertools import serverreadonly, serverreport
+from servertools import serverreadonly, serverreport, typed
 from servertools.serverplace import Place
 from servertools.serverreadonly import NEEDS_ROOT, Failed, Machine
 from servertools.serverreport import Check
@@ -219,7 +219,7 @@ def turn_on(dry_run):
     if why:
         return voice.fail(f"{why}; nothing was changed", 252)
     return _change(voice, dry_run, 0, disk.put, left, disk, grub) or voice.say(
-        "--dry-run: nothing was changed" if dry_run else "restart now: sudo reboot; then: sudo ./server-setup no-traces status --here")
+        "--dry-run: nothing was changed" if dry_run else f"restart now: sudo reboot; then: {typed.line('server-setup', 'no-traces', 'status', '--here')}")
 
 
 def turn_off(dry_run):

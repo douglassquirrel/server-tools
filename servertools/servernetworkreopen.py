@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from servertools import servernetwork, servernetworkoff, serverreport
+from servertools import servernetwork, servernetworkoff, serverreport, typed
 from servertools.servernetworkoff import _Failed
 from servertools.serverplace import Place, last_line
 
@@ -181,7 +181,7 @@ def network_reopen(dry_run, now):
         return run.fail(f"run it at the machine's own keyboard: {why}; nothing was changed", 238)
     if servernetworkoff.layered():
         return run.fail("the system disk is read-only under a layer in memory, so what it changes in /etc would be gone at the next start: "
-                        "type, first, sudo ./server-setup read-only off --here and then sudo reboot; then run this again; nothing was changed", 238)
+                        f"type, first, {typed.line('server-setup', 'read-only', 'off', '--here')} and then sudo reboot; then run this again; nothing was changed", 238)
     try:
         run.read()
     except _Failed as failed:

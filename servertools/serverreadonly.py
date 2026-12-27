@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
 
-from servertools import servernetwork, serverreport
+from servertools import servernetwork, serverreport, typed
 from servertools.serverplace import Place, last_line
 from servertools.serverreport import Check
 
@@ -158,7 +158,7 @@ def _on_lines(machine, dry_run):
     return [f"{wrote} /{OURS}, and {made} GRUB's settings anew: the system disk is read-only from the next start on",
             f"stays writable, and is kept: {', '.join(machine.writable) or 'nothing'}",
             "all else that is written goes to memory, and is gone at the next start",
-            "--dry-run: nothing was changed" if dry_run else "restart now: sudo reboot; then: sudo ./server-setup read-only status --here"]
+            "--dry-run: nothing was changed" if dry_run else f"restart now: sudo reboot; then: {typed.line('server-setup', 'read-only', 'status', '--here')}"]
 
 
 def _off_lines(machine, dry_run):

@@ -1835,7 +1835,7 @@ server-boot: stop: boot-try/page: it needs root: run it with sudo in front; noth
 $ sudo ./server-boot --here restart --who boot-try --name page
 server-boot: restart: boot-try/page: running since 2026-12-19T08:44:03Z (process 1660)
 $ sudo ./server-boot --here stop --who boot-try --name page
-server-boot: stop: boot-try/page: stopped, until the machine's next start or server-boot --here start
+server-boot: stop: boot-try/page: stopped, until the machine's next start or sudo /data/work/server-tools/current/server-boot --here start --who boot-try --name page
 $ sudo ./server-boot --here remove --who boot-try --name page
 server-boot: remove: boot-try/page: took away /etc/systemd/system/server-boot-boot-try.page.service: it is stopped, and starts with the machine no more
 server-boot: remove: boot-try/page: its output is kept: /data/work/boot-try/boot/page.log
@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 20:11Z: **a line that `server-boot` or `server-setup` tells a person to type at the machine now works as it stands,** from any folder: `sudo`, the program's whole path, and `--who` and `--name` where they are needed. Before, `network off` ended with a way back that no shell found. Whoever compares these words in a program: they are longer now; the exit codes are the same.
 - 27 December 2026, 20:02Z: **safety: `server-setup update --here` asks nothing of the drive once the upgrade is made:** with the drive gone by then it left the hold off and said nothing of the next kernel. Now the hold is put back and it says not to restart (207). And run again with nothing left to change, it says whether the next kernel has the driver's module (216) and puts back a hold that is off.
 - 27 December 2026, 19:58Z: **safety: `server-copy get --remove` removes only what came home:** a file that is new there since the copy was checked, or of another size, keeps everything where it is (157, naming it). Before, what a job still wrote in that time went with the rest.
 - 27 December 2026, 18:04Z: **`server-copy get`, `put` and `home`, and `after-job --copy`, refuse two paths with the same last name for one folder** (exit 2, nothing copied): the second was written over the first, and `get --remove` then removed both on the server.

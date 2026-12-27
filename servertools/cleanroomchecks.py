@@ -568,8 +568,11 @@ def not_empty(folders):
 def _would_start(unit):
     from servertools.cleanroomsteps import OPEN, program_name  # cleanroomsteps imports this module
 
-    return (f"{program_name(unit)} was added without --not-if-exists {OPEN}, so open would start it again beside the drive. For now: open with --pages-stopped, which starts no program of server-boot's again. "
-            f"For good: server-setup read-only off, restart, server-boot remove, server-boot add as it was and with --not-if-exists {OPEN}, read-only on, restart")
+    who, _, name = program_name(unit).partition("/")
+    its = ("--who", who, "--name", name)
+    return (f"{who}/{name} was added without --not-if-exists {OPEN}, so open would start it again beside the drive. For now: open with --pages-stopped, which starts no program of server-boot's again. "
+            f"For good: {typed.line('server-setup', 'read-only', 'off', '--here')}; restart; {typed.line('server-boot', '--here', 'status', *its)} says what it was added with; "
+            f"{typed.line('server-boot', '--here', 'remove', *its)}; add it again as it was and with --not-if-exists {OPEN}; {typed.line('server-setup', 'read-only', 'on', '--here')}; restart")
 
 
 def _unit_is_wrong(unit, when):

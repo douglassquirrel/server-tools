@@ -9,9 +9,6 @@ from conftest import STUBS
 
 from servertools import serverreadonly, serversetup, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 NOW = 1_800_000_000.0
 OURS = "etc/default/grub.d/90-server-tools-read-only.cfg"
 CONFIG = "boot/grub/grub.cfg"
@@ -98,7 +95,6 @@ MEMORY = "all else that is written goes to memory, and is gone at the next start
 
 # On
 
-@WAITING
 def test_on_sets_it_for_the_next_start_and_says_what_stays_writable(machine, capfd):
     assert read_only("on") == 0
     assert capfd.readouterr() == (said(
@@ -427,7 +423,6 @@ def starts_without_an_initramfs(machine):
     machine.write(FORCE, "# Force boot without an initramfs by setting GRUB_FORCE_PARTUUID\nGRUB_FORCE_PARTUUID=a4ab7458-b04e-401a-ad4a-c1a1d5b613e3\n")
 
 
-@WAITING
 def test_on_turns_off_the_start_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     assert read_only("on") == 0
@@ -458,7 +453,6 @@ def test_on_that_cannot_turn_off_the_start_without_an_initramfs_takes_its_file_b
     assert machine.calls() == ["update-grub ", "update-grub "]
 
 
-@WAITING
 def test_on_mends_an_earlier_setting_that_starts_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     machine.write(OURS, OLD_OURS)

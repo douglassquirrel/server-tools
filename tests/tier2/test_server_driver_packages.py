@@ -20,9 +20,6 @@ from test_server_log_on_packages import FOLDER, SOURCE, command, look_script
 
 from servertools import serverdriver, serverplace, servers, serversetup
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 NOT_LISTED, NOT_THERE = 188, 189
 AS_LISTED = "43 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 NOTHING = "nothing was installed, nothing was changed"
@@ -179,7 +176,6 @@ def test_an_index_apt_cannot_read_at_the_read_is_refused_with_apts_last_words(si
                                         f"download.): {NOTHING}")
 
 
-@WAITING
 def test_under_the_read_only_layer_it_is_refused_before_anything_is_said_of_the_folder(site, answers, dialog, capfd):
     answers.call(1, "@@index@@ E: Some index files failed to download.\n@@layer@@ overlay\n" + read_answer(offered=(), **FRESH))
     assert driver(site) == 244

@@ -3,12 +3,7 @@ import ast
 import re
 from pathlib import Path
 
-import pytest
-
 from servertools import typed
-
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 SOURCES = sorted(path for kind in ("cleanroom", "cardstop") for path in Path(typed.__file__).parent.glob(f"{kind}*.py"))
 NO_PATH = re.compile(r"\./(cleanroom|card)\b|(?<![\w/.-])(cleanroom (open|close|status|backup(?! of ))|card (cancel-stop|release|status|stop|reserve|hold|run|log|free))\b")
@@ -85,7 +80,6 @@ SERVER_SOURCES = sorted(path for path in Path(typed.__file__).parent.glob("serve
 AT_THE_KEYBOARD = re.compile(r"\./server-(boot|setup)\b|(?<![\w/.-])(server-boot --here|server-setup ([a-z-]+ ){1,2}--here|server-setup read-only (on|off))\b")
 
 
-@WAITING
 def test_no_message_of_server_boot_or_server_setup_has_a_person_type_a_line_without_its_path():
     found = [f"{path.name}:{line}: {text}" for path in [*SERVER_SOURCES, *EVERY_SOURCE] for line, text in every_text(path)
              if AT_THE_KEYBOARD.search(text) and not text.startswith("# server-tools' ")]          # the first line of a file that we write says whose it is

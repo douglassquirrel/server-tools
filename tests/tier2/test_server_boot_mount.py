@@ -14,9 +14,6 @@ from test_server_boot import LAYER, UNITS, Machine
 
 from servertools import serverboot, serverbootbase, servernetworkoff, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 MOUNT = "run-casual.mount"
 MEMINFO = "MemTotal:       16777216 kB\nMemFree:         8000000 kB\n"
 SHOWN = "ActiveState=active\nSubState=mounted\nUnitFileState=enabled\n"
@@ -131,7 +128,6 @@ def test_a_machine_whose_memory_cannot_be_read_is_refused(machine, capfd):
     assert not unit_file(machine).exists()
 
 
-@WAITING
 def test_a_unit_there_already_is_refused(added, capfd):
     assert add() == 247
     assert capfd.readouterr() == ("", said(
@@ -181,7 +177,6 @@ def test_without_root_it_is_refused(machine, monkeypatch, capfd):
     assert not unit_file(machine).exists()
 
 
-@WAITING
 def test_under_a_layer_in_memory_it_is_refused(machine, capfd):
     machine.write("proc/mounts", LAYER)
     assert add() == 247
@@ -257,13 +252,11 @@ def test_remove_dry_run_changes_nothing(added, capfd):
     assert added.calls() == []
 
 
-@WAITING
 def test_remove_of_a_mount_that_is_not_added_says_so(machine, capfd):
     assert mounts().remove("/run/casual", False) == 249
     assert capfd.readouterr() == ("", said("remove", f"there is no such memory disk: {typed.line('server-boot', '--here', 'mount', 'list')} says what there is"))
 
 
-@WAITING
 def test_remove_refuses_while_a_program_needs_the_mount(added, capfd):
     unit = added.root / UNITS / "server-boot-in-house-tools.page.service"
     unit.write_text("[Unit]\nRequiresMountsFor=/data/work /run/casual\n[Service]\nExecStart=/x\n", encoding="utf-8")
@@ -331,7 +324,6 @@ def test_status_of_a_disk_that_is_not_made_at_a_start_is_not_zero(added, capfd):
         "status", "mounted, 4G, mode 0700, owner root", "NOT made at each start of the machine (systemd says disabled): remove it and add it again"), "")
 
 
-@WAITING
 def test_status_of_a_mount_that_is_not_added_says_so(machine, capfd):
     assert mounts().status("/run/casual") == 249
     assert capfd.readouterr() == ("", said("status", f"there is no such memory disk: {typed.line('server-boot', '--here', 'mount', 'list')} says what there is"))

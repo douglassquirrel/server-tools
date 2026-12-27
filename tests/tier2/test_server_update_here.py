@@ -35,9 +35,6 @@ from servertools import (
     typed,
 )
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 REFUSED, NOT_LISTED = 185, 188
 AS_LISTED = "430 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 LOOKED = f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@would@@ 0\n@@upgrades@@ 3\n"
@@ -153,7 +150,6 @@ def words_of(here):
 
 # The whole update, at the keyboard.
 
-@WAITING
 def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_puts_the_hold_back(here, capfd):
     whole(here)
     assert update() == 0
@@ -236,7 +232,6 @@ def test_a_read_that_fails_is_refused_with_its_last_words(here, capfd):
     assert refused(here, capfd, "update: the read failed (exit 1): mktemp: failed to create directory via template; nothing was changed")
 
 
-@WAITING
 def test_under_the_read_only_layer_it_is_refused_with_the_order_to_follow(here, capfd):
     here.answers.call(1, "@@layer@@ overlay\n" + BEFORE)
     assert update() == 244

@@ -217,7 +217,7 @@ def _check_add(path, size, mode, owner, group=None):
     unit_name = _unit_name(path)
     unit_file = _unit_path(unit_name)
     if unit_file.exists():
-        raise serverbootbase._refused(f"it is there already: server-boot --here mount remove --path {path} first")
+        raise serverbootbase._refused(f"it is there already: {serverbootbase._line('mount', 'remove', '--path', path)} first")
     _check_mounted(path)
     _check_place(path)
     return user_info, group_info, unit_name, unit_file
@@ -277,7 +277,8 @@ def _find_needing_mounts(path):
             if line.startswith("RequiresMountsFor="):
                 parts = line[len("RequiresMountsFor="):].split()
                 if path in parts:
-                    raise serverbootbase._refused(f"{sf.name} needs it: server-boot --here remove that program first")
+                    who, _, name = sf.name[len("server-boot-"):-len(".service")].partition(".")
+                    raise serverbootbase._refused(f"{who}/{name} needs it: {serverbootbase._line('remove', '--who', who, '--name', name)} first")
 
 
 @_verb("remove")
@@ -287,7 +288,7 @@ def remove(path, dry_run):
     unit_name = _unit_name(path)
     unit_file = _unit_path(unit_name)
     if not unit_file.exists():
-        raise serverbootbase._Failed("there is no such memory disk: server-boot --here mount list says what there is", 249)
+        raise serverbootbase._Failed(f"there is no such memory disk: {serverbootbase._line('mount', 'list')} says what there is", 249)
     _find_needing_mounts(path)
     if dry_run:
         _say("remove", path, f"would take away {serverbootbase._shown(unit_file)}: it would be unmounted, and what is in it would be gone")
@@ -355,7 +356,7 @@ def status(path):
     unit_name = _unit_name(path)
     unit_file = _unit_path(unit_name)
     if not unit_file.exists():
-        raise serverbootbase._Failed("there is no such memory disk: server-boot --here mount list says what there is", 249)
+        raise serverbootbase._Failed(f"there is no such memory disk: {serverbootbase._line('mount', 'list')} says what there is", 249)
     meta = _parse_meta(unit_file)
     try:
         fields = _show_unit(unit_name)

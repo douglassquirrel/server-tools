@@ -6,9 +6,6 @@ from test_server_network_off import IMAGE, LINKS, MODULES, NOW, WINDOW, Machine
 
 from servertools import serversetup, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 WAIT = "waiting for the code"
 LATER = NOW + 600   # 2027-01-15T08:10:00Z
 WORD = "reopen"
@@ -193,7 +190,6 @@ def test_it_needs_root(closed, monkeypatch, capfd):
     assert still_closed(closed)
 
 
-@WAITING
 def test_under_a_read_only_system_disk_it_is_refused_and_says_what_to_type_first(closed, capfd):
     closed.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")
     capfd.readouterr()
@@ -237,7 +233,6 @@ def test_off_straight_after_reopen_closes_everything_again(closed):
     assert closed.read(WINDOW) == "closed=2027-01-15T08:11:00Z\n"
 
 
-@WAITING
 def test_network_off_names_the_new_command_before_its_last_resort(machine, capfd):
     assert serversetup.main(["network", "off", "--here"], now=lambda: NOW) == 0
     out = capfd.readouterr().out.splitlines()

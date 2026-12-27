@@ -10,9 +10,6 @@ from test_server_log_change import Dialog
 
 from servertools import serverlog, serverplace, serversetup, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 LAYER = "@@layer@@ overlay\n"
 REFUSED = ("server-setup: gex: log on: the system disk is read-only under a layer in memory: what log on writes now would be gone at the next "
            f"start, and the command log with it: at the machine, run {typed.there('server-setup', 'read-only', 'off', '--here')} and restart it first; nothing was changed\n")
@@ -62,7 +59,6 @@ def test_the_facts_say_nothing_of_a_layer_otherwise(line):
 
 # log on
 
-@WAITING
 @pytest.mark.parametrize("more", [(), ("--dry-run",), ("--packages", FOLDER), ("--packages", FOLDER, "--dry-run")])
 def test_under_the_layer_log_on_is_refused_before_anything_is_looked_at_asked_or_changed(site, answers, dialog, capfd, more):
     answers.call(1, FRESH + LAYER)
@@ -97,7 +93,6 @@ def test_under_the_layer_log_status_says_what_is_there(site, answers, capfd):
 
 # log off
 
-@WAITING
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 def test_under_the_layer_log_off_is_refused_too(site, answers, dialog, capfd, more):
     """It said "log off: done", and the next start undid it (gardener's reading of 7be9521, 27 December 2026, B3)."""

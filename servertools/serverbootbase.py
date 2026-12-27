@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from servertools import sandboxset, servernetworkoff
+from servertools import sandboxset, servernetworkoff, typed
 from servertools.serverplace import last_line
 
 ROOT = Path("/")
@@ -19,9 +19,6 @@ ROOT = Path("/")
 UNITS = "etc/systemd/system"
 PREFIX = "# server-boot "
 SHOW = "ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MainPID,NRestarts,ExecMainCode,ExecMainStatus,ConditionResult"
-AGAIN = "server-boot --here start"
-NOT_THERE = "there is no such program: server-boot --here list says what there is"
-NOT_MOUNTED = "/data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), then server-boot --here start"
 
 
 class _Failed(Exception):
@@ -114,7 +111,7 @@ def _there(who, name):
     """The unit's file; a _Failed (249) if there is none."""
     unit_file = _unit_path(who, name)
     if not unit_file.exists():
-        raise _Failed(NOT_THERE, 249)
+        raise _Failed(f"there is no such program: {_line('list')} says what there is", 249)
     return unit_file
 
 
@@ -153,7 +150,7 @@ def _check_layered():
     """Refuse while the system disk is read-only: what is written now would be gone at the next start."""
     if servernetworkoff.layered():
         raise _refused("the system disk is read-only under a layer in memory, so this would be undone at the next start: "
-                       "server-setup read-only off first, and restart")
+                       f"{typed.line('server-setup', 'read-only', 'off', '--here')} first, and restart")
 
 
 def _show_unit(unit):
@@ -224,10 +221,25 @@ def _mount_failed(unit="data-work.mount"):
     return False
 
 
-def _memory_not_mounted(memory):
+def _line(*words):
+    """A line of server-boot's own that a person here is told to type."""
+    return typed.line("server-boot", "--here", *words)
+
+
+def _again(who, name):
+    """The line that starts this program."""
+    return _line("start", "--who", who, "--name", name)
+
+
+def _not_mounted(who, name):
+    """Words for when the work disk is not mounted."""
+    return f"/data/work is not mounted (systemd says data-work.mount failed), so this was not started: mount the disk (restart the machine), then {_again(who, name)}"
+
+
+def _memory_not_mounted(memory, who, name):
     """Words for when a memory disk is not mounted."""
-    return (f"{memory} is not mounted, so this was not started: server-boot --here mount status --path {memory} says why, "
-            "then server-boot --here start")
+    return (f"{memory} is not mounted, so this was not started: {_line('mount', 'status', '--path', memory)} says why, "
+            f"then {_again(who, name)}")
 
 
 def _passed_over(fields):
@@ -235,15 +247,15 @@ def _passed_over(fields):
     return fields.get("ConditionResult") == "no" and ("OnlyIf" in fields or "NotIf" in fields)
 
 
-def _condition_words(fields):
+def _condition_words(fields, again):
     """Which file kept a program from being started."""
     if "NotIf" in fields:
-        return f"not started: {fields['NotIf']} is there: it does not run while the file is there; once it is gone, it starts at the machine's next start or with {AGAIN}"
+        return f"not started: {fields['NotIf']} is there: it does not run while the file is there; once it is gone, it starts at the machine's next start or with {again}"
     return f"not started: {fields['OnlyIf']} is not there: it is started once the file is there"
 
 
-def _how_words(fields):
-    """How a unit is doing, in words, and whether it runs."""
+def _how_words(fields, again):
+    """How a unit is doing, in words, and whether it runs; again: the line that starts it."""
     active, sub = fields.get("ActiveState", ""), fields.get("SubState", "")
     if active == "active":
         return _running_words(fields), True
@@ -251,11 +263,11 @@ def _how_words(fields):
     if active == "activating" and sub == "auto-restart":
         return f"not running: it ended ({how}), and is started again in a few seconds", False
     if active == "failed":
-        return f"not running: it ended 5 times within a minute (the last time {how}), and is left stopped: {AGAIN} tries again", False
+        return f"not running: it ended 5 times within a minute (the last time {how}), and is left stopped: {again} tries again", False
     if active == "inactive":
         if _passed_over(fields):
-            return _condition_words(fields), False
-        return f"not running: stopped, until the machine's next start or {AGAIN}", False
+            return _condition_words(fields, again), False
+        return f"not running: stopped, until the machine's next start or {again}", False
     return f"not running: systemd says {active}, {sub}: look again in a moment", False
 
 
@@ -301,13 +313,13 @@ def _check_sandbox(program):
     mount_name = sset.memory.lstrip("/").replace("/", "-")
     mount_file = ROOT / UNITS / f"{mount_name}.mount"
     if not mount_file.exists():
-        raise _refused(f"{sset.memory} is not a memory disk added by server-boot: server-boot --here mount add --path {sset.memory} first")
+        raise _refused(f"{sset.memory} is not a memory disk added by server-boot: add it first ({_line('mount', 'add', '--help')} says how)")
     try:
         first_line = mount_file.read_text(encoding="utf-8").splitlines()[0]
     except (OSError, IndexError):
         first_line = ""
     if not first_line.startswith("# server-boot mount "):
-        raise _refused(f"{sset.memory} is not a memory disk added by server-boot: server-boot --here mount add --path {sset.memory} first")
+        raise _refused(f"{sset.memory} is not a memory disk added by server-boot: add it first ({_line('mount', 'add', '--help')} says how)")
     state_out = _called("show", f"{mount_name}.mount", "-p", "ActiveState")
     active_state = ""
     for line in state_out.splitlines():
@@ -316,7 +328,7 @@ def _check_sandbox(program):
             active_state = value
             break
     if active_state != "active":
-        raise _refused(f"{sset.memory} is not mounted (systemd says {active_state}): server-boot --here mount status --path {sset.memory} says why")
+        raise _refused(f"{sset.memory} is not mounted (systemd says {active_state}): {_line('mount', 'status', '--path', sset.memory)} says why")
     for allowed in sset.allow:
         if not (ROOT / allowed.lstrip("/")).is_dir():
             raise _refused(f"{program.sandbox}'s ALLOW {allowed} is not there on this machine: make it, or take it out of {program.sandbox}.conf")
