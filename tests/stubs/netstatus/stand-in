@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for ss, journalctl and nft, each a link to this: what it says is in $NETSTATUS_TEST/NAME.out; with a NAME.code there it fails with that code.
+name=${0##*/}
+[ ! -e "$NETSTATUS_TEST/$name.code" ] || { echo "$name: for the test" >&2; exit "$(cat "$NETSTATUS_TEST/$name.code")"; }
+[ ! -e "$NETSTATUS_TEST/$name.out" ] || cat "$NETSTATUS_TEST/$name.out"
