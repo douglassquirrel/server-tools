@@ -254,7 +254,6 @@ def test_an_answer_about_the_programs_that_cannot_be_read_is_no_answer(busy, cap
     assert "to note: what the load left on the card: not looked at: nvidia-smi does not say" in said(capfd)[0]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_card_that_no_longer_says_its_temperature_is_not_left_under_load(busy, capfd):
     busy.clock.at(20, lambda: busy.put("nvidia-smi.out", "[Unknown Error], [Unknown Error], [Unknown Error], [Unknown Error]\n"))
     assert burn_in("card", *LOAD, "--time", "1h") == 236

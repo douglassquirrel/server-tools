@@ -282,7 +282,7 @@ The load runs in `/`, so files are named by their whole path: one named from the
 
 **The card is spared when it gets too hot.** Every 5 seconds the card is asked how far it is from its own highest working temperature. Its load is stopped once 5
 degrees or fewer are left, before the card has to slow itself (or at 80 C, if it does not say its limit), and the check is `NOT OK: the card's load: stopped after 12m:
-the card reached 80 C, 5 C below its limit of 85 C`. A card that does not answer three times in a row, each time within 10 seconds, or no longer says its temperature, is not left under load either, and one that no longer answers once its load has ended does not pass. In `all`, the memory and the disks go on.
+the card reached 80 C, 5 C below its limit of 85 C`. A card that does not answer three times in a row, each time within 10 seconds, or no longer says its temperature, is not left under load either, and one that no longer answers once its load has ended does not pass. In `all`, the memory and the disks go on, and the card is not asked any more. A program that cannot be started, as from a disk that answers with errors, is `NOT OK` for its test, and the others go on.
 
 While the card is under load nobody waits for a disk or for the memory. **What stays behind is `NOT OK`, by name:** a program that is on the card after the load and was not there before (one that the load started in a session of its own, or a container; it is not killed, as it may be another's: look with `nvidia-smi`), a program that does not end though it was killed, and a scratch file that a failing disk does not let go. None of them keeps the card's load going. After a stop by hand they are said too.
 
@@ -297,11 +297,12 @@ unchanged: the disks' health is to note there.
 - `--scratch FOLDER`: a disk in use. One scratch file in that folder, `server-tools-burn-in`, of at most half the room left, removed afterwards. As root the folder, and each above it, must be root's alone: else whoever could change it could put a link in the file's place.
 - `--read-disk /dev/NAME`: a whole disk, only read.
 - `--blank-disk /dev/NAME`: a whole disk, **written over**. Refused unless the disk is blank (no partition, filesystem or other mark that `lsblk` or
-  `wipefs` finds, and not mounted), and then only once you type its name at the keyboard.
+  `wipefs` finds, and not mounted), and then only once you type its name at the keyboard. It is looked at once more right before it is first written, which can be an hour later, and before each pass the number that
+  the kernel gave the disk when it came (`/sys/block/NAME/diskseq`) must still be the same: a disk that was taken out, or another in its place, is not written, and the check is `NOT OK`. A kernel that gives no such number (before 5.15) is refused.
 
 Nothing is installed. A program that is not on the machine is taken from a folder of Ubuntu packages (`--programs FOLDER`, the `.deb` files of
 `stress-ng`, `fio`, `memtester` and `smartmontools` and what they depend on), unpacked into a temporary folder that is removed at the end.
-Ctrl-C, a hang-up or a `kill` stops all that it started, the card's load first, and removes the scratch files; nothing is judged then, but what stays behind is said.
+Ctrl-C, a hang-up or a `kill` stops all that it started, the card's load first, and removes the scratch files; nothing is judged then, but what stays behind is said, and `--out` is written then too, also where the window was closed.
 `--out FOLDER` also writes the report to a file of its own there, never over another. `--dry-run` says each command and runs none.
 
 On the throwaway Ubuntu machine, 19 December 2026 (20 seconds in place of 4 hours; a virtual machine has no disk health or sensors):

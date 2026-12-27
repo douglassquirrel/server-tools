@@ -72,12 +72,15 @@ class Programs:
         return found
 
     def read(self, name, *args, within=None):
-        """What a program says, its exit code and its stderr; None when it is nowhere, or has not ended within so many seconds: then it is killed."""
+        """What a program says, its exit code and its stderr; None when it is nowhere, cannot be started, or has not ended within so many seconds: then it is killed."""
         found = self.find(name)
         if found is None:
             return None
         program, environment = found
-        return answer([program, *args], environment, within)
+        try:
+            return answer([program, *args], environment, within)
+        except OSError:          # its disk answers with errors, say
+            return None
 
 
 def answer(argv, environment=None, within=None):

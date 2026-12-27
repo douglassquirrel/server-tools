@@ -1,6 +1,7 @@
 """server-setup accept --burn-in: the long part of a new machine's acceptance, at the machine itself: its memory, disks and graphics card
 under load, judged by what was really held, written and drawn. Nothing is installed; what it starts is stopped and its scratch files are
 removed, also when it is stopped by hand. PLAN.md, "server-setup accept --burn-in"."""
+import contextlib
 import os
 import re
 import shutil
@@ -38,6 +39,7 @@ SENSORS_WITHIN = 1       # seconds that anybody waits for the sensors at one loo
 SILENT = 3               # looks in a row without an answer from the card after which its load is stopped
 CARD_ANSWERS_WITHIN = 10          # seconds that nvidia-smi has: one that hangs must not keep the load going
 LOG_WITHIN = 60          # seconds that journalctl has
+HEALTH_WITHIN = 60       # seconds that smartctl has for each disk
 HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
 NOT_STARTED = "; nothing was started"
 
@@ -134,7 +136,7 @@ class _Seen:
     def danger(self):
         """Why the card's load must stop now, in words; None if it may go on."""
         if self.silent >= SILENT:
-            return "the card no longer answers nvidia-smi"
+            return "the card no longer says its temperature" if self.now else "the card no longer answers nvidia-smi"
         if not self.now or self.now["temperature"] is None:
             return None
         hot, left = self.now["temperature"], self.now["left"]
@@ -158,7 +160,7 @@ def healths(programs, names):
     """Each disk's health, None where it is not said."""
     found = {}
     for name in names:
-        done = programs.read("smartctl", "-j", "-H", "-A", f"/dev/{name}")
+        done = programs.read("smartctl", "-j", "-H", "-A", f"/dev/{name}", within=HEALTH_WITHIN)
         found[name] = serversensors.read_smart(done.stdout) if done else None
     return found
 
@@ -192,6 +194,16 @@ def _why_marked(programs, device):
     return f"wipefs finds something on it: {' '.join(marks[0].split())}" if marks else None
 
 
+def still_blank(programs, device, number):
+    """For a disk that was looked at when it had this number: what says, before each pass, why it must not be written now."""
+    def why_not(passes):
+        if serverburnload.disk_number(ROOT, device) != number:
+            return "it is not the disk that was looked at any more: that one was taken out, if only for a moment"
+        why = None if passes else why_not_blank(programs, device)          # after a pass it holds what we wrote
+        return f"it is not blank any more: {why}" if why else None
+    return why_not
+
+
 def scratch_load(fio, folder, seconds):
     """The load on the disk a folder is on."""
     folder = Path(folder)
@@ -211,13 +223,13 @@ def scratch_load(fio, folder, seconds):
     return serverburnload.Disk(fio, str(file), seconds, size, scratch=file)
 
 
-def device_load(fio, device, seconds, only_read):
-    """The load on a whole disk."""
+def device_load(fio, device, seconds, why_not=None):
+    """The load on a whole disk: written over where why_not says before each pass that it may be, and otherwise only read."""
     whole = serverburnload.device_size(ROOT, device)
     size = min(serverburnload.PASS_BYTES, whole or serverburnload.PASS_BYTES) // serverburnload.BLOCK * serverburnload.BLOCK
     if not size:
         raise Refused(f"{device} has no room on it")
-    return serverburnload.Disk(fio, device, seconds, size, whole=whole, only_read=only_read)
+    return serverburnload.Disk(fio, device, seconds, size, whole=whole, only_read=why_not is None, why_not=why_not)
 
 
 def ready_folder(folder):
@@ -272,8 +284,8 @@ class _BurnIn:
 
     def say(self, line):
         self.lines.append(line)
-        self.place.say(f"accept: {line}")
-        sys.stdout.flush()
+        with contextlib.suppress(OSError):          # the window was closed, say: the report has the line, and what was started must still be stopped
+            self.place.say(f"accept: {line}")
 
     def add(self, checks):
         for check in checks:
@@ -305,11 +317,14 @@ class _BurnIn:
         fio = self.programs.need("fio")
         loads = [scratch_load(fio, folder, self.seconds) for folder in self.args.scratch]
         for device in self.args.blank_disk:
+            number = serverburnload.disk_number(ROOT, device)          # before the look: what comes after it is then another disk
             why = why_not_blank(self.programs, device)
             if why:
                 raise Refused(f"{device} is not blank: {why}")
-            loads.append(device_load(fio, device, self.seconds, only_read=False))
-        return loads + [device_load(fio, device, self.seconds, only_read=True) for device in self.args.read_disk]
+            if number is None:
+                raise Refused(f"{device} is not written over: this kernel gives its disks no numbers (/sys/block/{Path(device).name}/diskseq), so another disk that took its place would not be noticed")
+            loads.append(device_load(fio, device, self.seconds, still_blank(self.programs, device, number)))
+        return loads + [device_load(fio, device, self.seconds) for device in self.args.read_disk]
 
     def card_load(self):
         if read_card(self.programs) is None:
@@ -358,7 +373,7 @@ class _BurnIn:
         try:
             for load in loads:
                 load.start()
-            running = sorted(loads, key=not_the_cards)
+            running = [load for load in sorted(loads, key=not_the_cards) if load.running()]
             while running:
                 if CLOCK.wait_for(running[0].child, POLL) is not None:
                     CLOCK.sleep(POLL)
@@ -371,8 +386,11 @@ class _BurnIn:
                         load.step(CLOCK.steady() - started)
                     if not load.running() and isinstance(load, serverburnload.Card):
                         load.stop()
+                        self.seen.card = False          # where the card hangs, each nvidia-smi that asks it would stay behind
                     elif not load.running():          # it is not waited for while the card is under load: `stop_all` does that, when the card's has ended
                         load.ask_to_end()
+                for load in loads:
+                    load.look_behind()
                 running = [load for load in running if load.running()]
             ended = True
         finally:
@@ -432,6 +450,14 @@ class _BurnIn:
         found = ", ".join(f"{name} {value} C" for name, value in sorted(self.seen.hottest.items()))
         return Check("the hottest sensors", "", found or "none could be read", "to note")
 
+    def stopped(self):
+        """Say that somebody stopped it; the exit code."""
+        words = f"burn-in {self.part}: stopped by hand: nothing was judged"
+        self.lines.append(words)
+        with contextlib.suppress(OSError):
+            self.place.fail(f"accept: {words}", 236)
+        return 236
+
     def dry_run(self, phases):
         for load in (load for loads in phases for load in loads):
             self.say(f"would run: {load.command()}")
@@ -466,7 +492,10 @@ def burn_in(args):
             burn.say(f"burn-in {burn.part}: {format_duration(burn.seconds)}")
             if args.dry_run:
                 return burn.dry_run(phases)
-            code = 0 if burn.run(phases) else 236
+            try:
+                code = 0 if burn.run(phases) else 236
+            except KeyboardInterrupt:          # what was found until then goes into the report too
+                code = burn.stopped()
             return (burn.report(args.out) if args.out else 0) or code
     except (Refused, Missing) as error:
         return place.fail(f"accept: {error}{NOT_STARTED}", 237)

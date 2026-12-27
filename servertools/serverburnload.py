@@ -32,6 +32,17 @@ def why(text):
     return next((line.strip() for line in text.splitlines() if FAULT.search(line)), last_line(text))
 
 
+def _remove(path):
+    """Remove a file; why it is still there, in words, or None. By a program of its own: where the disk hangs the kernel would hold ours, and no Ctrl-C reach it."""
+    try:
+        done = answer(["rm", "-f", "--", str(path)], within=REMOVED_WITHIN)
+    except OSError as error:
+        return f"rm cannot be started: {error.strerror}"
+    if done is None:
+        return f"no answer within {format_duration(REMOVED_WITHIN)}"
+    return last_line(done.stderr).rpartition(": ")[2] if done.returncode else None
+
+
 class Load:
     """One program, in a process group of its own, with its output kept in a file."""
 
@@ -43,14 +54,20 @@ class Load:
         self.child = self.output = self.fault = None
         self.left = []          # what stays behind once it is stopped, as checks that are not ok
         self.ended = False
+        self.gone = False          # whether nothing of the program's group is left: its number may then be another's
 
     def command(self):
         return shlex.join(self.argv)
 
     def start(self):
-        self.output = tempfile.TemporaryFile()  # noqa: SIM115 (closed by stop)
-        self.child = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=self.output, stderr=subprocess.STDOUT, env=self.environment,
-                                      start_new_session=True, cwd=self.folder)
+        """Start the program; one that cannot be started is a load that has failed."""
+        self.child, self.gone = None, False
+        try:
+            self.output = tempfile.TemporaryFile()  # noqa: SIM115 (closed by stop)
+            self.child = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=self.output, stderr=subprocess.STDOUT, env=self.environment,
+                                          start_new_session=True, cwd=self.folder)
+        except OSError as error:
+            self.end(f"{Path(self.argv[0]).name} cannot be started: {error.strerror}")
 
     def running(self):
         return self.child is not None and not self.ended
@@ -77,10 +94,21 @@ class Load:
     def ask_to_end(self):
         """Have the program and what it started in its group end, and wait for nothing: `stop` comes later."""
         if self.child is not None:
+            self._send(signal.SIGTERM)
+
+    def look_behind(self):
+        """Once the load has ended: note whether its group has gone, as from then on its number may be given to another program."""
+        if self.ended and self.child is not None:
+            self.child.poll()
+            self._send(0)
+
+    def _send(self, number):
+        """Send the program's group a signal, unless the group is known to be gone."""
+        if not self.gone:
             try:
-                os.killpg(self.child.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
+                os.killpg(self.child.pid, number)
+            except (ProcessLookupError, PermissionError):   # macOS says the second of a group whose last members are ending
+                self.gone = True
 
     def stop(self):
         """Stop the program and all it started in its group, if it runs; back once they are gone, or after two STOP_WAITs at most."""
@@ -97,9 +125,8 @@ class Load:
         end = time.monotonic() + STOP_WAIT
         while time.monotonic() < end:
             self.child.poll()
-            try:
-                os.killpg(self.child.pid, number)
-            except (ProcessLookupError, PermissionError):   # macOS says the second of a group whose last members are ending
+            self._send(number)
+            if self.gone:
                 return True
             number = 0
             time.sleep(0.01)
@@ -163,11 +190,21 @@ class SecondMemory(Load):
 class Disk(Load):
     """fio on one disk, pass after pass until the time is up: each pass writes a stretch and reads it back, or (only_read) reads it."""
 
-    def __init__(self, program, target, seconds, size, whole=None, scratch=None, only_read=False):
+    def __init__(self, program, target, seconds, size, whole=None, scratch=None, only_read=False, why_not=None):
+        """why_not: asked before each pass, with how many there were: why the disk must not be written now, in words, or None."""
         self.target, self.size, self.whole, self.scratch, self.only_read = target, size, whole, scratch, only_read
-        self.program, self.passes, self.scratch_stays = program, 0, False
+        self.program, self.passes, self.scratch_stays, self.why_not = program, 0, False, why_not
         self.looked = f"the disk test of {scratch.parent if scratch else target}"
         super().__init__(self.pass_argv(), program[1], seconds)
+
+    def start(self):
+        """The next pass, unless the disk must not be written any more."""
+        why = self.why_not(self.passes) if self.why_not else None
+        if why:
+            self.child = None
+            self.end(f"stopped before pass {self.passes + 1}: {why}" if self.passes else f"not started: {why}")
+        else:
+            super().start()
 
     def pass_argv(self):
         """The next pass; on a whole disk each takes the stretch after the last, round again at the end."""
@@ -199,11 +236,10 @@ class Disk(Load):
     def stop(self):
         super().stop()
         if self.scratch and not self.scratch_stays:
-            done = answer(["rm", "-f", "--", str(self.scratch)], within=REMOVED_WITHIN)          # a program of its own: where the disk hangs the kernel would hold ours, and no Ctrl-C reach it
-            if done is None or done.returncode != 0:
+            why_stays = _remove(self.scratch)
+            if why_stays:
                 self.scratch_stays = True
-                why_not = last_line(done.stderr).rpartition(": ")[2] if done else f"no answer within {format_duration(REMOVED_WITHIN)}"
-                self.left.append(Check("the scratch file of the disk test", "to be removed", f"{self.scratch} cannot be removed: {why_not}", "not ok"))
+                self.left.append(Check("the scratch file of the disk test", "to be removed", f"{self.scratch} cannot be removed: {why_stays}", "not ok"))
 
     def checks(self):
         done = "read" if self.only_read else "written and read back"
@@ -277,6 +313,14 @@ class Card(Load):
 def scratch_size(folder, free):
     """How much one pass writes in a folder with so much room: 100 GB, or half the room if that is less; whole blocks."""
     return min(PASS_BYTES, free // 2) // BLOCK * BLOCK
+
+
+def disk_number(root, device):
+    """The number that the kernel gave a disk when it came, from /sys; None if it is not said. Another disk under the same name has another, and so has the same one when it comes again."""
+    try:
+        return int((Path(root) / "sys/block" / Path(device).name / "diskseq").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def device_size(root, device):

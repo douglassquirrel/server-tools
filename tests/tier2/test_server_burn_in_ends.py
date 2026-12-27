@@ -12,7 +12,6 @@ from test_server_burn_in_stops import LOAD, busy  # noqa: F401
 
 from servertools import serverburnin, serverburnload, serverplace, serverprograms
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 DISK = "/dev/nvme1n1"
 
 
@@ -32,7 +31,6 @@ def cannot_start(monkeypatch):
 
 # A group's number is its own only while something of the group is left
 
-@waiting
 def test_a_group_that_is_gone_gets_no_signal_any_more(busy, scratch, monkeypatch):  # noqa: F811
     """fio fails early in `all`, and is stopped only when the card is through: by then its number may be another program's."""
     gone, late = set(), []
@@ -53,7 +51,6 @@ def test_a_group_that_is_gone_gets_no_signal_any_more(busy, scratch, monkeypatch
     assert gone and late == []
 
 
-@waiting
 def test_a_group_that_ends_after_its_first_program_is_seen_to_be_gone_at_the_next_look(monkeypatch):
     load = serverburnload.Load(["sh", "-c", "sleep 0.4 & exit 1"], None, 60)
     load.start()
@@ -73,7 +70,6 @@ def test_a_group_that_ends_after_its_first_program_is_seen_to_be_gone_at_the_nex
 
 # A program that cannot be started is a finding, not a traceback
 
-@waiting
 def test_a_removal_that_cannot_be_started_is_said(box, scratch, cannot_start, capfd):  # noqa: F811
     cannot_start("rm")
     assert burn_in("disks", "--scratch", scratch, "--time", "20s") == 236
@@ -82,7 +78,6 @@ def test_a_removal_that_cannot_be_started_is_said(box, scratch, cannot_start, ca
     assert err == "" and lines[-1].startswith("burn-in disks NOT passed: ")
 
 
-@waiting
 def test_a_pass_that_cannot_be_started_is_a_failed_test_and_the_others_go_on(busy, scratch, cannot_start, capfd):  # noqa: F811
     busy.holds_memory()
     busy.clock.at(20, lambda: cannot_start("fio"))
@@ -92,7 +87,6 @@ def test_a_pass_that_cannot_be_started_is_a_failed_test_and_the_others_go_on(bus
     assert "ok: the card's load: ran for 1m (expected to run for 1m)" in lines and err == ""
 
 
-@waiting
 def test_a_load_that_cannot_be_started_at_all_is_a_failed_test(box, scratch, cannot_start, capfd):  # noqa: F811
     cannot_start("fio")
     assert burn_in("disks", "--scratch", scratch, "--time", "20s") == 236
@@ -100,7 +94,6 @@ def test_a_load_that_cannot_be_started_at_all_is_a_failed_test(box, scratch, can
     assert f"NOT OK: the disk test of {scratch}: fio cannot be started: Input/output error (expected no errors for 20s)" in lines and err == ""
 
 
-@waiting
 def test_an_nvidia_smi_that_cannot_be_started_counts_as_silent(busy, cannot_start, capfd):  # noqa: F811
     busy.clock.at(20, lambda: cannot_start("nvidia-smi"))
     assert burn_in("card", *LOAD, "--time", "1h") == 236
@@ -108,7 +101,6 @@ def test_an_nvidia_smi_that_cannot_be_started_counts_as_silent(busy, cannot_star
     assert has(lines, "NOT OK: the card's load: stopped after #s: the card no longer answers nvidia-smi (expected to run for 1h)") and err == ""
 
 
-@waiting
 def test_a_disk_that_hangs_is_not_waited_for_when_its_health_is_asked(box, scratch, monkeypatch, capfd):  # noqa: F811
     monkeypatch.setattr(serverburnin, "HEALTH_WITHIN", 0.3, raising=False)
     box.clock.at(10, lambda: box.put("smartctl.lasts"))
@@ -130,7 +122,6 @@ def report_of(folder):
     return path.read_text(encoding="utf-8").splitlines()
 
 
-@waiting
 def test_a_stop_by_hand_writes_the_report_too(box, scratch, tmp_path, capfd):  # noqa: F811
     box.lasts("fio", until=100000)
 
@@ -144,7 +135,6 @@ def test_a_stop_by_hand_writes_the_report_too(box, scratch, tmp_path, capfd):  #
     assert lines[-1].startswith("the report is in ")
 
 
-@waiting
 def test_a_closed_window_leaves_the_report_with_what_stays_behind(busy, scratch, tmp_path, monkeypatch):  # noqa: F811
     """Nothing can be said any more: the file is all that is left."""
     from test_server_burn_in_stops import APPS
@@ -180,7 +170,6 @@ def writes(box):  # noqa: F811
     return [call for call in box.args("fio") if f"--filename={DISK}" in call]
 
 
-@waiting
 def test_a_disk_that_is_not_blank_any_more_when_its_turn_comes_is_not_written(box, scratch, capfd):  # noqa: F811
     """With two disks the second is first written an hour after it was looked at."""
     blank(box)
@@ -191,7 +180,6 @@ def test_a_disk_that_is_not_blank_any_more_when_its_turn_comes_is_not_written(bo
     assert writes(box) == []
 
 
-@waiting
 @pytest.mark.parametrize("number", ["8\n", None])
 def test_another_disk_under_the_same_name_is_not_written(box, capfd, number):  # noqa: F811
     """The kernel gives each disk that comes a number of its own, and the same disk a new one when it comes again."""
@@ -209,7 +197,6 @@ def test_another_disk_under_the_same_name_is_not_written(box, capfd, number):  #
     assert len(writes(box)) == seen[0] > 0
 
 
-@waiting
 def test_a_disk_that_the_kernel_does_not_number_is_refused_without_asking(box, capfd):  # noqa: F811
     blank(box)
     (box.root / "sys/block/nvme1n1/diskseq").unlink()
@@ -222,7 +209,6 @@ def test_a_disk_that_the_kernel_does_not_number_is_refused_without_asking(box, c
 
 # The card once its load has ended
 
-@waiting
 def test_a_card_whose_load_has_ended_is_not_asked_any_more(busy, scratch):  # noqa: F811
     """Each nvidia-smi that a card which fell off the bus holds would stay behind: some 200 in an hour."""
     busy.lasts("stress-ng", until=600)
