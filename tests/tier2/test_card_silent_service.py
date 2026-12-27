@@ -27,7 +27,6 @@ def stopped(marks):
     return log.read_text(encoding="utf-8").split() if log.exists() else []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_that_does_not_use_it_runs_its_stop_before_it_starts(clock, folder, hung, marks, capsys):
     record(folder, alpha=True)
     assert run_other(clock, folder, "true") == 0
@@ -37,7 +36,6 @@ def test_a_job_that_does_not_use_it_runs_its_stop_before_it_starts(clock, folder
     assert stopped(marks) == ["alpha"] and read_state(folder)["loaded"] == {}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_while_its_stop_fails_no_such_job_runs(clock, folder, hung, marks, capsys):
     hung.touch()
     record(folder, alpha=True)
@@ -48,7 +46,6 @@ def test_while_its_stop_fails_no_such_job_runs(clock, folder, hung, marks, capsy
     assert run_other(clock, folder, "true") == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_went_silent_during_its_job_is_said_to_be_so_by_status(clock, folder, hung, marks, capsys):
     assert run(clock, folder, "rm", "-f", str(marks / "alpha.up")) == 0
     assert f"card: job 1: {SAYS}\n" in capsys.readouterr().err
@@ -66,7 +63,6 @@ def test_one_that_answers_again_is_marked_no_more(clock, folder, hung, marks):
     assert read_state(folder)["loaded"]["alpha"].get("silent") is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_counts_as_not_loaded_for_the_order_and_for_sizes(folder):
     def job(number, uses):
         return {"id": number, "who": f"p{number}", "limit": 60, "added": START, "state": "waiting", "requeued": False, "stoppable": True, "uses": uses, "keeps": []}
@@ -78,7 +74,6 @@ def test_it_counts_as_not_loaded_for_the_order_and_for_sizes(folder):
     assert cardwindow.job_size(60, ["talk"], {"talk": 600}, cardloaded.answering(state)) == 660
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_fails_after_a_failed_start_is_said(clock, folder, hung, services, marks, capsys):
     hung.touch()
     (services / "alpha.conf").write_text((services / "alpha.conf").read_text(encoding="utf-8").replace("START=sh -c 'touch", "START=sh -c 'exit 5; touch"), encoding="utf-8")
@@ -93,7 +88,6 @@ def memory(folder, used):
         conf.write(f"MEMORY=/bin/echo {used} MiB, 24000 MiB\nHOLDERS=/bin/echo 812, python3\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [[], ["--dry-run"], ["--reserve", "1h", "--who", "lab"]])
 def test_a_card_with_nothing_on_record_is_not_free_while_its_memory_is_held(clock, folder, services, capsys, more):
     memory(folder, 9000)

@@ -16,7 +16,7 @@ def join(folder, job, clock):
         if not others:
             return False
         if ask_health(used_service(folder, job, job["shares"])):
-            keep_on_record(folder, job["shares"], clock)
+            keep_on_record(folder, job["shares"], clock, answers=True)
             say(f"job {job['id']} shares {job['shares']} with {cardshare.job_numbers(others)}.")
             return True
         if tries_left:

@@ -24,7 +24,7 @@ from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
 from servertools.cardjoin import join
 from servertools.cardload import GaveWay, running_user, start_used, stop_unused
-from servertools.cardloaded import note_start, note_waiting
+from servertools.cardloaded import answering, note_start, note_waiting
 from servertools.cardservices import (
     check_services,
     get_services_list,
@@ -116,7 +116,7 @@ def size_now(folder, job, state):
     usable, _unusable, _error = get_services_list(folder)
     starts = state.get("starts", {})
     waits = {service["name"]: starts.get(service["name"], service["wait"]) for service in usable}
-    return job_size(base, job["uses"], waits, state.get("loaded", {}))
+    return job_size(base, job["uses"], waits, answering(state))
 
 
 def _dry_run_words(job, reason, running):

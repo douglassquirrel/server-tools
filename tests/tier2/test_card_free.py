@@ -116,6 +116,7 @@ def test_with_no_memory_setting_no_memory_line_is_said(clock, folder, marks, cap
 
 
 def test_nothing_loaded_is_said_and_is_exit_0(clock, folder, services, marks, capsys):
+    memory_file(marks, 0)
     assert free(clock, folder) == 0
     assert capsys.readouterr().out.splitlines() == ["card: nothing is loaded: the card is free."]
     assert stopped(marks) == []
@@ -236,6 +237,7 @@ def test_dry_run_says_what_it_would_stop_and_stops_nothing(clock, folder, servic
 
 
 def test_dry_run_with_nothing_loaded_says_so(clock, folder, services, marks, capsys):
+    memory_file(marks, 0)
     assert free(clock, folder, "--dry-run") == 0
     assert capsys.readouterr().out.splitlines() == ["card: nothing is loaded: the card is free."]
 

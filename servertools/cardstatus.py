@@ -99,11 +99,11 @@ def loaded_line(record):
     for name in sorted(record):
         entry = record[name]
         since = clock_time(entry["since"])
-        job = entry.get("job")
+        job, silent = entry.get("job"), ", which does not answer" if entry.get("silent") else ""
         if job is None:
-            parts.append(f"{name} since {since} (not started by card)")
+            parts.append(f"{name} since {since} (not started by card){silent}")
         else:
-            parts.append(f"{name} since {since} (job {job})")
+            parts.append(f"{name} since {since} (job {job}){silent}")
     return "Loaded: " + "; ".join(parts) + "."
 
 

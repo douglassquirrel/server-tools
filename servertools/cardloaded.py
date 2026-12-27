@@ -11,6 +11,11 @@ from servertools.cardwindow import is_long
 TIMES, SECONDS = 3, 300
 
 
+def answering(state):
+    """The names of the loaded services, but for those that did not answer when they were last asked (cardgone marks them): a job that uses one of those has to start it anew."""
+    return {name for name, entry in state.get("loaded", {}).items() if not entry.get("silent")}
+
+
 def _plain_short(job, conf):
     """A project's short job, not put back and not giving way: the only kind that passes another or is passed over."""
     return job["who"] != conf["OWNER"] and not job["requeued"] and not is_long(job, conf) and job.get("give_way") is None
@@ -31,7 +36,7 @@ def goes_first(order, state, conf, now):
     stops nothing that the first uses; None when the first goes."""
     if not order or cardshare.running_jobs(state):
         return None
-    first, loaded = order[0], set(state.get("loaded", {}))
+    first, loaded = order[0], answering(state)
     stopped = _stops(first, loaded)
     if not stopped or first.get("no_wait") or not _plain_short(first, conf) or not _within_limit(first, now):          # who will not wait was queued only as it could start at once
         return None
@@ -44,7 +49,7 @@ def goes_first(order, state, conf, now):
 
 def _for(first, other, state):
     """The loaded services for which the other job goes before the first."""
-    return sorted(set(other.get("uses", [])) & _stops(first, set(state.get("loaded", {}))))
+    return sorted(set(other.get("uses", [])) & _stops(first, answering(state)))
 
 
 def note_waiting(state, conf, job, now):

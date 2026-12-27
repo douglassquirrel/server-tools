@@ -180,11 +180,13 @@ def stop_service(service):
         raise CardError(f"card: {name}'s STOP failed (exit {code})", 130)
 
 
-def keep_on_record(folder, name, clock):
-    """Ensure the service is on the loaded record, adding it if missing."""
+def keep_on_record(folder, name, clock, answers=False):
+    """Ensure the service is on the loaded record, adding it if missing. answers: it does so now, whatever it did when it was last asked."""
     now = clock.now()
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})
+        if answers:
+            loaded.get(name, {}).pop("silent", None)
         if name not in loaded:
             loaded[name] = {"since": now, "job": None, **cardstate.this_boot()}
 
@@ -199,7 +201,7 @@ def start_used(folder, job, clock):
     for name in uses:
         service = used_service(folder, job, name)
         if ask_health(service):
-            keep_on_record(folder, name, clock)
+            keep_on_record(folder, name, clock, answers=True)
             continue
 
         _start_one_service(folder, job, service, name, clock)
@@ -549,11 +551,16 @@ def _stop_service(folder, service, name, clock):
 
     try:
         rc = _run_limited(service["stop"], STOP_LIMIT)
-        if rc == 0:
-            with folder.changing(clock.now()) as state:
-                state.setdefault("loaded", {}).pop(name, None)
-    except (subprocess.TimeoutExpired, OSError):
-        pass
+        why = f"failed (exit {rc})" if rc else None
+    except subprocess.TimeoutExpired:
+        why = f"did not end within {format_duration(STOP_LIMIT)}"
+    except OSError as error:
+        why = f"could not be started ({error.strerror})"
+    if why:
+        say(f"{name}'s STOP {why}: it may still hold the card, so it stays on card's record.")
+        return
+    with folder.changing(clock.now()) as state:
+        state.setdefault("loaded", {}).pop(name, None)
 
 
 def _stop_unit(name):

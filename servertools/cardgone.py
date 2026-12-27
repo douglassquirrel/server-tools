@@ -4,6 +4,8 @@ from servertools.cardbase import say
 from servertools.cardload import _ask_health_code
 from servertools.cardservices import get_services_list
 
+DOWN = 3          # HEALTH's word that the service is down for certain; any other code but 0 says only that it did not answer
+
 
 def forget_gone_services(folder, job, clock):
     """At a job's end: for each service on the loaded record that the job used or kept, whose HEALTH says twice (2 s apart) that nothing answers, take it off the record and say so; the names taken off, in order. One that others share now stays: it may be too busy to answer."""
@@ -45,22 +47,39 @@ def _forget(folder, job, clock, names):
         svc = next((s for s in usable if s["name"] == name), None)
         if svc is None:
             continue
-        if _is_gone(svc, clock):
+        silent = _silent_with(svc, clock)
+        if silent == DOWN:
             with folder.changing(clock.now()) as state:
                 state.setdefault("loaded", {}).pop(name, None)
             say(f"job {job['id']}: {name} is gone (HEALTH says nothing answers): taken off the loaded record.")
             gone_names.append(name)
+        elif _mark(folder, clock, name, silent is not None):
+            say(f"job {job['id']}: {name} does not answer (HEALTH ended with {silent}, twice): it may still hold the card, so it stays on card's record, and the next job that does not use it runs its STOP.")
     return gone_names
 
 
-def _is_gone(service, clock):
-    """Check if service is gone by asking HEALTH twice with 2s wait between non-zero exits."""
+def _mark(folder, clock, name, silent):
+    """Keep on the record whether this service is silent; whether that is news. One that hangs holds the card still, and only its STOP frees it."""
+    if bool(folder.load().get("loaded", {}).get(name, {}).get("silent")) == silent:
+        return False
+    with folder.changing(clock.now()) as state:
+        entry = state.get("loaded", {}).get(name)
+        if entry is None:
+            return False
+        entry.pop("silent", None)
+        if silent:
+            entry["silent"] = True
+    return silent
+
+
+def _silent_with(service, clock):
+    """What HEALTH ended with the second time, 2 s after a first that was not 0 either; None if the service answers, or HEALTH does not end in its time."""
     ok, code = _ask_health_code(service)
     if not ok or code == 0:
-        return False
+        return None
     clock.sleep(2)
     ok, code = _ask_health_code(service)
-    return ok and code != 0
+    return code if ok and code != 0 else None
 
 
 def _names_to_check(job, record):

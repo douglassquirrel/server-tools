@@ -194,7 +194,10 @@ dropped, the terminal closed), or its own output can no longer be written, it ca
 word: the job waits its turn, runs to its end, and its end is recorded, as if nothing had happened.
 Everything the job writes, and `card`'s own lines about it, is also kept in `output/N.log` in the
 folder (readable by `card`'s user only), for `card wait N --output`; it goes when `card` forgets the
-job's end (it remembers the last 50). Ctrl-C and SIGTERM still stop the job (exit 124).
+job's end (it remembers the last 50). Ctrl-C, Ctrl-\ and SIGTERM still stop the job (exit 124); Ctrl-Z does nothing to `card`.
+
+**`card run` stays with its job** (27 December 2026). If the queue's disk is full, the output is kept no further, which is said once, and the job goes on. If the queue cannot be looked at for a while (`state.json` cannot be read), that is said once too, and the job goes on with its limit. Limits, the time a job has to stop and a
+service's WAIT count the time that goes by, whoever sets the machine's clock meanwhile.
 
 **A job leaves nothing behind.** card runs each job in a process group of its own. When the job's command ends,
 whichever way, anything it started that is still running in that group (a model server left loaded, say) is asked to
@@ -672,9 +675,9 @@ as root; it survives a restart). Without linger, card refuses the job and starts
 card: job 10: SCOPE=user in card.conf cannot start standin-a: miao's user manager is not running (/run/user/999 is missing): turn linger on for miao as root (sudo loginctl enable-linger miao), or take SCOPE out of card.conf: the job is not run.
 ```
 
-**A service that has gone is taken off card's record.** When a job is queued, card asks HEALTH of every service on its record of loaded
-services. When a job ends, it asks the services that job used or kept. One whose HEALTH says twice, 2 seconds apart, that nothing answers is
-taken off the record, and the job's output says so. A service that a running job is still starting is left alone when another job is
+**A service that has gone is taken off card's record, and one that is silent is stopped.** When a job is queued, card asks HEALTH of every service on its record of loaded
+services. When a job ends, it asks the services that job used or kept. One whose HEALTH fails twice, 2 seconds apart, and ends with **3 (down)** the second time is
+taken off the record, and the job's output says so. **With any other code it may be hanging, with the card's memory still held** (27 December 2026): it stays on the record, `card status` says `which does not answer` (`--json`: `"silent": true`), it counts as not loaded for the order of the queue and for sizes, and the next job that does not use it runs its STOP, and does not start while that fails. So let a HEALTH end with 3 where the service is down for certain, and a STOP with 0 where there is nothing to stop. A service that a running job is still starting is left alone when another job is
 queued: it is on the record from the moment card starts it, and does not answer until it is up. Once a service is taken off, `card status`
 no longer lists it, and the next job that uses it starts it again:
 
@@ -716,7 +719,7 @@ card: the card is free: stopped standin-a.
 card: reserved for film until 14:16Z. Nothing is running.
 ```
 
-With nothing loaded it says `card: nothing is loaded: the card is free.` (exit 0). With no `SERVICES` line in card.conf it refuses (121):
+With nothing loaded it says `card: nothing is loaded: the card is free.` (exit 0); with `MEMORY` in card.conf only if at most 500 MiB are in use, else it says who holds it (130). With no `SERVICES` line in card.conf it refuses (121):
 card knows no service.
 
 ### card hold
@@ -2613,6 +2616,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 17:56Z: **`card`: a service that does not answer is no longer called gone, unless its HEALTH ends with 3 (down):** it stays on the record as silent, and the next job that does not use it runs its STOP. If you keep a service file: HEALTH ends with 3 where the service is down for certain, STOP with 0 where there is nothing to stop. `card free` with nothing loaded ends with 130 where the card's memory is in use.
+- 27 December 2026, 17:56Z: **`card run` stays with its job** when the queue's disk is full, when a look at the queue fails, when somebody sets the machine's clock, and at Ctrl-\\ (as Ctrl-C) and Ctrl-Z (nothing). A job with `--no-wait` is not passed over by a later one.
 - 27 December 2026, 17:41Z: **privacy: `server-run` asks for a private drive first, like every other call, and ends with 223 beside one: nothing was run.** A program that runs it: take 223 as a refusal, never as the command's own answer, and never add `--beside-a-drive`, which is for a person to type. A command that is killed by a signal on the server comes back as 128 + N now, where it was 255.
 - 27 December 2026, 17:26Z: **safety: after a private drive was pulled out, every `cleanroom close` until the restart ends with 1 and says that not all may have reached the drive;** the second one said "closed and locked: you can unplug it" with 0. The marks of a session also stay while another private drive is open by hand.
 - 27 December 2026, 17:26Z: **privacy: `cleanroom close` and `leak-check written` name each place that they cannot look at (ZFS, a network folder, one shared by a virtual machine's host), and end with 1 where it can be written;** `cleanroom open` names it before.

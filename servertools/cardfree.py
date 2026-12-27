@@ -23,6 +23,7 @@ from servertools.cardstate import (
     looking,
 )
 
+EMPTY = 500                  # MiB in use, at most, on a card that is called free
 FREEING = "card free"        # whose the card is while services are being stopped: nobody's name, so no job of anybody's starts meanwhile
 
 
@@ -71,6 +72,8 @@ def command_free(folder, args, clock):
     services, faulty = _loaded_services(folder, state)
     names = [name for name, _ in services]
 
+    if not names and not faulty:
+        _refuse_if_held(folder)
     if args.dry_run:
         return _dry_free(folder, args, names, faulty)
 
@@ -104,16 +107,26 @@ def _check_outcome(folder, failures, used_after):
         msg = " ".join(failures) + " The card may not be empty."
         raise CardError(msg, 130)
 
-    if used_after is not None and used_after > 500:
-        msg = f"card: the card is not free: {used_after} MiB are still in use after the stops (more than 500 MiB)."
-        holders_cmd = folder.conf.get("HOLDERS")
-        if holders_cmd:
-            code, lines = run_setting(holders_cmd, "HOLDERS")
-            if code == 0 and lines:
-                msg += "\nHeld by:"
-                for line in lines:
-                    msg += f"\n{line}"
-        raise CardError(msg, 130)
+    if used_after is not None and used_after > EMPTY:
+        raise _not_free(folder, f"card: the card is not free: {used_after} MiB are still in use after the stops (more than {EMPTY} MiB).")
+
+
+def _refuse_if_held(folder):
+    """Raise CardError if the card's memory is in use though no service is known to be loaded: one that was taken off the record, or a program that card did not start."""
+    command = folder.conf.get("MEMORY")
+    used = _read_memory(command)[0] if command else None
+    if used is not None and used > EMPTY:
+        raise _not_free(folder, f"card: nothing is loaded that card knows of, and the card is not free: {used} MiB are in use (more than {EMPTY} MiB).")
+
+
+def _not_free(folder, words):
+    """The error for a card that is not free, with who holds it where HOLDERS says so."""
+    holders_cmd = folder.conf.get("HOLDERS")
+    if holders_cmd:
+        code, lines = run_setting(holders_cmd, "HOLDERS")
+        if code == 0 and lines:
+            words = "\n".join([words, "Held by:", *lines])
+    return CardError(words, 130)
 
 
 def _stop_all(folder, services, clock):
