@@ -5,6 +5,7 @@ import os
 import pytest
 from test_cleanroom_backup import pair  # noqa: F401
 from test_cleanroom_checks import box, cleanroom, everything, look, refused_for  # noqa: F401
+from test_cleanroom_close import close, private  # noqa: F401
 from test_cleanroom_every_ending import services
 from test_cleanroom_open import PLACE, active, calls, not_opened, opened, ready  # noqa: F401
 
@@ -169,3 +170,37 @@ def test_the_message_bus_of_an_account_whose_home_is_there_stops_nothing(request
 def test_but_no_other_program_of_that_account(box, capfd, group):  # noqa: F811
     stands(box, 700, "sh", TAKES, group)
     refused_for(capfd, REFUSED)
+
+
+# The closing: who stood in the work disk from before the opening stands in the machine's own disk below the drive's layer, under the same path
+
+@pytest.fixture
+def devices(monkeypatch):
+    """The filesystem that a folder is on: this one for where a program stands, and another for the drive's layer."""
+    def are(stands_on, layer=52):
+        monkeypatch.setattr(cleanroomchecks, "_device", lambda path: stands_on if "/proc/" in str(path) else layer, raising=False)
+    return are
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name, group", [("dbus-daemon", BUS), ("bash", "user.slice/session-4.scope")])
+def test_who_stands_below_the_layer_keeps_no_drive_open(private, devices, capfd, name, group):  # noqa: F811
+    """The shell that ./cleanroom open was typed in, and the message bus: seen on a real machine."""
+    devices(66305)
+    stands(private, 700, name, RELEASE, group)
+    assert close(capfd)[1] == "" and not list(private.root.glob("dev/mapper/*"))
+
+
+@pytest.mark.parametrize("stands_on", [52, None])
+def test_who_stands_in_the_layer_or_cannot_be_told_still_does(private, devices, capfd, stands_on):  # noqa: F811
+    devices(stands_on)
+    stands(private, 700, "bash", TAKES)
+    assert close(capfd, left=3)[1].startswith(f"cleanroom: c07 stays open: in use by bash (700): {TAKES}: ")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_and_who_has_a_file_open_there_wherever_he_stands(private, devices, capfd):  # noqa: F811
+    devices(66305)
+    stands(private, 700, "less", RELEASE)
+    os.symlink(f"{TAKES}/letter.txt", private.root / "proc/700/fd/3")
+    assert close(capfd, left=3)[1].startswith(f"cleanroom: c07 stays open: in use by less (700): {TAKES}/letter.txt: ")
