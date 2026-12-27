@@ -510,9 +510,10 @@ def test_written_takes_no_since(machine, capfd):
 
 # A damaged journal: journalctl passes over what is damaged, says nothing and ends with 0 (seen with systemd 259 on 27 December 2026: 229 entries of 10,649); only --verify tells (gardener, 17:46Z)
 
-DAMAGED = "it is damaged, by journalctl --verify, and journalctl passes over what is damaged without a word: what it holds is not known"
+DAMAGED = "journalctl --verify does not pass it (FAIL: system.journal (Bad message)), and journalctl passes over what is damaged without a word: what it holds is not known"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_damaged_journal_makes_the_search_not_complete(machine, capfd):
     machine.write("run/log/journal/system.journal", b"LPKSHHRH")
     machine.damaged(99)
@@ -523,6 +524,7 @@ def test_a_damaged_journal_makes_the_search_not_complete(machine, capfd):
     assert machine.calls("--verify") == 5
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_word_found_in_a_damaged_journal_counts(machine, capfd):
     machine.write("run/log/journal/system.journal", b"LPKSHHRH")
     (machine.folder / "journal.text").write_text(f"MESSAGE=opened {WORD}\n", encoding="utf-8")
@@ -548,3 +550,29 @@ def test_a_journal_that_is_written_while_it_is_verified_is_looked_at_again(machi
     machine.damaged(4)
     assert search() == 0
     assert machine.calls("--verify") == 5 and not any("damaged" in line for line in lines(capfd))
+
+
+# A file that has a journal's name and cannot be read as one (gardener, 27 December 2026): one whose beginning was lost at a power cut would be read as a plain file, and its packed lines passed over
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("name", ["system.journal", "system@0005-00aa.journal~"])
+def test_a_journal_that_does_not_begin_as_one_makes_the_search_not_complete(machine, capfd, name):
+    machine.write(f"var/log/journal/{name}", bytes(4096) + b"packed")
+    assert search() == 3
+    said = lines(capfd)
+    assert f"NOT OK: /var/log/journal/{name} cannot be read: it has a journal's name and does not begin as one: what it holds is not known" in said
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_journal_of_another_accounts_makes_the_search_not_complete(machine, capfd, monkeypatch):
+    machine.write("var/log/journal/older.journal", b"LPKSHHRH")
+    older = (machine.root / "var/log/journal/older.journal").stat().st_ino
+    monkeypatch.setattr(leakcheck.leaksearch, "is_ours", lambda file: os.fstat(file.fileno()).st_ino != older)
+    assert search() == 3
+    said = lines(capfd)
+    assert "NOT OK: /var/log/journal/older.journal cannot be read: this journal is not root's, and journalctl is given none that an account may have written: what it holds is not known" in said
+
+
+def test_an_empty_file_with_a_journals_name_holds_nothing(machine, capfd):
+    machine.write("var/log/journal/older.journal", b"")
+    assert search() == 0

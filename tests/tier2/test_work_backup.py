@@ -437,11 +437,12 @@ def test_a_drive_left_unlocked_by_a_run_that_was_killed_waits_for_a_restart(box,
     assert box.calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_wrong_passphrase_is_refused(box, capfd):
     box.fails("cryptsetup open")
     assert run("--new-drive") == 3
     assert capfd.readouterr().err == "cryptsetup: for the test\nwork-backup: b01 was not unlocked; nothing was changed\n"     # the first line is cryptsetup's own
-    assert box.calls() == [OPENED[0]]
+    assert box.calls() == [OPENED[0], "cryptsetup status b01"]
 
 
 def test_a_drive_that_cannot_be_mounted_is_locked_again(box, capfd):
@@ -948,3 +949,15 @@ def test_the_programs_it_starts_pass_over_ctrl_z_too(box, monkeypatch):
     monkeypatch.setattr(cleanroomsteps, "unlock", unlock)
     assert run("--new-drive") == 0
     assert seen == [signal.SIG_IGN]
+
+
+# cryptsetup's exit code does not say that the drive is not unlocked (gardener, 27 December 2026)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_that_is_unlocked_though_cryptsetup_failed_is_locked(box, capfd, monkeypatch):
+    real = cleanroomsteps.unlock
+    monkeypatch.setattr(cleanroomsteps, "unlock", lambda *args: real(*args) and False)
+    assert run("--new-drive") == 3
+    out, err = said(capfd)
+    assert box.locked() and box.calls() == [OPENED[0], "cryptsetup status b01", SHUT[-1]]
+    assert out[-1] == LOCKED and err == ["b01 was not unlocked; nothing was changed"]

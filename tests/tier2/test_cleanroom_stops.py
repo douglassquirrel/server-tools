@@ -243,3 +243,92 @@ def test_the_way_back_does_not_wait_for_ever(busy):
 
 def test_the_way_back_unmounts_at_once_what_nobody_uses(busy):
     assert busy(0) == (1, [])
+
+
+def in_use(monkeypatch, tries):
+    """Each of the two drives is in use for its first so many tries to unmount it; what is waited."""
+    real, left, slept = cleanroomsteps.run, {"main": tries, "copy": tries}, []
+
+    def run(*argv):
+        name = str(argv[-1]).rpartition("/")[2]
+        if argv[0] == "umount" and left.get(name):
+            left[name] -= 1
+            raise cleanroomsteps.Failed(f"umount: {name}: target is busy.")
+        return real(*argv)
+    monkeypatch.setattr(cleanroomsteps, "run", run)
+    monkeypatch.setattr(cleanroomsteps, "sleep", slept.append)
+    return slept
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number", STOPS)
+def test_a_stop_while_it_copies_waits_for_what_is_just_ending_on_the_drives(pair, capfd, monkeypatch, number):  # noqa: F811
+    from servertools import cleanroombackuprun
+    slept = in_use(monkeypatch, 2)
+    monkeypatch.setattr(cleanroombackuprun._Run, "copy", lambda self: stop(number))
+    _, err = backed_up(capfd, left=4)
+    assert unlocked(pair) == [] and slept == [0.5] * 4
+    assert err == ("cleanroom: stopped by hand; both drives are locked; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run once more: "
+                   f"{typed.line('cleanroom', 'backup', 'c07', 'c08')}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_that_cannot_be_unmounted_after_the_copy_is_tried_again(pair, capfd, monkeypatch):  # noqa: F811
+    in_use(monkeypatch, 1)
+    _, err = backed_up(capfd, left=4)
+    assert unlocked(pair) == [] and err == "cleanroom: umount: copy: target is busy.; both drives are locked; restart the machine\n"
+
+
+# A closed window and Ctrl-\\ go to every program of the terminal, and cryptsetup hears only Ctrl-C and a kill: the others would end it at once, in the midst of the unlocking (gardener, 27 December 2026)
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number", [signal.SIGHUP, signal.SIGQUIT])
+def test_a_closed_window_does_not_cut_cryptsetup_off(cryptsetup, tmp_path, monkeypatch, number):
+    real = os.kill
+
+    def to_all(process, sent):
+        if process == os.getpid() and sent == signal.SIGTERM:
+            real(int((tmp_path / "begun").read_text(encoding="ascii")), number)
+        real(process, sent)
+    monkeypatch.setattr(os, "kill", to_all)
+    cryptsetup()
+    assert (tmp_path / "heard").read_text(encoding="ascii") == "TERM\n" and not runs(tmp_path)
+
+
+def test_what_we_hear_ourselves_is_as_it_was_after_cryptsetup_was_started(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNLOCKING_TEST", str(tmp_path))
+    monkeypatch.setenv("PATH", "/no such folder")
+    before = [signal.getsignal(one) for one in STOPS]
+    with pytest.raises(cleanroomsteps.Failed):
+        cleanroomsteps.unlock("/dev/x", "c07")
+    assert [signal.getsignal(one) for one in STOPS] == before
+
+
+# cryptsetup's exit code does not say that a drive is not unlocked: a signal just as it unlocks can give both (gardener, 27 December 2026)
+
+def unlocked_and_failed(monkeypatch, code):
+    """cryptsetup unlocks this drive, and does not end with 0."""
+    real = cleanroomsteps.unlock
+    monkeypatch.setattr(cleanroomsteps, "unlock", lambda device, one: real(device, one) and one != code)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_that_is_unlocked_though_cryptsetup_failed_is_locked(ready, capfd, monkeypatch):  # noqa: F811
+    unlocked_and_failed(monkeypatch, "c07")
+    assert cleanroom("open", "c07") == 3
+    assert unlocked(ready) == [] and ended(capfd) == "cleanroom: c07 was not unlocked; c07 is locked, and all is as it was\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("code, locked", [("c07", "c07 is"), ("c08", "c08 and c07 are")])
+def test_a_backups_drive_that_is_unlocked_though_cryptsetup_failed_is_locked(pair, capfd, monkeypatch, code, locked):  # noqa: F811
+    unlocked_and_failed(monkeypatch, code)
+    _, err = backed_up(capfd, left=3)
+    assert unlocked(pair) == [] and err == f"cleanroom: {code} was not unlocked; {locked} locked, and all is as it was\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_failed_unlocking_that_nobody_can_tell_the_end_of_is_said_to_be_not_locked(ready, capfd):  # noqa: F811
+    (ready.folder / "fails").write_text("cryptsetup open\ncryptsetup status\n", encoding="utf-8")
+    assert cleanroom("open", "c07") == 4
+    assert "c07 is NOT locked" in ended(capfd)
