@@ -6,7 +6,6 @@ from servertools import afterjob, servercopy
 SAME = "have the same last name, and the one would be written over the other: copy them into two folders, in two commands"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("one, other", [("run1/out.wav", "run2/out.wav"), ("run1/out/", "run2/out"), ("run1/Out.wav", "run2/out.WAV"), ("run1/Zo\u00eb", "run2/Zoe\u0308"), ("run 1/it's $x", "run2/it's $x")])
 @pytest.mark.parametrize("words", [["get"], ["get", "--replace"], ["get", "--remove", "--who", "lab"], ["home"], ["put"], ["put", "--dry-run"]], ids="-".join)
 def test_two_of_one_name_are_refused(site, tmp_path, capfd, words, one, other):
@@ -17,7 +16,6 @@ def test_two_of_one_name_are_refused(site, tmp_path, capfd, words, one, other):
     assert site.ssh_calls() == [] and not (tmp_path / "home").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_job_refuses_them_for_one_folder_before_it_waits(site, tmp_path, capfd):
     home, else_where = tmp_path / "home", tmp_path / "else"
     home.mkdir()
@@ -28,7 +26,6 @@ def test_after_job_refuses_them_for_one_folder_before_it_waits(site, tmp_path, c
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_into_two_folders_they_are_none_of_its_business(site, tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()

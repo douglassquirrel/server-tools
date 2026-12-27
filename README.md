@@ -2092,7 +2092,7 @@ server-copy ls /data/clips
 server-copy --json ls /data/clips
 ```
 
-- **It replaces nothing unless asked.** Before copying, it looks whether any name it would make (the
+- **It replaces nothing unless asked.** Two paths of one command with the same last name (`run1/out run2/out`; large and small letters count as the same, as on a Mac) are refused (2) before anything connects; `after-job --copy` does so for two into one folder. Before copying, it looks whether any name it would make (the
   last part of each path) is already in the folder copied into; if so it copies nothing and names
   them all. With `--replace`, files of the same name are written over. Nothing is ever deleted.
 - **It checks the copy.** Afterwards it lists every file copied, with its size, at both ends; a file
@@ -2616,6 +2616,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 18:04Z: **`server-copy get`, `put` and `home`, and `after-job --copy`, refuse two paths with the same last name for one folder** (exit 2, nothing copied): the second was written over the first, and `get --remove` then removed both on the server.
 - 27 December 2026, 18:02Z: **`server-setup network status` no longer says "none" where it could not look:** where `ss`, the journal or `nft` cannot be asked, the line says `could not be looked at` and why, and the report does not pass; an address that NetworkManager took counts too. `cleanroom open` counts a page that is just being stopped as running, and refuses where systemd does not say.
 - 27 December 2026, 17:56Z: **`card`: a service that does not answer is no longer called gone, unless its HEALTH ends with 3 (down):** it stays on the record as silent, and the next job that does not use it runs its STOP. If you keep a service file: HEALTH ends with 3 where the service is down for certain, STOP with 0 where there is nothing to stop. `card free` with nothing loaded ends with 130 where the card's memory is in use.
 - 27 December 2026, 17:56Z: **`card run` stays with its job** when the queue's disk is full, when a look at the queue fails, when somebody sets the machine's clock, and at Ctrl-\\ (as Ctrl-C) and Ctrl-Z (nothing). A job with `--no-wait` is not passed over by a later one.

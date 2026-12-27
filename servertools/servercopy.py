@@ -21,7 +21,7 @@ from servertools import (
     servercardlink,
     servers,
 )
-from servertools.copybase import Refused, check_first, unreachable
+from servertools.copybase import SAME_NAME, Refused, check_first, of_one_name, unreachable
 from servertools.copyprogress import ProgressTracker
 
 DIRECTIONS = ("put", "get", "home", "ls", "rm")
@@ -154,6 +154,9 @@ def _check_copy(args):
     if len(args.paths) < 2:
         raise Refused(f"server-copy: {args.direction} needs at least one path to copy and then the "
                       "folder to copy into", 2)
+    same = of_one_name(args.paths[:-1])
+    if same:
+        raise Refused(f"server-copy: {same[0]} and {same[1]} {SAME_NAME}: copy them into two folders, in two commands", 2)
 
 
 def check_arguments(args):

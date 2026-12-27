@@ -17,7 +17,7 @@ from servertools import copyhome, drivemarks, servers
 from servertools.cardbase import CardError, format_duration, parse_duration
 from servertools.cardhold import going_on
 from servertools.cardstate import held_words
-from servertools.copybase import Refused
+from servertools.copybase import SAME_NAME, Refused, of_one_name
 from servertools.servers import ServerError as AfterJobError
 from servertools.servers import remote, ssh_argv
 
@@ -440,7 +440,18 @@ def parse(argv):
                                 "path: give it from /", 2)
         if os.path.exists(local) and not os.path.isdir(local):
             raise AfterJobError(f"after-job: --copy: {local} is not a folder", 2)
+    same = same_names(args.copy)
+    if same:
+        raise AfterJobError(f"after-job: --copy: {same[0]} and {same[1]} {SAME_NAME}: give each a folder of its own", 2)
     return args
+
+
+def same_names(pairs):
+    """The first two of these (server path, folder here) that would come to one name in one folder; None if no two would."""
+    folders = {}
+    for server_path, local in pairs:
+        folders.setdefault(os.path.realpath(local), []).append(server_path)
+    return next(filter(None, map(of_one_name, folders.values())), None)
 
 
 def needed_keys(args):
