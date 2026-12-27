@@ -135,7 +135,7 @@ def test_a_terminal_that_stands_in_the_drive_is_named(private, capfd):
     (private.root / "proc/813/fd").mkdir(parents=True)
     os.symlink(PLACE, private.root / "proc/813/cwd")
     private.write("proc/813/comm", "bash\n")
-    stays_open(private, capfd, f"in use by bash (813): {PLACE}: {AGAIN}")
+    stays_open(private, capfd, f"in use by bash (813): {PLACE} (cd / leaves it): {AGAIN}")
 
 
 def test_the_logs_and_the_page_are_its_own_business(private, capfd):

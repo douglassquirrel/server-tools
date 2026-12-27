@@ -20,7 +20,7 @@ done
 shift
 """
 GO_ON = 'exec "$@"\n'          # the command itself stands in the work disk then, to its end
-STAY = '(cd -- "$from" 2> /dev/null; exec "$@"); exit $?\n'          # for a command that steps elsewhere (tar, rsync), or is given paths from the login's folder: this shell stays
+STAY = '(cd -- "$from" 2> /dev/null || cd /; exec "$@"); exit $?\n'          # for a command that steps elsewhere (tar, rsync), or is given paths from the login's folder: this shell stays
 
 
 def asked_first():

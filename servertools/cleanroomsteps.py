@@ -11,7 +11,7 @@ from time import sleep
 
 from servertools import cardapart, cardowner, serverbootlog, serverreadonly
 from servertools.cardbase import format_name_list
-from servertools.cleanroomchecks import AUDIT, WORK, at, is_active
+from servertools.cleanroomchecks import AUDIT, LOWER, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import holding_stops
@@ -411,7 +411,6 @@ def journal_as_before():
 
 # The overlay on /data/work: the machine's own, below and read-only; the drive's, on top and writable
 
-LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound here, private and read-only, as the layer below
 HOLDS_AN_OVERLAY = ("ext4", "xfs")      # what the upper layer may lie on
 
 

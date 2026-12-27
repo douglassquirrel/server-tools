@@ -26,6 +26,7 @@ from servertools.serverreport import Check
 WORK = "/data/work"
 SETTINGS = "/etc/cleanroom.conf"
 AUDIT = "auditd"
+LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, while a drive's layer lies over it
 OPENED = "/run/miao/opened"          # the code of the drive opened last, gone at the next start
 CODE = re.compile(r"[a-z][0-9]{2,3}")
 BESIDE = "work that goes on beside the card's queue"
@@ -33,7 +34,8 @@ BESIDE = "work that goes on beside the card's queue"
 BOOT_GROUPS = "/system.slice/server-boot-"
 OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", BOOT_GROUPS)
 # The message bus of an account, which systemd starts in its home and keeps for as long as the account lingers: seen on a real server, where that home is on the work disk. It copies nothing.
-BUS = re.compile(r"/user@\d+\.service/session\.slice/dbus\.service$")
+BUS = re.compile(r"^/user\.slice/user-\d+\.slice/user@\d+\.service/session\.slice/dbus\.service$")
+LEAVES = "somebody's shell leaves it with cd /"
 
 # card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk; the pages that must not run
 Settings = namedtuple("Settings", "card folders empty pages", defaults=((), ()))
@@ -367,33 +369,65 @@ def _device(folder):
         return None
 
 
-def _stands_below(link, top):
-    """Whether a program stands in what the mount at top hides: it went there before that was mounted, and the path is the same."""
-    where, mounted = _device(link), _device(at(top))
-    return None not in (where, mounted) and where != mounted
+def _programs():
+    """The folder in /proc of each program that runs, in the order of their numbers."""
+    return sorted((path for path in at("/proc").iterdir() if path.name.isdigit()), key=lambda path: int(path.name))
 
 
-def holders(top, writing=True, standing=False, may_stand=(), mounted=False):
-    """The programs that have a file open under a folder, as (number, name, path, control group): those that may write to it, or all if writing is not asked for; and with these, or if standing is asked for, those that stand in it (a copy to the Mac only reads, and
-    stands there: drivemarks.STAND). may_stand: the numbers of those that may stand there, but not write. mounted: top is a mount, and who stands below it does not count."""
+def _leads(link, top):
+    """Where a link of /proc leads, if that is top or under it; else None."""
+    try:
+        path = os.readlink(link)
+    except OSError:
+        return None                          # it has ended, or has none
+    return path if path == top or path.startswith(f"{top}/") else None
+
+
+def _told(folder, path):
+    """A program and what it holds, as (number, name, path, control group)."""
+    return int(folder.name), _read_proc(folder, "comm").strip(), path, group_of(folder)
+
+
+def with_files_open(top, writing=True):
+    """The programs that have a file open under a folder, a line for each file: those that may write to it, or all if writing is not asked for."""
     found = []
-    for folder in sorted((path for path in at("/proc").iterdir() if path.name.isdigit()), key=lambda path: int(path.name)):
+    for folder in _programs():
         try:
             links = sorted((folder / "fd").iterdir())
-        except (FileNotFoundError, ProcessLookupError):
-            continue                         # it has ended
         except OSError:
-            links = []                       # where it stands may be told all the same
-        for link in links if (writing and not standing) or int(folder.name) in may_stand else [folder / "cwd", *links]:
-            try:
-                path = os.readlink(link)
-            except OSError:
-                continue
-            if (path != top and not path.startswith(f"{top}/")) or (mounted and link.name == "cwd" and _stands_below(link, top)):
-                continue
-            flags = re.search(r"^flags:\s*([0-7]+)$", _read_proc(folder, f"fdinfo/{link.name}"), re.MULTILINE)
-            if not writing or link.name == "cwd" or (flags and int(flags[1], 8) & 3):
-                found.append((int(folder.name), _read_proc(folder, "comm").strip(), path, group_of(folder)))
+            continue                         # it has ended, or its files cannot be told
+        for link, path in ((link, _leads(link, top)) for link in links):
+            flags = re.search(r"^flags:\s*([0-7]+)$", _read_proc(folder, f"fdinfo/{link.name}"), re.MULTILINE) if path and writing else None
+            if path and (not writing or (flags and int(flags[1], 8) & 3)):
+                found.append(_told(folder, path))
+    return found
+
+
+def standing(top):
+    """The programs whose own folder is this one or under it. A copy to the Mac only reads, and stands there for as long as it goes on (drivemarks.STAND)."""
+    return [_told(folder, path) for folder, path in ((folder, _leads(folder / "cwd", top)) for folder in _programs()) if path]
+
+
+def _on_the_lower_disk(link):
+    """Whether what a link of /proc leads to is on the machine's own disk as it lies below the drive's layer, though its path is the same: it was entered, or opened, before the layer was laid over it. By that disk's own number: whatever cannot be told, or is on anything else, is not."""
+    where = _device(link)
+    return where is not None and where == _device(at(LOWER))
+
+
+def stands_below(holder):
+    """Whether a program that stands in the work disk stands below the drive's layer."""
+    return _on_the_lower_disk(at("/proc") / str(holder[0]) / "cwd")
+
+
+def running_from(top):
+    """The programs that were started from the drive's layer, or have a library of it mapped, wherever they stand and with no file open: a folder cannot be unmounted then. One line for each."""
+    found = []
+    for folder in _programs():
+        areas = [line.split(maxsplit=5)[0] for line in _read_proc(folder, "maps").splitlines() if f" {top}/" in line]
+        links = [folder / "exe", *(folder / "map_files" / area for area in areas)]
+        path = next((path for link, path in ((link, _leads(link, top)) for link in links) if path and not _on_the_lower_disk(link)), None)
+        if path:
+            found.append(_told(folder, path))
     return found
 
 
@@ -402,7 +436,12 @@ def in_words(held):
     return "; ".join(f"{name} ({number}): {path}" for number, name, path, _ in held)
 
 
-def _own_line():
+def is_a_bus(holder):
+    """Whether a program is the message bus of an account."""
+    return bool(BUS.search(holder[3]))
+
+
+def own_line():
     """Our own number and those of the programs that we were begun by, one by the other (sudo, and the shell that it was typed in): each waits for us, and copies nothing meanwhile. A copy over ssh is never among them."""
     line, number = set(), os.getpid()
     while number > 0 and number not in line:
@@ -411,42 +450,43 @@ def _own_line():
     return line
 
 
-def _may_stand():
-    """The numbers of the programs that may stand in the work disk while it is made read-only: our own line, and each account's message bus."""
-    return _own_line() | {int(folder.name) for folder in at("/proc").iterdir() if folder.name.isdigit() and BUS.search(group_of(folder))}
+def _standing_in_the_way():
+    """The programs that stand in the work disk and may not while it is made read-only: all but our own line and each account's message bus."""
+    ours = own_line()
+    return [holder for holder in standing(WORK) if holder[0] not in ours and not is_a_bus(holder)]
 
 
 def refuse_who_is_left():
     """A Failed where a program may still write on the work disk, or stands in it, once all that cleanroom stops was stopped and its mark is there."""
-    held = holders(WORK, standing=True, may_stand=_may_stand())
-    if held:
-        raise Failed(f"still writing on {WORK}, or standing in it: {in_words(held)}")
+    writing, stand = with_files_open(WORK), _standing_in_the_way()
+    if writing or stand:
+        raise Failed(f"still writing on {WORK}, or standing in it: {in_words([*writing, *stand])}{' (cd / leaves it)' if stand else ''}")
 
 
-def _stopped_later(standing, card):
+def _stopped_later(stand, card):
     """Those of these programs that are the card's services, which are stopped before the look that counts; all of them where a service would run in no group of its own, as it cannot be told from others then."""
     from servertools import cleanroomservices  # here, as it reads /proc by this module
     try:
         if card and cardapart.without_groups(card):
-            return standing
+            return stand
     except Failed:          # the look at card's jobs says it
-        return standing
-    others = {holder[0] for holder in cleanroomservices.none_of_cards(standing)}
-    return [holder for holder in standing if holder[0] not in others]
+        return stand
+    others = {holder[0] for holder in cleanroomservices.none_of_cards(stand)}
+    return [holder for holder in stand if holder[0] not in others]
 
 
 def _writers(card):
     """The first look at the work disk. Who only stands there is refused now, before the passphrase, but for the card's services, which may and are noted; the programs of server-boot are passed over."""
-    held = [holder for holder in holders(WORK) if not holder[3].startswith(OWN_GROUPS)]
+    held = [holder for holder in with_files_open(WORK) if not holder[3].startswith(OWN_GROUPS)]
     writing = {holder[0] for holder in held}
-    standing = [holder for holder in holders(WORK, standing=True, may_stand=_may_stand()) if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
+    stand = [holder for holder in _standing_in_the_way() if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
     found = [_check(f"programs writing on {WORK}", "none", in_words(held) or "none", not held)]
-    later = _stopped_later(standing, card) if standing else []
-    others = [holder for holder in standing if holder not in later]
+    later = _stopped_later(stand, card) if stand else []
+    others = [holder for holder in stand if holder not in later]
     if others:
-        found.append(_check(f"programs standing in {WORK}", "none but those that are stopped for the drive", f"{in_words(others)}: somebody's shell leaves it with cd /, and a copy to the Mac ends by itself", False))
+        found.append(_check(f"programs standing in {WORK}", "none but those that are stopped for the drive", f"{in_words(others)}: {LEAVES}, a copy to the Mac ends by itself, and anything else has to be ended", False))
     if later:
-        found.append(Check(f"programs standing in {WORK}", "", f"{in_words(later)}: nothing is opened while one stands there once the machine's own programs are stopped", "to note"))
+        found.append(Check(f"programs standing in {WORK}", "", f"{in_words(later)}: nothing is opened while one stands there once the machine's own programs are stopped ({LEAVES})", "to note"))
     return found
 
 

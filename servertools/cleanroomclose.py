@@ -41,6 +41,9 @@ WELL, UNSURE, UNASKED, GONE = "closed", "closed, but not all is known to be well
 RUN_ON = "ard's services may still run with what they read: restart the machine now, before anybody uses it"
 
 
+FLAGS = {"plain": (), "when done": ("--when-done",), "stop now": ("--stop-now",)}
+
+
 class StaysOpen(Exception):
     """The drive is as open as it was: why, in words; whether somebody stopped the closing by hand; and whether it was not looked at if a stop of the machine is planned, which is said last, once for all drives."""
 
@@ -89,6 +92,7 @@ class _Closing:
         self.stop_stands = self.stop_not_known = False               # a planned stop of the machine that could not be called off for want of room for card's notes; card did not say whether one is planned
         self.called_off = None                                       # the planned stop that card was asked to call off: after which job, whose, and why it could not, "" if it was
         self.our_own_stopped = self.unwritten = False                # unwritten: not all that was written reached the drive
+        self.below, self.only_stand = [], set()                      # as last looked at: who stands below the drive's layer, and is passed over; the numbers of those that only stand on the drive
 
     def say(self, line):
         self.words(line)
@@ -129,11 +133,28 @@ class _Closing:
 
     def others(self):
         """The programs, but for our own, that have anything of the drive open, or stand in it. Who stood in the work disk before the opening stands below the drive's layer: the shell that `open` was typed in, say."""
-        found = {}
-        for top in self.mounted:
-            for holder in cleanroomchecks.holders(top, writing=False, mounted=True):
-                found[holder[0], holder[2]] = holder
+        self.below = [holder for holder in cleanroomchecks.standing(cleanroomchecks.WORK) if cleanroomchecks.stands_below(holder)] if cleanroomchecks.WORK in self.mounted else []
+        stand = [holder for top in self.mounted for holder in cleanroomchecks.standing(top) if holder not in self.below]
+        busy = [holder for top in self.mounted for holder in (*cleanroomchecks.with_files_open(top, writing=False), *cleanroomchecks.running_from(top))]
+        self.only_stand = {holder[0] for holder in stand} - {holder[0] for holder in busy}
+        found = {(holder[0], holder[2]): holder for holder in (*busy, *stand)}
         return [holder for _, holder in sorted(found.items()) if not holder[3].startswith(cleanroomchecks.OWN_GROUPS)]
+
+    def _in_words(self, held):
+        """These programs and what they hold, and for each that only stands there how it leaves."""
+        return "; ".join(cleanroomchecks.in_words([holder]) + self._way_out(holder) for holder in held)
+
+    def _way_out(self, holder):
+        if holder[0] not in self.only_stand:
+            return ""
+        return f" (an account's message bus: sudo kill {holder[0]} ends it alone)" if cleanroomchecks.is_a_bus(holder) else " (cd / leaves it)"
+
+    def _not_from_within(self, way):
+        """A StaysOpen where our own line stands on the drive, as where somebody types ./cleanroom in the release's folder in the midst of a session: the unmounting would fail, and --when-done would wait for us ourselves."""
+        ours = cleanroomchecks.own_line()
+        here = [holder for top in self.mounted for holder in cleanroomchecks.standing(top) if holder[0] in ours and not (top == cleanroomchecks.WORK and cleanroomchecks.stands_below(holder))]
+        if here:
+            raise StaysOpen(f"this shell stands on the drive ({here[0][2]}): type cd / first, and then {typed.line('cleanroom', 'close', *FLAGS[way])}")
 
     # Card's own notes never decide whether a drive is locked: on a full drive none can be written
 
@@ -150,7 +171,7 @@ class _Closing:
         """Whether card can be asked now. Where another keeps its lock it is not asked any more, as where its card.conf cannot be used. Whoever keeps the lock has a file of the drive open, so `others` finds it."""
         try:
             if self.card and not self._card_can_be_asked():
-                held = [f"{name} ({number})" for number, name, _, _ in cleanroomchecks.holders(f"{self.card}/lock", writing=False)]
+                held = [f"{name} ({number})" for number, name, _, _ in cleanroomchecks.with_files_open(f"{self.card}/lock", writing=False)]
                 who = "another program" if not held else held[0] if len(held) == 1 else f"one of {format_name_list(held)}"
                 self._without_card(f"card cannot be asked, as {who} keeps its lock")
         except cardapart.CardUnusable as failed:
@@ -290,6 +311,7 @@ class _Closing:
 
     def empty(self, way):
         """See that nothing runs on the drive, in the way asked for; a StaysOpen if something does."""
+        self._not_from_within(way)
         if way == "plain":                   # what refuses it is looked for before the mark: who sees the mark ends its own work, and that would be for nothing
             self._no_job()
             self._no_others_than_services()
@@ -306,7 +328,7 @@ class _Closing:
         self.call_stop_off()
         self.stop_services()
         if way == "when done":
-            self._wait(self.others, cleanroomchecks.in_words, which=lambda held: sorted({(number, name) for number, name, _, _ in held}))     # a program that opens one file after another is said once
+            self._wait(self.others, self._in_words, which=lambda held: sorted({(number, name) for number, name, _, _ in held}))     # a program that opens one file after another is said once
         self._nothing_open(self.others())
 
     def _no_job(self):
@@ -317,7 +339,7 @@ class _Closing:
 
     def _nothing_open(self, held, more=""):
         if held:
-            raise StaysOpen(f"in use by {cleanroomchecks.in_words(held)}: end it, {AGAIN}{more}")
+            raise StaysOpen(f"in use by {self._in_words(held)}: end it, {AGAIN}{more}")
 
     def _no_others_than_services(self):
         """A StaysOpen if a program has anything of the drive open that is no service of card's: those are stopped later. Where card is not asked none is stopped, so any program refuses it. A service that runs in no group of its own cannot be told from others: with SCOPE in card.conf that is not usual, and
@@ -520,6 +542,11 @@ def _not_locked(why, code, mounted, of_the_stop=""):
                      f"{cleanroomchecks.by_hand(code, mounted)}; or shut the machine down: once it is off, the drive is locked{last}")
 
 
+def _passed_over(below):
+    """Who was not counted, for the words of an unmounting that failed all the same."""
+    return f" (passed over, as they stand on the machine's own disk below the drive: {cleanroomchecks.in_words(below)})" if below else ""
+
+
 def _lock_only(code):
     """Lock a drive that is mounted nowhere."""
     ignore_stops()
@@ -702,6 +729,6 @@ def _empty_and_shut(closing, way):
     except Exception as error:
         if isinstance(error, _PulledOut) or closing.gone():
             raise _PulledOut from error
-        raise _not_locked(cleanroomsteps.in_plain_words(error), closing.code, _mounts_of(closing.code, closing.place), closing.stop_asked_for()) from error
+        raise _not_locked(cleanroomsteps.in_plain_words(error) + _passed_over(closing.below), closing.code, _mounts_of(closing.code, closing.place), closing.stop_asked_for()) from error
     if closing.stop_not_known:
         closing.say(cleanroomstopwords.NOT_KNOWN_CLOSED)
