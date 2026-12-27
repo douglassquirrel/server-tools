@@ -27,6 +27,11 @@ def line(command, *words):
     return " ".join(["sudo", *map(shlex.quote, [f"{_release()}/{command}", *words])])
 
 
+def there(command, *words):
+    """The same said on a Mac, for a person who then types it at the server's own keyboard: the folder that runs here is no path there, so the release installed there is named."""
+    return " ".join(["sudo", *map(shlex.quote, [f"{CURRENT}/{command}", *words])])
+
+
 def card(folder, *words):
     """The same for card, on the queue in this folder."""
     return line("card", "--dir", os.path.abspath(folder), *words)

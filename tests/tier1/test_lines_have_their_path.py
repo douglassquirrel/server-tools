@@ -98,7 +98,6 @@ def test_that_look_finds_each_kind():
     assert [bool(AT_THE_KEYBOARD.search(line)) for line in lines] == [True, True, True, True, False, False]
 
 
-@WAITING
 def test_a_line_that_the_mac_says_for_the_server_names_the_release_installed_there():
     """This Mac's own folder is no path on the server."""
     assert typed.there("server-setup", "read-only", "off", "--here") == "sudo /data/work/server-tools/current/server-setup read-only off --here"
