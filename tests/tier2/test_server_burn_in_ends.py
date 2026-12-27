@@ -216,3 +216,64 @@ def test_a_card_whose_load_has_ended_is_not_asked_any_more(busy, scratch):  # no
     assert burn_in("all", "--scratch", scratch, *LOAD, "--time", "10m") == 236
     assert busy.clock.now() - 1_800_000_000.0 >= 600
     assert len(busy.calls("nvidia-smi")) < 20
+
+
+# A stop that comes while a program is being started (seen on a real machine, 27 December 2026)
+
+@pytest.fixture
+def stopped_in_a_start(monkeypatch):
+    """Has a closed window come while this program is being started: it runs already, and nobody has its number yet. The numbers of those that were started so."""
+    started = []
+    real = serverprograms.subprocess.Popen
+
+    def arm(name, at=1):
+        calls = []
+
+        def popen(argv, **more):
+            child = real(argv, **more)
+            if argv[-1] == name or os.path.basename(argv[0]) == name:
+                calls.append(name)
+                if len(calls) == at:
+                    started.append(child)
+                    os.kill(os.getpid(), signal.SIGHUP)
+                    time.sleep(0.01)          # the handler runs here at the latest
+            return child
+        monkeypatch.setattr(serverprograms.subprocess, "Popen", popen)
+        return started
+    yield arm
+    for child in started:
+        if child.poll() is None:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("at", [1, 2])
+def test_a_stop_while_a_pass_is_started_ends_that_pass_too(box, scratch, stopped_in_a_start, capfd, at):  # noqa: F811
+    """Else that fio would write the scratch file anew after it was removed."""
+    if at == 1:
+        box.lasts("fio", until=100000)
+    else:
+        box.clock.at(1, lambda: box.lasts("fio", until=100000))
+    started = stopped_in_a_start("fio", at)
+    assert burn_in("disks", "--scratch", scratch, "--time", "60s") == 236
+    assert said(capfd)[1].endswith("stopped by hand: nothing was judged\n")
+    assert len(started) == 1 and started[0].poll() is not None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_while_the_cards_load_is_started_ends_it(busy, stopped_in_a_start, capfd):  # noqa: F811
+    """Else the card would be under load for all of its time with nobody watching its heat."""
+    started = stopped_in_a_start("card-load")
+    assert burn_in("card", *LOAD, "--time", "60s") == 236
+    assert said(capfd)[1].endswith("stopped by hand: nothing was judged\n")
+    assert len(started) == 1 and started[0].poll() is not None
+
+
+def test_a_program_that_is_started_hears_every_signal(box):  # noqa: F811
+    """A stop is put off by us alone: with the signal blocked the program would not hear our TERM either."""
+    load = serverburnload.Load(["/usr/bin/python3", "-c", "import signal; print(sorted(signal.pthread_sigmask(signal.SIG_BLOCK, [])), signal.getsignal(signal.SIGTERM) == signal.SIG_DFL)"], None, 60)
+    load.start()
+    load.child.wait(20)
+    assert load.said() == "[] True\n"
+    load.stop()
