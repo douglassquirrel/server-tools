@@ -2,15 +2,22 @@
 real ones, sent to this process as each step ends; the programs are stand-ins, as in test_cleanroom_open.py."""
 import os
 import signal
+import subprocess
 import sys
+import threading
+import time
 
 import pytest
+from conftest import STUBS
 from test_cleanroom_backup import STEPS, backed_up, pair  # noqa: F401
 from test_cleanroom_checks import box, cleanroom  # noqa: F401
 from test_cleanroom_close import CLOSED, close, job, private, queue  # noqa: F401
 from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F401
 
-from servertools import cleanroomclose, cleanroomsteps, typed
+from servertools import cleanroomclose, cleanroomsteps, stops, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
@@ -140,3 +147,65 @@ def test_once_it_locks_no_stop_cuts_a_backup_off(pair, capfd, monkeypatch, call)
     sent = stop_after(monkeypatch, call, signal.SIGHUP)
     lines, err = backed_up(capfd)
     assert sent and err == "" and unlocked(pair) == [] and lines[-1].startswith("c07 and c08 are closed and locked")
+
+
+# A stop while cryptsetup runs (seen on 27 December 2026 on a real machine: killed half way through the unlocking, and `cryptsetup status` knew nothing of the drive then)
+
+@pytest.fixture
+def cryptsetup(tmp_path, monkeypatch):
+    """cryptsetup at its prompt, and a kill of this process alone once it is there."""
+    monkeypatch.setenv("UNLOCKING_TEST", str(tmp_path))
+    monkeypatch.setenv("PATH", f"{STUBS / 'unlocking'}:/usr/bin:/bin")
+
+    def kill_once_it_asks():
+        while not (tmp_path / "begun").exists():
+            time.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    def stopped_there():
+        killing = threading.Thread(target=kill_once_it_asks)
+        with pytest.raises(KeyboardInterrupt), stops.stopping_once():
+            killing.start()
+            cleanroomsteps.unlock("/dev/x", "c07")
+        killing.join()
+    return stopped_there
+
+
+def runs(tmp_path):
+    try:
+        os.kill(int((tmp_path / "begun").read_text(encoding="ascii")), 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@WAITING
+def test_a_stop_asks_cryptsetup_to_end_and_does_not_cut_it_off(cryptsetup, tmp_path):
+    cryptsetup()
+    assert (tmp_path / "heard").read_text(encoding="ascii") == "TERM\n" and not runs(tmp_path)
+
+
+def test_a_cryptsetup_that_does_not_end_is_killed(cryptsetup, tmp_path, monkeypatch):
+    monkeypatch.setattr(cleanroomsteps, "ENDS_WITHIN", 0.2, raising=False)
+    (tmp_path / "deaf").touch()
+    cryptsetup()
+    assert not runs(tmp_path)
+
+
+@WAITING
+def test_a_stop_in_the_instant_in_which_it_is_started_leaves_none_at_its_prompt(cryptsetup, tmp_path, monkeypatch):
+    real = subprocess.Popen
+
+    def started_and_stopped(*args, **more):
+        run = real(*args, **more)
+        while not (tmp_path / "begun").exists():
+            time.sleep(0.01)
+        signal.raise_signal(signal.SIGTERM)
+        return run
+    monkeypatch.setattr(cleanroomsteps.subprocess, "Popen", started_and_stopped)
+    with pytest.raises(KeyboardInterrupt), stops.stopping_once():
+        cleanroomsteps.unlock("/dev/x", "c07")
+    left = runs(tmp_path)
+    if left:
+        os.kill(int((tmp_path / "begun").read_text(encoding="ascii")), signal.SIGKILL)
+    assert not left

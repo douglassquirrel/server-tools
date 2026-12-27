@@ -1,0 +1,7 @@
+#!/bin/bash --posix
+# Stand-in for `cryptsetup open` at its prompt (linked onto PATH only in the tests of a stop while it runs). It writes its number to $UNLOCKING_TEST/begun and stays until it is asked to end (TERM), which it notes in $UNLOCKING_TEST/heard;
+# with $UNLOCKING_TEST/deaf there it hears nothing, and only a kill ends it.
+d=$UNLOCKING_TEST
+if [ -e "$d/deaf" ]; then trap '' TERM; else trap 'echo TERM > "$d/heard"; exit 1' TERM; fi
+echo $$ > "$d/begun.new"; mv "$d/begun.new" "$d/begun"
+n=0; while [ $n -lt 1500 ]; do sleep 0.02; n=$((n + 1)); done
