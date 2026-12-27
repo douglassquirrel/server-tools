@@ -14,9 +14,6 @@ from test_server_boot import LAYER, UNITS, Machine
 
 from servertools import serverboot, serverbootbase, servernetworkoff, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 MOUNT = "run-casual.mount"
 MEMINFO = "MemTotal:       16777216 kB\nMemFree:         8000000 kB\n"
 SHOWN = "ActiveState=active\nSubState=mounted\nUnitFileState=enabled\n"
@@ -392,14 +389,12 @@ def test_the_status_and_list_still_read_a_unit_that_has_a_group(machine, groups,
 
 # A disk that cannot be asked about was left out of the list, with exit 0 (gardener's Request 108, 6)
 
-@WAITING
 def test_list_says_a_disk_that_systemd_does_not_answer_for(added, capfd):
     added.fails("show", "Failed to connect to system scope bus")
     assert mounts().list_all() == 248
     assert capfd.readouterr() == ("", said("list", "systemctl: Failed to connect to system scope bus"))
 
 
-@WAITING
 def test_list_says_one_whose_file_is_not_as_we_wrote_it_and_goes_on(added, capfd):
     added.write(f"{UNITS}/run-broken.mount", "# server-boot mount {not json\n[Mount]\n")
     assert mounts().list_all() == 248

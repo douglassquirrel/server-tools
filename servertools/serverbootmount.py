@@ -310,28 +310,20 @@ def remove(path, dry_run):
 
 
 def _list_one_disk(unit_file):
-    """Say one memory disk's line; returns True if listed."""
+    """Say one memory disk's line, or why it cannot be told; the exit code."""
     try:
         meta = _parse_meta(unit_file)
-    except serverbootbase._Failed:
-        return False
-    unit_name = unit_file.name
-    try:
-        fields = _show_unit(unit_name)
-    except serverbootbase._Failed:
-        return False
+        fields = _show_unit(unit_file.name)
+    except serverbootbase._Failed as failed:
+        return _fail("list", "/" + unit_file.stem.replace("-", "/", 1), failed.words, failed.code)
     active_state = fields.get("ActiveState", "")
-    if active_state == "active":
-        status_word = "mounted"
-    else:
-        status_word = f"NOT mounted (systemd says {active_state})"
-    line = f"{status_word}, {meta['size']}, mode {meta['mode']}, owner {meta['owner']}"
-    _say("list", meta["path"], line)
-    return True
+    status_word = "mounted" if active_state == "active" else f"NOT mounted (systemd says {active_state})"
+    _say("list", meta["path"], f"{status_word}, {meta['size']}, mode {meta['mode']}, owner {meta['owner']}")
+    return 0
 
 
 def list_all():
-    """List all memory disks."""
+    """List all memory disks; 0 only if each could be asked about."""
     units_dir = serverbootbase.ROOT / serverbootbase.UNITS
     files = sorted(units_dir.glob("run-*.mount"))
     found = []
@@ -345,9 +337,7 @@ def list_all():
     if not found:
         print("server-boot: mount list: no memory disk is added")
         return 0
-    for f in found:
-        _list_one_disk(f)
-    return 0
+    return max([_list_one_disk(f) for f in found])
 
 
 @_verb("status")
