@@ -5,7 +5,7 @@
 from servertools import serverbox, serversetup
 
 LINE_210 = "  210  driver: ubuntu-drivers could not list the drivers; driver install: no driver to choose, or the one named is not offered or not open\n"
-LINE_244 = ("  244  read-only on or off: refused: nothing was changed; update, driver install, first-boot or log on: "
+LINE_244 = ("  244  read-only on or off: refused: nothing was changed; update, driver install, first-boot, log on or log off: "
             "refused while the system disk is read-only\n")
 
 
