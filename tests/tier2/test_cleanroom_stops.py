@@ -326,3 +326,14 @@ def test_a_failed_unlocking_that_nobody_can_tell_the_end_of_is_said_to_be_not_lo
     (ready.folder / "fails").write_text("cryptsetup open\ncryptsetup status\n", encoding="utf-8")
     assert cleanroom("open", "c07") == 4
     assert "c07 is NOT locked" in ended(capfd)
+
+
+# systemd starts a unit five times in ten seconds and not once more (seen with auditd on 27 December 2026): an opening that fails restarts it up to three times, and a second one straight after it as often again
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_command_log_that_systemd_will_not_start_so_soon_again_is_started_all_the_same(private, capfd):  # noqa: F811
+    (private.folder / "fails-once").write_text("systemctl restart auditd\n", encoding="utf-8")
+    lines, err = close(capfd)
+    assert err == "" and lines[-1] == CLOSED[-1] and unlocked(private) == []
+    made = [call for call in calls(private) if call.endswith("auditd") and "is-active" not in call]
+    assert made == ["systemctl restart auditd", "systemctl reset-failed auditd", "systemctl restart auditd"]

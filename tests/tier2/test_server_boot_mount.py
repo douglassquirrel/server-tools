@@ -268,10 +268,11 @@ def test_remove_refuses_while_a_program_needs_the_mount(added, capfd):
     assert added.calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_remove_that_systemd_cannot_do_takes_nothing_away(added, capfd):
     added.fails("disable", "Failed to stop run-casual.mount: Unit is busy")
     assert mounts().remove("/run/casual", False) == 248
-    assert capfd.readouterr() == ("", said("remove", "systemctl: Failed to stop run-casual.mount: Unit is busy; nothing was taken away"))
+    assert capfd.readouterr() == ("", said("remove", "systemctl: Failed to stop run-casual.mount: Unit is busy; nothing was taken away. Who uses it: sudo fuser -vm /run/casual"))
     assert unit_file(added).exists()
 
 
@@ -401,3 +402,21 @@ def test_list_says_one_whose_file_is_not_as_we_wrote_it_and_goes_on(added, capfd
     out, err = capfd.readouterr()
     assert err == said("list", "/etc/systemd/system/run-broken.mount is not as server-boot wrote it: remove it and add it again", path="/run/broken")
     assert out == said("list", "mounted, 4G, mode 0700, owner root")
+
+
+# systemd turns the start at boot off before it finds that the disk is in use (seen with systemd 259 on 27 December 2026): "nothing was taken away" was not so
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_disk_in_use_that_cannot_be_removed_is_still_made_at_the_next_start(added, capfd):
+    added.fails("disable", 'Job failed. See "journalctl -xe" for details.')
+    assert mounts().remove("/run/casual", False) == 248
+    assert added.calls()[-2:] == ["disable --now run-casual.mount", "enable run-casual.mount"]
+    assert capfd.readouterr() == ("", said("remove", 'systemctl: Job failed. See "journalctl -xe" for details.; nothing was taken away. Who uses it: sudo fuser -vm /run/casual'))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_where_that_cannot_be_put_back_it_is_said(added, capfd):
+    added.fails("disable", "Job failed.")
+    added.fails("enable", "Read-only file system")
+    assert mounts().remove("/run/casual", False) == 248
+    assert capfd.readouterr() == ("", said("remove", "systemctl: Job failed.; it is still there, but it may not be made at the next start any more: sudo systemctl enable run-casual.mount. Who uses it: sudo fuser -vm /run/casual"))
