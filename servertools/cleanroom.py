@@ -15,7 +15,7 @@ from servertools import (
     serverreport,
     typed,
 )
-from servertools.cardstate import CLOSING
+from servertools.drivemarks import CLOSING
 from servertools.serverreadonly import Failed, Machine
 
 NEEDS_ROOT = "it needs root: run it with sudo in front"

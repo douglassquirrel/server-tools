@@ -404,7 +404,7 @@ class Run:
                                "to it"}
         command = servers.remote(self.server["card"] + ["status", "--json"])
         try:
-            done = subprocess.run(servers.ssh_argv(self.settings, drivemarks.asking(self.server), command), capture_output=True,
+            done = subprocess.run(servers.ssh_argv(self.settings, self.server, command), capture_output=True,
                                   text=True, stdin=subprocess.DEVNULL, check=False, timeout=60)
         except subprocess.TimeoutExpired:
             return {"problem": "no answer in 60 s"}
@@ -835,7 +835,7 @@ def stop_after(run):
              os.path.basename(os.getcwd())] + (["--dry-run"] if run.args.dry_run else [])
     command = servers.remote(run.server["card"] + words)
     try:
-        done = subprocess.run(servers.ssh_argv(run.settings, drivemarks.asking(run.server), command), capture_output=True, text=True,
+        done = subprocess.run(servers.ssh_argv(run.settings, run.server, command), capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, check=False, timeout=120)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)

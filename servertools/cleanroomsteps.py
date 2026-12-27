@@ -13,6 +13,7 @@ from servertools import cardapart, cardowner, serverbootlog, serverreadonly
 from servertools.cardbase import format_name_list
 from servertools.cleanroomchecks import AUDIT, LOWER, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
+from servertools.drivemarks import OPEN
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import holding_stops
 
@@ -26,8 +27,6 @@ MARKS = "/run/miao"
 MEMORY_LOG = f"{MARKS}/audit"         # the folder of the command log once it is off the drive, until the next start
 CLIENT = f"{MARKS}/client"
 SETTLE = 3                              # seconds: what a program is given to end by itself after its start, as server-boot add gives it
-OPEN = f"{MARKS}/open"                # exists only while a private drive is open: for programs that must start only then
-BACKING = f"{MARKS}/backup"          # from the beginning of a backup until its leak check is made
 PROGRAMS = f"{MARKS}/programs"     # the units that ran when a drive was first opened since the start, for the next opening
 WRITABLE = f"{MARKS}/writable"     # where the drive is mounted that cleanroom made writable, while it is: read-only there means that the kernel gave up writing on it
 UNWRITTEN = f"{MARKS}/unwritten"   # the drives that not all reached, a line each, until the restart: the kernel tells of a write that failed only once

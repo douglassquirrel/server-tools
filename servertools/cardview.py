@@ -198,7 +198,7 @@ class Panel:
         if self.here:
             argv = ["sh", "-c", remote_command(self.server)]
         else:
-            argv = servers.ssh_argv(self.settings, drivemarks.asking(self.server), remote_command(self.server))
+            argv = servers.ssh_argv(self.settings, self.server, remote_command(self.server))
         try:
             done = self.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
                             timeout=LOOK_SECONDS, check=False)

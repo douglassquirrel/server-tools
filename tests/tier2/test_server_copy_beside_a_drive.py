@@ -45,9 +45,9 @@ def beside(marks, name):
 
 
 def test_the_marks_and_the_work_disk_are_cleanrooms_own():
-    from servertools import cardstate, cleanroomchecks, cleanroomsteps
-    assert set(drivemarks.MARKS) == {cleanroomsteps.OPEN, cleanroomsteps.BACKING, cleanroomchecks.OPENED, cardstate.CLOSING}
-    assert getattr(drivemarks, "WORK", cleanroomchecks.WORK) == cleanroomchecks.WORK == "/data/work"
+    from servertools import cardstate, cleanroombackuprun, cleanroomchecks, cleanroomsteps
+    assert set(drivemarks.MARKS) == {cleanroomsteps.OPEN, cleanroombackuprun.BACKING, cleanroomchecks.OPENED, cardstate.CLOSING}
+    assert drivemarks.WORK == cleanroomchecks.WORK == "/data/work"
 
 
 @pytest.mark.parametrize("name", ["open", "closing", "backup", "opened"])

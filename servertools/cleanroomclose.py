@@ -15,8 +15,9 @@ from servertools import (
     typed,
 )
 from servertools.cardbase import format_name_list
-from servertools.cardstate import CLOSING, label
-from servertools.cleanroomchecks import OPENED, at
+from servertools.cardstate import label
+from servertools.cleanroomchecks import at
+from servertools.drivemarks import BACKING, CLOSING, OPENED
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import (
     hear_stops,
@@ -507,7 +508,7 @@ def leak_check(codes, say):
     return False
 
 
-LEFT_BEHIND = (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, cleanroomsteps.BACKING, CLOSING)       # the marks that are there until the leak check is made
+LEFT_BEHIND = (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, BACKING, CLOSING)       # the marks that are there until the leak check is made
 
 
 def marks_away():

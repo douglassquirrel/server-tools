@@ -7,6 +7,7 @@ from pathlib import Path
 from servertools import (
     cardalthough,
     cardapart,
+    drivemarks,
     releaseinstall,
     rootsown,
     serverreadonly,
@@ -16,7 +17,7 @@ from servertools.cardhold import WITH_A_YES, going_on, standing, what_to_do
 from servertools.cardstate import Folder
 
 OWN_FILE = Path(__file__).resolve()
-DRIVE_OPEN = Path("/run/miao/open")          # there only while cleanroom has a private drive open, with its code in it (cleanroomsteps.OPEN)
+DRIVE_OPEN = Path(drivemarks.OPEN)          # the drive's code is in it
 RELEASE_USAGE = ("card install-release FILE [--projects FOLDER] [--allow-older] [--dry-run] [--onto-the-open-pretend-drive]  or  "
                  "card install-release --back NAME [--projects FOLDER] [--dry-run] [--onto-the-open-pretend-drive]")
 

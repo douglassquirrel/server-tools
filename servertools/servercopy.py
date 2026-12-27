@@ -18,7 +18,6 @@ from servertools import (
     copyhome,
     copyput,
     copyremove,
-    drivemarks,
     servercardlink,
     servers,
 )
@@ -277,7 +276,7 @@ def reach(settings, name, server):
 def do_ls(args, settings, name, server):
     """List files and folders directly in the server folder."""
     folder = args.paths[0]
-    result = ask_server(settings, server, {"op": "ls", "folder": folder}, beside_none=True)
+    result = ask_server(settings, server, {"op": "ls", "folder": folder})
     if isinstance(result, dict) and result.get("error"):
         raise Refused(f"server-copy: {folder} is not a folder on {name}", 155)
 
@@ -301,10 +300,9 @@ def do_ls(args, settings, name, server):
             print(line)
 
 
-def ask_server(settings, server, question, beside_none=False):
-    """Ask the server's python3 a question about its files; its answer, decoded. beside_none: only where no private drive is, as the answer comes to the Mac."""
-    words = ["python3", "-I", "-c", LOOK, json.dumps(question)]
-    command = servers.remote(drivemarks.beside_none(*words) if beside_none else words)
+def ask_server(settings, server, question):
+    """Ask the server's python3 a question about its files; its answer, decoded."""
+    command = servers.remote(["python3", "-I", "-c", LOOK, json.dumps(question)])
     done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, check=False)
     if done.returncode == 255:
@@ -338,7 +336,7 @@ def check_put(args, settings, name, server):
 def check_get(args, settings, name, server):
     """Before a get: every server path is a file or folder there, and no name is here yet."""
     sources = args.paths[:-1]
-    kinds = ask_server(settings, server, {"op": "kinds", "paths": sources}, beside_none=True)
+    kinds = ask_server(settings, server, {"op": "kinds", "paths": sources})
     for path, ok in zip(sources, kinds):
         if not ok:
             raise Refused(f"server-copy: {path} is not a file or folder on {name}", 155)
@@ -414,11 +412,11 @@ def get(args, settings, name, server, progress):
     local.mkdir(parents=True, exist_ok=True)
     sent = []
     for source in sources:
-        command = servers.remote(drivemarks.packed(source.parent, source.name))
+        command = servers.remote(["tar", "-C", str(source.parent), "-cf", "-", "--", source.name])
         pipe(copyagain.sooner(servers.ssh_argv(settings, server, command)), ["tar", "-C", str(local), "-xf", "-"],
              source, name, "first", progress)
         sent += ask_server(settings, server, {"op": "files", "root": str(source.parent),
-                                              "names": [source.name]}, beside_none=True)
+                                              "names": [source.name]})
     where = f"from {name} to {local}"
     check_complete(sent, files_under(local, [source.name for source in sources]), where)
     return where, sent
@@ -451,7 +449,7 @@ def dry_run(args, settings, name, server):
         sent = []
         for path in map(PurePosixPath, sources):
             sent += ask_server(settings, server, {"op": "files", "root": str(path.parent),
-                                                  "names": [path.name]}, beside_none=True)
+                                                  "names": [path.name]})
         where = f"from {name} to {args.paths[-1]}"
     count = "1 file" if len(sent) == 1 else f"{len(sent)} files"
     print(f"server-copy: would copy {', '.join(sources)} {where} ({count}, "
@@ -519,7 +517,7 @@ def remove_there(args, settings, name, server, paths):
 
 
 def main(argv, clock=time.monotonic, first=None, once=False):
-    """Run server-copy with these arguments; returns the exit code. first: words that are run on the server before each thing done there, in the same command (servers.ssh_argv; not for home, whose rsync has an ssh of its own); where they do not go
+    """Run server-copy with these arguments; returns the exit code. first: words that are run on the server before each thing done there, in the same command and in the place of the question for a private drive, which they ask too (servers.ssh_argv; not for home, whose rsync has an ssh of its own); where they do not go
     on to it, nothing more is done, and the code is servers.NOT_FIRST. once: a lost connection is the end of it, and nothing is tried again."""
     try:
         args = build_parser().parse_intermixed_args(argv)
@@ -529,8 +527,6 @@ def main(argv, clock=time.monotonic, first=None, once=False):
         check_arguments(args)
         settings, name, server = server_for(args)
         server["first"], server["once"] = first, once
-        if not first and args.direction in ("put", "rm"):          # what is brought here asks by itself (drivemarks.beside_none)
-            server = drivemarks.asking(server)
         if args.direction == "ls":
             do_ls(args, settings, name, server)
             return 0
@@ -549,7 +545,7 @@ def main(argv, clock=time.monotonic, first=None, once=False):
         copy_files(args, settings, name, server, clock)
 
         if args.direction == "get" and args.remove:
-            remove_there(args, settings, name, server if first else drivemarks.asking(server), args.paths[:-1])
+            remove_there(args, settings, name, server, args.paths[:-1])
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

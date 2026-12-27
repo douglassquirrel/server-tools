@@ -15,6 +15,7 @@ from servertools import (
 from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
 from servertools.cleanroomclose import leak_check, marks_away
+from servertools.drivemarks import BACKING
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
 from servertools.stops import ignore_stops, stopping_once
@@ -138,8 +139,8 @@ class _Run:
         before = cleanroomchecks.opened_before()
         self.once_locked.marks.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
-        self.once_locked.marks.append(lambda: at(cleanroomsteps.BACKING).unlink(missing_ok=True))
-        cleanroomsteps.write(cleanroomsteps.BACKING, f"{self.backup}\n")
+        self.once_locked.marks.append(lambda: at(BACKING).unlink(missing_ok=True))
+        cleanroomsteps.write(BACKING,f"{self.backup}\n")
 
     @staticmethod
     def _mark_of(code, place):

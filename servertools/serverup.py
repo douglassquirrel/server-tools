@@ -75,7 +75,7 @@ def format_duration(seconds):
 
 def ask_uptime(settings, server):
     """Ask the server its uptime over ssh. Returns (up_seconds, state)."""
-    argv = servers.ssh_argv(settings, server, "cat /proc/uptime")
+    argv = servers.ssh_argv(settings, servers.unasked(server), "cat /proc/uptime")
     new_argv = [arg.replace("ConnectTimeout=30", "ConnectTimeout=5") for arg in argv]
 
     try:

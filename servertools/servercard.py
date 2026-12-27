@@ -13,7 +13,6 @@ from pathlib import Path
 
 from servertools import (
     cardalthough,
-    drivemarks,
     rootsown,
     servercardbundle,
     servercarddelta,
@@ -90,7 +89,7 @@ def server_for(args):
     if server["card"] is None:
         raise Refused(f"server-card: server {name} has no card in {path}: add a line card = "
                       "THE CARD COMMAND ON THE SERVER", 140)
-    return settings, name, drivemarks.asking(server)
+    return settings, name, server
 
 
 def parse_install_args(arguments):

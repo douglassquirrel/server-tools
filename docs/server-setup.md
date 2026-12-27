@@ -48,7 +48,9 @@ server-setup service-account --here --user NAME --log-group NAME --login NAME --
 ```
 
 The machine set-up, from the Mac, in phases; then, for offline tests, `block`, `names`, `memlog` and `freeze` (below, "The
-offline kit"). Each verb finds and checks the server as every tool does. `inspect`,
+offline kit"). Each verb finds and checks the server as every tool does, and **does nothing beside a private drive** there (one that is
+open, or was since the server's last start: README, "server-card"): it says so as a read or a change that failed, `(exit 223)`, with
+the verb's own code. `inspect`,
 `check` and `baseline` **only read**: one ssh call each, whose command (fixed, nothing of yours in it) changes nothing
 on the server. `hold` is the first that changes something, and only what is said under "hold" below.
 

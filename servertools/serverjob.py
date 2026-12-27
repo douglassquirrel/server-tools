@@ -69,7 +69,7 @@ def _ask(settings, server, script, args, as_root=False, limit=None, name="", ver
     if as_root and server["user"] != "root":
         command = "sudo -n " + command
 
-    argv = servers.ssh_argv(settings, drivemarks.asking(server), command)
+    argv = servers.ssh_argv(settings, server, command)
 
     try:
         result = subprocess.run(argv, input=script, capture_output=True, text=True, timeout=limit, check=False)

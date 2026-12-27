@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from servertools import cardbase, cardstate, drivemarks, servers
+from servertools import cardbase, cardstate, servers
 
 OWN_CODES = {120: 140, 121: 141, 122: 142}
 EXIT_CODES = """exit codes: card's own (see card --help on the server), and these of card-pause's:
@@ -69,7 +69,7 @@ def server_for(args):
     if server["card"] is None:
         raise Refused(f"card-pause: server {name} has no card in {path}: add a line card = "
                       "THE CARD COMMAND ON THE SERVER", 140)
-    return settings, name, drivemarks.asking(server)
+    return settings, name, server
 
 
 def run_card(settings, server, name, words, capture=False):

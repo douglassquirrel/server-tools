@@ -8,14 +8,7 @@ import subprocess
 import sys
 import time
 
-from servertools import (
-    awsserver,
-    drivemarks,
-    hoursread,
-    hourssum,
-    hourswords,
-    servers,
-)
+from servertools import awsserver, hoursread, hourssum, hourswords, servers
 
 PROG = "server-hours"
 TIME_LIMIT = 60
@@ -122,7 +115,7 @@ def hourly_rate(settings, name, server):
 
 def ask(settings, name, server, folder):
     """The server's answer to the one question, as text."""
-    argv = servers.ssh_argv(settings, drivemarks.asking(server), hoursread.question(folder))
+    argv = servers.ssh_argv(settings, server, hoursread.question(folder))
     refused = Refused(f"{PROG}: {name} is not answering over ssh: it may be stopped, and its record is on it: ask "
                       "again when it is up", 148)
     try:

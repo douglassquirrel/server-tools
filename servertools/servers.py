@@ -12,8 +12,10 @@ import shlex
 import subprocess
 from pathlib import Path
 
+from servertools import drivemarks
+
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-NOT_FIRST = 223          # what the words that are run first on a server end with where the rest is not to be done now (ssh_argv): no program that we start there ends so
+NOT_FIRST = drivemarks.NOT_FIRST
 ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]*")
 USER = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 BAD_PATH = re.compile(r'[%"\x00-\x1f\x7f]')
@@ -281,10 +283,18 @@ def check_server(settings, name, program, need_all=True):
     return server
 
 
+def unasked(server):
+    """This server, for a call that need not ask for a private drive first: one that shows nothing of the work disk and does nothing to it, or whose words are the person's own. Who may say so is named in tests/tier1/test_asking_is_the_rule.py."""
+    return dict(server, first=[])
+
+
 def ssh_argv(settings, server, command):
-    """ssh's arguments for one command on the server, as the server-run task gives them. Where the server has `first`, those words are run there with the command after them: they go on to it, or end with NOT_FIRST."""
-    if server.get("first"):
-        command = remote([*server["first"], "sh", "-c", command])
+    """ssh's arguments for one command on the server, as the server-run task gives them. Whoever calls, the question for a private drive (drivemarks) is run there with the command after it: it goes on to it, or ends with NOT_FIRST. Where the server has `first`, those words stand in its place: card-try's, which ask too, or none (unasked)."""
+    first = server.get("first")
+    if first is None:
+        first = drivemarks.beside_none()
+    if first:
+        command = remote([*first, "sh", "-c", command])
     if server.get("run_as"):
         user = server["run_as"]
         command = f"sudo -n -u {shlex.quote(user)} -- sh -c {shlex.quote(command)}"

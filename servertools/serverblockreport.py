@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from servertools import drivemarks, servers
+from servertools import servers
 
 TIME_LIMIT = 120
 
@@ -199,7 +199,7 @@ def summary(facts):
 
 def _do_read(settings, server, name):
     command = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
-    argv = servers.ssh_argv(settings, drivemarks.asking(server), command)
+    argv = servers.ssh_argv(settings, server, command)
     proc = servers.run_ssh(argv, TIME_LIMIT, input=REPORT)
     if proc is None:
         msg = (f"server-setup: {name} did not answer within "

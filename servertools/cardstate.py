@@ -26,6 +26,7 @@ from servertools.cardhold import standing
 from servertools.cardloaded import goes_first, passed_words
 from servertools.cardstopcommand import run_stop_command
 from servertools.cardwindow import held, size_of
+from servertools.drivemarks import CLOSING
 
 
 def pending_words(reservation):
@@ -324,7 +325,6 @@ class Folder:
 CANCELLED, LAPSED, RESTARTED, NOT_COME, FAILED = "cancelled", "lapsed", "restarted", "did not come", "failed: "      # how a planned server stop was over; FAILED with why after it
 COMES_WITHIN = 3600          # seconds after SHUTDOWN ran: a machine that is still up then was not stopped
 ASKED_WITHIN = 90            # seconds in which it is known how SHUTDOWN ended: more than cardstopcommand gives it
-CLOSING = "/run/miao/closing"  # cleanroom's mark while it closes a private drive: programs that know of it start nothing new, and a planned stop does not come
 
 
 def end_plan(state, now, how):

@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 
-from servertools import servers
+from servertools import serverplace, servers
 
 TIME_LIMIT = 120
 HOLD_FILE = "/etc/apt/apt.conf.d/52server-tools-hold"
@@ -149,6 +149,9 @@ def run_read(settings, server, name, quiet=False):
                    "here; nothing was read.")
             print(msg, file=sys.stderr)
         return None, 203
+    if done.returncode != 0:          # the read itself ends with 0 whatever it finds
+        print(f"server-setup: {name}: hold: the read failed on the server (exit {done.returncode}): {serverplace.last_line(done.stderr)}; what it had read is not used", file=sys.stderr)
+        return None, 220
     return done.stdout, 0
 
 

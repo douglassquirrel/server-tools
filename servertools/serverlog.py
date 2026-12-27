@@ -5,7 +5,7 @@ says what it does; `log on` and `log off` are serverlogchange's.
 import re
 import sys
 
-from servertools import drivemarks, serverplace, servers
+from servertools import serverplace, servers
 
 TIME_LIMIT = 120
 WRAPPER = "/usr/local/sbin/server-tools-session"
@@ -289,7 +289,7 @@ def pieces(facts, user):
 
 def status(settings, server, name):
     """Run status on the server; returns exit code."""
-    facts, code = read_facts(settings, drivemarks.asking(server), name)
+    facts, code = read_facts(settings, server, name)
     if code != 0:
         return code
     

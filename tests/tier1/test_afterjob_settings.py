@@ -4,7 +4,7 @@ import unicodedata
 
 import pytest
 
-from servertools import afterjob
+from servertools import afterjob, servers
 
 GOOD = """\
 [project]
@@ -173,7 +173,7 @@ def test_starts_ssh_exactly_as_the_task_gives_it_with_a_connect_timeout(tmp_path
     settings = afterjob.read_settings(path)
     server = afterjob.check_server(settings, "gex")
     folder = path.parent
-    assert afterjob.ssh_argv(settings, server, "who") == [
+    assert afterjob.ssh_argv(settings, servers.unasked(server), "who") == [
         "ssh", "-F", "/dev/null", "-i", str(folder / "keys" / "id_example"),
         "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
         "-o", f'UserKnownHostsFile="{folder / "known_hosts"}"', "-o", "GlobalKnownHostsFile=/dev/null",

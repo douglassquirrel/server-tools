@@ -101,7 +101,7 @@ def prepare(argv):
     check_ssh_on_path()
     return {"given": given, "project": project, "server": server, "command": command,
             "script_path": script_path, "script": script,
-            "ssh_arguments": servers.ssh_argv(settings, server, command),
+            "ssh_arguments": servers.ssh_argv(settings, servers.unasked(server), command),
             "use_stdin": given["stdin"]}
 
 

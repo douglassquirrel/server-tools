@@ -19,16 +19,14 @@ from servertools import (
 )
 from servertools.cardbase import format_name_list
 from servertools.cardhold import going_on
-from servertools.cardstate import CLOSING
+from servertools.drivemarks import CLOSING, OPENED, WORK
 from servertools.serverplace import Place, last_line
 from servertools.serverreadonly import Failed
 from servertools.serverreport import Check
 
-WORK = "/data/work"
 SETTINGS = "/etc/cleanroom.conf"
 AUDIT = "auditd"
 LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, while a drive's layer lies over it
-OPENED = "/run/miao/opened"          # the code of the drive opened last, gone at the next start
 CODE = re.compile(r"[a-z][0-9]{2,3}")
 BESIDE = "work that goes on beside the card's queue"
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.

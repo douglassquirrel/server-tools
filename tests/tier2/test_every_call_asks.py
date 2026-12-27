@@ -167,13 +167,6 @@ def test_what_vmiao_server_shows_of_card_says_that_a_drive_is_open(aws_site, clo
     assert said.endswith(f"card: could not be asked (a private drive ({marks}/open is there, or cannot be looked at): {NOW})\n") and "secret" not in said
 
 
-@pytest.mark.parametrize("words, code", [(["log", "status"], 220), (["block", "report"], 225), (["names", "report"], 228)])
-def test_nor_do_server_setups_reports_of_what_went_on(private, capfd, words, code):
-    """What programs of the session asked for by name, or tried to reach; each says it as a read that failed."""
-    heard = nothing_came(capfd, serversetup.main([*words]), wanted=code)
-    assert "the read failed on the server (exit 223): a private drive (" in heard.err and heard.out == ""
-
-
 # server-setup: every verb that goes to a server from the Mac (gardener's reading of 7be9521, 27 December 2026, B1 to B3)
 
 READ, CHANGED = "the read failed on the server (exit 223)", "the change failed on the server (exit 223)"
@@ -193,8 +186,7 @@ VERBS = [
 AT_THE_MACHINE = {"stick", "packages", "read-only", "folder-links", "log-folders", "no-traces", "service-account"}          # no server is named to them
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
-@pytest.mark.parametrize("words, code, why", [verb for verb in VERBS if verb[0][:2] not in (["log", "status"], ["block", "report"], ["names", "report"])], ids=lambda value: "-".join(value[:2]) if isinstance(value, list) else "")
+@pytest.mark.parametrize("words, code, why", VERBS, ids=lambda value: "-".join(value[:2]) if isinstance(value, list) else "")
 def test_no_verb_of_server_setup_shows_or_changes_anything_of_a_session(private, tmp_path, capfd, words, code, why):
     """`freeze` wrote the drive's folder and file names into files on the Mac; `memlog report`, `network status`, `inspect`, `baseline` and `accept` showed traces of a session; `log off` ended its command log."""
     out = tmp_path / "out"

@@ -2,7 +2,8 @@
 to run any command as miao, and add --run-as miao to server-run and server-copy, as server-job already has'").
 
 A server without it: the arguments are as they always were. With it: the one command for the server's shell becomes
-`sudo -n -u USER -- sh -c COMMAND`, COMMAND quoted whole, so that what ran as the login runs as USER, whatever it holds (pipes, `&&`, quotes)."""
+`sudo -n -u USER -- sh -c COMMAND`, COMMAND quoted whole, so that what ran as the login runs as USER, whatever it holds (pipes, `&&`, quotes).
+Looked at without the question for a private drive that stands before each command (test_asking_is_the_rule.py has it)."""
 import shlex
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from servertools import servers
 
 SETTINGS = {"known_hosts": "/p/known_hosts"}
-SERVER = {"key": "/k/id", "port": 22, "user": "ubuntu", "address": "203.0.113.7"}
+SERVER = servers.unasked({"key": "/k/id", "port": 22, "user": "ubuntu", "address": "203.0.113.7"})
 
 
 def last(server, command):

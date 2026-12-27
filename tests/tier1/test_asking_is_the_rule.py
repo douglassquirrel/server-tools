@@ -3,8 +3,6 @@ named here, and nowhere else is an ssh line made but in server-copy home, whose 
 import re
 from pathlib import Path
 
-import pytest
-
 from servertools import copyhome, drivemarks, servers
 
 CODE = Path(__file__).resolve().parents[2] / "servertools"
@@ -18,22 +16,18 @@ def asked_for(server):
     return servers.ssh_argv(SETTINGS, server, "echo hello")[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_as_the_settings_give_it_is_asked_first():
     assert asked_for(SERVER) == servers.remote([*drivemarks.beside_none(), "sh", "-c", "echo hello"])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_as_another_account_the_question_is_that_accounts_too():
     assert asked_for(dict(SERVER, run_as="miao")) == "sudo -n -u miao -- sh -c " + servers.remote([servers.remote([*drivemarks.beside_none(), "sh", "-c", "echo hello"])])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_a_call_that_says_so_is_not():
     assert asked_for(servers.unasked(SERVER)) == "echo hello" and "first" not in SERVER
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_those_that_say_so_are_these_alone():
     saying = {path.name for path in CODE.glob("*.py") if re.search(r"\bunasked\(", path.read_text(encoding="utf-8")) and path.name != "servers.py"}
     assert saying == set(NEED_NOT)
