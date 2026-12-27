@@ -25,7 +25,6 @@ from servertools.stops import (
     stopping_once,
 )
 
-MEMORY_LOG = f"{cleanroomsteps.MARKS}/audit"
 LISTED = 20                                     # files of the machine's that are named when the session changed them
 HOLD = "24h"                                    # for how long the card is held at most while its last job ends
 LOCK_TRIES = 10                                 # looks at card's lock, a second apart, by the one process that is asked; card itself holds it for a moment
@@ -142,19 +141,19 @@ class _Closing:
 
     def _in_words(self, held):
         """These programs and what they hold, and for each that only stands there how it leaves."""
-        return "; ".join(cleanroomchecks.in_words([holder]) + self._way_out(holder) for holder in held)
-
-    def _way_out(self, holder):
-        if holder[0] not in self.only_stand:
-            return ""
-        return f" (an account's message bus: sudo kill {holder[0]} ends it alone)" if cleanroomchecks.is_a_bus(holder) else " (cd / leaves it)"
+        return "; ".join(cleanroomchecks.in_words([holder]) + (cleanroomchecks.way_out(holder) if holder[0] in self.only_stand else "") for holder in held)
 
     def _not_from_within(self, way):
         """A StaysOpen where our own line stands on the drive, as where somebody types ./cleanroom in the release's folder in the midst of a session: the unmounting would fail, and --when-done would wait for us ourselves."""
         ours = cleanroomchecks.own_line()
         here = [holder for top in self.mounted for holder in cleanroomchecks.standing(top) if holder[0] in ours and not (top == cleanroomchecks.WORK and cleanroomchecks.stands_below(holder))]
+        line = typed.line("cleanroom", "close", *FLAGS[way])
+        if here and {holder[0] for holder in here} <= cleanroomchecks.moved_by_cd(ours):
+            raise StaysOpen(f"this shell stands on the drive ({here[0][2]}): type cd / first, and then {line}")
         if here:
-            raise StaysOpen(f"this shell stands on the drive ({here[0][2]}): type cd / first, and then {typed.line('cleanroom', 'close', *FLAGS[way])}")
+            outermost_first = sorted(here, key=lambda holder: -ours.index(holder[0]))
+            raise StaysOpen(f"what this was typed in stands on the drive, and cd / would move one shell alone: {cleanroomchecks.in_words(outermost_first)}: type exit until only the first of them is left, and cd / there; "
+                            f"end it if it is no shell (tmux: exit in each of its windows); and then, in a shell outside {cleanroomchecks.WORK}, {line}, or {OFF}")
 
     # Card's own notes never decide whether a drive is locked: on a full drive none can be written
 
@@ -476,7 +475,7 @@ class _Closing:
         stopped = [*(f"the card's service {name}" for name in self.services), *map(cleanroomsteps.program_name, units)]
         if stopped:
             self.say(f"stopped: {', '.join(stopped)}")
-        cleanroomsteps.log_to(MEMORY_LOG)
+        cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)
         self.say("the command log is in memory now, until the next start")
         self.our_own_stopped = True
 

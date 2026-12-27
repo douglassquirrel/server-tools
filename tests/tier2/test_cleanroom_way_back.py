@@ -10,7 +10,6 @@ from test_cleanroom_standing import TAKES, stands
 from servertools import cardapart, cleanroomchecks, cleanroomopen, cleanroomsteps, typed
 
 COPY = f"programs standing in /data/work: sh (700): {TAKES}: "
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def begins(monkeypatch, where, name, machine, *, after=False):
@@ -88,7 +87,6 @@ def marks(machine):
     return {path.name for path in (machine.root / "run/miao").glob("*")} & {"open", "client", "opened", "backup"}
 
 
-@WAITING
 def test_a_drive_that_cannot_be_locked_keeps_its_marks_and_nothing_starts_over_it(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomopen._Opening, "_no_page", lambda _opening: (_ for _ in ()).throw(cleanroomchecks.Failed("a page runs")))
     cannot(ready, "umount /data/work", f"umount {PLACE}")
@@ -104,7 +102,6 @@ def test_and_so_does_one_whose_opening_failed_early(ready, capfd):  # noqa: F811
     assert marks(ready) == {"opened"} and PAGE not in active(ready) and "c07 is NOT locked" in err
 
 
-@WAITING
 def test_once_it_is_locked_the_marks_go_first_and_then_the_programs_start(ready, capfd):  # noqa: F811
     """A page added with --not-if-exists /run/miao/open would be passed over otherwise."""
     (ready.folder / "fails-once").write_text("mount -t overlay", encoding="utf-8")
@@ -137,7 +134,6 @@ def test_a_backup_that_cannot_lock_a_drive_keeps_its_marks_too(running, capfd):
     assert "c07 is NOT locked" in err and err.endswith("restart the machine before anything else (until then the marks of an open drive stay, so that nothing is brought to the Mac beside it, and what was stopped for it stays stopped: in-house-tools/page)\n")
 
 
-@WAITING
 def test_a_backup_that_locks_both_takes_them_away_and_then_starts_what_ran(running, capfd):
     (running.folder / "fails-once").write_text("systemctl restart systemd-journald", encoding="utf-8")
     assert cleanroom("backup", "c07", "c08") == 3
@@ -154,7 +150,6 @@ UNTOLD = f"; if it is the card's service talk, which runs in no group of its own
 
 
 @pytest.mark.parametrize("verb", ["open", "backup"])
-@WAITING
 def test_a_copy_begun_during_the_passphrase_is_refused_where_a_service_has_no_group_of_its_own_too(request, capfd, monkeypatch, verb):
     machine = request.getfixturevalue("ready" if verb == "open" else "pair")
     services(machine, "")
@@ -166,7 +161,6 @@ def test_a_copy_begun_during_the_passphrase_is_refused_where_a_service_has_no_gr
     assert not any(call.startswith("mount ") for call in calls(machine)) and not list(machine.root.glob("dev/mapper/*"))
 
 
-@WAITING
 def test_and_where_card_gives_no_answer_at_the_second_look(ready, capfd, monkeypatch):  # noqa: F811
     real = cardapart.without_groups
 
@@ -200,7 +194,6 @@ def fails_late(monkeypatch):
 
 
 @pytest.mark.parametrize("verb, place", [("open", PLACE), ("backup", f"/{MAIN}")])
-@WAITING
 def test_a_drive_that_cannot_be_locked_leaves_the_work_disk_read_only_and_the_logs_in_memory(request, capfd, monkeypatch, verb, place):
     machine = request.getfixturevalue("ready" if verb == "open" else "pair")
     fails_late(monkeypatch)
@@ -220,7 +213,6 @@ def test_one_that_was_not_read_only_yet_is_not_said_to_be(ready, capfd):  # noqa
 
 
 @pytest.mark.parametrize("verb", ["open", "backup"])
-@WAITING
 def test_once_all_is_locked_the_marks_go_then_the_disk_the_logs_on_it_and_the_programs(request, capfd, monkeypatch, verb):
     machine = request.getfixturevalue("ready" if verb == "open" else "running")
     before = machine.read("etc/audit/auditd.conf")
@@ -233,7 +225,6 @@ def test_once_all_is_locked_the_marks_go_then_the_disk_the_logs_on_it_and_the_pr
 
 # The mark of `open` is there before the passphrase, as a backup's is
 
-@WAITING
 def test_the_mark_is_there_while_the_passphrase_is_asked_for(ready, capfd, monkeypatch):  # noqa: F811
     real, seen = cleanroomsteps.unlock, []
     monkeypatch.setattr(cleanroomsteps, "unlock", lambda *args: (seen.append(marks(ready)), real(*args))[1])
@@ -248,7 +239,6 @@ def test_and_is_gone_after_a_wrong_one(ready, capfd):  # noqa: F811
     assert marks(ready) == set() and err.endswith("cleanroom: c07 was not unlocked; nothing was changed\n")
 
 
-@WAITING
 def test_a_drive_that_is_unlocked_by_a_passphrase_cut_off_and_cannot_be_locked_keeps_the_mark(ready, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.unlock
     monkeypatch.setattr(cleanroomsteps, "unlock", lambda *args: (real(*args), (_ for _ in ()).throw(KeyboardInterrupt)))
@@ -257,7 +247,6 @@ def test_a_drive_that_is_unlocked_by_a_passphrase_cut_off_and_cannot_be_locked_k
     assert marks(ready) == {"opened"} and "c07 is NOT locked" in err and "the marks of an open drive stay" in err
 
 
-@WAITING
 def test_where_the_mark_cannot_be_written_no_passphrase_is_asked_for_and_it_says_why(ready, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.write
 
@@ -273,7 +262,6 @@ def test_where_the_mark_cannot_be_written_no_passphrase_is_asked_for_and_it_says
 # A second opening of the same drive since the start: the work disk and the logs are shut from the first one's close until the restart, and one that fails leaves them so
 
 @pytest.mark.parametrize("verb", ["open", "backup"])
-@WAITING
 def test_what_an_earlier_session_left_shut_until_the_restart_stays_shut_after_an_opening_that_fails(request, capfd, monkeypatch, verb):
     machine = request.getfixturevalue("ready" if verb == "open" else "pair")
     machine.write(JOURNAL, cleanroomsteps.JOURNAL_TEXT)

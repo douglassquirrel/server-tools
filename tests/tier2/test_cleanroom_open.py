@@ -443,7 +443,6 @@ def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
     assert locked_last(ready)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_way_back_is_the_way_there_backwards(ready, capfd):
     """But for what lies on the work disk: the command log goes to memory, so that the drive can be unmounted, and the rest waits until it is locked."""
     (ready.folder / "fails-once").write_text(OPENING[10], encoding="utf-8")
@@ -457,7 +456,6 @@ def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
     not_opened(ready, capfd, "still writing on /data/work, or standing in it: python3 (602): /data/work/in-house-tools/boot/page.log")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_cannot_be_put_back_is_said_and_asks_for_a_restart(ready, capfd):
     (ready.folder / "fails").write_text("systemctl restart auditd\n", encoding="utf-8")
     _, err = opened(capfd, left=4)
@@ -474,7 +472,10 @@ def test_a_drive_that_cannot_be_locked_again_is_said(ready, capfd):
 def test_stopped_by_hand_half_way_all_is_put_back(ready, capfd, monkeypatch):
     from servertools import cleanroomsteps
 
+    real = cleanroomsteps.log_to
+
     def stop(*_args):
+        monkeypatch.setattr(cleanroomsteps, "log_to", real)          # once: a stop on the way back is not heard, and the way back moves the log too
         raise KeyboardInterrupt
     monkeypatch.setattr(cleanroomsteps, "log_to", stop)
     not_opened(ready, capfd, "stopped by hand")

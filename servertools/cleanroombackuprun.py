@@ -14,7 +14,7 @@ from servertools import (
 )
 from servertools.cleanroombackup import LOG, MARK
 from servertools.cleanroomchecks import OPENED, WORK, at
-from servertools.cleanroomclose import MEMORY_LOG, leak_check, marks_away
+from servertools.cleanroomclose import leak_check, marks_away
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
 from servertools.stops import ignore_stops, stopping_once
@@ -69,7 +69,7 @@ class _Run:
     def __init__(self, main, backup, adopt, allow, right, say, settings):
         self.main, self.backup, self.adopt, self.allow, self.right, self.say, self.settings = main, backup, adopt, allow, right, say, settings
         self.back, self.unlocked, self.mounted, self.services, self.stopping = [], [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
-        self.once_locked, self.stopped = [], []      # what is put back last of all, in this order, and only once both drives are locked: the marks, then the programs; and those programs
+        self.once_locked, self.stopped = cleanroomsteps.OnceLocked(), []          # stopped: the programs of server-boot's that were
         self.changes, self.how, self.record = None, None, []
         self.asked, self.locked = None, []           # asked: the drive that cryptsetup is asked to unlock, while how that ended is not known; locked: those that the way back locked
 
@@ -97,7 +97,7 @@ class _Run:
     def put_back(self):
         """Undo what was done, last first; what could not be undone, in words. While a drive is not locked the marks stay and nothing starts."""
         left = cleanroomsteps.undo(self.back)
-        return left if self.stays_marked() else left + cleanroomsteps.undo(self.once_locked[::-1])
+        return left if self.stays_marked() else left + self.once_locked.put_back()
 
     def stays_marked(self):
         return bool(self.asked or set(self.unlocked) - set(self.locked))
@@ -136,9 +136,9 @@ class _Run:
     def _mark_opened(self):
         """At once: if we are killed half way, another drive must still wait for a restart. The backup's code is put, so that not even the main drive is opened before it."""
         before = cleanroomchecks.opened_before()
-        self.once_locked.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
+        self.once_locked.marks.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
-        self.once_locked.append(lambda: at(cleanroomsteps.BACKING).unlink(missing_ok=True))
+        self.once_locked.marks.append(lambda: at(cleanroomsteps.BACKING).unlink(missing_ok=True))
         cleanroomsteps.write(cleanroomsteps.BACKING, f"{self.backup}\n")
 
     @staticmethod
@@ -204,7 +204,7 @@ class _Run:
         running = cleanroomsteps.running_programs()
         if running:
             self.stopped = running
-            self.once_locked.append(lambda: cleanroomsteps.start_as_before(running))
+            self.once_locked.programs.append(lambda: cleanroomsteps.start_as_before(running))
             cleanroomsteps.stop_programs(running)
         if self.settings.card:
             cardapart.stop_services(self.settings.card, self.services, self.stopping)
@@ -212,15 +212,10 @@ class _Run:
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
         cleanroomsteps.remount(COPY_AT, "rw")
-        before = cleanroomsteps.read_audit_conf()
-        self.back.append(lambda: cleanroomsteps.put_audit_conf(before))
-        cleanroomsteps.log_to(f"{COPY_AT}/{LOG}/audit")
-        self.back.append(cleanroomsteps.journal_as_before)
-        cleanroomsteps.journal_in_memory()
+        self.once_locked.move_logs(self.back, f"{COPY_AT}/{LOG}/audit")
         self.say(f"the command log is on {self.backup} now, and the journal in memory")
         cleanroomchecks.refuse_who_is_left()         # only now: until the command log is moved, auditd writes in /data/work/log
-        self.back.append(cleanroomsteps.work_as_before)
-        cleanroomsteps.make_work("ro")
+        self.once_locked.close_work()
         cleanroomchecks.refuse_who_is_left()         # once more: from now on card can note no job, and so start no service, but until just now it could
         page = cleanroomchecks.running_pages(self.settings.pages, cleanroomchecks.LAST)
         if page:
@@ -272,7 +267,7 @@ class _Run:
 
     def shut(self, quiet):
         """The command log back in memory; the mark and the record written out; both drives unmounted and locked, the backup first."""
-        cleanroomsteps.log_to(MEMORY_LOG)
+        cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)
         self.say("the command log is in memory now, until the next start")
         with quiet.writing():
             self._write_out("the record of this run, or the mark,")
@@ -359,7 +354,7 @@ def _end_anyway(run):
     """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, in words: then `close` makes that check, once it is."""
     ignore_stops()
     cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda place=place: cleanroomsteps.umount(place) for place in run.mounted),
-                         lambda: cleanroomsteps.log_to(MEMORY_LOG)])
+                         lambda: cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)])
     open_still = _still_unlocked(run)
     if not open_still:
         leak_check([run.main, run.backup], run.say)

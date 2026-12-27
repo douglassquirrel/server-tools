@@ -26,7 +26,7 @@ def service_of(number):
 
 
 def none_of_cards(holders):
-    """Those of these programs (cleanroomchecks.holders) that belong to no service, and are there still: one that has ended since it was found has no group and no parent any more."""
+    """Those of these programs that belong to no service, and are there still: one that has ended since it was found has no group and no parent any more."""
     others = [holder for holder in holders if not _service_in(holder[3]) and not service_of(holder[0])]
     return [holder for holder in others if (at("/proc") / str(holder[0])).exists()]
 

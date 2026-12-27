@@ -225,7 +225,7 @@ def test_after_a_stop_by_hand_it_is_known_which_services_were_stopped_and_which_
     stopped, stopping, began = [], [], time.monotonic()
 
     def by_hand():
-        while not (tmp_path / "begun").exists() and time.monotonic() < began + 15:
+        while not (tmp_path / "begun").exists() and time.monotonic() < began + 60:          # on a busy Mac 15 were over before the service had begun
             time.sleep(0.02)
         if not over.is_set():
             os.kill(os.getpid(), signal.SIGINT)
@@ -237,7 +237,7 @@ def test_after_a_stop_by_hand_it_is_known_which_services_were_stopped_and_which_
     finally:
         over.set()                   # a Ctrl-C after the end would stop all the tests that are left
     hand.join()
-    assert (stopped, stopping) == (["talk"], ["voice"]) and time.monotonic() < began + 15
+    assert (stopped, stopping) == (["talk"], ["voice"]) and time.monotonic() < began + 60
 
 
 # The time that it has
@@ -252,8 +252,8 @@ def test_an_account_that_keeps_cards_lock_holds_nobody_for_ever(machine, apart, 
 
 
 def test_each_sign_of_life_gives_the_services_their_time_again(machine, apart, monkeypatch):
-    monkeypatch.setattr(apart, "SERVICES_WITHIN", 2)
-    monkeypatch.setattr(apart, "START", "import time\nfor n in range(4): time.sleep(0.7); print('{\"stopped\": \"s%d\"}' % n, flush=True)\nprint('{\"done\": null}')")
+    monkeypatch.setattr(apart, "SERVICES_WITHIN", 4)          # less than all of them take; on a busy Mac the start alone may take two
+    monkeypatch.setattr(apart, "START", "import time\nfor n in range(4): time.sleep(1.2); print('{\"stopped\": \"s%d\"}' % n, flush=True)\nprint('{\"done\": null}')")
     stopped = []
     apart.stop_services(QUEUE, stopped)
     assert stopped == ["s0", "s1", "s2", "s3"]

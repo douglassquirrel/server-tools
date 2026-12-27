@@ -2,6 +2,7 @@
 import json
 import os
 import posixpath
+import pwd
 import re
 import shlex
 import stat
@@ -34,7 +35,8 @@ BESIDE = "work that goes on beside the card's queue"
 BOOT_GROUPS = "/system.slice/server-boot-"
 OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", BOOT_GROUPS)
 # The message bus of an account, which systemd starts in its home and keeps for as long as the account lingers: seen on a real server, where that home is on the work disk. It copies nothing.
-BUS = re.compile(r"^/user\.slice/user-\d+\.slice/user@\d+\.service/session\.slice/dbus\.service$")
+BUS = re.compile(r"^/user\.slice/user-\d+\.slice/user@(\d+)\.service/session\.slice/dbus\.service$")
+SHELLS = ("bash", "dash", "fish", "ksh", "rbash", "sh", "zsh")          # /etc/shells names tmux and screen too
 LEAVES = "somebody's shell leaves it with cd /"
 
 # card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk; the pages that must not run
@@ -437,17 +439,45 @@ def in_words(held):
 
 
 def is_a_bus(holder):
-    """Whether a program is the message bus of an account."""
+    """Whether a program is the message bus of an account, or was started by it."""
     return bool(BUS.search(holder[3]))
 
 
+def way_out(holder):
+    """How a program that only stands somewhere leaves it, for the end of its name; "" where it has to be ended. The bus is named by its account and its own name: by the time that the line is typed its number may be another's."""
+    if holder[1] in SHELLS:
+        return " (cd / leaves it)"
+    if is_a_bus(holder) and holder[1].startswith("dbus-"):
+        return f" (an account's message bus: sudo pkill -x -u {_account(int(BUS.search(holder[3])[1]))} {shlex.quote(holder[1])} ends it alone)"
+    return ""
+
+
+def _account(number):
+    """An account as a command takes it: by its name, or by its number where it has none."""
+    try:
+        return shlex.quote(pwd.getpwuid(number).pw_name)
+    except KeyError:
+        return str(number)
+
+
 def own_line():
-    """Our own number and those of the programs that we were begun by, one by the other (sudo, and the shell that it was typed in): each waits for us, and copies nothing meanwhile. A copy over ssh is never among them."""
-    line, number = set(), os.getpid()
+    """Our own number, then those of the programs that we were begun by, one by the other (sudo, and the shell that it was typed in): each waits for us, and copies nothing meanwhile. A copy over ssh is never among them."""
+    line, number = [], os.getpid()
     while number > 0 and number not in line:
-        line.add(number)
+        line.append(number)
         number = parent_of(at("/proc") / str(number))
     return line
+
+
+def moved_by_cd(line):
+    """Those of our own line that stand elsewhere once `cd /` and our line are typed anew: we ourselves, our sudo, and the shell that they were typed in, if it is one."""
+    moved = set(line[:1])
+    for number in line[1:]:
+        name = _read_proc(at("/proc") / str(number), "comm").strip()
+        if name != "sudo":
+            return moved | ({number} if name in SHELLS else set())
+        moved.add(number)
+    return moved
 
 
 def _standing_in_the_way():
@@ -460,19 +490,27 @@ def refuse_who_is_left():
     """A Failed where a program may still write on the work disk, or stands in it, once all that cleanroom stops was stopped and its mark is there."""
     writing, stand = with_files_open(WORK), _standing_in_the_way()
     if writing or stand:
-        raise Failed(f"still writing on {WORK}, or standing in it: {in_words([*writing, *stand])}{' (cd / leaves it)' if stand else ''}")
+        said = [in_words([holder]) for holder in writing] + [in_words([holder]) + (way_out(holder) or " (end it)") for holder in stand]
+        raise Failed(f"still writing on {WORK}, or standing in it: {'; '.join(said)}")
 
 
-def _stopped_later(stand, card):
-    """Those of these programs that are the card's services, which are stopped before the look that counts; all of them where a service would run in no group of its own, as it cannot be told from others then."""
+def _stopped_later(stand):
+    """Those of these programs that are the card's services, which are stopped before the look that counts."""
     from servertools import cleanroomservices  # here, as it reads /proc by this module
-    try:
-        if card and cardapart.without_groups(card):
-            return stand
-    except Failed:          # the look at card's jobs says it
-        return stand
+
     others = {holder[0] for holder in cleanroomservices.none_of_cards(stand)}
     return [holder for holder in stand if holder[0] not in others]
+
+
+def _may_be_cards(card):
+    """What follows for who is refused though it may be a service of card's that cannot be told from others, with the way on, in words; "" if each can be told."""
+    try:
+        names = cardapart.without_groups(card) if card else []
+    except Failed as failed:
+        return f"; whether it is a service of card's cannot be told: {failed}"
+    one = len(names) == 1
+    return (f"; if it is {'the card' if one else 'one of the card'}'s service{'' if one else 's'} {format_name_list(names)}, which {'runs in no group of its' if one else 'run in no group of their'} own and so cannot be told from others: "
+            f"{typed.card(card, 'free')} stops {'it' if one else 'them'}, and the line SCOPE=user in {card}/card.conf gives {'it' if one else 'each'} a group when it is started again") if names else ""
 
 
 def _writers(card):
@@ -481,17 +519,17 @@ def _writers(card):
     writing = {holder[0] for holder in held}
     stand = [holder for holder in _standing_in_the_way() if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
     found = [_check(f"programs writing on {WORK}", "none", in_words(held) or "none", not held)]
-    later = _stopped_later(stand, card) if stand else []
+    later = _stopped_later(stand)
     others = [holder for holder in stand if holder not in later]
     if others:
-        found.append(_check(f"programs standing in {WORK}", "none but those that are stopped for the drive", f"{in_words(others)}: {LEAVES}, a copy to the Mac ends by itself, and anything else has to be ended", False))
+        found.append(_check(f"programs standing in {WORK}", "none but those that are stopped for the drive", f"{in_words(others)}: {LEAVES}, a copy to the Mac ends by itself, and anything else has to be ended{_may_be_cards(card)}", False))
     if later:
         found.append(Check(f"programs standing in {WORK}", "", f"{in_words(later)}: nothing is opened while one stands there once the machine's own programs are stopped ({LEAVES})", "to note"))
     return found
 
 
 def came_meanwhile(card):
-    """A Failed's words where somebody writes or stands in the work disk by the rule of the first look, looked at once more: a copy to the Mac may have begun while the passphrase was typed, before there was a mark, and would read the drive as soon as it is mounted; "" if nobody does."""
+    """A Failed's words where somebody writes or stands in the work disk by the rule of the first look, looked at once more before a drive is mounted: a copy to the Mac may have begun since the first look, before there was a mark, and would read the drive as soon as it is mounted; "" if nobody does."""
     return _problems(_writers(card))
 
 

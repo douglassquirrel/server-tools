@@ -23,6 +23,7 @@ UNITS = "/etc/systemd/system"
 # systemd itself opens this log, as root: its folder on the drive is root's. The empty variable keeps the program from opening its everyday log (serverbootlog.IN_THE_LOG).
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\nEnvironment=" + serverbootlog.VARIABLE + "=\n"
 MARKS = "/run/miao"
+MEMORY_LOG = f"{MARKS}/audit"         # the folder of the command log once it is off the drive, until the next start
 CLIENT = f"{MARKS}/client"
 SETTLE = 3                              # seconds: what a program is given to end by itself after its start, as server-boot add gives it
 OPEN = f"{MARKS}/open"                # exists only while a private drive is open: for programs that must start only then
@@ -108,10 +109,41 @@ def undo(ways_back):
     return left
 
 
+class OnceLocked:
+    """What is put back last of all, and only once every drive is locked: the marks, the work disk, the logs on it, and the programs that were stopped, in this order whenever each was noted. While a drive is not locked what is written must not land on the machine's own disk."""
+
+    def __init__(self):
+        self.marks, self.disk, self.logs, self.programs = [], [], [], []
+
+    def close_work(self):
+        """Make /data/work read-only, until the drive is locked or the restart. Where a session before left it so, it stays so."""
+        if WORK in Machine().writable:
+            self.disk.append(work_as_before)
+        make_work("ro")
+
+    def move_logs(self, back, folder):
+        """Have the command log go to a folder of the drive, and the journal to memory. back: the ways back of the drive's own; the log goes to memory there, so that the drive can be unmounted."""
+        before = read_audit_conf()
+        back.append(lambda: log_to(MEMORY_LOG))
+        self.logs.append(lambda: put_audit_conf(before))
+        log_to(folder)
+        if not at(JOURNAL_CONF).exists():          # there: a session before left the journal in memory until the restart
+            self.logs.append(journal_as_before)
+        journal_in_memory()
+
+    def put_back(self):
+        """Do it; what could not be done, in words."""
+        in_order = [way for ways in (self.marks, self.disk, self.logs, self.programs) for way in reversed(ways)]
+        return undo(in_order[::-1])
+
+
 def marks_stay(units):
     """What is so until the restart where a drive could not be locked on the way back, for the end of a sentence. units: the programs that were stopped for it."""
-    stopped = f", and what was stopped for it stays stopped: {', '.join(map(program_name, units))}" if units else ""
-    return f" (until then the marks of an open drive stay, so that nothing is brought to the Mac beside it{stopped})"
+    shut = any(place == WORK and kind != "overlay" and "ro" in options for _, place, kind, options in Machine().mounts)
+    said = ["the marks of an open drive stay, so that nothing is brought to the Mac beside it"]
+    said += [f"the machine's own disk under {WORK} stays read-only"] if shut else []
+    said += [f"and what was stopped for it stays stopped: {', '.join(map(program_name, units))}"] if units else []
+    return f" (until then {', '.join(said)})"
 
 
 def start_as_before(units):

@@ -17,7 +17,6 @@ COPY = f"sh (700): {TAKES}"
 STANDS = f"still writing on /data/work, or standing in it: {COPY} (cd / leaves it)"
 REFUSED = f"programs standing in /data/work: {COPY}: somebody's shell leaves it with cd /, a copy to the Mac ends by itself, and anything else has to be ended (expected none but those that are stopped for the drive)"
 RELEASE = "/data/work/server-tools/releases/abc"
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def stands(box, number, name, path, group="user.slice/session-4.scope", parent=1):  # noqa: F811
@@ -100,7 +99,6 @@ def test_a_service_of_cards_is_stopped_later_and_only_noted(box, capfd, group): 
     assert code == 0 and f"to note: programs standing in /data/work: python3 (700): {TAKES}: nothing is opened while one stands there once the machine's own programs are stopped (somebody's shell leaves it with cd /)" in lines
 
 
-@WAITING
 def test_where_a_service_runs_in_no_group_of_its_own_who_stands_there_is_refused_with_the_way_on(ready, capfd):  # noqa: F811
     """It cannot be told from others then: a copy to the Mac may be the one that stands there (gardener, 27 December 2026, 10:56Z, point 1; until then it was only noted)."""
     services(ready, "")
@@ -118,7 +116,6 @@ def test_but_one_that_is_in_a_group_of_a_services_is_still_only_noted_there(read
     assert code == 0 and any(line.startswith(f"to note: programs standing in /data/work: python3 (700): {TAKES}: ") for line in lines)
 
 
-@WAITING
 def test_at_the_look_that_counts_cd_is_said_to_a_shell_alone(ready, capfd):  # noqa: F811
     group = "user.slice/user-1000.slice/user@1000.service/card-service-voice.scope"
     stands(ready, 700, "python3", TAKES, group)
@@ -326,26 +323,22 @@ def leave(named, *words):
 
 
 @pytest.mark.parametrize("words", [(), ("--when-done",), ("--stop-now",)])
-@WAITING
 def test_after_sudo_s_in_a_folder_of_the_layer_all_that_stand_there_are_named(private, devices, capfd, words):  # noqa: F811
     within(private, devices, (501, "bash", True), (502, "sudo", True), (503, "bash", True))
     assert close(capfd, *words, left=3)[1] == leave(f"bash (501): {HERE}; sudo (502): {HERE}; bash (503): {HERE}", *words)
     assert not (private.root / "run/miao/closing").exists()
 
 
-@WAITING
 def test_and_those_that_are_left_once_the_inner_one_has_typed_cd(private, devices, capfd):  # noqa: F811
     within(private, devices, (501, "bash", True), (502, "sudo", True), (503, "bash", False))
     assert close(capfd, left=3)[1] == leave(f"bash (501): {HERE}; sudo (502): {HERE}")
 
 
-@WAITING
 def test_and_a_tmux_that_was_begun_there(private, devices, capfd):  # noqa: F811
     within(private, devices, (501, "tmux: server", True), (502, "bash", False), (503, "sudo", False))
     assert close(capfd, left=3)[1] == leave(f"tmux: server (501): {HERE}")
 
 
-@WAITING
 def test_and_a_program_that_is_no_shell_and_began_us(private, devices, capfd):  # noqa: F811
     within(private, devices, (501, "bash", False), (502, "python3", True), (503, "sudo", True))
     assert close(capfd, left=3)[1] == leave(f"python3 (502): {HERE}; sudo (503): {HERE}")
@@ -357,7 +350,6 @@ def test_one_shell_and_its_two_sudos_are_told_cd(private, devices, capfd):  # no
     assert f"this shell stands on the drive ({HERE}): type cd / first, and then " in close(capfd, left=3)[1]
 
 
-@WAITING
 def test_somebody_elses_program_that_only_stands_there_is_not_told_cd(private, devices, capfd):  # noqa: F811
     stands(private, 700, "tmux: server", TAKES)
     stands(private, 701, "zsh", TAKES)
@@ -370,7 +362,6 @@ def bus_of(number):
 
 
 @pytest.mark.parametrize("number, account", [(4123999, "4123999"), (os.getuid(), pwd.getpwuid(os.getuid()).pw_name)])
-@WAITING
 def test_a_message_bus_that_began_in_the_session_is_named_with_the_line_that_ends_it(private, devices, capfd, number, account):  # noqa: F811
     """By account and name, never by a number that may be another's by then. Tried on a real machine: it ends alone, and the services of the account run on."""
     stands(private, 700, "dbus-daemon", "/data/work/miao-home", bus_of(number))
@@ -378,14 +369,12 @@ def test_a_message_bus_that_began_in_the_session_is_named_with_the_line_that_end
     assert close(capfd, left=3)[1].startswith(f"{USES} dbus-daemon (700): /data/work/miao-home (an account's message bus: sudo pkill -x -u {account} dbus-daemon ends it alone): end it, and close again")
 
 
-@WAITING
 def test_what_the_bus_itself_started_is_not_called_a_bus(private, devices, capfd):  # noqa: F811
     stands(private, 700, "helper", "/data/work/miao-home", BUS)
     devices["700/cwd"] = LAYER
     assert close(capfd, left=3)[1].startswith(f"{USES} helper (700): /data/work/miao-home: end it, and close again")
 
 
-@WAITING
 def test_and_when_done_says_so_while_it_waits(private, devices, capfd, monkeypatch):  # noqa: F811
     stands(private, 700, "dbus-daemon", "/data/work/miao-home", bus_of(4123999))
     devices["700/cwd"] = LAYER

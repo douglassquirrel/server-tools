@@ -33,7 +33,7 @@ class _Opening:
         self.place = cleanroomchecks.place_of(code)
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.stopping, self.units = [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
-        self.once_locked, self.stopped = [], []                # what is put back last of all, in this order, and only once the drive is locked: the marks, then the programs; and those programs
+        self.once_locked, self.stopped = cleanroomsteps.OnceLocked(), []          # stopped: the programs of server-boot's that were
         self.was_backup, self.hides = None, False
         self.queues, self.not_its = None, []                   # the account whose queue card's is, and the files of it on the drive that are not that account's
         self.asked = self.unlocked = self.locked = False       # asked: cryptsetup was started, and how it ended is not known
@@ -47,8 +47,10 @@ class _Opening:
         return self.unlocked
 
     def _lock(self):
-        if self.unlocked or (self.asked and cleanroomsteps.is_unlocked(self.code)):
-            self.unlocked = True
+        if self.asked:
+            self.unlocked = cleanroomsteps.is_unlocked(self.code)
+            self.asked = False           # it is known now
+        if self.unlocked:
             cleanroomsteps.lock(self.code)
             self.locked = True
 
@@ -59,7 +61,6 @@ class _Opening:
 
     def open(self):
         """Every step, once the drive is unlocked."""
-        self._mark_opened()
         self._nobody_came()
         self._mount()
         self._stop()
@@ -73,7 +74,7 @@ class _Opening:
             self._main_now()
 
     def _nobody_came(self):
-        """Between the mark and the mount: who asks for the mark from now on finds it, and who began before it stands in the work disk."""
+        """Before the mount: who asked for the mark while the passphrase was typed found it, and who began before it, or asks for none, stands in the work disk."""
         came = cleanroomchecks.came_meanwhile(self.settings.card)
         if came:
             raise Failed(came)
@@ -81,10 +82,11 @@ class _Opening:
     def put_back(self):
         """Undo what was done, last first; what could not be undone, in words. While the drive is not locked its marks stay and nothing starts: every call from the Mac and every everyday page goes by them."""
         left = cleanroomsteps.undo(self.back)
-        return left if self.stays_marked() else left + cleanroomsteps.undo(self.once_locked[::-1])
+        return left if self.stays_marked() else left + self.once_locked.put_back()
 
     def stays_marked(self):
-        return bool(self.once_locked) and not self.locked
+        """Whether the drive is unlocked, or that is not known."""
+        return (self.asked or self.unlocked) and not self.locked
 
     def _mount(self):
         self.step(lambda: cleanroomsteps.umount_if_mounted(self.code, self.place), cleanroomsteps.mount, self.code, self.place, "ro,nosuid,nodev")
@@ -138,7 +140,7 @@ class _Opening:
         self.units = sorted({*running, *cleanroomsteps.programs_before(), *cleanroomsteps.conditional_programs()})
         if running:
             self.stopped = running
-            self.once_locked.append(lambda: cleanroomsteps.start_as_before(running))
+            self.once_locked.programs.append(lambda: cleanroomsteps.start_as_before(running))
             cleanroomsteps.stop_programs(running)
         if self.settings.card:
             cardapart.stop_services(self.settings.card, self.services, self.stopping)
@@ -147,16 +149,14 @@ class _Opening:
             self.say(f"stopped for now: {', '.join(stopped)}")
 
     def _move_logs(self):
-        before = cleanroomsteps.read_audit_conf()
-        self.step(lambda: cleanroomsteps.put_audit_conf(before), cleanroomsteps.log_to, f"{self.held}/log/audit")
-        self.step(cleanroomsteps.journal_as_before, cleanroomsteps.journal_in_memory)
+        self.once_locked.move_logs(self.back, f"{self.held}/log/audit")
         self.say("the command log is on the drive now, and the journal in memory")
 
     def _close_work(self):
         cleanroomchecks.refuse_who_is_left()
         if self.settings.card:
             self.queues, self.not_its = cleanroomsteps.bring_card_conf(self.settings.card, self.place)
-        self.step(cleanroomsteps.work_as_before, cleanroomsteps.make_work, "ro")
+        self.once_locked.close_work()
         cleanroomchecks.refuse_who_is_left()          # once more: from now on card can note no job, and so start no service, but until just now it could
         self.say(f"{WORK} is read-only until the next start")
 
@@ -187,10 +187,10 @@ class _Opening:
         if [folder for folder in self.settings.folders if folder != self.settings.card]:
             self.say(f"the FOLDER lines of {cleanroomchecks.SETTINGS} are not used any more: they can be taken out")
 
-    def _mark_opened(self):
-        """At once, not at the end: if we are killed half way, another drive must still wait for a restart."""
+    def mark_opened(self):
+        """Before the passphrase: if we are killed at it, or half way, another drive must still wait for a restart, and a copy that begins meanwhile finds it."""
         before = cleanroomchecks.opened_before()
-        self.once_locked.append(lambda: self._unmark(before))
+        self.once_locked.marks.append(lambda: self._unmark(before))
         cleanroomsteps.write(OPENED, f"{self.code}\n")
 
     def _mark(self):
@@ -236,17 +236,25 @@ class _Opening:
                 for unit, why in wrong.items()]
 
 
+BY_HAND = "stopped by hand"
+
+
 def _not_opened(opening, why):
     """Undo what was done; the NotOpened that says how it ended."""
     ignore_stops()                       # the way back is not cut off
     left = opening.put_back()
     if left:
-        open_still = "" if opening.locked else f"{opening.code} is NOT locked, "
+        open_still = f"{opening.code} is NOT locked, " if opening.stays_marked() else ""
         stay = cleanroomsteps.marks_stay(opening.stopped) if opening.stays_marked() else ""
         return NotOpened(f"{why}; {open_still}and not all could be put back ({'; '.join(left)}): restart the machine before anything else{stay}", 4)
     if not opening.unlocked:
-        return NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
+        never = _never_unlocked(opening.code)
+        return NotOpened(f"{'' if why in (never, BY_HAND) else f'{why}; '}{never}; nothing was changed", 3)
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{cleanroomsteps.but_for_services(opening.services, opening.stopping)}", 3)
+
+
+def _never_unlocked(code):
+    return f"{code} was not unlocked"
 
 
 def open_drive(code, settings, say, lost=False, pages_stopped=False):
@@ -266,8 +274,9 @@ def _opened(opening, device):
 
 def _open_and_start(opening, device, stack):
     try:
+        opening.mark_opened()
         if not opening.unlock(device):
-            raise NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
+            raise Failed(_never_unlocked(opening.code))
         quiet, say = stack.enter_context(cleanroomquiet.Quiet(opening.code, ". Ctrl-C is heard once this step has ended")), opening.say
         opening.say = lambda line: (say(line), quiet.heard())
         opening.open()
@@ -275,9 +284,7 @@ def _open_and_start(opening, device, stack):
         wrong = [*([seen] if seen else []), *opening.start_again()]
         ignore_stops()                   # it is open, and that must be said
         return wrong, opening.hides
-    except NotOpened:
-        raise
     except Exception as error:
         raise _not_opened(opening, cleanroomsteps.in_plain_words(error)) from error
     except KeyboardInterrupt:
-        raise _not_opened(opening, "stopped by hand") from None
+        raise _not_opened(opening, BY_HAND) from None
