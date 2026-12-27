@@ -9,11 +9,12 @@ sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin) ' || tr
 echo @@keylogins@@
 journalctl --no-pager -o cat _UID=0 _COMM=sshd _COMM=sshd-session 2>/dev/null | grep -c 'Accepted publickey' || true
 echo @@listening@@
-ss -H -ltnup 2>/dev/null || true
+if said=$(ss -H -ltnup 2>&1); then printf '%s\n' "$said"; else echo "@@notlisted@@ ss: $(printf '%s' "$said" | tail -n 1)"; fi
 echo @@firewall@@
 ufw status 2>/dev/null | head -1 || true
 echo @@exposure_end@@
 """.lstrip("\n")
+NOT_LISTED = "@@notlisted@@"          # ss could not be asked, and why
 BY_KEY = ("prohibit-password", "without-password")
 DHCP_CLIENT = ("udp", "68")
 SSH = ("tcp", "22")
@@ -55,7 +56,9 @@ def read_exposure(text):
         if parsed:
             listening.append(parsed)
 
-    return {"sshd": sshd, "keylogins": keylogins, "firewall": firewall, "listening": listening}
+    facts = {"sshd": sshd, "keylogins": keylogins, "firewall": firewall, "listening": listening}
+    lost = [l[len(NOT_LISTED):].strip() for l in listening_lines if l.startswith(NOT_LISTED)]
+    return {**facts, "not_listed": lost[0]} if lost else facts
 
 
 def _parse_listen_line(line):
@@ -162,6 +165,8 @@ def _check_listening_on_network(facts):
     """Check what listens on non-loopback addresses."""
     looked = "what listens on the network"
     expected = "ssh only"
+    if "not_listed" in facts:
+        return Check(looked, expected, f"could not be looked at ({facts['not_listed']})", "not ok")
     listeners = facts["listening"]
 
     non_loopback = [l for l in listeners if not _is_loopback(l[1])]
@@ -204,6 +209,8 @@ def _check_listening_loopback(facts):
     """Check what listens on loopback addresses."""
     looked = "what listens on this machine only"
     expected = ""
+    if "not_listed" in facts:
+        return Check(looked, expected, f"could not be looked at ({facts['not_listed']})", "to note")
     listeners = facts["listening"]
 
     loopback = [l for l in listeners if _is_loopback(l[1])]

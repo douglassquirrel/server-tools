@@ -8,9 +8,6 @@ from conftest import STUBS
 
 from servertools import serverexposure, servernetworkstatus
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 CLOSED = {"ss": "", "journalctl": "kernel: Linux version 7\n", "nft": "table inet server-tools-block\n"}
 CONNECTIONS, STARTED, OUT = "connections with other machines", "the network since this start", "what tried to get out since this start"
 
@@ -95,7 +92,6 @@ def listening(tmp_path):
     return look
 
 
-@WAITING
 @pytest.mark.parametrize("given, why", [({"ss": 1}, "ss: for the test"), ({}, "ss")])
 def test_listeners_that_cannot_be_listed_are_not_none(listening, given, why):
     found = listening(**given)
