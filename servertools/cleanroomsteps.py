@@ -496,6 +496,13 @@ def release_overlay():
         umount(WORK)
 
 
+def umount_from_no_layer(code, place):
+    """The way back of the drive's mount; a Failed while its layer could not be unmounted. The kernel would let it go, but the drive would stay in use through the layer, and `close` goes by where the drive is mounted."""
+    if _mounted(WORK, "overlay"):
+        raise Failed(f"the drive's layer still lies over {WORK}")
+    umount_if_mounted(code, place)
+
+
 def bring_card_conf(card, place):
     """Put the machine's card.conf in the drive's layer, in a folder that hides the machine's own card folder (opaque): the settings are the machine's, the state is the drive's.
     Card's folder is an account's, there and here, and in a session before that account could put anything in it, or in its place: so the file is read by a process of that account, through no link, and is
