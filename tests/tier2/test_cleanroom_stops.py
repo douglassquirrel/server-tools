@@ -16,9 +16,6 @@ from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F40
 
 from servertools import cleanroomclose, cleanroomsteps, stops, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
 
@@ -179,7 +176,6 @@ def runs(tmp_path):
     return True
 
 
-@WAITING
 def test_a_stop_asks_cryptsetup_to_end_and_does_not_cut_it_off(cryptsetup, tmp_path):
     cryptsetup()
     assert (tmp_path / "heard").read_text(encoding="ascii") == "TERM\n" and not runs(tmp_path)
@@ -192,7 +188,6 @@ def test_a_cryptsetup_that_does_not_end_is_killed(cryptsetup, tmp_path, monkeypa
     assert not runs(tmp_path)
 
 
-@WAITING
 def test_a_stop_in_the_instant_in_which_it_is_started_leaves_none_at_its_prompt(cryptsetup, tmp_path, monkeypatch):
     real = subprocess.Popen
 

@@ -770,17 +770,17 @@ def test_a_cryptsetup_that_is_cut_off_is_waited_for_until_it_is_gone(monkeypatch
         def communicate(self, *_args, **_kwargs):
             self.wait()
 
-        def wait(self):
+        def wait(self, *_limit):
             did.append("wait")
             if did.count("wait") == 1:
                 raise KeyboardInterrupt
 
-        def kill(self):
-            did.append("kill")
+        def terminate(self):
+            did.append("terminate")
     monkeypatch.setattr(cleanroomsteps.subprocess, "Popen", Cryptsetup)
     with pytest.raises(KeyboardInterrupt):
         cleanroomsteps.unlock("/dev/sda1", "b01")
-    assert did == [["cryptsetup", "open", "/dev/sda1", "b01"], "wait", "kill", "wait"]
+    assert did == [["cryptsetup", "open", "/dev/sda1", "b01"], "wait", "terminate", "wait"]
 
 
 # only what is known is said, and the deletions can make room (gardener's Request 14)

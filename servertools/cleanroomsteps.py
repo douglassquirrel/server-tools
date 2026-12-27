@@ -15,7 +15,7 @@ from servertools.cleanroomchecks import AUDIT, LOWER, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
 from servertools.drivemarks import OPEN
 from servertools.serverreadonly import Failed, Machine
-from servertools.stops import holding_stops
+from servertools.stops import holding_stops, putting_off_stops
 
 AUDIT_CONF = "/etc/audit/auditd.conf"
 JOURNAL_CONF = "/etc/systemd/journald.conf.d/zz-cleanroom.conf"   # read after log-folders' own, so it wins
@@ -23,6 +23,7 @@ JOURNAL_TEXT = "# cleanroom: the journal stays in memory until the next start.\n
 UNITS = "/etc/systemd/system"
 # systemd itself opens this log, as root: its folder on the drive is root's. The empty variable keeps the program from opening its everyday log (serverbootlog.IN_THE_LOG).
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\nEnvironment=" + serverbootlog.VARIABLE + "=\n"
+ENDS_WITHIN = 30          # seconds that cryptsetup is given to end when it is asked to: the longest step of it is the reckoning of the key
 MARKS = "/run/miao"
 MEMORY_LOG = f"{MARKS}/audit"         # the folder of the command log once it is off the drive, until the next start
 CLIENT = f"{MARKS}/client"
@@ -52,16 +53,27 @@ def write(path, text):
 
 def unlock(device, code):
     """Have cryptsetup ask for the passphrase at the terminal and unlock the drive: whether it did. The passphrase is never ours."""
+    asking = None
     try:
-        asking = subprocess.Popen(["cryptsetup", "open", device, code])
+        with putting_off_stops():          # a stop in this very instant would leave it at its prompt, with nobody who knows of it
+            asking = subprocess.Popen(["cryptsetup", "open", device, code])
+        return asking.wait() == 0
     except OSError as error:
         raise Failed(f"cryptsetup: {error.strerror}") from None
-    try:
-        return asking.wait() == 0
     except BaseException:
-        asking.kill()
-        asking.wait()            # until it is gone it may still be unlocking the drive
+        if asking:
+            _end(asking)            # until it is gone it may still be unlocking the drive
         raise
+
+
+def _end(asking):
+    """Have cryptsetup end. It is asked to, and heeds that between two steps of its own: killed half way it can leave the drive so that nobody can tell whether it is unlocked."""
+    asking.terminate()
+    try:
+        asking.wait(ENDS_WITHIN)
+    except subprocess.TimeoutExpired:
+        asking.kill()
+        asking.wait()
 
 
 def is_unlocked(code):
