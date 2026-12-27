@@ -88,10 +88,12 @@ def test_card_stop_is_heard_once_the_queue_can_be_looked_at_again(clock, folder,
 
 
 def test_whatever_else_ends_the_watching_ends_the_job_first(clock, folder, monkeypatch, tmp_path):
-    def broken(*_args):
-        raise ZeroDivisionError("a fault of our own")
-    monkeypatch.setattr(cardjobs, "gives_way_to", broken)
     number = tmp_path / "number"
+
+    def broken(*_args):
+        if number.exists() and number.read_text(encoding="utf-8").endswith("\n"):          # once the job has begun, however slow the machine is
+            raise ZeroDivisionError("a fault of our own")
+    monkeypatch.setattr(cardjobs, "gives_way_to", broken)
     with pytest.raises(ZeroDivisionError):
         run(clock, folder, "sh", "-c", f"echo $$ > '{number}'; exec sleep 30")
     with pytest.raises(ProcessLookupError):
