@@ -1,7 +1,7 @@
 """Tier 2: `server-setup log on` under the read-only layer (PLAN.md, "server-setup log on: refused under the read-only layer"). After
 `server-setup read-only on` and a restart the system disk is read-only under a layer in memory, so what log on writes would be gone at the next
 start, and the command log with it. The log's read asks what `/` is, as first-boot's, driver install's and update's do; log on refuses (244)
-before anything is looked at, asked or changed, once there is something it would change. `log status` and `log off` are as before.
+before anything is looked at, asked or changed, once there is something it would change; so does log off, which the next start would undo. `log status` is as before.
 
 The stand-in ssh answers each call in turn and keeps what each was sent (as in test_server_log_change.py)."""
 import pytest
@@ -13,6 +13,8 @@ from servertools import serverlog, serverplace, serversetup
 LAYER = "@@layer@@ overlay\n"
 REFUSED = ("server-setup: gex: log on: the system disk is read-only under a layer in memory: what log on writes now would be gone at the next "
            "start, and the command log with it: at the machine, run server-setup read-only off --here and restart it first; nothing was changed\n")
+REFUSED_OFF = ("server-setup: gex: log off: the system disk is read-only under a layer in memory: what log off takes away now would be back at the next start: "
+               "at the machine, run server-setup read-only off --here and restart it first; nothing was changed\n")
 FOLDER = "/mnt/t7/it's $HOME/packages"
 
 
@@ -89,8 +91,19 @@ def test_under_the_layer_log_status_says_what_is_there(site, answers, capfd):
     assert capfd.readouterr() == (said(*COMPLETE_LINES, "log complete (9 of 9)"), "")
 
 
-def test_under_the_layer_log_off_is_not_refused(site, answers, dialog, capfd):
+# log off
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("more", [(), ("--dry-run",)])
+def test_under_the_layer_log_off_is_refused_too(site, answers, dialog, capfd, more):
+    """It said "log off: done", and the next start undid it (gardener's reading of 7be9521, 27 December 2026, B3)."""
     answers.call(1, COMPLETE + LAYER)
-    assert log(site, "off", "--dry-run") == 0
-    out, err = capfd.readouterr()
-    assert (out.splitlines()[-1], err) == ("server-setup: gex: --dry-run: nothing was changed", "")
+    assert log(site, "off", *more) == 244
+    assert capfd.readouterr() == ("", REFUSED_OFF)
+    assert len(site.ssh_calls()) == 1
+
+
+def test_under_the_layer_a_log_that_is_off_already_is_still_said_to_be(site, answers, dialog, capfd):
+    answers.call(1, FRESH + LAYER)
+    assert log(site, "off") == 0
+    assert "log off: already off" in capfd.readouterr().out
