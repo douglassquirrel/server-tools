@@ -375,6 +375,7 @@ def test_a_scratch_folder_that_another_account_could_change_is_refused_by_root(t
 def test_one_that_is_roots_alone_is_right_and_no_other_login_is_asked(tmp_path, monkeypatch):
     folder = tmp_path.resolve() / "burn-in"
     folder.mkdir()
+    monkeypatch.setattr(serverburnin, "mount_of", lambda _path: "its disk")          # the Mac has no list of the mounts
     assert serverburnin.scratch_load("fio", str(folder), 60)
     folder.chmod(0o777)
     assert serverburnin.scratch_load("fio", str(folder), 60)
