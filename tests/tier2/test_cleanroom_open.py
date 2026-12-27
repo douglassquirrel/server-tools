@@ -57,9 +57,9 @@ def calls(box):  # noqa: F811
 
 
 def locked_last(box):  # noqa: F811
-    """Whether the way back ends with the lock, and after it only starts again what ran: the marks go first, and they go only once the drive is locked."""
+    """Whether the way back ends with the lock, and after it only puts the machine's own things back: the work disk, the logs on it, and what ran."""
     those = calls(box)
-    while those and those[-1].startswith("systemctl start "):
+    while those and those[-1].startswith(("systemctl start ", "systemctl restart ", "mount -o remount,rw /data/work")):
         those.pop()
     return those[-1:] == ["cryptsetup close c07"]
 
@@ -443,11 +443,13 @@ def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
     assert locked_last(ready)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_way_back_is_the_way_there_backwards(ready, capfd):
+    """But for what lies on the work disk: the command log goes to memory, so that the drive can be unmounted, and the rest waits until it is locked."""
     (ready.folder / "fails-once").write_text(OPENING[10], encoding="utf-8")
     not_opened(ready, capfd, "mount: for the test")
-    assert calls(ready)[11:] == [f"umount {LOWER}", "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd",
-                                f"umount {PLACE}", "cryptsetup close c07", f"systemctl start {PAGE}"]
+    assert calls(ready)[11:] == [f"umount {LOWER}", "systemctl restart auditd", f"umount {PLACE}", "cryptsetup close c07",
+                                "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd", f"systemctl start {PAGE}"]
 
 
 def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
@@ -455,10 +457,11 @@ def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
     not_opened(ready, capfd, "still writing on /data/work, or standing in it: python3 (602): /data/work/in-house-tools/boot/page.log")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_cannot_be_put_back_is_said_and_asks_for_a_restart(ready, capfd):
     (ready.folder / "fails").write_text("systemctl restart auditd\n", encoding="utf-8")
     _, err = opened(capfd, left=4)
-    assert err == ("cleanroom: systemctl: for the test; and not all could be put back (systemctl: for the test): restart the machine before anything else\n")
+    assert err == ("cleanroom: systemctl: for the test; and not all could be put back (systemctl: for the test; systemctl: for the test): restart the machine before anything else\n")
     assert locked_last(ready)
 
 
