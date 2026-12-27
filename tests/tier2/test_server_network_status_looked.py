@@ -6,7 +6,10 @@ import subprocess
 import pytest
 from conftest import STUBS
 
-from servertools import servernetworkstatus
+from servertools import serverexposure, servernetworkstatus
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 CLOSED = {"ss": "", "journalctl": "kernel: Linux version 7\n", "nft": "table inet server-tools-block\n"}
 CONNECTIONS, STARTED, OUT = "connections with other machines", "the network since this start", "what tried to get out since this start"
@@ -69,3 +72,42 @@ def test_after_the_network_was_opened_again_it_is_a_note(looked):
 def test_what_was_found_is_said_as_before(looked):
     found = looked(ss="tcp 0 0 192.168.1.5:22 192.168.1.9:50000\n", journalctl="a\nSERVER-TOOLS-BLOCKED IN= OUT=eth0 one\nSERVER-TOOLS-BLOCKED IN= OUT=eth0 two\n")
     assert found[CONNECTIONS] == ("1: 192.168.1.5:22 with 192.168.1.9:50000", "not ok") and found[OUT] == ("2, the last: SERVER-TOOLS-BLOCKED IN= OUT=eth0 two", "not ok")
+
+
+# What listens (seen on a real machine on 27 December 2026, with ss taken away: "nothing listens on 22/tcp: ssh is not running")
+
+LISTENS, LOCAL = "what listens on the network", "what listens on this machine only"
+
+
+@pytest.fixture
+def listening(tmp_path):
+    """What the look at the listeners comes to, by the script that `accept` and `network status` share."""
+    def look(**given):
+        programs, says = tmp_path / "programs", tmp_path / "says"
+        programs.mkdir()
+        says.mkdir()
+        for name, said in given.items():
+            (programs / name).symlink_to(STUBS / "netstatus" / name)
+            (says / f"{name}.{'code' if isinstance(said, int) else 'out'}").write_text(str(said), encoding="utf-8")
+        done = subprocess.run(["sh", "-c", "set -u\n" + serverexposure.READ], env={"PATH": f"{programs}:/usr/bin:/bin", "NETSTATUS_TEST": str(says)}, capture_output=True, text=True, check=True)
+        assert done.stderr == ""
+        return {check.looked: (check.found, check.verdict) for check in serverexposure.exposure_checks(serverexposure.read_exposure(done.stdout))}
+    return look
+
+
+@WAITING
+@pytest.mark.parametrize("given, why", [({"ss": 1}, "ss: for the test"), ({}, "ss")])
+def test_listeners_that_cannot_be_listed_are_not_none(listening, given, why):
+    found = listening(**given)
+    for what, verdict in ((LISTENS, "not ok"), (LOCAL, "to note")):
+        assert found[what][0].startswith("could not be looked at (") and why in found[what][0] and found[what][1] == verdict
+
+
+def test_listeners_that_were_listed_are_said_as_before(listening):
+    found = listening(ss='tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=812,fd=3))\ntcp LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*\n')
+    assert (found[LISTENS], found[LOCAL]) == (("ssh only", "ok"), ("tcp 127.0.0.53:53", "to note"))
+
+
+def test_that_nothing_listens_is_said_where_ss_says_so(listening):
+    found = listening(ss="")
+    assert (found[LISTENS], found[LOCAL]) == (("nothing listens on 22/tcp: ssh is not running", "to note"), ("nothing", "to note"))
