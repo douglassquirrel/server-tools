@@ -87,7 +87,6 @@ def marks(machine):
     return {path.name for path in (machine.root / "run/miao").glob("*")} & {"open", "client", "opened", "backup"}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_cannot_be_locked_keeps_its_marks_and_nothing_starts_over_it(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomopen._Opening, "_no_page", lambda _opening: (_ for _ in ()).throw(cleanroomchecks.Failed("a page runs")))
     cannot(ready, "umount /data/work", f"umount {PLACE}")
@@ -278,7 +277,6 @@ def test_what_an_earlier_session_left_shut_until_the_restart_stays_shut_after_an
 
 # Seen on a real machine on 27 December 2026: the kernel lets the drive and the lower mount be unmounted from beneath the layer. `close` then found nothing to unmount, and in the mount namespaces of other programs the layer stayed, so that the drive was in use until the restart, though whoever stood in the layer had ended
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_layer_that_cannot_be_unmounted_keeps_the_drive_mounted_so_that_close_can_end_it(ready, capfd, monkeypatch):  # noqa: F811
     with monkeypatch.context() as late:
         fails_late(late)

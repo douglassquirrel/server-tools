@@ -472,9 +472,13 @@ def lower_bind():
     run("mount", "-o", "remount,bind,ro", str(at(LOWER)))
 
 
+def _layer_is_there():
+    return _mounted(WORK, "overlay")
+
+
 def release_lower():
-    """Unmount the lower layer, if it is mounted."""
-    if _mounted(LOWER):
+    """Unmount the lower layer, if it is mounted. Not from beneath a layer that could not be unmounted: other programs' mount namespaces have the layer over their own copy of this one, and there it would stay for good, with the drive in use."""
+    if _mounted(LOWER) and not _layer_is_there():
         umount(LOWER)
 
 
@@ -492,15 +496,14 @@ def mount_overlay(place):
 
 def release_overlay():
     """Unmount the overlay, if it is the overlay that is mounted on /data/work, never the machine's own disk."""
-    if _mounted(WORK, "overlay"):
+    if _layer_is_there():
         umount(WORK)
 
 
 def umount_from_no_layer(code, place):
-    """The way back of the drive's mount; a Failed while its layer could not be unmounted. The kernel would let it go, but the drive would stay in use through the layer, and `close` goes by where the drive is mounted."""
-    if _mounted(WORK, "overlay"):
-        raise Failed(f"the drive's layer still lies over {WORK}")
-    umount_if_mounted(code, place)
+    """The way back of the drive's mount. While its layer could not be unmounted, which was said, it stays: the kernel would let it go, but the drive would be in use through the layer, and `close` goes by where the drive is mounted."""
+    if not _layer_is_there():
+        umount_if_mounted(code, place)
 
 
 def bring_card_conf(card, place):
