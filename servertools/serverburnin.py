@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from servertools import (
+    leakcheck,
     rootsown,
     serverburncard,
     serverburnload,
@@ -40,6 +41,8 @@ SILENT = 3               # looks in a row without an answer from the card after 
 CARD_ANSWERS_WITHIN = 10          # seconds that nvidia-smi has: one that hangs must not keep the load going
 LOG_WITHIN = 60          # seconds that journalctl has
 HEALTH_WITHIN = 60       # seconds that smartctl has for each disk
+LOOK_WITHIN = 60         # seconds that lsblk and wipefs have: the second look at a blank disk comes with nobody sitting there
+WENT = "it went away, if only for a moment: taken out, or lost by the machine"
 HARDWARE = re.compile(r"\[Hardware Error\]|NVRM: Xid|EDAC MC\d+: \d+ [CU]E|I/O error, dev|critical medium error|Memory failure")
 NOT_STARTED = "; nothing was started"
 
@@ -150,16 +153,37 @@ class _Seen:
 # Before the start
 
 def disk_names(programs):
-    """The machine's whole disks, by name."""
-    done = programs.read("lsblk", "-dn", "-o", "NAME,TYPE")
-    rows = [row.split() for row in done.stdout.splitlines()] if done else []
+    """The machine's whole disks, by name; None if lsblk does not say."""
+    done = programs.read("lsblk", "-dn", "-o", "NAME,TYPE", within=LOOK_WITHIN)
+    if done is None or done.returncode != 0:
+        return None
+    rows = [row.split() for row in done.stdout.splitlines()]
     return [row[0] for row in rows if len(row) == 2 and row[1] == "disk"]
+
+
+def disk_numbers(names):
+    """The number that the kernel gave each of these disks when it came, None where it gave none."""
+    return {name: serverburnload.disk_number(ROOT, name) for name in names or []}
+
+
+def mount_of(path):
+    """What is mounted where a folder lies, None if that cannot be told: from the kernel's own list, as the disk itself may hang. path: resolved, as links are read from the disk."""
+    try:
+        mounts = leakcheck.read_mounts()
+    except leakcheck.Refused:
+        return None
+    return max((mount for mount in mounts.values() if leakcheck.is_in(path, [mount.place])), key=lambda mount: len(mount.place), default=None)
+
+
+def why_moved(folder, path, mount):
+    """Why a folder is not on the disk any more that it was on, in words; None if it is."""
+    return None if mount_of(path) == mount else f"{folder} is not on the disk that it was on ({mount.device}) any more"
 
 
 def healths(programs, names):
     """Each disk's health, None where it is not said."""
     found = {}
-    for name in names:
+    for name in names or []:
         done = programs.read("smartctl", "-j", "-H", "-A", f"/dev/{name}", within=HEALTH_WITHIN)
         found[name] = serversensors.read_smart(done.stdout) if done else None
     return found
@@ -167,7 +191,7 @@ def healths(programs, names):
 
 def why_not_blank(programs, device):
     """Why a disk is not to be written over; None if nothing is found on it."""
-    done = programs.read("lsblk", "-nr", "-o", "NAME,TYPE,MOUNTPOINT,FSTYPE,PTTYPE", device)
+    done = programs.read("lsblk", "-nr", "-o", "NAME,TYPE,MOUNTPOINT,FSTYPE,PTTYPE", device, within=LOOK_WITHIN)
     rows = [row.split(" ") for row in done.stdout.splitlines()] if done and done.returncode == 0 else []
     if not rows or len(rows[0]) != 5:
         return "it is not a disk lsblk knows"
@@ -185,9 +209,9 @@ def why_not_blank(programs, device):
 
 def _why_marked(programs, device):
     """What wipefs, which only looks here, finds on a disk; None if nothing."""
-    done = programs.read("wipefs", "--no-act", device)
+    done = programs.read("wipefs", "--no-act", device, within=LOOK_WITHIN)
     if done is None:
-        return "wipefs is not on this machine, so it cannot be told"
+        return "wipefs is not on this machine, or gave no answer, so it cannot be told"
     if done.returncode != 0:
         return f"wipefs cannot read it: {last_line(done.stderr)}"
     marks = done.stdout.splitlines()[1:]
@@ -197,9 +221,9 @@ def _why_marked(programs, device):
 def still_blank(programs, device, number):
     """For a disk that was looked at when it had this number: what says, before each pass, why it must not be written now."""
     def why_not(passes):
-        if serverburnload.disk_number(ROOT, device) != number:
-            return "it is not the disk that was looked at any more: that one was taken out, if only for a moment"
         why = None if passes else why_not_blank(programs, device)          # after a pass it holds what we wrote
+        if serverburnload.disk_number(ROOT, device) != number:          # after the look: what was looked at is then what is written
+            return WENT
         return f"it is not blank any more: {why}" if why else None
     return why_not
 
@@ -209,6 +233,10 @@ def scratch_load(fio, folder, seconds):
     folder = Path(folder)
     if not folder.is_dir():
         raise Refused(f"--scratch {folder} is not a folder")
+    path = os.path.realpath(folder)
+    mount = mount_of(path)
+    if mount is None:
+        raise Refused(f"--scratch {folder}: which disk it is on cannot be told")
     found = rootsown.first_of_these_not_ours(on_the_way(os.path.abspath(folder))) if os.geteuid() == 0 else None
     if found:          # fio opens the file anew for each pass
         path, says = rootsown.shown(found)
@@ -220,7 +248,7 @@ def scratch_load(fio, folder, seconds):
     size = serverburnload.scratch_size(folder, shutil.disk_usage(folder).free)
     if not size:
         raise Refused(f"the disk of --scratch {folder} is full")
-    return serverburnload.Disk(fio, str(file), seconds, size, scratch=file)
+    return serverburnload.Disk(fio, str(file), seconds, size, scratch=file, why_not=lambda _passes: why_moved(folder, path, mount))          # unmounted by then, the folder is the system disk's
 
 
 def device_load(fio, device, seconds, why_not=None):
@@ -233,27 +261,42 @@ def device_load(fio, device, seconds, why_not=None):
 
 
 def ready_folder(folder):
-    """Make the report's folder before the hours of work, not after them."""
+    """Make the report's folder before the hours of work, not after them; what says, when they are over, why it is not there any more."""
     try:
         Path(folder).mkdir(parents=True, exist_ok=True)
     except OSError as error:
         raise Refused(f"--out {folder} cannot be made: {error.strerror}") from None
     if not os.access(folder, os.W_OK):
         raise Refused(f"--out {folder} cannot be written")
+    path = os.path.realpath(folder)
+    mount = mount_of(path)
+
+    def why_gone():
+        return why_moved(folder, path, mount) if mount else None
+    return why_gone
 
 
 # Afterwards
 
-def health_checks(before, after, must_read=False):
+WELL = "passed, no new media errors"
+
+
+def went_checks(before, after):
+    """The disks that were not there throughout: each has another number then, or none, though it may bear its old name again and answer that it is well."""
+    return [Check(f"{name} during it", "there throughout", WENT, "not ok") for name in before if after.get(name) != before[name]]
+
+
+def health_checks(before, after, must_read=False, answered=True):
     """Each disk's health after the loads, beside its health before them. With must_read (the disks are the test) a health that cannot be read is
-    not ok; otherwise it is a note."""
+    not ok; otherwise it is a note. answered: whether lsblk said which disks there are."""
     if not before:
-        return [Check("the health of the disks afterwards", "", "not looked at: lsblk names no disk", "to note")]
+        words = f"not looked at: lsblk {'names no disk' if answered else 'does not answer'}"
+        return [Check("the health of the disks afterwards", *((WELL, words, "not ok") if must_read else ("", words, "to note")))]
     return [_health_check(name, before[name], after[name], must_read) for name in before]
 
 
 def _health_check(name, before, after, must_read=False):
-    looked, expected = f"the health of {name} afterwards", "passed, no new media errors"
+    looked, expected = f"the health of {name} afterwards", WELL
     unread = ("not ok", expected) if must_read else ("to note", "")
     if after is None:
         if before is None:
@@ -351,7 +394,7 @@ class _BurnIn:
     def run(self, phases):
         """Run the loads, then look at the machine; whether all is well."""
         names = disk_names(self.programs)
-        before = healths(self.programs, names)
+        before, numbers = healths(self.programs, names), disk_numbers(names)
         self.log_began = self.kernel_log_ends()
         for loads in phases:
             self.watch(loads)
@@ -361,7 +404,8 @@ class _BurnIn:
                     self.add(self.measured(load))
             if self.part == "memory" and loads[0].fault:
                 break
-        self.add([self.kernel_check(), *health_checks(before, healths(self.programs, names), self.part in ("disks", "all")), self.sensors_note()])
+        self.add([self.kernel_check(), *went_checks(numbers, disk_numbers(names)),
+                  *health_checks(before, healths(self.programs, names), self.part in ("disks", "all"), names is not None), self.sensors_note()])
         words, well = serverreport.total(f"burn-in {self.part}", self.checks)
         self.say(words)
         return well
@@ -452,7 +496,11 @@ class _BurnIn:
 
     def stopped(self):
         """Say that somebody stopped it; the exit code."""
-        words = f"burn-in {self.part}: stopped by hand: nothing was judged"
+        return self.ended_early("stopped by hand")
+
+    def ended_early(self, why):
+        """Say why nothing was judged; the exit code."""
+        words = f"burn-in {self.part}: {why}: nothing was judged"
         self.lines.append(words)
         with contextlib.suppress(OSError):
             self.place.fail(f"accept: {words}", 236)
@@ -464,8 +512,11 @@ class _BurnIn:
         self.say("--dry-run: nothing was started")
         return 0
 
-    def report(self, folder):
-        """Write the lines to a file; 0, or the exit code, said."""
+    def report(self, folder, why_gone):
+        """Write the lines to a file; 0, or the exit code, said. The folder was made at the start, and is not made again: it would be on the system disk where its stick was pulled out."""
+        gone = why_gone() or (None if Path(folder).is_dir() else f"{folder} is not there any more")
+        if gone:
+            return self.place.fail(f"accept: {gone}, so the report was not written: what it says is above", 237)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.began))
         header = f"server-setup burn-in {self.part}: here, {stamp}"
         try:
@@ -486,8 +537,7 @@ def burn_in(args):
             burn = _BurnIn(args, programs, place)
             phases = burn.phases()
             if not args.dry_run:
-                if args.out:
-                    ready_folder(args.out)
+                why_gone = ready_folder(args.out) if args.out else None
                 burn.confirm()
             burn.say(f"burn-in {burn.part}: {format_duration(burn.seconds)}")
             if args.dry_run:
@@ -496,7 +546,9 @@ def burn_in(args):
                 code = 0 if burn.run(phases) else 236
             except KeyboardInterrupt:          # what was found until then goes into the report too
                 code = burn.stopped()
-            return (burn.report(args.out) if args.out else 0) or code
+            except Exception as error:  # noqa: BLE001 (hours of work: what was found is written down, whatever went wrong)
+                code = burn.ended_early(f"a fault in accept itself ({type(error).__name__}: {error})")
+            return (burn.report(args.out, why_gone) if args.out else 0) or code
     except (Refused, Missing) as error:
         return place.fail(f"accept: {error}{NOT_STARTED}", 237)
     except KeyboardInterrupt:

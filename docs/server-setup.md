@@ -289,12 +289,12 @@ While the card is under load nobody waits for a disk or for the memory. **What s
 Every part also says, afterwards: the hardware errors the kernel wrote down during it, each disk's health beside its health before
 (`smartctl`), and the hottest temperatures seen. What cannot be looked at is `to note`, never `ok`. **One exception (20 December 2026):** in the
 `disks` part, and in `all` at once, a disk whose health `smartctl` cannot say (the program is not there, or it says nothing) is **`NOT OK`** and the run
-does not pass (exit 236): the disks are what is being tested. In the `memory` and `card` parts it stays a note. `accept` without `--burn-in` is
+does not pass (exit 236): the disks are what is being tested; so too where `lsblk` does not say which disks there are. In every part a disk that went away meanwhile, if only for a moment, is `NOT OK`, by the number that the kernel gave it when it came. In the `memory` and `card` parts it stays a note. `accept` without `--burn-in` is
 unchanged: the disks' health is to note there.
 
 **The disks are named**, each in one of three ways:
 
-- `--scratch FOLDER`: a disk in use. One scratch file in that folder, `server-tools-burn-in`, of at most half the room left, removed afterwards. As root the folder, and each above it, must be root's alone: else whoever could change it could put a link in the file's place.
+- `--scratch FOLDER`: a disk in use. One scratch file in that folder, `server-tools-burn-in`, of at most half the room left, removed afterwards. As root the folder, and each above it, must be root's alone: else whoever could change it could put a link in the file's place. Before each pass the folder must still be on the disk that it was on: unmounted meanwhile it would be a folder of the system disk, and nothing is written there (`NOT OK`).
 - `--read-disk /dev/NAME`: a whole disk, only read.
 - `--blank-disk /dev/NAME`: a whole disk, **written over**. Refused unless the disk is blank (no partition, filesystem or other mark that `lsblk` or
   `wipefs` finds, and not mounted), and then only once you type its name at the keyboard. It is looked at once more right before it is first written, which can be an hour later, and before each pass the number that
@@ -302,8 +302,8 @@ unchanged: the disks' health is to note there.
 
 Nothing is installed. A program that is not on the machine is taken from a folder of Ubuntu packages (`--programs FOLDER`, the `.deb` files of
 `stress-ng`, `fio`, `memtester` and `smartmontools` and what they depend on), unpacked into a temporary folder that is removed at the end.
-Ctrl-C, a hang-up or a `kill` stops all that it started, the card's load first, and removes the scratch files; nothing is judged then, but what stays behind is said, and `--out` is written then too, also where the window was closed.
-`--out FOLDER` also writes the report to a file of its own there, never over another. `--dry-run` says each command and runs none.
+Ctrl-C, a hang-up or a `kill` stops all that it started, the card's load first, and removes the scratch files; nothing is judged then, but what stays behind is said, and `--out` is written then too, also where the window was closed, or where `accept` itself had a fault. While a disk that hangs holds up the start of a program, Ctrl-C waits for it; the card's load then ends a minute after its time.
+`--out FOLDER` also writes the report to a file of its own there, never over another; the folder is made at the start, and where its stick was pulled out meanwhile the report is not written elsewhere, which is said (237). `--dry-run` says each command and runs none.
 
 On the throwaway Ubuntu machine, 19 December 2026 (20 seconds in place of 4 hours; a virtual machine has no disk health or sensors):
 

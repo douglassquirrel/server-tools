@@ -7,7 +7,6 @@ from test_server_burn_in import HEALTHY, blank, box, burn_in, said, scratch  # n
 
 from servertools import serverburnin, serverburnload
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 SYSTEM = "20 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw"
 WENT = "it went away, if only for a moment: taken out, or lost by the machine"
 
@@ -40,7 +39,6 @@ def other(tmp_path):
 
 # The scratch file's disk is looked at before each pass, as a blank one is
 
-@WAITING
 def test_a_scratch_folder_that_was_unmounted_before_its_turn_is_not_written_in(box, scratch, other, capfd):  # noqa: F811
     """fio would make its file in the empty folder, on the system disk, and `ok` be said of the other."""
     mounted(box, (0, scratch), (1, other))
@@ -50,7 +48,6 @@ def test_a_scratch_folder_that_was_unmounted_before_its_turn_is_not_written_in(b
     assert f"NOT OK: the disk test of {other}: not started: {other} is not on the disk that it was on (/dev/sdc) any more" in [line.partition(" (expected")[0] for line in said(capfd)[0]]
 
 
-@WAITING
 def test_nor_one_with_another_disk_on_it_between_two_passes(box, scratch, capfd):  # noqa: F811
     mounted(box, (0, scratch))
     box.clock.at(10, lambda: mounted(box, (2, scratch)))
@@ -60,7 +57,6 @@ def test_nor_one_with_another_disk_on_it_between_two_passes(box, scratch, capfd)
     assert passes >= 1 and f"stopped before pass {passes + 1}: {scratch} is not on the disk that it was on (/dev/sdb) any more" in line
 
 
-@WAITING
 def test_a_scratch_folder_whose_disk_cannot_be_told_is_refused(box, scratch, capfd):  # noqa: F811
     (box.root / "proc/self/mountinfo").unlink(missing_ok=True)
     assert burn_in("disks", "--scratch", scratch, "--time", "20s") == 237
@@ -75,7 +71,6 @@ def test_one_that_stays_where_it_was_passes(box, scratch, other, capfd):  # noqa
 
 # Every disk is known by its number from the beginning to the end
 
-@WAITING
 @pytest.mark.parametrize("how", ["--read-disk", "--scratch"])
 def test_a_disk_that_left_and_came_back_under_its_name_is_not_ok(box, scratch, capfd, how):  # noqa: F811
     numbered(box, "nvme1n1", 7)
@@ -84,7 +79,6 @@ def test_a_disk_that_left_and_came_back_under_its_name_is_not_ok(box, scratch, c
     assert f"NOT OK: nvme1n1 during it: {WENT} (expected there throughout)" in said(capfd)[0]
 
 
-@WAITING
 def test_and_in_the_memorys_part_too(box, capfd):  # noqa: F811
     numbered(box, "nvme1n1", 7)
     box.holds_memory()
@@ -100,7 +94,6 @@ def test_disks_that_stay_are_not_spoken_of(box, scratch, capfd):  # noqa: F811
     assert not any("during it:" in line and "nvme1n1" in line for line in said(capfd)[0])
 
 
-@WAITING
 def test_a_blank_disk_that_is_changed_while_it_is_looked_at_is_not_written(box, scratch, capfd, monkeypatch):  # noqa: F811
     """The number is compared after the look, not before it."""
     blank(box)
@@ -119,7 +112,6 @@ def test_a_blank_disk_that_is_changed_while_it_is_looked_at_is_not_written(box, 
 
 # No disk's health looked at is no pass, where the disks are the test
 
-@WAITING
 @pytest.mark.parametrize("code, out, words", [("1", "", "lsblk does not answer"), ("0", "", "lsblk names no disk"), ("1", "nvme0n1 disk\n", "lsblk does not answer")])
 def test_where_lsblk_says_nothing_the_disks_do_not_pass(box, scratch, capfd, code, out, words):  # noqa: F811
     box.put("lsblk.out", out)
@@ -136,7 +128,6 @@ def test_in_the_memorys_part_it_stays_a_note(box, capfd):  # noqa: F811
     assert "to note: the health of the disks afterwards: not looked at: lsblk names no disk" in said(capfd)[0]
 
 
-@WAITING
 def test_the_looks_at_a_disk_have_a_time_of_their_own(box, scratch, capfd, monkeypatch):  # noqa: F811
     """The second look at a blank disk comes with nobody sitting there."""
     blank(box)
@@ -153,7 +144,6 @@ def test_the_looks_at_a_disk_have_a_time_of_their_own(box, scratch, capfd, monke
 
 # A fault that is nobody's stop still leaves the report, and no traceback
 
-@WAITING
 def test_an_output_that_cannot_be_read_is_said(box, scratch, capfd, monkeypatch):  # noqa: F811
     box.put("fio.code", "1")
 
@@ -169,7 +159,6 @@ def test_an_output_that_cannot_be_read_is_said(box, scratch, capfd, monkeypatch)
     assert any("failed in pass 1 (exit 1): its output cannot be read: Input/output error" in line for line in said(capfd)[0])
 
 
-@WAITING
 def test_a_fault_of_accepts_own_is_said_as_one_and_the_report_is_written(box, scratch, tmp_path, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(serverburnin._BurnIn, "kernel_check", lambda _self: 1 / 0)
     assert burn_in("disks", "--scratch", scratch, "--time", "20s", "--out", tmp_path / "stick") == 236
@@ -181,7 +170,6 @@ def test_a_fault_of_accepts_own_is_said_as_one_and_the_report_is_written(box, sc
 
 # A report whose stick was pulled out is not put on the system disk
 
-@WAITING
 def test_a_reports_folder_that_is_gone_is_not_made_again(box, scratch, tmp_path, capfd):  # noqa: F811
     folder = tmp_path / "T7" / "reports"
     box.clock.at(10, folder.rmdir)
@@ -189,7 +177,6 @@ def test_a_reports_folder_that_is_gone_is_not_made_again(box, scratch, tmp_path,
     assert not folder.exists() and f"accept: {folder} is not there any more, so the report was not written: what it says is above" in capfd.readouterr().err
 
 
-@WAITING
 def test_nor_written_on_another_disk_than_it_was_made_on(box, scratch, tmp_path, capfd):  # noqa: F811
     folder = tmp_path / "T7"
     folder.mkdir()

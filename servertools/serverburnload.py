@@ -74,8 +74,11 @@ class Load:
         return self.child is not None and not self.ended
 
     def said(self):
-        self.output.seek(0)
-        return self.output.read().decode("utf-8", "replace")
+        try:
+            self.output.seek(0)
+            return self.output.read().decode("utf-8", "replace")
+        except OSError as error:          # the disk that is tested may be the system's own
+            return f"its output cannot be read: {error.strerror}"
 
     def end(self, fault=None):
         self.ended, self.fault = True, fault

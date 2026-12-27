@@ -180,7 +180,6 @@ def test_a_disk_that_is_not_blank_any_more_when_its_turn_comes_is_not_written(bo
     assert writes(box) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number", ["8\n", None])
 def test_another_disk_under_the_same_name_is_not_written(box, capfd, number):  # noqa: F811
     """The kernel gives each disk that comes a number of its own, and the same disk a new one when it comes again."""
