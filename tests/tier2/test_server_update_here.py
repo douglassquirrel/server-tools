@@ -34,9 +34,6 @@ from servertools import (
     serverupdate,
 )
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 REFUSED, NOT_LISTED = 185, 188
 AS_LISTED = "430 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
 LOOKED = f"server-setup: packages: {AS_LISTED}\n@@check@@ 0\n@@would@@ 0\n@@upgrades@@ 3\n"
@@ -150,7 +147,6 @@ def words_of(here):
 
 # The whole update, at the keyboard.
 
-@WAITING
 def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_puts_the_hold_back(here, capfd):
     whole(here)
     assert update() == 0
@@ -543,7 +539,6 @@ NOT_KNOWN = ("update: the upgrade was made, but this machine could not be read a
              "not known: do not restart this machine; the hold {}")
 
 
-@WAITING
 def test_a_machine_that_cannot_be_read_again_gets_its_hold_back_and_is_not_to_be_restarted(here, capfd):
     whole(here)
     here.answers.call(4, "", err="sh: 1: apt-get: Input/output error\n", code=2)
@@ -557,7 +552,6 @@ def test_a_machine_that_cannot_be_read_again_gets_its_hold_back_and_is_not_to_be
     assert [here.answers.sent(number) for number in (5, 6, 7)] == [serverhold.READ + "\n", HOLD_ON_SCRIPT, serverhold.READ + "\n"]
 
 
-@WAITING
 def test_one_that_cannot_be_read_at_all_is_told_that_its_hold_is_off(here, capfd):
     whole(here)
     here.answers.call(4, "", code=2)
@@ -571,7 +565,6 @@ def nothing_new(**parts):
     return read_answer(**dict({"sim": (), "kernel_now": "7.0.0-1021-aws"}, **parts))
 
 
-@WAITING
 def test_with_nothing_to_update_a_hold_that_is_off_is_put_back(here, capfd):
     """So "run this update again" is right where only packages other than the kernel had changed."""
     here.answers.call(1, nothing_new(held=("linux-aws",), file=None))
@@ -584,7 +577,6 @@ def test_with_nothing_to_update_a_hold_that_is_off_is_put_back(here, capfd):
     assert here.keyboard.asked == []
 
 
-@WAITING
 def test_with_nothing_to_update_a_hold_that_cannot_be_put_back_is_207(here, capfd):
     here.answers.call(1, nothing_new(held=(), file=None))
     here.answers.call(2, "", err="cannot write\n", code=1)
@@ -593,7 +585,6 @@ def test_with_nothing_to_update_a_hold_that_cannot_be_put_back_is_207(here, capf
     assert capfd.readouterr().err == "server-setup: here: update: the hold is not complete, as said above: run this update again\n"
 
 
-@WAITING
 def test_a_dry_run_with_nothing_to_update_says_that_the_hold_is_off_and_leaves_it(here, capfd):
     here.answers.call(1, nothing_new(held=(), file=None))
     assert update("--dry-run") == 0
@@ -602,7 +593,6 @@ def test_a_dry_run_with_nothing_to_update_says_that_the_hold_is_off_and_leaves_i
     assert len(here.sh_calls()) == 1
 
 
-@WAITING
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 @pytest.mark.parametrize("module, named", [("595.110.01", "595.110.01"), ("", "none")])
 def test_with_nothing_to_update_a_module_that_is_not_the_drivers_is_216(here, capfd, module, named, more):

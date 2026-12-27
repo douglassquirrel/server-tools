@@ -976,6 +976,9 @@ on a drive plugged into it. It needs no settings file and makes no ssh call. It 
 - Your OK is a typed word, `update`, at the keyboard (213 without it), not a dialog.
 - **It does not restart the machine.** When the upgrade is made, the next kernel's NVIDIA module matched (216) and the hold put back (207 if
   it is not complete afterwards), it says to restart, then to run `server-setup accept --here`.
+- **Once the upgrade is made nothing asks for the folder:** its drive may be gone by then. Where the machine cannot be read again all the
+  same, the hold is put back first, and it says not to restart: whether the next kernel has the driver's module is not known (207). Run
+  it again then: with nothing left to change it looks at that module (216) and puts back a hold that is off, without asking for the word.
 - It refuses, changing nothing: without root, or when the machine cannot be read (185); while a process uses the card (212); and while the
   system disk is read-only under its layer (244), when it also says the order to follow: close the private drives; `read-only off --here` and
   restart; this update; restart; `accept --here`; `read-only on --here`.

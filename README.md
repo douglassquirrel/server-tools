@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 20:02Z: **safety: `server-setup update --here` asks nothing of the drive once the upgrade is made:** with the drive gone by then it left the hold off and said nothing of the next kernel. Now the hold is put back and it says not to restart (207). And run again with nothing left to change, it says whether the next kernel has the driver's module (216) and puts back a hold that is off.
 - 27 December 2026, 19:58Z: **safety: `server-copy get --remove` removes only what came home:** a file that is new there since the copy was checked, or of another size, keeps everything where it is (157, naming it). Before, what a job still wrote in that time went with the rest.
 - 27 December 2026, 18:04Z: **`server-copy get`, `put` and `home`, and `after-job --copy`, refuse two paths with the same last name for one folder** (exit 2, nothing copied): the second was written over the first, and `get --remove` then removed both on the server.
 - 27 December 2026, 18:02Z: **`server-setup network status` no longer says "none" where it could not look:** where `ss`, the journal or `nft` cannot be asked, the line says `could not be looked at` and why, and the report does not pass; an address that NetworkManager took counts too. `cleanroom open` counts a page that is just being stopped as running, and refuses where systemd does not say.

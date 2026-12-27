@@ -197,6 +197,12 @@ class _Update:
             return False
         return typed.strip() == WORD
 
+    def hold_is_whole(self, hold):
+        """Whether the hold is on as `hold on` would leave it; so it is, too, where there is nothing to hold."""
+        names = serverhold.hold_set(hold)
+        to_hold, _, write, snap = serverhold._plan_on(self.place.name, hold, names)
+        return not names or not (to_hold or write or snap)
+
     def hold_on(self, hold=None):
         """Put the hold back, from the hold's facts just read or read now; whether it is complete afterwards (its own lines say how it is)."""
         if hold is None:
@@ -229,12 +235,33 @@ class _Update:
             return self.fail(f"the upgrade did not end within {serverupdate.UPGRADE_TIME_LIMIT // 60} minutes; the hold {back}", 215)
         return self.fail(f"the upgrade failed (exit {code}): {serverplace.last_line(err)}; the hold {back}", 215)
 
+    def nothing_new(self, facts, hold, dry_run):
+        """With nothing to change: what an update before this one may have left, a module that is not the driver's or a hold that is off, said, and the hold put back; the exit code."""
+        nothing = "nothing to update, and the server runs its newest kernel"
+        whole = self.hold_is_whole(hold)
+        driver, module = facts["driver_version"], facts["next_module"]
+        if driver and module != driver:
+            state = "is on" if whole else "is NOT complete" if dry_run else "was put back" if self.hold_on(hold) else "is NOT complete"
+            return self.fail(f"nothing to update, but the kernel booted next, {hold['next']}, has the NVIDIA module {module or 'none'}, not {driver} as the "
+                             f"driver: do not restart this machine; the hold {state}", 216)
+        if whole:
+            self.say(f"{nothing}: nothing was changed")
+            return 0
+        if dry_run:
+            self.say(f"{nothing}; the hold is not complete, and would be put back")
+            self.place.say("--dry-run: nothing was changed")
+            return 0
+        self.say(f"{nothing}; the hold was not complete, and is put back")
+        return 0 if self.hold_on(hold) else self.fail(f"the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
+
     def finish(self):
-        """After the upgrade: the machine read again, the next kernel's module matched to the driver, the hold put back; the exit code."""
-        code, _, facts, _, hold, _ = self.read()
+        """After the upgrade: the machine read again, the next kernel's module matched to the driver, the hold put back; the exit code. Nothing here asks for the folder: its drive may be gone once apt has read all it needs."""
+        code, out, _ = self.place.ask(serverupdate.READ + "\n")
         if code != 0:
+            back = f"was put back; then {AGAIN}" if self.hold_on() else f"is NOT complete: {AGAIN}"
             return self.fail(f"the upgrade was made, but this machine could not be read again ({'no answer' if code is None else f'exit {code}'}): "
-                             f"the hold may be off: {AGAIN}", NOT_AS_ASKED)
+                             f"whether the kernel booted next has the driver's module is not known: do not restart this machine; the hold {back}", NOT_AS_ASKED)
+        facts, hold = serverupdate.read_update(out), serverhold.read_hold(out)
         driver, module, kernel = facts["driver_version"], facts["next_module"], hold["next"]
         if driver and module != driver:
             back = "was put back" if self.hold_on(hold) else f"is NOT complete: {AGAIN}"
@@ -260,8 +287,8 @@ def update_here(folder, dry_run=False):
         return refused
     if not serverupdate._check_card(run.place.name, drivers):
         return 212
-    if serverupdate._check_nothing_to_do(run.place.name, facts, hold):
-        return 0
+    if serverupdate.nothing_to_do(facts, hold):
+        return run.nothing_new(facts, hold, dry_run)
     code, _ = serverfromfolder.look(run.place, "update", folder, [], serverfromfolder.NOT_LISTED)
     if code != 0:
         return code

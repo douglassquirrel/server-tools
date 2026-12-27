@@ -161,8 +161,12 @@ def _check_card(name, d_facts):
     return True
 
 
+def nothing_to_do(u_facts, h_facts):
+    return not u_facts["changes"] and not u_facts["held_newer"] and h_facts["next"] == u_facts["kernel_now"]
+
+
 def _check_nothing_to_do(name, u_facts, h_facts):
-    if not u_facts["changes"] and not u_facts["held_newer"] and h_facts["next"] == u_facts["kernel_now"]:
+    if nothing_to_do(u_facts, h_facts):
         print(f"server-setup: {name}: update: nothing to update, and the server runs its newest kernel: nothing was "
               "changed")
         return True
