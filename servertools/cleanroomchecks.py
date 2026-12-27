@@ -32,6 +32,8 @@ BESIDE = "work that goes on beside the card's queue"
 # What cleanroom moves or stops itself before the disk is made read-only: the command log, the journal and the programs of server-boot.
 BOOT_GROUPS = "/system.slice/server-boot-"
 OWN_GROUPS = ("/system.slice/auditd.service", "/system.slice/systemd-journald.service", BOOT_GROUPS)
+# The message bus of an account, which systemd starts in its home and keeps for as long as the account lingers: seen on a real server, where that home is on the work disk. It copies nothing.
+BUS = re.compile(r"/user@\d+\.service/session\.slice/dbus\.service$")
 
 # card's folder, or None; every folder programs must write in, card's first; the folders that must hold nothing on the machine's own disk; the pages that must not run
 Settings = namedtuple("Settings", "card folders empty pages", defaults=((), ()))
@@ -357,9 +359,9 @@ def parent_of(folder):
     return int(found[1]) if found else 0
 
 
-def holders(top, writing=True, standing=False, waiting=()):
+def holders(top, writing=True, standing=False, may_stand=()):
     """The programs that have a file open under a folder, as (number, name, path, control group): those that may write to it, or all if writing is not asked for; and with these, or if standing is asked for, those that stand in it (a copy to the Mac only reads, and
-    stands there: drivemarks.STAND). waiting: the numbers of those that may stand there, but not write."""
+    stands there: drivemarks.STAND). may_stand: the numbers of those that may stand there, but not write."""
     found = []
     for folder in sorted((path for path in at("/proc").iterdir() if path.name.isdigit()), key=lambda path: int(path.name)):
         try:
@@ -368,7 +370,7 @@ def holders(top, writing=True, standing=False, waiting=()):
             continue                         # it has ended
         except OSError:
             links = []                       # where it stands may be told all the same
-        for link in links if (writing and not standing) or int(folder.name) in waiting else [folder / "cwd", *links]:
+        for link in links if (writing and not standing) or int(folder.name) in may_stand else [folder / "cwd", *links]:
             try:
                 path = os.readlink(link)
             except OSError:
@@ -395,9 +397,14 @@ def _own_line():
     return line
 
 
+def _may_stand():
+    """The numbers of the programs that may stand in the work disk while it is made read-only: our own line, and each account's message bus."""
+    return _own_line() | {int(folder.name) for folder in at("/proc").iterdir() if folder.name.isdigit() and BUS.search(group_of(folder))}
+
+
 def none_left():
     """A Failed's words where a program may still write on the work disk, or stands in it, once all that cleanroom stops was stopped and its mark is there; "" if none does."""
-    held = holders(WORK, standing=True, waiting=_own_line())
+    held = holders(WORK, standing=True, may_stand=_may_stand())
     return f"still writing on {WORK}, or standing in it: {in_words(held)}" if held else ""
 
 
@@ -417,7 +424,7 @@ def _writers(card):
     """The first look at the work disk. Who only stands there is refused now, before the passphrase, but for the card's services, which may and are noted; the programs of server-boot are passed over."""
     held = [holder for holder in holders(WORK) if not holder[3].startswith(OWN_GROUPS)]
     writing = {holder[0] for holder in held}
-    standing = [holder for holder in holders(WORK, standing=True, waiting=_own_line()) if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
+    standing = [holder for holder in holders(WORK, standing=True, may_stand=_may_stand()) if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
     found = [_check(f"programs writing on {WORK}", "none", in_words(held) or "none", not held)]
     later = _stopped_later(standing, card) if standing else []
     others = [holder for holder in standing if holder not in later]

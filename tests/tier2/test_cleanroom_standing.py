@@ -155,7 +155,6 @@ def test_a_program_whose_open_files_cannot_be_listed_is_still_looked_at(ready, c
 BUS = "user.slice/user-999.slice/user@999.service/session.slice/dbus.service"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb", ["open", "backup"])
 def test_the_message_bus_of_an_account_whose_home_is_there_stops_nothing(request, capfd, verb):
     """systemd starts it in the account's home and it stays for as long as the account lingers; it copies nothing."""
