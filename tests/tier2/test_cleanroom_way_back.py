@@ -268,3 +268,20 @@ def test_where_the_mark_cannot_be_written_no_passphrase_is_asked_for_and_it_says
     monkeypatch.setattr(cleanroomsteps, "write", write)
     _, err = opened(capfd, left=3)
     assert calls(ready) == [] and err == "cleanroom: /run/miao/opened cannot be written: for the test; c07 was not unlocked; nothing was changed\n"
+
+
+# A second opening of the same drive since the start: the work disk and the logs are shut from the first one's close until the restart, and one that fails leaves them so
+
+@pytest.mark.parametrize("verb", ["open", "backup"])
+@WAITING
+def test_what_an_earlier_session_left_shut_until_the_restart_stays_shut_after_an_opening_that_fails(request, capfd, monkeypatch, verb):
+    machine = request.getfixturevalue("ready" if verb == "open" else "pair")
+    machine.write(JOURNAL, cleanroomsteps.JOURNAL_TEXT)
+    machine.write("proc/mounts", machine.read("proc/mounts").replace("/data/work ext4 rw", "/data/work ext4 ro"))
+    cleanroomsteps.log_to("/run/miao/audit")
+    fails_late(monkeypatch)
+    capfd.readouterr()
+    assert cleanroom(verb, "c07", *(["c08"] if verb == "backup" else [])) == 3
+    assert "mount -o remount,ro /data/work" in calls(machine) and "mount -o remount,rw /data/work" not in calls(machine)
+    assert (machine.root / JOURNAL).exists() and IN_MEMORY in machine.read("etc/audit/auditd.conf")
+    assert "locked, and all is as it was" in capfd.readouterr().err
