@@ -64,7 +64,7 @@ def test_a_page_that_runs_is_refused_and_named(named, capfd):
 def test_a_file_that_is_not_there_or_left_over_by_a_page_that_ended_is_right(named, capfd, left_over):
     if left_over:
         named.write(VOICE.lstrip("/"), left_over)
-    assert look(capfd) == (0, [*WELL, "ok: pages that must not run: none (expected none)", ROOTS, "open c07 passed: 11 ok, 0 to note", "--dry-run: nothing was changed"])
+    assert look(capfd) == (0, [*WELL, "ok: pages that must not run: none (expected none)", ROOTS, "open c07 passed: 11 ok, 1 to note", "--dry-run: nothing was changed"])
 
 
 def of_server_boot(box, condition):  # noqa: F811

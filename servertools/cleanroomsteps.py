@@ -30,6 +30,7 @@ SETTLE = 3                              # seconds: what a program is given to en
 PROGRAMS = f"{MARKS}/programs"     # the units that ran when a drive was first opened since the start, for the next opening
 WRITABLE = f"{MARKS}/writable"     # where the drive is mounted that cleanroom made writable, while it is: read-only there means that the kernel gave up writing on it
 UNWRITTEN = f"{MARKS}/unwritten"   # the drives that not all reached, a line each, until the restart: the kernel tells of a write that failed only once
+CARD_UNASKED = f"{MARKS}/card-unasked"   # there once a session was closed in which card was not asked, or not to the end: what its services hold in memory is there until the restart
 GAVE_UP = {"emergency_ro", "shutdown"}          # options that only the kernel sets, on a filesystem that it stopped writing on
 MEMORY_OF_FILES = "/proc/sys/vm/drop_caches"
 
@@ -199,6 +200,19 @@ def _made_writable():
         return at(WRITABLE).read_text(encoding="utf-8").strip()
     except OSError:
         return None
+
+
+def note_card(unasked):
+    """Keep until the restart that card was not asked to the end in a session, or that it was, after one before in which it was not. If that cannot be kept, it has still been said."""
+    with contextlib.suppress(Failed, OSError):
+        if unasked:
+            write(CARD_UNASKED, "")
+        else:
+            at(CARD_UNASKED).unlink(missing_ok=True)
+
+
+def card_was_unasked():
+    return at(CARD_UNASKED).exists()
 
 
 def note_unwritten(code):

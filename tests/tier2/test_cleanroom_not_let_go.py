@@ -10,7 +10,6 @@ from test_cleanroom_stops import unlocked
 
 from servertools.cleanroomclose import NOT_ASKED
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 STAY = "the marks of an open drive stay until it is locked, or the restart, so that nothing starts beside it"
 RESTART = "Restart the machine now, before anything else: sudo reboot; then open c07 again and look at its files"
 
@@ -25,12 +24,11 @@ def works_again(box):  # noqa: F811
 
 # Pulled out while a program has a file of it open: cryptsetup says that it is in use
 
-@waiting
 def test_a_drive_pulled_out_that_is_still_unlocked_keeps_its_marks(private, capfd):  # noqa: F811
     private.drives()
     cannot(private, "cryptsetup close")
     lines, err = close(capfd, left=1)
-    assert err == "" and unlocked(private) == ["c07"] and marks(private) == ["open", "client", "closing"]
+    assert err == "" and unlocked(private) == ["c07"] and marks(private) == ["open", "client"]
     assert lines[-2:] == [f"not all could be let go: cryptsetup: for the test; {STAY}", f"c07 is let go, but it is still unlocked until the restart. {RESTART}"]
 
 
@@ -43,7 +41,6 @@ def test_closed_again_once_nothing_uses_it_the_marks_go(private, capfd):  # noqa
     assert (lines, err) == (CLOSED[2:], "") and unlocked(private) == [] and marks(private) == []
 
 
-@waiting
 def test_a_program_that_cannot_be_stopped_does_not_keep_the_command_log_on_the_dead_drive(private, capfd):  # noqa: F811
     private.drives()
     cannot(private, "systemctl stop")
@@ -53,15 +50,13 @@ def test_a_program_that_cannot_be_stopped_does_not_keep_the_command_log_on_the_d
     assert unlocked(private) == [] and marks(private) == []
 
 
-@waiting
 def test_a_layer_that_stays_over_the_work_disk_is_said(private, capfd):  # noqa: F811
     private.drives()
     cannot(private, "umount -l /data/work", "cryptsetup close")
     lines, _ = close(capfd, left=1)
-    assert f"not all could be let go: umount: for the test; cryptsetup: for the test; {STAY}" in lines and marks(private) == ["open", "client", "closing"]
+    assert f"not all could be let go: umount: for the test; cryptsetup: for the test; {STAY}" in lines and marks(private) == ["open", "client"]
 
 
-@waiting
 def test_after_a_backup_the_marks_stay_while_the_other_drive_is_open(cut_off, capfd):  # noqa: F811
     """The one is pulled out and let go; the other cannot be locked."""
     cut_off.write("run/miao/backup", "c08\n")
@@ -72,7 +67,6 @@ def test_after_a_backup_the_marks_stay_while_the_other_drive_is_open(cut_off, ca
     assert "c08 is NOT locked yet" in err and unlocked(cut_off) == ["c08"] and "open" in marks(cut_off) and (cut_off.root / "run/miao/backup").exists()
 
 
-@waiting
 def test_and_once_the_other_is_closed_they_stay_for_the_one_that_was_pulled_out(cut_off, capfd):  # noqa: F811
     cut_off.write("run/miao/backup", "c08\n")
     cut_off.drives({"path": "/dev/sdb", "fstype": "crypto_LUKS", "label": "c08", "model": "PSSD T7", "serial": "S5TXNS0T222222A"})
@@ -94,7 +88,6 @@ def without_card(box):  # noqa: F811
     box.write(SETTINGS, "".join(line for line in box.read(SETTINGS).splitlines(True) if not line.startswith("CARD=")))
 
 
-@waiting
 def test_with_no_card_line_open_notes_that_card_was_not_asked(box, capfd):  # noqa: F811
     without_card(box)
     left, said = look(capfd)
@@ -102,14 +95,12 @@ def test_with_no_card_line_open_notes_that_card_was_not_asked(box, capfd):  # no
     assert f"to note: the card's jobs: {NO_CARD}, so card was not asked, and none of its services is stopped: one that runs goes on beside the drive" in said
 
 
-@waiting
 def test_with_no_card_line_a_closing_says_so_and_is_never_0(private, capfd):  # noqa: F811
     without_card(private)
     lines, err = close(capfd, left=1)
     assert err == "" and f"{NO_CARD}: {NOT_ASKED}" in lines and lines[-1] == UNASKED and unlocked(private) == []
 
 
-@waiting
 @pytest.mark.parametrize("step", ["cryptsetup close c07", f"umount {PLACE}"])
 def test_a_second_closing_still_says_that_card_was_not_asked_in_the_first(private, capfd, silent, step):  # noqa: F811
     """The first took the drive's layer off /data/work and then could not lock it: the second finds no session, and called itself well."""
@@ -121,7 +112,6 @@ def test_a_second_closing_still_says_that_card_was_not_asked_in_the_first(privat
     assert err == "" and lines[-1] == UNASKED and unlocked(private) == []
 
 
-@waiting
 def test_and_so_does_one_that_finds_the_drive_locked_already(private, capfd, silent):  # noqa: F811
     """Killed between the locking and the leak check."""
     silent("jobs")

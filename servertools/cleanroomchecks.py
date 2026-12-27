@@ -25,6 +25,7 @@ from servertools.serverreadonly import Failed
 from servertools.serverreport import Check
 
 SETTINGS = "/etc/cleanroom.conf"
+NO_CARD = f"no CARD line of {SETTINGS} names card's folder"
 AUDIT = "auditd"
 LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, while a drive's layer lies over it
 CODE = re.compile(r"[a-z][0-9]{2,3}")
@@ -284,6 +285,14 @@ def _work_disk(machine):
     return _check(WORK, "a disk of its own", "a disk of its own" if machine.work_disk else "a folder of the system disk", machine.work_disk)
 
 
+def _other_disks(machine):
+    """The disks besides the work disk that programs can write on in the session, named only where there is one: what they write there outlives it, temporary files and those that are deleted again too."""
+    others = [place for place in machine.writable if place != WORK]
+    if not others:
+        return []
+    return [Check("other disks that can be written", "", f"{', '.join(others)}: what a program writes there in the session stays on this machine, and the leak check at the close names it", "to note")]
+
+
 def _before(code):
     last = opened_before()
     found = "none" if last is None else f"{last}, closed again" if last == code else f"{last}: restart the machine first"
@@ -303,13 +312,16 @@ def _drive(code):
 
 
 def _card(card):
-    """The looks at card: its jobs, and what else it knows of, which is named only where it is there."""
+    """The looks at card: its jobs, and what else it knows of, which is named only where it is there. A card that is not asked is not one with no jobs."""
+    looked = "the card's jobs"
+    if not card:
+        return [Check(looked, "", f"{NO_CARD}, so card was not asked, and none of its services is stopped: one that runs goes on beside the drive", "to note")]
     try:
-        number = len(cardapart.jobs_of(card)) if card else 0
+        number = len(cardapart.jobs_of(card))
     except Failed as failed:
-        return [_check("the card's jobs", "none", str(failed), False)]
+        return [_check(looked, "none", str(failed), False)]
     found = f"{number} {'runs or waits' if number == 1 else 'run or wait'}: {typed.card(card, 'status')} says which" if number else "none"
-    return [_check("the card's jobs", "none", found, not number), *(_besides_its_jobs(card) if card else [])]
+    return [_check(looked, "none", found, not number), *_besides_its_jobs(card)]
 
 
 def _cut_off():
@@ -632,7 +644,7 @@ def _must_be_empty(folders):
 
 def look(code, settings, machine, network_may_be_open, none_started=False):
     """All that must be so before this drive is opened. none_started: open will start no program of server-boot's again."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), *_cut_off(), _drive(code), *_card(settings.card), *_no_scope(settings.card), *_writers(settings.card),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), *_other_disks(machine), _before(code), *_cut_off(), _drive(code), *_card(settings.card), *_no_scope(settings.card), *_writers(settings.card),
             *_must_be_empty(settings.empty), _must_not_run(settings.pages, NONE_STARTED if none_started else FIRST)]
 
 
@@ -643,5 +655,5 @@ def _no_drive_before():
 
 def look_for_backup(main, backup, machine, network_may_be_open, settings):
     """All that must be so before a backup drive is brought up to date from its main drive."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), *_cut_off(), _drive(main), _drive(backup), *_card(settings.card), *_writers(settings.card),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), *_other_disks(machine), _no_drive_before(), *_cut_off(), _drive(main), _drive(backup), *_card(settings.card), *_writers(settings.card),
             _must_not_run(settings.pages, NONE_STARTED)]

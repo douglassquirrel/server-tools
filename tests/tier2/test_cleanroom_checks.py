@@ -15,11 +15,13 @@ IN_MEMORY = "tmpfs /tmp tmpfs rw,nosuid,nodev 0 0\ntmpfs /var/tmp tmpfs rw,nosui
 RADIOS_OFF = "".join(f"install {name} /bin/false\n" for name in ("bluetooth", "btusb", "cfg80211"))
 DRIVE = {"path": "/dev/sda", "fstype": "crypto_LUKS", "label": "c07", "model": "PSSD T7", "serial": "S5TXNS0T111111A"}
 BOX = {"path": "/dev/nvme1n1p1", "fstype": "ext4", "label": "work", "model": None, "serial": None}
+OTHER_DISKS = "to note: other disks that can be written: /boot, /boot/efi, /data/my films: what a program writes there in the session stays on this machine, and the leak check at the close names it"
 WELL = ["ok: the system disk: read-only, under a layer in memory (expected read-only, under a layer in memory)",
         "ok: what is in memory: kept off the disks (expected kept off the disks)",
         "ok: the network: closed (expected closed)",
         "ok: the command log: kept (expected kept)",
         "ok: /data/work: a disk of its own (expected a disk of its own)",
+        OTHER_DISKS,
         "ok: private drives since the start: none (expected none but c07)",
         "ok: the drive c07: encrypted, PSSD T7, S5TXNS0T111111A (expected one, encrypted)",
         "ok: the card's jobs: none (expected none)",
@@ -116,7 +118,7 @@ def refused(capfd, words, *args):
 
 def test_a_ready_machine_passes_and_nothing_is_changed(box, capfd):
     before = everything(box)
-    assert look(capfd) == (0, [*WELL, NO_PAGE, ROOTS, "open c07 passed: 10 ok, 1 to note", UNCHANGED])
+    assert look(capfd) == (0, [*WELL, NO_PAGE, ROOTS, "open c07 passed: 10 ok, 2 to note", UNCHANGED])
     assert everything(box) == before
 
 

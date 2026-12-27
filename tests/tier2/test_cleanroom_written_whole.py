@@ -3,13 +3,12 @@ passed over; and FAT keeps no time of a change. `cleanroom open` names every oth
 import os
 
 import pytest
-from test_cleanroom_checks import box, look  # noqa: F401
+from test_cleanroom_checks import OTHER_DISKS, box, look  # noqa: F401
 from test_cleanroom_close import CLOSED, close, private, ready  # noqa: F401
 from test_leak_check import OTHERS, ROOT, STARTED, lines, machine  # noqa: F401
 
 from servertools import leakcheck
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 KEPT = "written since the start, 2027-01-15T08:00:00Z, and kept: "
 DONE_THERE = "something in this folder was made, renamed or taken away, or its rights were changed"
 
@@ -27,7 +26,6 @@ def changed(machine, monkeypatch):  # noqa: F811
     return late.update
 
 
-@waiting
 def test_a_folder_in_which_a_file_was_made_and_deleted_again_is_named(machine, capfd, changed):  # noqa: F811
     machine.write("data/work/clips/old.mp4", "x")
     changed(["/data/work/clips"])
@@ -35,14 +33,12 @@ def test_a_folder_in_which_a_file_was_made_and_deleted_again_is_named(machine, c
     assert lines(capfd) == [KEPT + "1 folder on /, /data/work", f"2027-01-15T08:01:00Z /data/work/clips/: {DONE_THERE}"]
 
 
-@waiting
 def test_the_top_of_a_disk_is_a_folder_too(machine, capfd, changed):  # noqa: F811
     changed(["/data/work"])
     assert leakcheck.main(["written"]) == 1
     assert lines(capfd)[1:] == [f"2027-01-15T08:01:00Z /data/work/: {DONE_THERE}"]
 
 
-@waiting
 def test_files_and_folders_are_counted_apart(machine, capfd, changed):  # noqa: F811
     machine.write("data/work/a", "x")
     machine.write("data/work/b", "x")
@@ -57,7 +53,6 @@ def test_a_folder_that_is_left_out_is_not_looked_at_itself(machine, capfd, chang
     assert lines(capfd) == [KEPT + "nothing on /"]
 
 
-@waiting
 def test_a_file_whose_facts_cannot_be_read_is_named_and_one_that_is_gone_is_not(machine, capfd, monkeypatch):  # noqa: F811
     for name in ("bad", "gone"):
         machine.write(f"data/work/{name}", "x")
@@ -78,7 +73,6 @@ EFI = "61 49 259:2 / /boot/efi rw,relatime shared:91 - vfat /dev/nvme1n1p2 rw\n"
 DATES = "on /boot/efi only the files' own dates can be looked at (FAT keeps no time of a change): one that was put there with its old date is not seen"
 
 
-@waiting
 def test_of_a_fat_disk_it_is_said_that_only_dates_were_looked_at(machine, capfd, changed):  # noqa: F811
     (machine.root / "boot/efi").mkdir(parents=True)
     machine.mounts(ROOT + OTHERS + EFI)
@@ -86,7 +80,6 @@ def test_of_a_fat_disk_it_is_said_that_only_dates_were_looked_at(machine, capfd,
     assert lines(capfd) == [KEPT + "nothing on /, /boot/efi, /data/work", f"to note: {DATES}"]
 
 
-@waiting
 def test_a_date_on_a_fat_disk_counts_where_its_time_of_change_is_older(machine, capfd, monkeypatch):  # noqa: F811
     """What the kernel gives there as the time of a change may be the day the file was made."""
     machine.write("boot/efi/x", "x")
@@ -97,7 +90,6 @@ def test_a_date_on_a_fat_disk_counts_where_its_time_of_change_is_older(machine, 
     assert "2027-01-15T08:01:00Z /boot/efi/x" in lines(capfd)
 
 
-@waiting
 def test_the_last_words_of_a_closing_do_not_say_nothing_of_a_fat_disk(private, capfd):  # noqa: F811
     (private.root / "boot/efi").mkdir(parents=True, exist_ok=True)
     private.write("proc/self/mountinfo", private.read("proc/self/mountinfo") + EFI)
@@ -106,7 +98,6 @@ def test_the_last_words_of_a_closing_do_not_say_nothing_of_a_fat_disk(private, c
     assert f"leak check: nothing was written to the machine's own disks while c07 was open; but {DATES}" in said
 
 
-@waiting
 def test_a_closing_names_the_folder_in_which_a_temporary_file_lay(private, capfd):  # noqa: F811
     """`docs/leak-check.md` says itself that a deleted file is not gone from an unencrypted disk."""
     (private.root / "mnt/models").mkdir(parents=True)
@@ -116,20 +107,17 @@ def test_a_closing_names_the_folder_in_which_a_temporary_file_lay(private, capfd
     assert any(line.endswith(f" /mnt/models/: {DONE_THERE}") for line in said) and said[-1] == CLOSED[-1]
 
 
-@waiting
 def test_open_names_the_other_disks_that_can_be_written_before_the_drive_is_opened(box, capfd):  # noqa: F811
     left, said = look(capfd)
-    assert left == 0
-    assert "to note: other disks that can be written: /boot/efi, /data/my films: what a program writes there in the session stays on this machine, and the leak check at the close names it" in said
+    assert left == 0 and OTHER_DISKS in said
 
 
-@waiting
 def test_and_so_does_a_backup(box, capfd):  # noqa: F811
     from test_cleanroom_checks import cleanroom
     cleanroom("backup", "c07", "c08", "--dry-run")
-    assert "to note: other disks that can be written: /boot/efi, /data/my films: " in capfd.readouterr().out
+    assert f"cleanroom: {OTHER_DISKS}\n" in capfd.readouterr().out
 
 
 def test_where_there_is_no_other_nothing_is_said_of_it(box, capfd):  # noqa: F811
-    box.write("proc/mounts", "".join(line for line in box.read("proc/mounts").splitlines(True) if "/boot/efi" not in line and "films" not in line))
+    box.write("proc/mounts", "".join(line for line in box.read("proc/mounts").splitlines(True) if "/boot" not in line and "films" not in line))
     assert not any("can be written" in line for line in look(capfd)[1])

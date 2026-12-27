@@ -25,6 +25,8 @@ Run at a machine itself, as root, after a private session. Nothing is installed,
 
 **`written`: what was written since the machine started to the disks that are kept?** For real sessions, which have no marker word. Under `read-only on` that is `/data/work` and `/boot`; a disk that is read-only by now is looked at too, for what was written there before;
 each file is listed with its time. `/boot/grub/grubenv` is there after every start: GRUB writes it.
+**Each folder too, with a `/` at its end,** in which something was made, renamed or taken away since: a file that was made and deleted again leaves only that, and is not gone from an unencrypted disk. A file whose facts cannot be read is `NOT OK`. On a disk with FAT (`/boot/efi`) only the files' own dates can be looked at, as FAT keeps no time of a change: that is said each time.
+**What it cannot see:** a file that never had a name (a program can ask the kernel for one), and what was written straight to a disk below its filesystem. `cleanroom close` makes this same look, from the moment at which the drive was opened.
 
 On a throwaway Ubuntu 26.04 machine with the command log on, 20 December 2026, the word left by real programs in every way we could think of:
 

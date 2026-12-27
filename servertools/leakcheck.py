@@ -30,6 +30,7 @@ NO_FILES = ("proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securit
 OWN_PLACES = ("/data/work", "/var/log", "/var/tmp", "/tmp", "/dev/shm")
 SMALL = "/run/credentials"   # where systemd mounts a small folder in memory for each service
 CTIME_KINDS = ("ext4",)      # disks whose change time --since may trust; memory (a map written through keeps its first ctime) and FAT (which keeps none) are read whole
+DATES_ALONE = ("vfat", "msdos", "exfat")
 MARGIN = 600                 # --since spares only what changed this long before TIME: for a clock that is behind, and a page written out late
 NOTED = 5                    # how many files that could not be unpacked are named
 USED_A_RING = "used io_uring, through which it can write files that strace does not see"
@@ -392,36 +393,62 @@ def kept_disks(mounts, left_out):
     return [mount for mount in choose(mounts, left_out)[0] if mount.kind not in IN_MEMORY]
 
 
+def _files_and_folders(mount, mounts, left_out, unread):
+    """Every path of a disk with whether it is a folder, its top first. What is mounted in it is a disk of its own."""
+    yield mount.place, True
+    for path, entry in walk(mount.place, mounts, left_out, unread):
+        if path not in mounts:
+            yield path, entry.is_dir(follow_symlinks=False)
+
+
 def written_since(moment, left_out):
-    """What was written to the kept disks since a moment: the files, each with its time, and what could not be read."""
+    """What was written to the kept disks since a moment, each path with its time, a folder's with a / at its end; and what could not be read. A folder's own time tells of a file that was made there and deleted again, which is not gone from an unencrypted disk."""
     mounts = read_mounts()
     found, unread = [], []
     for mount in kept_disks(mounts, left_out):
-        for path, entry in walk(mount.place, mounts, left_out, unread):
-            if entry.is_dir(follow_symlinks=False):
-                continue
+        for path, is_folder in _files_and_folders(mount, mounts, left_out, unread):
             try:
-                changed = os.lstat(entry.path).st_ctime
-            except OSError:
+                facts = os.lstat(ROOT + path)
+            except FileNotFoundError:          # gone since it was listed: its folder's time says so
                 continue
+            except OSError as error:
+                unread.append((path, error.strerror))
+                continue
+            changed = max(facts.st_ctime, facts.st_mtime) if mount.kind in DATES_ALONE else facts.st_ctime
             if changed >= moment:
-                found.append((path, changed))
+                found.append((f"{path.rstrip('/')}/" if is_folder else path, changed))
     return sorted(found), unread
+
+
+def only_dates(left_out):
+    """What written_since cannot tell of the kept disks, in words: those with FAT keep no time of a change; "" if there is none."""
+    places = [mount.place for mount in kept_disks(read_mounts(), left_out) if mount.kind in DATES_ALONE]
+    return f"on {', '.join(places)} only the files' own dates can be looked at (FAT keeps no time of a change): one that was put there with its old date is not seen" if places else ""
 
 
 def written_lines(found, unread):
     """What written_since found, a line each."""
-    return [*(f"{_moment(changed)} {shown(path, [])}" for path, changed in found), *(f"NOT OK: {shown(path, [])} cannot be read: {why}" for path, why in unread)]
+    changes = [f"{_moment(changed)} {shown(path, [])}" + (": something in this folder was made, renamed or taken away, or its rights were changed" if path.endswith("/") else "") for path, changed in found]
+    return [*changes, *(f"NOT OK: {shown(path, [])} cannot be read: {why}" for path, why in unread)]
+
+
+def _how_many(found):
+    """How many files and folders written_since found, in words."""
+    folders = sum(path.endswith("/") for path, _ in found)
+    said = [counted(number, thing) for number, thing in ((len(found) - folders, "file"), (folders, "folder")) if number]
+    return " and ".join(said) or "nothing"
 
 
 def do_written(left_out):
     """Say what was written since the machine started to the disks that are kept; the exit code."""
     started = int(re.search(r"^btime (\d+)$", _read("/proc/stat"), re.MULTILINE)[1])
     found, unread = written_since(started, left_out)
-    number = counted(len(found), "file") if found else "nothing"
-    say(f"written since the start, {_moment(started)}, and kept: {number} on {', '.join(mount.place for mount in kept_disks(read_mounts(), left_out)) or 'no disk'}")
+    say(f"written since the start, {_moment(started)}, and kept: {_how_many(found)} on {', '.join(mount.place for mount in kept_disks(read_mounts(), left_out)) or 'no disk'}")
     for line in written_lines(found, unread):
         say(line)
+    dates = only_dates(left_out)
+    if dates:
+        say(f"to note: {dates}")
     return 1 if found or unread else 0
 
 

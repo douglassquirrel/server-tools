@@ -54,7 +54,7 @@ def test_a_folder_that_is_empty_or_not_there_is_right(named, capfd, there):
     if there:
         folder(named)
     before = everything(named)
-    assert look(capfd) == (0, [*WELL, RIGHT, NO_PAGE, ROOTS, "open c07 passed: 11 ok, 1 to note", "--dry-run: nothing was changed"])
+    assert look(capfd) == (0, [*WELL, RIGHT, NO_PAGE, ROOTS, "open c07 passed: 11 ok, 2 to note", "--dry-run: nothing was changed"])
     assert everything(named) == before
 
 

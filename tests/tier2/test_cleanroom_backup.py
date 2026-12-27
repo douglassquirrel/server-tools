@@ -63,7 +63,7 @@ def test_the_dry_run_looks_at_the_machine_and_the_two_drives_and_changes_nothing
     before = everything(pair)
     assert cleanroom("backup", "c07", "c08", "--dry-run") == 0
     lines = [line[len("cleanroom: "):] for line in capfd.readouterr().out.splitlines()]
-    assert lines[-2:] == ["backup c07 c08 passed: 10 ok, 1 to note", "--dry-run: nothing was changed"]
+    assert lines[-2:] == ["backup c07 c08 passed: 10 ok, 2 to note", "--dry-run: nothing was changed"]
     assert "ok: the drive c08: encrypted, PSSD T7, S5TXNS0T222222A (expected one, encrypted)" in lines
     assert everything(pair) == before and calls(pair) == []
 
