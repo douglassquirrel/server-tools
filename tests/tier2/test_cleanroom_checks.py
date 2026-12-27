@@ -167,7 +167,6 @@ def test_a_work_folder_that_is_no_disk_is_refused(box, capfd):
     refused_for(capfd, "/data/work: a folder of the system disk (expected a disk of its own)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_machine_that_keeps_no_command_log_is_refused(box, capfd):
     (box.folder / "active").write_text("systemd-journald\n", encoding="utf-8")
     refused_for(capfd, "the command log: auditd does not run: sudo systemctl restart auditd starts it, and systemctl status auditd says why it ended; where it was never set up, that is done from the Mac before the network is closed, by server-setup's log on (expected kept)")

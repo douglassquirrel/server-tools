@@ -43,7 +43,7 @@ class _Opening:
         self.back.append(self._lock)
         self.asked = True
         self.unlocked = cleanroomsteps.unlock(device, self.code)
-        self.asked = False
+        self.asked = not self.unlocked          # where cryptsetup failed the way back looks whether the drive is unlocked all the same
         return self.unlocked
 
     def _lock(self):

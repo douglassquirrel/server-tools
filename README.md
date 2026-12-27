@@ -1596,7 +1596,7 @@ in and encrypted, **no job of card, no program writing on `/data/work`, and no p
    work**: the programs stay stopped and `/data/work` read-only until then.
 
 If a step fails before the copy, all is put back, last first, and both drives are locked; then the marks go, the programs are started again, and `/data/work` is writable again (where a drive cannot be locked the marks stay and nothing is started, as with `open`), **but a card service that was stopped stays stopped**, and it says so.
-Stopped by hand (Ctrl-C) at the question, or by answering anything but `yes` (Ctrl-D too), it changes nothing. A copy that stops half way leaves the main drive unharmed and the backup holding some of it: it says so, makes the leak check, and asks for
+Stopped by hand (Ctrl-C) at the question, or by answering anything but `yes` (Ctrl-D too), it changes nothing. A copy that stops half way leaves the main drive unharmed and the backup holding some of it: it tries for five seconds to unmount each, locks both and says so (or which is NOT locked), makes the leak check, and asks for
 a restart, and the run is done again after it. So does one whose copy did not all reach the backup, or whose backup was pulled out meanwhile: it is never called the same.
 
 Exit codes of `backup`: 0 the two are the same and nothing was written to the machine; 1 the two are the same but something was written to the machine's own disks, or they are **not** the same after the copy
@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 21:43Z: **privacy: five mends before a private drive.** `cleanroom backup`, stopped while it copies or compares, tries for five seconds to unmount, as it did before the copy, and says `both drives are locked`; a closed window and Ctrl-\\ no longer reach `cryptsetup`; where `cryptsetup` fails, `cleanroom` and `work-backup` look whether the drive is unlocked all the same, and lock it; `leak-check search` is *not complete* (3) beside a file with a journal's name that cannot be read as one; and where `auditd` does not run, `cleanroom` names a line that works at the machine itself.
 - 27 December 2026, 21:13Z: **`server-setup block off` says "done" only once the block is seen to be gone;** where `nft` does not take it away it ends with 225, and the timer stays. `block off`, `keep` and `status` fail where `nft` cannot be asked, and no longer say that the block is off or not on.
 - 27 December 2026, 21:11Z: `server-boot --here mount list` says a memory disk that systemd does not answer for, or whose file is not as it was written, and ends with 248: such a one was left out of the list.
 - 27 December 2026, 21:11Z: **`server-setup update` and `first-boot` stop where the package lists cannot be fetched** (215; `first-boot` names the step), and refuse where apt cannot say what an upgrade would change: before, they went on with the old lists and said "upgraded", or "nothing to update". One source that cannot be reached is enough: take it out, or run it again.

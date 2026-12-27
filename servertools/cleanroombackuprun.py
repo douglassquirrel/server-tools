@@ -24,6 +24,7 @@ PLACES = "/mnt/cleanroom-backup"
 MAIN_AT, COPY_AT = f"{PLACES}/main", f"{PLACES}/copy"
 LISTED = 20                      # names of each kind that are said; the record has all of them
 KEEP = (f"--exclude=/{MARK}", f"--exclude=/{LOG}/")
+BOTH_LOCKED = "; both drives are locked"
 
 
 class Stopped(Exception):
@@ -79,12 +80,10 @@ class _Run:
         device = cleanroomchecks.device_of(code)
         self.back.append(lambda: self._lock(code))
         self.asked = code
-        well = cleanroomsteps.unlock(device, code)
-        if well:
-            self.unlocked.append(code)
+        if not cleanroomsteps.unlock(device, code):
+            raise Failed(f"{code} was not unlocked")          # still asked: the way back looks whether it is so
+        self.unlocked.append(code)
         self.asked = None
-        if not well:
-            raise Failed(f"{code} was not unlocked")
 
     def _lock(self, code):
         if code not in self.unlocked and self.asked == code and cleanroomsteps.is_unlocked(code):
@@ -116,7 +115,7 @@ class _Run:
         for code, place in ((self.main, MAIN_AT), (self.backup, COPY_AT)):
             self.back.append(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place))      # before the mount: a stop may come when it is made and nobody has said so
             cleanroomsteps.mount(code, place, "ro,nosuid,nodev")
-            self.mounted.append(place)
+            self.mounted.append((code, place))
         self._roots_alone()
         self.say(f"{self.main} is unlocked and mounted read-only at {MAIN_AT}; {self.backup} at {COPY_AT}")
         self.how = cleanroombackup.check_pair(self.main, self.backup, self._mark_of(self.main, MAIN_AT), self._mark_of(self.backup, COPY_AT), self.adopt,
@@ -272,7 +271,7 @@ class _Run:
         self.say("the command log is in memory now, until the next start")
         with quiet.writing():
             self._write_out("the record of this run, or the mark,")
-        for place in reversed(self.mounted):
+        for _, place in reversed(self.mounted):
             cleanroomsteps.umount(place)
             quiet.heard()
         self.mounted = []
@@ -326,7 +325,7 @@ def _backed_up(main, backup, adopt, allow, right, say, settings):
         why = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
         if not copying:
             raise _not_done(run, why) from error
-        raise Stopped(f"{why}{_end_anyway(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
+        raise Stopped(f"{why}{_end_anyway(run) or BOTH_LOCKED}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
     return _ended(run, names, after)
 
 
@@ -344,7 +343,7 @@ def _ended(run, names, after):
             run.write_record(result)
             run.shut(quiet)
     except Exception as error:
-        raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run) or '; both drives are locked'}; restart the machine", 4) from error
+        raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run) or BOTH_LOCKED}; restart the machine", 4) from error
     clean = leak_check([main, backup], say)
     marks_away()
     say(f"{main} and {backup} are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot")
@@ -354,7 +353,7 @@ def _ended(run, names, after):
 def _end_anyway(run):
     """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, in words: then `close` makes that check, once it is."""
     ignore_stops()
-    cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda place=place: cleanroomsteps.umount(place) for place in run.mounted),
+    cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place) for code, place in run.mounted),
                          lambda: cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)])
     open_still = _still_unlocked(run)
     if not open_still:

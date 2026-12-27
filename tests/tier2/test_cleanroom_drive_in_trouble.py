@@ -197,14 +197,14 @@ def test_a_copy_that_did_not_reach_the_backup_is_not_called_the_same_and_leaves_
     pair.answers = ["c07 c08"]
     (pair.folder / "fails-once").write_text(SYNC_COPY, encoding="utf-8")
     lines, err = backed_up(capfd, "--adopt", left=4)
-    assert err.startswith("cleanroom: what was copied did not reach c08 (Input/output error); the copy stopped half way: the main drive is unharmed, and c08 holds some of it")
+    assert err.startswith("cleanroom: what was copied did not reach c08 (Input/output error); both drives are locked; the copy stopped half way: the main drive is unharmed, and c08 holds some of it")
     assert unlocked(pair) == [] and not (pair.root / MARK).exists() and not any("the same" in line for line in lines)
 
 
 def test_a_backup_pulled_out_while_it_is_written_out_is_not_called_the_same(pair, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomsteps, "syncfs", lambda _place: pair.drives({**DRIVE, "path": "/dev/sda"}))
     lines, err = backed_up(capfd, left=4)
-    assert err.startswith("cleanroom: c08 was pulled out; the copy stopped half way") and unlocked(pair) == [] and not any("the same" in line for line in lines)
+    assert err.startswith("cleanroom: c08 was pulled out; both drives are locked; the copy stopped half way") and unlocked(pair) == [] and not any("the same" in line for line in lines)
 
 
 def test_a_backup_pulled_out_after_the_comparing_is_not_called_closed_well(pair, capfd, monkeypatch):  # noqa: F811

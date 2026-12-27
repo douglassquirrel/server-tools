@@ -28,6 +28,8 @@ from servertools.serverreport import Check
 SETTINGS = "/etc/cleanroom.conf"
 NO_CARD = f"no CARD line of {SETTINGS} names card's folder"
 AUDIT = "auditd"
+NO_COMMAND_LOG = ("auditd does not run: sudo systemctl restart auditd starts it, and systemctl status auditd says why it ended; where it was never set up, that is done from the Mac "
+                  "before the network is closed, by server-setup's log on")
 LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, while a drive's layer lies over it
 CODE = re.compile(r"[a-z][0-9]{2,3}")
 BESIDE = "work that goes on beside the card's queue"
@@ -279,7 +281,7 @@ def is_active(unit):
 
 def _command_log():
     well = is_active(AUDIT)
-    return _check("the command log", "kept", "kept" if well else f"auditd does not run: {typed.line('server-setup', 'log', 'on')} sets it up", well)
+    return _check("the command log", "kept", "kept" if well else NO_COMMAND_LOG, well)
 
 
 def _work_disk(machine):

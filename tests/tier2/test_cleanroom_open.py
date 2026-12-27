@@ -356,7 +356,6 @@ def not_opened(box, capfd, why, left=3, end="; c07 is locked, and all is as it w
     assert active(box) == running and not list(box.root.glob("dev/mapper/*"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_wrong_passphrase_changes_nothing(ready, capfd):
     (ready.folder / "fails").write_text("cryptsetup open\n", encoding="utf-8")
     not_opened(ready, capfd, "c07 was not unlocked", end="; nothing was changed", heard="cryptsetup: for the test\n")

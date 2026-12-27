@@ -15,12 +15,16 @@ except ImportError:
     zstd = None
 
 from servertools import plainfile
+from servertools.serverplace import last_line
 
 BLOCK = 4 * 1024 * 1024
 UNPACKED_AT_MOST = 1 << 38          # bytes that are unpacked from one file: more than any log or package holds; a small file can be made that unpacks without end
 JOURNAL = b"LPKSHHRH"
-LOOKS = 5          # of journalctl --verify at a journal, before it is called damaged
-DAMAGED = "it is damaged, by journalctl --verify, and journalctl passes over what is damaged without a word: what it holds is not known"
+JOURNALS = (".journal", ".journal~")          # how journald ends the names of its files: the second is one that was not closed
+LOOKS = 5          # of journalctl --verify at a journal, before its word is taken
+NOT_KNOWN = "what it holds is not known"
+NO_JOURNAL = f"it has a journal's name and does not begin as one: {NOT_KNOWN}"
+NOT_ROOTS = f"this journal is not root's, and journalctl is given none that an account may have written: {NOT_KNOWN}"
 ZSTD = b"\x28\xb5\x2f\xfd"
 NO_READER = (ZSTD, b"\x04\x22\x4d\x18", b"\x02\x21\x4c\x18")     # zstd where Python cannot unpack it, and lz4
 BROKEN = (OSError, EOFError, ValueError, RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError, zipfile.BadZipFile, *([zstd.ZstdError] if zstd else []))
@@ -78,9 +82,14 @@ def _search_zip(file, wanted, hits):
                 left -= search(stream, wanted, hits, left)[1]
 
 
-def _is_damaged(path):
-    """Whether journalctl finds a journal damaged: only --verify tells, as reading one passes over what is damaged, says nothing and ends with 0. One that is being written can fail a look."""
-    return all(subprocess.run(["journalctl", "--file", path, "--verify"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode != 0 for _ in range(LOOKS))
+def _why_not_verified(path):
+    """Why a journal that was read may not have been read whole, in words, or None: only --verify tells, as reading one passes over what is damaged, says nothing and ends with 0. One that is being written can fail a look.
+    Its own last line is given: it fails for want of room in /var/tmp too."""
+    for _ in range(LOOKS):
+        done = subprocess.run(["journalctl", "--file", path, "--verify"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
+        if done.returncode == 0:
+            return None
+    return f"journalctl --verify does not pass it ({last_line(done.stderr.decode('utf-8', 'replace'))}), and journalctl passes over what is damaged without a word: {NOT_KNOWN}"
 
 
 def _search_journal(path, wanted, hits):
@@ -91,7 +100,7 @@ def _search_journal(path, wanted, hits):
             said = run.stderr.read().decode("utf-8", "replace").strip()
         if run.returncode != 0:
             return said.splitlines()[-1] if said else f"journalctl ended with {run.returncode}"
-        return DAMAGED if _is_damaged(path) else None
+        return _why_not_verified(path)
     except OSError as error:
         return f"journalctl: {error.strerror}"
 
@@ -123,6 +132,13 @@ def is_ours(file):
     return os.fstat(file.fileno()).st_uid == os.getuid()
 
 
+def _why_no_journal(path, start):
+    """Why a file that journalctl is not given cannot be read, in words, if its name is a journal's; else None. Its lines may be packed, and what is seen of it as a plain file is not all."""
+    if not str(path).endswith(JOURNALS):
+        return None
+    return NOT_ROOTS if start == JOURNAL else NO_JOURNAL
+
+
 def look(path, words):
     """Look through one file, and what is packed in it."""
     wanted, hits, unpacked = forms(words), {}, {}
@@ -132,7 +148,8 @@ def look(path, words):
             file.seek(0)
             _, size = search(file, wanted, hits)
             journal = start == JOURNAL and is_ours(file)
-            whole = start != JOURNAL or journal          # journalctl is given no file that an account wrote for it
+            unread = _why_no_journal(path, start) if start and not journal else None
+            whole = start != JOURNAL or journal or unread is not None          # journalctl is given no file that an account wrote for it
             if is_packed(start):
                 try:
                     whole = _search_packed(file, start, wanted, unpacked)
@@ -140,6 +157,7 @@ def look(path, words):
                     whole = False
     except OSError as error:
         raise Unread(error.strerror or str(error)) from error
-    unread = _search_journal(path, wanted, unpacked) if journal else None
+    if journal:
+        unread = _search_journal(path, wanted, unpacked)
     inside = {(number, f"unpacked, {how}" if how else "unpacked") for number, how in unpacked if (number, how) not in hits}
     return Found(set(hits) | inside, whole, size, unread)

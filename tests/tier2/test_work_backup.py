@@ -437,7 +437,6 @@ def test_a_drive_left_unlocked_by_a_run_that_was_killed_waits_for_a_restart(box,
     assert box.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_wrong_passphrase_is_refused(box, capfd):
     box.fails("cryptsetup open")
     assert run("--new-drive") == 3
@@ -759,7 +758,7 @@ def test_a_cryptsetup_that_is_cut_off_is_waited_for_until_it_is_gone(monkeypatch
     did = []
 
     class Cryptsetup:
-        def __init__(self, argv):
+        def __init__(self, argv, **_how):
             did.append(argv)
 
         def __enter__(self):
@@ -953,7 +952,6 @@ def test_the_programs_it_starts_pass_over_ctrl_z_too(box, monkeypatch):
 
 # cryptsetup's exit code does not say that the drive is not unlocked (gardener, 27 December 2026)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_is_unlocked_though_cryptsetup_failed_is_locked(box, capfd, monkeypatch):
     real = cleanroomsteps.unlock
     monkeypatch.setattr(cleanroomsteps, "unlock", lambda *args: real(*args) and False)

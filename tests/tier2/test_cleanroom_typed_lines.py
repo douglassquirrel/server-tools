@@ -43,12 +43,6 @@ def test_the_line_that_shows_the_cards_jobs_is_typed(box, capfd, tmp_path):  # n
     typed(after(line, "runs or waits: ", " says which"), tmp_path / "typed")
 
 
-def test_the_line_that_sets_up_the_command_log_is_typed(box, capfd, tmp_path):  # noqa: F811
-    (box.folder / "active").write_text("systemd-journald\n", encoding="utf-8")
-    [line] = [line for line in look(capfd)[1] if line.startswith("NOT OK")]
-    typed(after(line, "auditd does not run: ", " sets it up"), tmp_path / "typed")
-
-
 def test_the_lines_about_a_memory_disk_in_the_place_of_the_marks_are_typed(installed, capfd, tmp_path):  # noqa: F811
     marks = installed.root / "run/miao"
     marks.mkdir(parents=True, exist_ok=True)

@@ -201,9 +201,9 @@ class TheLock:
         except Failed:
             self.asked = False
             raise
-        self.asked = False
         if not self.unlocked:
-            raise Failed(f"{self.code} was not unlocked")
+            raise Failed(f"{self.code} was not unlocked")          # still asked: let_go looks whether it is so
+        self.asked = False
         with holding_stops():
             cleanroomsteps.mount(self.code, PLACE, self.how)
         self.report.say(f"{self.code} is unlocked")

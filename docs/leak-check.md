@@ -20,6 +20,8 @@ Run at a machine itself, as root, after a private session. Nothing is installed,
 - **A damaged journal is `cannot be read`, and the search *not complete* (3).** `journalctl` passes over what is damaged, says nothing and ends with 0 (seen with systemd 259 on 27 December 2026: 256 KB
   of noise in a journal of 16 MB, and 229 of its 10,649 entries came), so each journal is looked through by `journalctl --verify` too, up to five times, as one that is being written can fail a look. It reads
   about 20 MB a second. What was found before the damage is still said. If nobody needs that log, take the file away (`sudo rm`) and search again: until then what it holds is not known.
+  The line gives the last words of `--verify`: it fails for want of room in `/var/tmp` too. **So is a file named `….journal` or `….journal~` that does not begin as a journal** (its beginning was lost, at a power cut
+  say) **or is not root's:** it is searched as a plain file, but its longer lines are packed, and `journalctl` cannot read it, or is not given it. An empty one holds nothing.
 - **The word is never printed**: a path that has it in its name says `[word 1]`, since a recording of the terminal would keep it.
 - **`--raw DEVICE`** also reads a whole disk from end to end, for what deleted files left. It cannot unpack what it reads that
   way, and on an encrypted drive it finds nothing, rightly. It takes as long as the disk takes to read.

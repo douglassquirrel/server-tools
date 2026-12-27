@@ -4,6 +4,7 @@ import ctypes
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -57,7 +58,7 @@ def unlock(device, code):
     asking = None
     try:
         with putting_off_stops():          # a stop in this very instant would leave it at its prompt, with nobody who knows of it
-            asking = subprocess.Popen(["cryptsetup", "open", device, code])
+            asking = subprocess.Popen(["cryptsetup", "open", device, code], preexec_fn=_deaf_to_the_terminals_end)  # noqa: PLW1509 (no thread runs yet: cleanroomquiet's begins once the drive is unlocked)
         return asking.wait() == 0
     except OSError as error:
         raise Failed(f"cryptsetup: {error.strerror}") from None
@@ -65,6 +66,12 @@ def unlock(device, code):
         if asking:
             _end(asking)            # until it is gone it may still be unlocking the drive
         raise
+
+
+def _deaf_to_the_terminals_end():
+    """In cryptsetup's process, before it begins: a closed window and Ctrl-\\ reach every program of the terminal, and would end it at once, half way. We hear them and ask it to end."""
+    for number in (signal.SIGHUP, signal.SIGQUIT):
+        signal.signal(number, signal.SIG_IGN)
 
 
 def _end(asking):

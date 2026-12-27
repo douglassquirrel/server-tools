@@ -143,7 +143,7 @@ def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, mo
     monkeypatch.setattr(cleanroomsteps, "flush", full)
     lines, err = backed_up(capfd, "--adopt", left=4)
     assert not (pair.root / MARK).exists() and unlocked(pair) == [] and not any("the same" in line for line in lines)
-    assert err.startswith("cleanroom: the mark cannot be written on c08: No space left on device; the copy stopped half way")
+    assert err.startswith("cleanroom: the mark cannot be written on c08: No space left on device; both drives are locked; the copy stopped half way")
 
 
 @pytest.mark.parametrize("mark", ["", "\n"])

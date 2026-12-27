@@ -249,7 +249,7 @@ def test_a_failed_first_copy_leaves_the_drive_without_a_mark(pair, capfd):
 def test_a_copy_that_stops_half_way_closes_the_drives_and_says_how_to_go_on(pair, capfd):
     (pair.folder / "fails").write_text("rsync -aHAXc --delete\n", encoding="utf-8")
     _lines, err = backed_up(capfd, left=4)
-    assert err == (f"cleanroom: rsync: for the test; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08')}\n")
+    assert err == (f"cleanroom: rsync: for the test; both drives are locked; the copy stopped half way: the main drive is unharmed, and c08 holds some of it: restart the machine, and run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08')}\n")
     assert calls(pair)[-6:] == [f"umount /{COPY}", f"umount /{MAIN}", "cryptsetup close c08", "cryptsetup close c07", "cryptsetup status c07", "cryptsetup status c08"]
     assert pair.read("run/miao/opened") == "c08\n"
 
