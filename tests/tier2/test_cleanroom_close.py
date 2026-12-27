@@ -238,7 +238,7 @@ def test_what_was_written_to_the_machines_disks_is_listed(private, capfd):
 
 @pytest.mark.parametrize("call, where", [(CLOSING[1], "open"), (CLOSING[2], "open"), (CLOSING[6], "open"), (CLOSING[7], "unlocked")])
 def test_a_step_that_fails_says_that_it_is_not_locked_and_it_can_be_run_again(private, capfd, call, where):
-    (private.folder / "fails-once").write_text(call, encoding="utf-8")
+    (private.folder / "fails-once").write_text(f"{call}\n" * (1 + call.endswith("auditd")), encoding="utf-8")          # auditd's is tried twice
     _, err = close(capfd, left=4)
     assert err.startswith(f"cleanroom: {call.split()[0]}: for the test; c07 is NOT locked yet, it is still {where}: close it again ({typed.line('cleanroom', 'close')}), and do not unplug it; if it says the same again: sudo ")
     lines, err = close(capfd)

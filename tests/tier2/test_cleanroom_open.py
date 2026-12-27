@@ -59,7 +59,7 @@ def calls(box):  # noqa: F811
 def locked_last(box):  # noqa: F811
     """Whether the way back ends with the lock, and after it only puts the machine's own things back: the work disk, the logs on it, and what ran."""
     those = calls(box)
-    while those and those[-1].startswith(("systemctl start ", "systemctl restart ", "mount -o remount,rw /data/work")):
+    while those and those[-1].startswith(("systemctl start ", "systemctl restart ", "systemctl reset-failed ", "mount -o remount,rw /data/work")):
         those.pop()
     return those[-1:] == ["cryptsetup close c07"]
 
@@ -438,7 +438,7 @@ def test_a_drive_that_cannot_keep_its_name_is_locked_again(ready, capfd, monkeyp
 
 @pytest.mark.parametrize("call", [c for c in OPENING[1:11]])
 def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
-    (ready.folder / "fails-once").write_text(call, encoding="utf-8")
+    (ready.folder / "fails-once").write_text(f"{call}\n" * (1 + call.endswith("auditd")), encoding="utf-8")          # auditd's is tried twice
     not_opened(ready, capfd, f"{call.split()[0]}: for the test")
     assert locked_last(ready)
 

@@ -330,7 +330,6 @@ def test_a_failed_unlocking_that_nobody_can_tell_the_end_of_is_said_to_be_not_lo
 
 # systemd starts a unit five times in ten seconds and not once more (seen with auditd on 27 December 2026): an opening that fails restarts it up to three times, and a second one straight after it as often again
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_log_that_systemd_will_not_start_so_soon_again_is_started_all_the_same(private, capfd):  # noqa: F811
     (private.folder / "fails-once").write_text("systemctl restart auditd\n", encoding="utf-8")
     lines, err = close(capfd)

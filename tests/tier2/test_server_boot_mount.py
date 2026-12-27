@@ -268,7 +268,6 @@ def test_remove_refuses_while_a_program_needs_the_mount(added, capfd):
     assert added.calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_remove_that_systemd_cannot_do_takes_nothing_away(added, capfd):
     added.fails("disable", "Failed to stop run-casual.mount: Unit is busy")
     assert mounts().remove("/run/casual", False) == 248
@@ -406,7 +405,6 @@ def test_list_says_one_whose_file_is_not_as_we_wrote_it_and_goes_on(added, capfd
 
 # systemd turns the start at boot off before it finds that the disk is in use (seen with systemd 259 on 27 December 2026): "nothing was taken away" was not so
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_disk_in_use_that_cannot_be_removed_is_still_made_at_the_next_start(added, capfd):
     added.fails("disable", 'Job failed. See "journalctl -xe" for details.')
     assert mounts().remove("/run/casual", False) == 248
@@ -414,7 +412,6 @@ def test_a_disk_in_use_that_cannot_be_removed_is_still_made_at_the_next_start(ad
     assert capfd.readouterr() == ("", said("remove", 'systemctl: Job failed. See "journalctl -xe" for details.; nothing was taken away. Who uses it: sudo fuser -vm /run/casual'))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_that_cannot_be_put_back_it_is_said(added, capfd):
     added.fails("disable", "Job failed.")
     added.fails("enable", "Read-only file system")

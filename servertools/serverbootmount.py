@@ -8,6 +8,7 @@ import json
 import os
 import pwd
 import re
+import shlex
 import sys
 
 from servertools import cleanroomlock, serverbootbase
@@ -297,7 +298,12 @@ def remove(path, dry_run):
     try:
         serverbootbase._called("disable", "--now", unit_name)
     except serverbootbase._Failed as failed:
-        raise serverbootbase._Failed(f"{failed.words}; nothing was taken away") from None
+        who = f"Who uses it: sudo fuser -vm {shlex.quote(path)}"
+        try:
+            serverbootbase._called("enable", unit_name)          # systemd turned this off before it found that the disk is in use
+        except serverbootbase._Failed:
+            raise serverbootbase._Failed(f"{failed.words}; it is still there, but it may not be made at the next start any more: sudo systemctl enable {unit_name}. {who}") from None
+        raise serverbootbase._Failed(f"{failed.words}; nothing was taken away. {who}") from None
     try:
         unit_file.unlink()
     except OSError as error:

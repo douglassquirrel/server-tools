@@ -454,7 +454,11 @@ def read_audit_conf():
 def put_audit_conf(text):
     """Write auditd's settings and have it start anew with them; a Failed if it does not run then."""
     write(AUDIT_CONF, text)
-    run("systemctl", "restart", AUDIT)
+    try:
+        run("systemctl", "restart", AUDIT)
+    except Failed:          # systemd starts a unit five times in ten seconds and no more, unless its count is begun anew
+        run("systemctl", "reset-failed", AUDIT)
+        run("systemctl", "restart", AUDIT)
     if not is_active(AUDIT):
         raise Failed("auditd does not run after its log was moved")
 
