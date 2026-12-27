@@ -36,7 +36,8 @@ EXIT_CODES = """exit codes:
   154  a name to be copied is already in the folder copied into, and --replace was not given
   155  a path to copy or remove is missing, or is not a file or a folder; the folder to list is not a folder
   156  tar failed, here or on the server
-  157  the copy is not complete: a file is missing or of another size at the far end
+  157  the copy is not complete: a file is missing or of another size at the far end; or get --remove: the copy is whole, but
+       something there is new or changed since, and nothing was removed
   158  rm: not this project's to remove (outside its folders in [owners SERVER], the folder itself,
        or a link leading out)
   159  rm: a removal failed part way (the message says what was removed)
@@ -482,7 +483,7 @@ def bring_home(args, settings, name, server):
 
 
 def copy_files(args, settings, name, server, clock):
-    """Check and copy files with retry logic if connection is lost."""
+    """Check and copy files with retry logic if connection is lost; the files copied, with their sizes (None: a dry run)."""
     check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
     if args.dry_run:
         check(args, settings, name, server)
@@ -504,19 +505,20 @@ def copy_files(args, settings, name, server, clock):
         progress = ProgressTracker(clock)
         return copy(args, settings, name, server, progress)
 
-    result = copyagain.again(do_copy, settings, server)
-    report(*result)
+    where, copied = copyagain.again(do_copy, settings, server)
+    report(where, copied)
+    return copied
 
 
-def remove_there(args, settings, name, server, paths):
-    """Remove paths on the server, waiting for it to be reachable first."""
+def remove_there(args, settings, name, server, paths, came=None):
+    """Remove paths on the server, waiting for it to be reachable first; came: the files that a get brought home, the only ones that may go."""
     folders = [copyremove.own_folder(server, args.who)]
     copyremove._check_paths(args.who, paths, folders, name)
     if not args.dry_run:
         def ask_reach():
             reach(settings, name, server)
         copyagain.at_start(ask_reach, settings, server)
-    copyremove.remove(settings, server, args.who, paths, args.dry_run)
+    copyremove.remove(settings, server, args.who, paths, args.dry_run, came)
 
 
 def main(argv, clock=time.monotonic, first=None, once=False):
@@ -545,10 +547,10 @@ def main(argv, clock=time.monotonic, first=None, once=False):
             folders = [copyremove.own_folder(server, args.who)]
             copyremove._check_paths(args.who, sources, folders, name)
 
-        copy_files(args, settings, name, server, clock)
+        copied = copy_files(args, settings, name, server, clock)
 
         if args.direction == "get" and args.remove:
-            remove_there(args, settings, name, server, args.paths[:-1])
+            remove_there(args, settings, name, server, args.paths[:-1], copied)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

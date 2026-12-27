@@ -2140,7 +2140,10 @@ server-copy --json ls /data/clips
 - **`get --remove --who PROJECT` copies home, then removes what it copied on the server**, as `rm`
   removes it, and only once the copy is checked at both ends. The server paths are checked as `rm`
   checks them on the Mac before anything is copied (158, nothing copied); a copy that fails or comes
-  out short (153, 154, 156, 157) removes nothing. The server's own check (a link leading outside the
+  out short (153, 154, 156, 157) removes nothing. Just before it removes, in the same call, the server
+  compares what lies there with what came home: with one file that is new, or of another size (a job that
+  still writes), or a folder that cannot be looked through, nothing at all is removed and the copy home stays
+  (157, naming them). The server's own check (a link leading outside the
   project's folder) comes at the removal: then the copy home stays and nothing is removed (158). With
   `--dry-run` it says what it would copy and then what it would remove.
 - It never starts or stops a server. **When the connection is lost part-way** (24 December 2026), `put`, `get` and `home` wait until the server answers again (tries after 5, 10, 20 and then
@@ -2206,7 +2209,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 154 | a name to be copied is already in the folder copied into, and `--replace` was not given |
 | 155 | a path to copy or remove is missing, or is not a file or a folder |
 | 156 | tar failed, here or on the server (the message says which), the server refused a `put` (the line above the last says why), or the check on the server failed |
-| 157 | the copy is not complete: a file is missing or of another size at the far end |
+| 157 | the copy is not complete: a file is missing or of another size at the far end; or `get --remove`: the copy is whole, but something there is new or changed since, and nothing was removed |
 | 158 | `rm`: not this project's to remove (outside its own folder, the folder itself, a link leading out, a `--who` that is not a project's name, or no `projects` line for the server) |
 | 159 | `rm`: a removal failed part way (the message names what was removed and what was not) |
 | 160 | `home`: there is no rsync on this Mac (`/usr/bin/rsync`) |
@@ -2616,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 19:58Z: **safety: `server-copy get --remove` removes only what came home:** a file that is new there since the copy was checked, or of another size, keeps everything where it is (157, naming it). Before, what a job still wrote in that time went with the rest.
 - 27 December 2026, 18:04Z: **`server-copy get`, `put` and `home`, and `after-job --copy`, refuse two paths with the same last name for one folder** (exit 2, nothing copied): the second was written over the first, and `get --remove` then removed both on the server.
 - 27 December 2026, 18:02Z: **`server-setup network status` no longer says "none" where it could not look:** where `ss`, the journal or `nft` cannot be asked, the line says `could not be looked at` and why, and the report does not pass; an address that NetworkManager took counts too. `cleanroom open` counts a page that is just being stopped as running, and refuses where systemd does not say.
 - 27 December 2026, 17:56Z: **`card`: a service that does not answer is no longer called gone, unless its HEALTH ends with 3 (down):** it stays on the record as silent, and the next job that does not use it runs its STOP. If you keep a service file: HEALTH ends with 3 where the service is down for certain, STOP with 0 where there is nothing to stop. `card free` with nothing loaded ends with 130 where the card's memory is in use.

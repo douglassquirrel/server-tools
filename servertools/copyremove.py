@@ -106,6 +106,30 @@ for path, folder in pairs:
         print(json.dumps({"error": "changed", "path": path, "strerror": e.strerror}), flush=True)
         sys.exit(0)
 
+def not_there(error):
+    raise error
+
+def files_of(name):
+    # as server-copy's own look lists them (servercopy.LOOK, "files"), but a folder that cannot be read is told
+    if os.path.isfile(name):
+        return [name]
+    return [p for d, _, fs in os.walk(name, onerror=not_there) for p in (os.path.join(d, f) for f in fs) if os.path.isfile(p)]
+
+if data.get("came"):
+    # all of it is compared before any of it is removed, and in the call that removes: a job may have written since the copy was checked
+    came = {path: size for path, size in json.load(sys.stdin)}
+    others = []
+    for (path, folder), (place, name) in zip(pairs, places):
+        try:
+            os.fchdir(place)
+            others += [p for p in files_of(name) if came.get(p) != os.path.getsize(p)]
+        except OSError as e:
+            print(json.dumps({"error": "not_compared", "path": path, "strerror": e.strerror}), flush=True)
+            sys.exit(0)
+    if others:
+        print(json.dumps({"error": "not_what_came", "count": len(others), "first": sorted(others)[:10]}), flush=True)
+        sys.exit(0)
+
 removed_before = []
 for i, (path, folder) in enumerate(pairs):
     place, name = places[i]
@@ -152,15 +176,13 @@ def _check_paths(who, paths, folders, name):
     return pairs
 
 
-def _run_ssh(settings, server, pairs, dry_run):
-    """Run the removal script on the server via ssh."""
-    payload = {"pairs": pairs, "dry_run": dry_run}
+def _run_ssh(settings, server, pairs, dry_run, came):
+    """Run the removal script on the server via ssh. What came goes on standard input: one word of a command may be 128 KB long on Linux, and the list of a long render's frames is longer."""
+    payload = {"pairs": pairs, "dry_run": dry_run, "came": came is not None}
     command = servers.remote(copyput.sent(REMOVE, json.dumps(payload)))
     argv = servers.ssh_argv(settings, server, command)
-
-    result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, check=False)
-
-    return result
+    given = {"stdin": subprocess.DEVNULL} if came is None else {"input": json.dumps(came)}
+    return subprocess.run(argv, stdout=subprocess.PIPE, text=True, check=False, **given)
 
 
 def _parse_output(result, name, who, dry_run):
@@ -200,6 +222,12 @@ def _raise_refusal(out, name, who):
         folder = out["folder"]
         raise Refused(f"server-copy: {path} on {name} leads outside {who}'s folder {folder} by a link; "
                       "nothing was removed", 158)
+    if err_type == "not_compared":
+        raise Refused(f"server-copy: {out['path']} on {name} could not be looked through again ({out['strerror']}); nothing was removed. What came home is whole", 157)
+    if err_type == "not_what_came":
+        more = out["count"] - len(out["first"])
+        raise Refused(f"server-copy: not removed, as it is new on {name}, or of another size there than what came home: {', '.join(out['first'])}{f' and {more} more' if more else ''}; nothing was removed. "
+                      "What came home is whole; for the rest, get again with --replace --remove", 157)
     if err_type == "remove_failed":
         path = out["path"]
         strerror = out["strerror"]
@@ -215,14 +243,14 @@ def _raise_refusal(out, name, who):
                       f"{rb_str}; not removed: {nr_str}", 159)
 
 
-def remove(settings, server, who, paths, dry_run):
-    """Remove paths belonging to who on server, checking they are inside allowed folders."""
+def remove(settings, server, who, paths, dry_run, came=None):
+    """Remove paths belonging to who on server, checking they are inside allowed folders. came: the files that came home, as (path from the folder that its thing lies in, size): with it nothing is removed while a file there is new, or of another size."""
     name = server["name"]
     folders = [own_folder(server, who)]
 
     pairs = _check_paths(who, paths, folders, name)
 
-    result = _run_ssh(settings, server, pairs, dry_run)
+    result = _run_ssh(settings, server, pairs, dry_run, came)
 
     if result.returncode == 255:
         raise unreachable(name)

@@ -6,9 +6,6 @@ import pytest
 from servertools import copyagain, copyremove, servercopy, servers
 from servertools.copybase import Refused
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 SAID = ("server-copy: not removed, as it is new on gex, or of another size there than what came home: {}; nothing was removed. "
         "What came home is whole; for the rest, get again with --replace --remove\n")
 
@@ -38,7 +35,6 @@ def get(*paths):
     (lambda j: (j / "out" / "a.png").write_text("pixels and more\n"), "J1/out/a.png"),
     (lambda j: (j / "job.json").write_text(""), "J1/job.json"),
 ])
-@WAITING
 def test_what_is_new_or_of_another_size_keeps_all_of_it(site, disk, early, capfd, tmp_path, change, named):
     jobs, _clips, _other = disk
     calls = early(lambda: change(jobs / "J1"))
@@ -51,7 +47,6 @@ def test_what_is_new_or_of_another_size_keeps_all_of_it(site, disk, early, capfd
     assert "removed /" not in out.out
 
 
-@WAITING
 def test_one_path_that_changed_keeps_the_other_too(site, disk, early, capfd, tmp_path):
     jobs, clips, _other = disk
     early(lambda: (jobs / "J2" / "new.txt").write_text("n\n"))
@@ -60,7 +55,6 @@ def test_one_path_that_changed_keeps_the_other_too(site, disk, early, capfd, tmp
     assert capfd.readouterr().err.endswith(SAID.format("J2/new.txt"))
 
 
-@WAITING
 def test_a_single_file_that_grew_stays(site, disk, early, capfd, tmp_path):
     _jobs, clips, _other = disk
     early(lambda: (clips / "c1.mp4").write_text("a longer clip\n"))
@@ -69,7 +63,6 @@ def test_a_single_file_that_grew_stays(site, disk, early, capfd, tmp_path):
     assert capfd.readouterr().err.endswith(SAID.format("c1.mp4"))
 
 
-@WAITING
 def test_of_many_new_files_ten_are_named_and_the_rest_counted(site, disk, early, capfd, tmp_path):
     jobs, _clips, _other = disk
     early(lambda: [(jobs / "J2" / f"n{i:02}").write_text("n\n") for i in range(12)])
@@ -77,7 +70,6 @@ def test_of_many_new_files_ten_are_named_and_the_rest_counted(site, disk, early,
     assert capfd.readouterr().err.endswith(SAID.format(", ".join(f"J2/n{i:02}" for i in range(10)) + " and 2 more"))
 
 
-@WAITING
 def test_a_folder_that_cannot_be_looked_through_again_stays(site, disk, early, capfd, tmp_path):
     jobs, _clips, _other = disk
     early(lambda: (jobs / "J1" / "out").chmod(0))
@@ -123,7 +115,6 @@ def test_rm_asks_for_no_list(site, disk, capfd):
     assert not (jobs / "J1").exists()
 
 
-@WAITING
 def test_a_name_with_an_accent_is_compared_as_the_server_spells_it(site, disk, capfd):
     """Not by a copy: the stand-in for the server's tar is the Mac's, which spells such a name anew."""
     jobs, _clips, _other = disk
