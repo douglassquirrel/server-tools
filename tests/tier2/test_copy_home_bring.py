@@ -50,6 +50,7 @@ def ssh_folder(call):
     return os.path.dirname(call[call.index("-e") + 1].split(" -i ")[1].split(" ")[0])
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_bring_makes_the_one_rsync_home_makes_and_returns_the_count_saying_nothing(site, rsync, tmp_path, capfd):
     rsync.answer(1, FIRST)
     local = tmp_path / "home"
@@ -57,7 +58,7 @@ def test_bring_makes_the_one_rsync_home_makes_and_returns_the_count_saying_nothi
                                                 "bytes": 5}
     [call] = rsync.calls()
     folder = ssh_folder(call)
-    assert call == ["-a", "--partial", "--itemize-changes", "--stats", "-e", copyhome.ssh_command(folder, {"port": 22}),
+    assert call == ["-a", "--partial", "--itemize-changes", "--stats", f"--rsync-path={copyhome.asking()}", "-e", copyhome.ssh_command(folder, {"port": 22}),
                     f"root@203.0.113.7:{SOURCE}", f"{local}/"]
     assert capfd.readouterr() == ("", "")
     assert not os.path.exists(folder)

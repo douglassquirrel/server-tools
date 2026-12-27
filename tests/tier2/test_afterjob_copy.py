@@ -72,6 +72,19 @@ def test_no_rsync_here_is_125_and_nothing_stopped(clock, site, monkeypatch, tmp_
     assert not site.stopped.exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_beside_a_private_drive_nothing_comes_and_nothing_is_stopped(clock, site, monkeypatch, tmp_path, capsys):
+    """Unattended, perhaps hours later: the results stay on the server, and it is said (gardener, 27 December 2026)."""
+    from servertools import drivemarks
+    site.card_state(ended=[ended_job(7)])
+    monkeypatch.setattr(drivemarks, "MARKS", [str(tmp_path / "open")])
+    (tmp_path / "open").write_text("c07\n", encoding="utf-8")
+    assert after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home), "--stop") == 125
+    assert capsys.readouterr().out.splitlines()[-1] == (f"08:00:00Z gex: not stopped: nothing of {site.results} is copied from gex now: a private drive ({tmp_path / 'open'} is there, or cannot be looked at): "
+                                                        "nothing is done beside it.")
+    assert not site.stopped.exists() and not (site.home / site.results.name).exists()
+
+
 def test_a_server_path_not_from_the_root_is_refused_before_connecting(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--copy", "results", str(site.home)) == 2

@@ -76,13 +76,14 @@ def test_rsync_is_the_macs_own():
     assert copyhome.RSYNC == "/usr/bin/rsync"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_source_is_one_rsync_with_the_checked_ssh_and_says_what_came(site, rsync, tmp_path, capfd):
     rsync.answer(1, FIRST)
     local = tmp_path / "home results"
     assert home(site, [SOURCE], local) is None
     [call] = rsync.calls()
     folder = ssh_folder(call)
-    assert call == ["-a", "--partial", "--itemize-changes", "--stats", "-e", ssh_of(folder),
+    assert call == ["-a", "--partial", "--itemize-changes", "--stats", f"--rsync-path={copyhome.asking()}", "-e", ssh_of(folder),
                     f"root@203.0.113.7:{SOURCE}", f"{local}/"]
     assert capfd.readouterr() == ((f"server-copy: home from gex: 2 files came (5 B) of 4 files and folders in {SOURCE}, "
                                   f"into {local}\n"), "")
@@ -110,13 +111,14 @@ def test_the_link_folder_is_removed_when_the_copy_fails_too(site, rsync, tmp_pat
     assert not ssh_folder(rsync.calls()[0]).exists()
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_check_dry_run_and_excludes_go_in_that_order(site, rsync, tmp_path, capfd):
     rsync.answer(1, ">f.s..... results/a.txt\n\nNumber of files: 4\nTotal transferred file size: 10 B\n")
     local = tmp_path / "home"
     home(site, [SOURCE], local, excludes=("*.safetensors", "big dir/"), check=True, dry_run=True)
     [call] = rsync.calls()
     assert call[0:7] == ["-a", "--partial", "--itemize-changes", "--stats", "-c", "-n", "--exclude=*.safetensors"]
-    assert call[7:9] == ["--exclude=big dir/", "-e"]
+    assert call[7:10] == ["--exclude=big dir/", f"--rsync-path={copyhome.asking()}", "-e"]
     assert capfd.readouterr().out == (f"server-copy: would bring home from gex: 1 file of 4 files and folders "
                                       f"in {SOURCE}; nothing was copied\n")
     assert not local.exists()
