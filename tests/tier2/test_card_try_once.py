@@ -126,6 +126,27 @@ def test_a_sending_cut_off_is_said_with_the_line(trying, monkeypatch, capfd):  #
     assert last(capfd) == f"card-try: the connection to gex was lost while the files were sent. {the_line(trying)}"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_an_unpacking_that_failed_leaves_is_said_with_the_line(trying, monkeypatch, capfd):  # noqa: F811
+    """It said that nothing was left, also where the clearing up had failed."""
+    from servertools import cardtry
+    fails = 'mkdir "$1/files/shut" && true > "$1/files/shut/x" && chmod 0 "$1/files/shut"; exit 2\n'
+    assert cardtry.SEND.count('tar -xzf - -C "$1/files"\n') == 1
+    monkeypatch.setattr(cardtry, "SEND", cardtry.SEND.replace('tar -xzf - -C "$1/files"\n', fails))
+    try:
+        assert trying.shell("true") == 224
+    finally:
+        (trying.folder / "files/shut").chmod(0o755)
+    assert last(capfd) == f"card-try: the commit could not be unpacked on gex, nor what there was of it be taken away (the words are above). {the_line(trying)}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_there_is_no_try_without_the_card(trying, capfd):  # noqa: F811
+    """server-run is there for that; nobody had a use for it here (model-manager-tools, 27 December 2026)."""
+    assert trying.shell("true", "--no-card") == 2
+    assert "unrecognized arguments: --no-card" in capfd.readouterr().err and not trying.sent()
+
+
 # Ctrl-C, a kill, a closed window
 
 @pytest.mark.parametrize("where, code, why", [

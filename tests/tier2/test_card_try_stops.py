@@ -46,21 +46,24 @@ def shown_until(window, words):
         said += os.read(window, 4096)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_second_hangup_does_not_keep_the_command_from_being_ended(trying):  # noqa: F811
     child = begun(trying)
     child.send_signal(signal.SIGHUP)
     heard_until(child, "is being ended")
     child.send_signal(signal.SIGHUP)
-    child.stderr.read()
-    assert child.wait() == 227 and left(trying) == ([], True)
+    said = child.stderr.read().splitlines()[-1]
+    assert child.wait() == 226 and left(trying) == ([], True)
+    assert said.startswith(f"card-try: the command was ended, but the window was closed before all was done. What there is of it stays in {trying.folder} on gex. ")          # card has said that it stopped the job
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_when_nobody_hears_it_any_more_the_command_is_ended(trying):  # noqa: F811
     """Its standard error was a pipe whose reader has gone, as where a window held `2>&1 | tee` too."""
     child = started(trying, "HEAD", "--", "sh", "-c", "sleep 1; while echo said >&2; do sleep 0.1; done")
     heard_until(child, "starts:")
     child.stderr.close()
-    assert child.wait() == 227
+    assert child.wait() == 226
     assert left(trying) == ([], True) and trying.state()["ended"][-1]["how"] == "stopped by card stop"
 
 
@@ -77,3 +80,13 @@ def test_an_ssh_that_cannot_be_started_after_the_sending_is_said_with_what_stays
     assert trying.shell("exit 3", *words) == 227
     err = capfd.readouterr().err
     assert "Traceback" not in err and "Resource temporarily unavailable" in err.splitlines()[-1] and f"What there is of it stays in {trying.folder} on gex. " in err.splitlines()[-1]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_under_nohup_a_closed_window_ends_nothing(trying):  # noqa: F811
+    """Whoever types nohup asks for just that."""
+    child = subprocess.Popen(["nohup", str(PROGRAM), *trying.words, "HEAD", "--", "sh", "-c", "echo begun; sleep 2; exit 3"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    heard_until(child, "starts:")
+    child.send_signal(signal.SIGHUP)
+    child.stderr.read()
+    assert child.wait() == 3 and left(trying) == ([], False)
