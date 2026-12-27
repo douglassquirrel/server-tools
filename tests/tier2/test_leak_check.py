@@ -10,6 +10,9 @@ from conftest import STUBS
 
 from servertools import leakcheck
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
 WORD = "leakmark-7Q2x"
 ROOT = "49 1 253:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n"
 OTHERS = ("35 49 0:30 / /run rw,nosuid shared:13 - tmpfs tmpfs rw\n42 49 0:7 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw\n43 42 0:28 / /dev/shm rw shared:3 - tmpfs tmpfs rw\n"
@@ -49,6 +52,13 @@ class Machine:
     def fails(self, program, words, code=1):
         (self.folder / f"{program}.code").write_text(str(code), encoding="utf-8")
         (self.folder / f"{program}.err").write_text(words + "\n", encoding="utf-8")
+
+    def damaged(self, looks):
+        """That many looks of journalctl --verify find it damaged; reading it goes on as before."""
+        (self.folder / "journalctl.damaged").write_text(f"{looks}\n", encoding="utf-8")
+
+    def calls(self, word):
+        return sum(word in line for line in (self.folder / "calls").read_text(encoding="utf-8").splitlines())
 
     def left(self):
         """What leak-check left behind on the machine's disks and in its memory, but for the journal's line."""
@@ -499,3 +509,49 @@ def test_a_shortened_since_is_refused(machine, capfd):
 
 def test_written_takes_no_since(machine, capfd):
     assert leakcheck.main(["written", "--since", SINCE]) == 2
+
+
+# A damaged journal: journalctl passes over what is damaged, says nothing and ends with 0 (seen with systemd 259 on 27 December 2026: 229 entries of 10,649); only --verify tells (gardener, 17:46Z)
+
+DAMAGED = "it is damaged, by journalctl --verify, and journalctl passes over what is damaged without a word: what it holds is not known"
+
+
+@WAITING
+def test_a_damaged_journal_makes_the_search_not_complete(machine, capfd):
+    machine.write("run/log/journal/system.journal", b"LPKSHHRH")
+    machine.damaged(99)
+    assert search() == 3
+    said = lines(capfd)
+    assert f"NOT OK: /run/log/journal/system.journal cannot be read: {DAMAGED}" in said
+    assert "search NOT complete: the word was not found, but not everything could be looked at" in said
+    assert machine.calls("--verify") == 5
+
+
+@WAITING
+def test_a_word_found_in_a_damaged_journal_counts(machine, capfd):
+    machine.write("run/log/journal/system.journal", b"LPKSHHRH")
+    (machine.folder / "journal.text").write_text(f"MESSAGE=opened {WORD}\n", encoding="utf-8")
+    machine.damaged(99)
+    assert search() == 1
+    said = lines(capfd)
+    assert "NOT OK: word 1: /run/log/journal/system.journal, unpacked" in said
+    assert f"NOT OK: /run/log/journal/system.journal cannot be read: {DAMAGED}" in said
+
+
+@WAITING
+def test_a_word_that_stands_plain_in_a_journal_that_cannot_be_read_counts(machine, capfd):
+    machine.write("run/log/journal/system.journal", f"LPKSHHRH {WORD}")
+    machine.fails("journalctl", "Failed to open files: Bad message")
+    assert search() == 1
+    said = lines(capfd)
+    assert "NOT OK: word 1: /run/log/journal/system.journal" in said
+    assert "NOT OK: /run/log/journal/system.journal cannot be read: Failed to open files: Bad message" in said
+
+
+@WAITING
+def test_a_journal_that_is_written_while_it_is_verified_is_looked_at_again(machine, capfd):
+    """9 of 40 looks at a sound one failed while two programs wrote into it as fast as they could."""
+    machine.write("run/log/journal/system.journal", b"LPKSHHRH")
+    machine.damaged(4)
+    assert search() == 0
+    assert machine.calls("--verify") == 5 and not any("damaged" in line for line in lines(capfd))
