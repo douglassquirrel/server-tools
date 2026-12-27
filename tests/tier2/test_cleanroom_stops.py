@@ -16,6 +16,9 @@ from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F40
 
 from servertools import cleanroomclose, cleanroomsteps, stops, typed
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
 
@@ -204,3 +207,43 @@ def test_a_stop_in_the_instant_in_which_it_is_started_leaves_none_at_its_prompt(
     if left:
         os.kill(int((tmp_path / "begun").read_text(encoding="ascii")), signal.SIGKILL)
     assert not left
+
+
+# rsync's own children live a moment longer than rsync (seen on a real machine on 27 December 2026: "target is busy", and the backup stayed unlocked until `close`)
+
+@pytest.fixture
+def busy(monkeypatch):
+    """A mount that is in use for the first so many tries; what is waited between them."""
+    slept, left = [], {}
+
+    class Mounted:
+        mounts = (("/dev/mapper/c08", "/copy", "ext4", ("rw",)),)
+
+    def umount(place):
+        left["tries"] = left.get("tries", 0) + 1
+        if left["tries"] <= left["busy"]:
+            raise cleanroomsteps.Failed(f"umount: {place}: target is busy.")
+        Mounted.mounts = ()
+
+    def once_free(tries):
+        left["busy"] = tries
+        cleanroomsteps.umount_if_mounted("c08", "/copy")
+        return left["tries"], slept
+    monkeypatch.setattr(cleanroomsteps, "Machine", Mounted)
+    monkeypatch.setattr(cleanroomsteps, "umount", umount)
+    monkeypatch.setattr(cleanroomsteps, "sleep", slept.append)
+    return once_free
+
+
+@WAITING
+def test_the_way_back_waits_for_what_is_just_ending_on_the_drive(busy):
+    assert busy(3) == (4, [0.5, 0.5, 0.5])
+
+
+def test_the_way_back_does_not_wait_for_ever(busy):
+    with pytest.raises(cleanroomsteps.Failed, match="target is busy"):
+        busy(1000)
+
+
+def test_the_way_back_unmounts_at_once_what_nobody_uses(busy):
+    assert busy(0) == (1, [])
