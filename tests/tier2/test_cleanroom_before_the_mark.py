@@ -35,7 +35,7 @@ def test_a_service_on_cards_record_that_has_died_hinders_no_look(talk, capfd, st
         no_scope(talk)
     service(talk, "false")
     without_a_group(talk)
-    with_state(talk, loaded={"talk": 1})
+    with_state(talk, loaded={"talk": {"since": 1, "job": None}})
     film(talk)
     assert close(capfd, left=3) == ([], f"{FILM}\n") and "marked" not in steps
 

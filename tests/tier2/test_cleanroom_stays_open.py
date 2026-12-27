@@ -262,7 +262,7 @@ def test_one_that_is_loaded_does_as_nobody_can_tell_it_from_another_program(talk
 def test_so_does_one_on_cards_record_whose_file_is_gone(talk, capfd, steps):
     no_scope(talk)
     (talk.root / "data/work/services/talk.conf").unlink()
-    with_state(talk, loaded={"talk": 1})
+    with_state(talk, loaded={"talk": {"since": 1, "job": None}})
     talk.program(812, "python3", "/data/work/lab/transcript.txt", "0100001")
     close(capfd, left=3)
     assert "marked" in steps
