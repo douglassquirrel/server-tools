@@ -33,7 +33,7 @@ def test_reads_each_part():
                     ("Remv", "old-thing", "1.0-1", "")],
         "held_newer": [("linux-aws", "7.0.0-1021.22", "7.0.0-1024.25")],
         "next_module": "595.112.07",
-        "driver_version": "595.112.07", "unwhole": []}
+        "driver_version": "595.112.07", "unwhole": [], "anew": []}
 
 
 def test_empty_parts():

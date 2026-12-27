@@ -36,7 +36,7 @@ def during_the_upgrade(monkeypatch, act):
     real, how = servers.run_ssh, []
 
     def run(argv, limit, **given):
-        if limit == serverupdate.UPGRADE_TIME_LIMIT:
+        if limit is None:
             act()
             how.clear()
         how.append({key: value for key, value in given.items() if key != "input"})
@@ -167,16 +167,14 @@ def test_an_update_over_ssh_says_so_too(site, answers, dialog, holds, capfd):  #
 
 
 def test_many_are_counted_and_the_first_named():
-    assert serverupdate.unwhole_words([f"p{number}" for number in range(9)]).startswith("nothing to update, but 9 packages are not set up whole (p0, p1, p2, p3, p4 and 4 more): ")
-    assert serverupdate.unwhole_words(["p0"]).startswith("nothing to update, but 1 package is not set up whole (p0): ")
+    assert serverupdate.unwhole_words({"unwhole": [f"p{number}" for number in range(9)], "anew": []}).startswith("nothing to update, but 9 packages are not set up whole (p0, p1, p2, p3, p4 and 4 more): ")
+    assert serverupdate.unwhole_words({"unwhole": ["p0"], "anew": []}).startswith("nothing to update, but 1 package is not set up whole (p0): ")
 
 
 # gardener's three of a791c72 (27 December 2026)
 
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@WAITS
 def test_the_upgrade_has_no_limit_of_its_own_and_says_from_time_to_time_that_it_runs(here, capfd, monkeypatch):  # noqa: F811
     """Past a limit only the shell that started apt was killed: apt went on out of reach, held dpkg's lock, and the hold could not come back."""
     monkeypatch.setattr(serverupdatehere, "SAY_AGAIN", 0.05)
@@ -197,7 +195,6 @@ def test_the_upgrade_has_no_limit_of_its_own_and_says_from_time_to_time_that_it_
     assert lines.index(still[-1]) < lines.index(said(f"update: upgraded {ALONE}").strip())
 
 
-@WAITS
 def test_after_an_upgrade_that_failed_it_says_not_to_restart(here, capfd):  # noqa: F811
     whole(here)
     here.answers.call(3, "", err="E: Sub-process /usr/bin/dpkg returned an error code (1)\n", code=100)
@@ -206,7 +203,6 @@ def test_after_an_upgrade_that_failed_it_says_not_to_restart(here, capfd):  # no
                                       "Do not restart this machine: run this update again\n")
 
 
-@WAITS
 def test_the_packages_that_are_not_whole_are_looked_for_before_apt_is_asked_anything():
     assert serverupdate.READ.index(serverupdate.UNWHOLE_READ) < serverupdate.READ.index("@@sim@@")
 
@@ -214,21 +210,18 @@ def test_the_packages_that_are_not_whole_are_looked_for_before_apt_is_asked_anyt
 BROKEN = "server-setup: {}: update: apt cannot say what an update would change (E: Unmet dependencies.), and 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off. "
 
 
-@WAITS
 def test_an_apt_that_refuses_beside_them_is_said_with_them_and_not_with_its_own_advice(here, capfd):  # noqa: F811
     here.answers.call(1, UNWHOLE, err="You might want to run 'apt --fix-broken install'\nE: Unmet dependencies.\n", code=1)
     assert update() == 215
     assert capfd.readouterr() == ("", BROKEN.format("here") + "Do not restart this machine: sudo dpkg --configure -a, then run this update again\n")
 
 
-@WAITS
 def test_so_it_is_over_ssh(site, answers, dialog, holds, capfd):  # noqa: F811
     answers.call(1, UNWHOLE, "E: Unmet dependencies.\n", 1)
     assert over_ssh(site) == 215
     assert capfd.readouterr() == ("", BROKEN.format("gex") + "Do not restart this machine: sudo dpkg --configure -a, then run this update again\n")
 
 
-@WAITS
 @pytest.mark.parametrize("state", ["iH ", "iHR", "iiR"])
 def test_one_that_dpkg_cannot_set_up_is_to_be_installed_anew(here, capfd, state):  # noqa: F811
     here.answers.call(1, nothing_new().replace("@@nextmodule@@", f"@@unwhole@@\n{state} libc6\n@@nextmodule@@"))
@@ -238,7 +231,6 @@ def test_one_that_dpkg_cannot_set_up_is_to_be_installed_anew(here, capfd, state)
         f"from {FOLDER} (sudo dpkg -i its .deb there), then sudo dpkg --configure -a, then run this update again; the hold is on\n")
 
 
-@WAITS
 def test_an_update_that_can_go_on_beside_them_says_so_first(here, capfd):  # noqa: F811
     whole(here, before=BEFORE.replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     assert update() == 0

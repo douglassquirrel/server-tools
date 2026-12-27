@@ -8,8 +8,11 @@ Before anything is changed it works out what the upgrade would leave (Settled 22
 against a copy of dpkg's record in which `hold` is made `install` (apt 3.2 does not show held packages to `--ignore-hold`), and asks the folder what
 each kernel's NVIDIA modules package it would install needs; `foretell` reads from that the driver's version afterwards, the kernel booted next,
 and that kernel's NVIDIA module. An upgrade that would leave that kernel without the driver's module is refused."""
+import contextlib
 import os
 import re
+import threading
+import time
 
 from servertools import (
     rootsown,
@@ -25,6 +28,7 @@ from servertools import (
 
 REFUSED, NOT_AS_ASKED, LEFT = 185, 207, 184
 WORD = "update"
+SAY_AGAIN = 300          # seconds between two lines that say that the upgrade still runs
 UPGRADE = "DEBIAN_FRONTEND=noninteractive apt-get $from -y -q -o Dpkg::Options::=--force-confold dist-upgrade"
 SIMULATED, CANDIDATE = "apt-get -s -q dist-upgrade", "apt-cache policy"
 AGAIN = "run this update again"
@@ -153,11 +157,18 @@ class _Update:
             return code, err, None, None, None, out
         return 0, err, serverupdate.read_update(out), serverdriver.read_drivers(out), serverhold.read_hold(out), out
 
+    def unwhole(self, facts, *begins):
+        """serverupdate.unwhole_words, for this machine and its folder."""
+        return serverupdate.unwhole_words(facts, *begins, source=f" from {self.folder} (sudo dpkg -i its .deb there)")
+
     def refused_at_the_read(self, code, err, drivers, out):
         """Why nothing is to be changed, said, and its exit code; None when the update may go on."""
         if code == rootsown.NOT_ROOTS:
             return self.fail(f"{serverplace.last_line(err)}: {serverfromfolder.NOTHING}", serverfromfolder.NOT_LISTED)
         if code != 0:
+            facts = serverupdate.read_update(out)
+            if facts["unwhole"]:
+                return self.fail(self.unwhole(facts, serverupdate.refused_by_apt(err)), serverupdate.UPGRADE_FAILED)
             return self.place.read_failed("update", code, err, REFUSED, after="; nothing was changed")
         if serverplace.refused_under_layer(self.place.name, "update", out):
             return self.fail(_order(), 244)
@@ -232,18 +243,33 @@ class _Update:
         return serverhold._report_after_change_on(self.place.name, hold, names) == 0
 
     def upgrade(self, hold):
-        """Let the hold go and upgrade from the folder; None when done, else the exit code, the hold put back."""
+        """Let the hold go and upgrade from the folder; None when done, else the exit code, the hold put back. No limit of time: past one only the shell would be ended, and apt would go on, out of reach and holding dpkg's lock."""
         names = serverhold.hold_set(hold)
         held = hold["file"] is not None or any(name in hold["held"] for name in names)
         off = serverhold.change_script("off", names, hold["file"] is not None, serverhold.HOLD_FILE).rstrip("\n") if held else None
-        code, _, err = self.place.ask(upgrade_script(off), [self.folder], limit=serverupdate.UPGRADE_TIME_LIMIT)
+        with self.saying_that_it_runs():
+            code, _, err = self.place.ask(upgrade_script(off), [self.folder], limit=None)
         if code == 0:
             self.say(f"upgraded {self.alone}")
             return None
-        back = "was put back" if self.hold_on() else f"is NOT complete: {AGAIN}"
-        if code is None:
-            return self.fail(f"the upgrade did not end within {serverupdate.UPGRADE_TIME_LIMIT // 60} minutes; the hold {back}", 215)
-        return self.fail(f"the upgrade failed (exit {code}): {serverplace.last_line(err)}; the hold {back}", 215)
+        back = "was put back" if self.hold_on() else "is NOT complete"
+        return self.fail(f"the upgrade failed (exit {code}): {serverplace.last_line(err)}; the hold {back}. Do not restart this machine: {AGAIN}", serverupdate.UPGRADE_FAILED)
+
+    @contextlib.contextmanager
+    def saying_that_it_runs(self):
+        """While the block runs, a line every SAY_AGAIN seconds: nobody sees what apt does."""
+        ended, began = threading.Event(), time.monotonic()
+
+        def say():
+            while not ended.wait(SAY_AGAIN):
+                self.say(f"the upgrade still runs, {(time.monotonic() - began) // 60:.0f} minutes by now: do not restart this machine, and do not switch it off or pull the drive out")
+        teller = threading.Thread(target=say, daemon=True)
+        teller.start()
+        try:
+            yield
+        finally:
+            ended.set()
+            teller.join()
 
     def nothing_new(self, facts, hold, dry_run):
         """With nothing to change: what an update before this one may have left, a module that is not the driver's or a hold that is off, said, and the hold put back; the exit code."""
@@ -254,7 +280,7 @@ class _Update:
         if wrong:
             state = "is on" if whole else "is NOT complete" if dry_run else "was put back" if self.hold_on(hold) else "is NOT complete"
         if facts["unwhole"]:
-            return self.fail(f"{serverupdate.unwhole_words(facts['unwhole'])}; the hold {state}", serverupdate.UPGRADE_FAILED)
+            return self.fail(f"{self.unwhole(facts)}; the hold {state}", serverupdate.UPGRADE_FAILED)
         if wrong:
             return self.fail(f"nothing to update, but the kernel booted next, {hold['next']}, has the NVIDIA module {module or 'none'}, not {driver} as the "
                              f"driver: do not restart this machine; the hold {state}", 216)
@@ -291,7 +317,7 @@ class _Update:
 
     def to_its_end(self, hold):
         """The upgrade and all that follows it, which no stop cuts off: half way the hold is off and packages are not set up. The exit code."""
-        self.say(f"this can take up to {serverupdate.UPGRADE_TIME_LIMIT // 60} minutes, and nothing is shown meanwhile. A stop (Ctrl-C, a closed window) is heard once it has ended and the hold is back")
+        self.say("this can take half an hour or more; a line every 5 minutes says that it still runs. A stop (Ctrl-C, a closed window) is heard once it has ended and the hold is back")
         with stops.to_its_end() as came:
             self.place.apart = True
             failed = self.upgrade(hold)
@@ -323,6 +349,8 @@ def update_here(folder, dry_run=False):
     if dry_run:
         run.say_dry_run(facts)
         return 0
+    if facts["unwhole"]:
+        run.say(f"{serverupdate.not_whole(facts['unwhole'])}, and this one is to finish it: do not restart this machine before it has")
     if not run.confirmed(facts):
         return run.fail("not confirmed: nothing was changed", 213)
     return run.to_its_end(hold)

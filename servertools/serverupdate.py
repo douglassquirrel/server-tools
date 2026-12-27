@@ -27,10 +27,10 @@ UNWHOLE_READ = (f"echo @@unwhole@@; all=$(dpkg-query -W -f='${{db:Status-Abbrev}
                 "printf '%s\\n' \"$all\" | grep -v '^.[icn]  '; ")
 
 READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kernel_now@@ $(uname -r)\"; "
+        + UNWHOLE_READ +
         "echo @@sim@@; sim=$(apt-get -s -q dist-upgrade 2>&1) || { printf '%s\\n' \"$sim\" | tail -n 1 >&2; exit 1; }; printf '%s\\n' \"$sim\" | grep -E '^(Inst|Remv) '; "
         "echo @@heldnew@@; for p in $(apt-mark showhold); do echo \"$p $(dpkg-query -W -f='${Version}' \"$p\" "
         "2>/dev/null) $(apt-cache policy \"$p\" 2>/dev/null | sed -n 's/^ *Candidate: //p')\"; done; "
-        + UNWHOLE_READ +
         "k=$(readlink /boot/vmlinuz 2>/dev/null | sed 's|.*vmlinuz-||'); "
         "echo \"@@nextmodule@@ $(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
         "echo \"@@driverversion@@ $(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\\n' 'nvidia-headless-no-dkms-*' "
@@ -40,7 +40,7 @@ READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kern
 
 def read_update(text):
     """Read the server's answer into facts."""
-    parts = {"boot": "", "kernel_now": "", "changes": [], "held_newer": [], "next_module": "", "driver_version": "", "unwhole": []}
+    parts = {"boot": "", "kernel_now": "", "changes": [], "held_newer": [], "next_module": "", "driver_version": "", "unwhole": [], "anew": []}
     current = None
     for line in text.splitlines():
         if line.startswith("@@tool@@"):
@@ -68,7 +68,10 @@ def read_update(text):
         elif current == "heldnew":
             _parse_held_newer(parts, line)
         elif current == "unwhole" and " " in line:
-            parts["unwhole"].append(line.partition(" ")[2].strip())
+            package = line.partition(" ")[2].strip()
+            parts["unwhole"].append(package)
+            if line[1] == "H" or line[2] == "R":          # half installed, or marked to be installed again: dpkg --configure passes them over
+                parts["anew"].append(package)
     return parts
 
 
@@ -146,6 +149,10 @@ def _run_read(settings, server, name, quiet=False):
             print(msg, file=sys.stderr)
         return None, 203
     if done.returncode != 0:          # it always ends with 0 when it ran: nothing said is not nothing to update
+        left = read_update(done.stdout)
+        if left["unwhole"]:
+            print(f"server-setup: {name}: update: {unwhole_words(left, refused_by_apt(done.stderr))}", file=sys.stderr)
+            return None, UPGRADE_FAILED
         print(f"server-setup: {name}: update: the read failed on the server (exit {done.returncode}): {serverplace.last_line(done.stderr)}; "
               "what it had read is not used", file=sys.stderr)
         return None, 220
@@ -176,11 +183,21 @@ def nothing_to_do(u_facts, h_facts):
     return not u_facts["changes"] and not u_facts["held_newer"] and h_facts["next"] == u_facts["kernel_now"]
 
 
-def unwhole_words(names):
-    """What is said where there is nothing to update and these packages are not set up whole."""
+def not_whole(names):
+    """That these packages are not set up whole, and what that comes from, in words."""
     more = f" and {len(names) - NAMED} more" if len(names) > NAMED else ""
-    return (f"nothing to update, but {len(names)} {'package is' if len(names) == 1 else 'packages are'} not set up whole ({', '.join(names[:NAMED])}{more}): "
-            "an upgrade before this one failed or was cut off. Do not restart this machine: sudo dpkg --configure -a, then run this update again")
+    return f"{len(names)} {'package is' if len(names) == 1 else 'packages are'} not set up whole ({', '.join(names[:NAMED])}{more}): an upgrade before this one failed or was cut off"
+
+
+def refused_by_apt(err):
+    """How unwhole_words begins where apt itself refuses. Its own advice is not given: it fetches from the network."""
+    return f"apt cannot say what an update would change ({serverplace.last_line(err)}), and"
+
+
+def unwhole_words(facts, begins="nothing to update, but", source=""):
+    """What is said where packages are not set up whole and no update can be made, with the way on. source: where a package that dpkg cannot set up is to be installed from, and how."""
+    anew = f"first install {', '.join(facts['anew'])} anew{source or ' (sudo apt-get install --reinstall)'}, then " if facts["anew"] else ""
+    return f"{begins} {not_whole(facts['unwhole'])}. Do not restart this machine: {anew}sudo dpkg --configure -a, then run this update again"
 
 
 def _check_nothing_to_do(name, u_facts, h_facts):
@@ -188,7 +205,7 @@ def _check_nothing_to_do(name, u_facts, h_facts):
     if not nothing_to_do(u_facts, h_facts):
         return None
     if u_facts["unwhole"]:
-        print(f"server-setup: {name}: update: {unwhole_words(u_facts['unwhole'])}", file=sys.stderr)
+        print(f"server-setup: {name}: update: {unwhole_words(u_facts)}", file=sys.stderr)
         return UPGRADE_FAILED
     print(f"server-setup: {name}: update: nothing to update, and the server runs its newest kernel: nothing was changed")
     return 0

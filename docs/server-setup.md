@@ -938,7 +938,7 @@ so that the hold never has to be broken by hand. In order, stopping at the first
    the kernel booted next and its NVIDIA module, the driver installed and running, and the hold.
 2. It refuses while a process uses the card (212). With nothing to change and the newest kernel running it says so
    and stops, changing nothing; but where packages are not set up whole (`dpkg-query`: unpacked, half configured), as an upgrade that failed or was cut off leaves them, it names them, says not to restart, and ends with 215:
-   `sudo dpkg --configure -a` there, then `update` again.
+   `sudo dpkg --configure -a` there, then `update` again. The same where apt refuses beside them (its own advice, to fetch from the network, is not given), and for one that is only half installed it says to install it anew first.
 3. `--dry-run` says how many packages would change (new, upgraded, removed), each held package with a newer version,
    and that the hold would be let go and put back and the server rebooted; it opens no dialog. (It counts from the
    package lists as last fetched; the update itself fetches them first.)
@@ -975,7 +975,7 @@ on a drive plugged into it. It needs no settings file and makes no ssh call. It 
   packages back. The check made after the upgrade (216) stays, for what a simulation cannot foresee. `update` over ssh has only that one.
   Not yet tried on a machine with a card.
 - Your OK is a typed word, `update`, at the keyboard (213 without it), not a dialog.
-- **It takes up to 30 minutes and shows nothing meanwhile, and says so before it begins. No stop cuts it off:** Ctrl-C, a closed window or a kill is heard once the upgrade has ended and the hold is back, and it says then that a
+- **It can take half an hour or more, has no limit of its own, and says every five minutes that it still runs. No stop cuts it off:** Ctrl-C, a closed window or a kill is heard once the upgrade has ended and the hold is back, and it says then that a
   stop was asked for (the exit code is the update's own). Never switch the machine off meanwhile.
 - **It does not restart the machine.** When the upgrade is made, the next kernel's NVIDIA module matched (216) and the hold put back (207 if
   it is not complete afterwards), it says to restart, then to run `server-setup accept --here`.

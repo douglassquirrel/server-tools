@@ -46,7 +46,7 @@ UPGRADE = "DEBIAN_FRONTEND=noninteractive apt-get $from -y -q -o Dpkg::Options::
 HOLD_ON_SCRIPT = serverhold.change_script("on", HELD, FILE.splitlines(), serverhold.HOLD_FILE)
 HELD_AGAIN = hold_part("7.0.0-1024-aws")
 ACCEPT = typed.line("server-setup", "accept", "--here")
-LONG = "update: this can take up to 30 minutes, and nothing is shown meanwhile. A stop (Ctrl-C, a closed window) is heard once it has ended and the hold is back"
+LONG = "update: this can take half an hour or more; a line every 5 minutes says that it still runs. A stop (Ctrl-C, a closed window) is heard once it has ended and the hold is back"
 ON, OFF = (typed.line("server-setup", "read-only", word, "--here") for word in ("on", "off"))
 DONE = ("update: done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then "
         f"{ACCEPT} (and {ON}, if it was on before)")
@@ -290,7 +290,7 @@ def test_an_upgrade_that_fails_is_215_and_the_hold_is_put_back(here, capfd):
     out, err = capfd.readouterr()
     assert out == said(f"update: {FOLDER} on the server: {AS_LISTED}", WOULD, LONG, "hold complete (3 of 3 held, and our file)")
     assert err == ("server-setup: here: update: the upgrade failed (exit 100): E: Sub-process /usr/bin/dpkg returned an error code (1); the hold "
-                   "was put back\n")
+                   "was put back. Do not restart this machine: run this update again\n")
     assert [here.answers.sent(number) for number in (4, 5, 6)] == [serverhold.READ + "\n", HOLD_ON_SCRIPT, serverhold.READ + "\n"]
 
 

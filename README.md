@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 22:41Z: **`server-setup update --here` has no time limit any more** (past 30 minutes only its own shell was ended, and apt went on unsaid): a line every five minutes says that it runs. After an upgrade that failed it says at once not to restart; packages that an earlier upgrade left half set up are said first, by `update` over ssh too (215).
 - 27 December 2026, 22:11Z: **`server-boot mount remove` of a memory disk that is in use** puts its start at boot back on, and says who to ask: systemd had turned it off before it refused, and "nothing was taken away" was not so (248). `cleanroom` starts the command log also where systemd says that it was restarted too often.
 - 27 December 2026, 22:06Z: **`card`: a job that uses a service that hangs runs its STOP before it starts it anew;** before, it was started beside what still held the card, and each such job was refused for want of room (130). A STOP that fails names the way on. **`card free` no longer says "the card is free" where `MEMORY` cannot be read** (130).
 - 27 December 2026, 22:02Z: **safety: `server-copy get --remove` keeps a file that was written again at the same size,** as a training does with its last checkpoint: it goes by the time of the last change too, asked before the copy begins (157).
