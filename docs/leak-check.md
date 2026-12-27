@@ -17,6 +17,9 @@ Run at a machine itself, as root, after a private session. Nothing is installed,
   bz2, zst and zip (a Word document is a zip).
 - **It proves itself each time.** It puts a random word of its own in each of those places and forms, and takes it away again. If it does not find them all, the search is *not complete* (3).
   One line with that random word stays in the journal.
+- **A damaged journal is `cannot be read`, and the search *not complete* (3).** `journalctl` passes over what is damaged, says nothing and ends with 0 (seen with systemd 259 on 27 December 2026: 256 KB
+  of noise in a journal of 16 MB, and 229 of its 10,649 entries came), so each journal is looked through by `journalctl --verify` too, up to five times, as one that is being written can fail a look. It reads
+  about 20 MB a second. What was found before the damage is still said. If nobody needs that log, take the file away (`sudo rm`) and search again: until then what it holds is not known.
 - **The word is never printed**: a path that has it in its name says `[word 1]`, since a recording of the terminal would keep it.
 - **`--raw DEVICE`** also reads a whole disk from end to end, for what deleted files left. It cannot unpack what it reads that
   way, and on an encrypted drive it finds nothing, rightly. It takes as long as the disk takes to read.

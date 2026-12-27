@@ -10,9 +10,6 @@ from conftest import STUBS
 
 from servertools import leakcheck
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 WORD = "leakmark-7Q2x"
 ROOT = "49 1 253:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n"
 OTHERS = ("35 49 0:30 / /run rw,nosuid shared:13 - tmpfs tmpfs rw\n42 49 0:7 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw\n43 42 0:28 / /dev/shm rw shared:3 - tmpfs tmpfs rw\n"
@@ -516,7 +513,6 @@ def test_written_takes_no_since(machine, capfd):
 DAMAGED = "it is damaged, by journalctl --verify, and journalctl passes over what is damaged without a word: what it holds is not known"
 
 
-@WAITING
 def test_a_damaged_journal_makes_the_search_not_complete(machine, capfd):
     machine.write("run/log/journal/system.journal", b"LPKSHHRH")
     machine.damaged(99)
@@ -527,7 +523,6 @@ def test_a_damaged_journal_makes_the_search_not_complete(machine, capfd):
     assert machine.calls("--verify") == 5
 
 
-@WAITING
 def test_a_word_found_in_a_damaged_journal_counts(machine, capfd):
     machine.write("run/log/journal/system.journal", b"LPKSHHRH")
     (machine.folder / "journal.text").write_text(f"MESSAGE=opened {WORD}\n", encoding="utf-8")
@@ -538,17 +533,15 @@ def test_a_word_found_in_a_damaged_journal_counts(machine, capfd):
     assert f"NOT OK: /run/log/journal/system.journal cannot be read: {DAMAGED}" in said
 
 
-@WAITING
 def test_a_word_that_stands_plain_in_a_journal_that_cannot_be_read_counts(machine, capfd):
-    machine.write("run/log/journal/system.journal", f"LPKSHHRH {WORD}")
+    machine.write("run/log/journal/older.journal", f"LPKSHHRH {WORD}")          # the stand-in for logger writes system.journal anew
     machine.fails("journalctl", "Failed to open files: Bad message")
     assert search() == 1
     said = lines(capfd)
-    assert "NOT OK: word 1: /run/log/journal/system.journal" in said
-    assert "NOT OK: /run/log/journal/system.journal cannot be read: Failed to open files: Bad message" in said
+    assert "NOT OK: word 1: /run/log/journal/older.journal" in said
+    assert "NOT OK: /run/log/journal/older.journal cannot be read: Failed to open files: Bad message" in said
 
 
-@WAITING
 def test_a_journal_that_is_written_while_it_is_verified_is_looked_at_again(machine, capfd):
     """9 of 40 looks at a sound one failed while two programs wrote into it as fast as they could."""
     machine.write("run/log/journal/system.journal", b"LPKSHHRH")

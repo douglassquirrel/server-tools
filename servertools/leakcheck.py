@@ -194,6 +194,8 @@ class _Search:
         found = leaksearch.look(entry.path, self.words)
         self.size += found.size
         self.found(path, found.hits)
+        if found.unread:
+            self.unread.append((path, found.unread))
         if not found.unpacked:
             self.packed.append(path)
 

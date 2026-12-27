@@ -19,12 +19,14 @@ from servertools import plainfile
 BLOCK = 4 * 1024 * 1024
 UNPACKED_AT_MOST = 1 << 38          # bytes that are unpacked from one file: more than any log or package holds; a small file can be made that unpacks without end
 JOURNAL = b"LPKSHHRH"
+LOOKS = 5          # of journalctl --verify at a journal, before it is called damaged
+DAMAGED = "it is damaged, by journalctl --verify, and journalctl passes over what is damaged without a word: what it holds is not known"
 ZSTD = b"\x28\xb5\x2f\xfd"
 NO_READER = (ZSTD, b"\x04\x22\x4d\x18", b"\x02\x21\x4c\x18")     # zstd where Python cannot unpack it, and lz4
 BROKEN = (OSError, EOFError, ValueError, RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError, zipfile.BadZipFile, *([zstd.ZstdError] if zstd else []))
 
-# What was found: hits, a set of (number of the word, how it was there); whether all that is packed in it could be unpacked; and the bytes read.
-Found = namedtuple("Found", "hits unpacked size")
+# What was found: hits, a set of (number of the word, how it was there); whether all that is packed in it could be unpacked; the bytes read; and why a journal could not be read whole, in words, or None.
+Found = namedtuple("Found", "hits unpacked size unread", defaults=(None,))
 
 
 class Unread(Exception):
@@ -76,16 +78,22 @@ def _search_zip(file, wanted, hits):
                 left -= search(stream, wanted, hits, left)[1]
 
 
+def _is_damaged(path):
+    """Whether journalctl finds a journal damaged: only --verify tells, as reading one passes over what is damaged, says nothing and ends with 0. One that is being written can fail a look."""
+    return all(subprocess.run(["journalctl", "--file", path, "--verify"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode != 0 for _ in range(LOOKS))
+
+
 def _search_journal(path, wanted, hits):
-    """Look through a journal as journalctl gives it, since its longer lines are packed inside it."""
+    """Look through a journal as journalctl gives it, since its longer lines are packed inside it; why not all of it could be read, in words, or None. What was found by then is in the hits."""
     try:
         with subprocess.Popen(["journalctl", "--file", path, "--output=export", "--all", "--no-pager"], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as run:
             search(run.stdout, wanted, hits)
             said = run.stderr.read().decode("utf-8", "replace").strip()
+        if run.returncode != 0:
+            return said.splitlines()[-1] if said else f"journalctl ended with {run.returncode}"
+        return DAMAGED if _is_damaged(path) else None
     except OSError as error:
-        raise Unread(f"journalctl: {error.strerror}") from None
-    if run.returncode != 0:
-        raise Unread(said.splitlines()[-1] if said else f"journalctl ended with {run.returncode}")
+        return f"journalctl: {error.strerror}"
 
 
 def _search_packed(file, start, wanted, hits):
@@ -132,7 +140,6 @@ def look(path, words):
                     whole = False
     except OSError as error:
         raise Unread(error.strerror or str(error)) from error
-    if journal:
-        _search_journal(path, wanted, unpacked)
+    unread = _search_journal(path, wanted, unpacked) if journal else None
     inside = {(number, f"unpacked, {how}" if how else "unpacked") for number, how in unpacked if (number, how) not in hits}
-    return Found(set(hits) | inside, whole, size)
+    return Found(set(hits) | inside, whole, size, unread)
