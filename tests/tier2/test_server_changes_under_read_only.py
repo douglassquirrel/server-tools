@@ -7,11 +7,14 @@ from test_server_driver import HOLD_ON, Dialog
 from test_server_first_boot import facts
 from test_server_log import Answers
 
-from servertools import serverdriver, serverfirstboot, serversetup
+from servertools import serverdriver, serverfirstboot, serversetup, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 LAYER, PLAIN = "@@layer@@ overlay\n", "@@layer@@ ext4\n"
 WHY = ("the system disk is read-only under a layer in memory: what is installed now is gone at the next start, but a new kernel stays on /boot without its modules: at the "
-       "machine, run server-setup read-only off --here and restart it first; nothing was changed")
+       f"machine, run {typed.there('server-setup', 'read-only', 'off', '--here')} and restart it first; nothing was changed")
 UPDATE, DRIVER, FIRST = test_server_update.BEFORE, test_server_driver.read_answer(), facts()
 
 
@@ -35,6 +38,7 @@ def setup(*args):
     return serversetup.main(list(args))
 
 
+@WAITING
 @pytest.mark.parametrize("verb, answer", [(("update",), UPDATE), (("driver", "install"), DRIVER), (("first-boot",), FIRST)])
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])
 def test_it_is_refused_before_anything_is_asked_or_changed(site, answers, dialog, capfd, verb, answer, flags):

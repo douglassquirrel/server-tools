@@ -32,7 +32,11 @@ from servertools import (
     serverplace,
     serversetup,
     serverupdate,
+    typed,
 )
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 REFUSED, NOT_LISTED = 185, 188
 AS_LISTED = "430 packages as listed (resolute amd64, made 2027-01-15T08:00:00Z)"
@@ -44,10 +48,12 @@ QUESTION = (f"Update this machine from {FOLDER} alone? 4 packages change, and th
 UPGRADE = "DEBIAN_FRONTEND=noninteractive apt-get $from -y -q -o Dpkg::Options::=--force-confold dist-upgrade"
 HOLD_ON_SCRIPT = serverhold.change_script("on", HELD, FILE.splitlines(), serverhold.HOLD_FILE)
 HELD_AGAIN = hold_part("7.0.0-1024-aws")
-DONE = ("update: done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then server-setup accept --here (and "
-        "server-setup read-only on --here, if it was on before)")
-ORDER = ("update: the order on a machine whose system disk is read-only: close the private drives; server-setup read-only off --here and restart; "
-         "this update; restart; server-setup accept --here; server-setup read-only on --here")
+ACCEPT = typed.line("server-setup", "accept", "--here")
+ON, OFF = (typed.line("server-setup", "read-only", word, "--here") for word in ("on", "off"))
+DONE = ("update: done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then "
+        f"{ACCEPT} (and {ON}, if it was on before)")
+ORDER = (f"update: the order on a machine whose system disk is read-only: close the private drives; {OFF} and restart; "
+         f"this update; restart; {ACCEPT}; {ON}")
 
 
 ARCHIVE = "Ubuntu:26.04/resolute-updates [amd64]"
@@ -147,6 +153,7 @@ def words_of(here):
 
 # The whole update, at the keyboard.
 
+@WAITING
 def test_it_reads_looks_asks_upgrades_from_the_folder_matches_the_module_and_puts_the_hold_back(here, capfd):
     whole(here)
     assert update() == 0
@@ -229,10 +236,11 @@ def test_a_read_that_fails_is_refused_with_its_last_words(here, capfd):
     assert refused(here, capfd, "update: the read failed (exit 1): mktemp: failed to create directory via template; nothing was changed")
 
 
+@WAITING
 def test_under_the_read_only_layer_it_is_refused_with_the_order_to_follow(here, capfd):
     here.answers.call(1, "@@layer@@ overlay\n" + BEFORE)
     assert update() == 244
-    assert refused(here, capfd, f"update: {serverplace.LAYERED}", ORDER)
+    assert refused(here, capfd, f"update: {serverplace.layered('here')}", ORDER)
 
 
 def test_an_index_apt_cannot_read_is_refused_with_apts_last_words(here, capfd):

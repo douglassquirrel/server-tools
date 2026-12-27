@@ -4,7 +4,10 @@ is an invented /sys, /proc and /etc under a folder, as for network off; the mach
 import pytest
 from test_server_network_off import IMAGE, LINKS, MODULES, NOW, WINDOW, Machine
 
-from servertools import serversetup
+from servertools import serversetup, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 WAIT = "waiting for the code"
 LATER = NOW + 600   # 2027-01-15T08:10:00Z
@@ -190,13 +193,14 @@ def test_it_needs_root(closed, monkeypatch, capfd):
     assert still_closed(closed)
 
 
+@WAITING
 def test_under_a_read_only_system_disk_it_is_refused_and_says_what_to_type_first(closed, capfd):
     closed.write("proc/mounts", "LiveOS_rootfs / overlay rw,relatime,lowerdir=/run/rootfsbase 0 0\n/dev/vda1 /run/rootfsbase ext4 ro 0 0\n")
     capfd.readouterr()
     assert reopen() == 238
     assert capfd.readouterr() == ("", (
         "server-setup: here: network reopen: the system disk is read-only under a layer in memory, so what it changes in /etc would be gone at "
-        "the next start: type, first, sudo ./server-setup read-only off --here and then sudo reboot; then run this again; nothing was changed\n"))
+        f"the next start: type, first, {typed.line('server-setup', 'read-only', 'off', '--here')} and then sudo reboot; then run this again; nothing was changed\n"))
     assert (closed.asked, still_closed(closed)) == ([], True)
 
 
@@ -233,6 +237,7 @@ def test_off_straight_after_reopen_closes_everything_again(closed):
     assert closed.read(WINDOW) == "closed=2027-01-15T08:11:00Z\n"
 
 
+@WAITING
 def test_network_off_names_the_new_command_before_its_last_resort(machine, capfd):
     assert serversetup.main(["network", "off", "--here"], now=lambda: NOW) == 0
     out = capfd.readouterr().out.splitlines()
@@ -240,7 +245,7 @@ def test_network_off_names_the_new_command_before_its_last_resort(machine, capfd
     [first] = [line for line in out if "to open it again" in line]
     [undo] = [line for line in out if line.startswith(start + "to undo it")]
     assert out.index(first) < out.index(undo)
-    assert first == start + "to open it again, at this keyboard: server-setup network reopen --here; if that will not run, the last resort follows"
+    assert first == start + f"to open it again, at this keyboard: {typed.line('server-setup', 'network', 'reopen', '--here')}; if that will not run, the last resort follows"
 
 
 @pytest.mark.parametrize("args, message", [

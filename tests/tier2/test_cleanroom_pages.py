@@ -18,7 +18,10 @@ from test_cleanroom_open import (  # noqa: F401
     ready,
 )
 
-from servertools import cleanroomopen, cleanroomsteps
+from servertools import cleanroomopen, cleanroomsteps, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
@@ -79,10 +82,13 @@ def test_a_page_of_server_boots_that_open_leaves_stopped_is_no_hindrance(named, 
     assert look(capfd)[0] == 0
 
 
+ITS_NAME = ("--who", "in-house-tools", "--name", "page")
 WOULD_START = ("in-house-tools/page was added without --not-if-exists /run/miao/open, so open would start it again beside the drive. For now: open with --pages-stopped, which starts no program of server-boot's again. "
-               "For good: server-setup read-only off, restart, server-boot remove, server-boot add as it was and with --not-if-exists /run/miao/open, read-only on, restart")
+               f"For good: {typed.line('server-setup', 'read-only', 'off', '--here')}; restart; {typed.line('server-boot', '--here', 'status', *ITS_NAME)} says what it was added with; {typed.line('server-boot', '--here', 'remove', *ITS_NAME)}; add it again as it was and with --not-if-exists /run/miao/open; "
+               f"{typed.line('server-setup', 'read-only', 'on', '--here')}; restart")
 
 
+@WAITING
 @pytest.mark.parametrize("condition", [None, "/run/other"])
 def test_one_that_open_would_start_again_is_refused_and_what_is_missing_is_named(named, capfd, condition):
     of_server_boot(named, condition)
@@ -276,6 +282,7 @@ def by_unit(ready):  # noqa: F811
     return ready
 
 
+@WAITING
 @pytest.mark.parametrize("runs", [True, False])
 def test_its_unit_without_the_condition_is_refused_whether_it_runs_or_not(by_unit, capfd, runs):
     if not runs:

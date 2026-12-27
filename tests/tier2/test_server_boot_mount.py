@@ -12,7 +12,10 @@ import pytest
 from conftest import STUBS
 from test_server_boot import LAYER, UNITS, Machine
 
-from servertools import serverboot, serverbootbase, servernetworkoff
+from servertools import serverboot, serverbootbase, servernetworkoff, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 MOUNT = "run-casual.mount"
 MEMINFO = "MemTotal:       16777216 kB\nMemFree:         8000000 kB\n"
@@ -128,10 +131,11 @@ def test_a_machine_whose_memory_cannot_be_read_is_refused(machine, capfd):
     assert not unit_file(machine).exists()
 
 
+@WAITING
 def test_a_unit_there_already_is_refused(added, capfd):
     assert add() == 247
     assert capfd.readouterr() == ("", said(
-        "add", "it is there already: server-boot --here mount remove --path /run/casual first; nothing was changed"))
+        "add", f"it is there already: {typed.line('server-boot', '--here', 'mount', 'remove', '--path', '/run/casual')} first; nothing was changed"))
     assert added.calls() == []
     assert unit_file(added).read_text(encoding="utf-8") == UNIT
 
@@ -177,12 +181,13 @@ def test_without_root_it_is_refused(machine, monkeypatch, capfd):
     assert not unit_file(machine).exists()
 
 
+@WAITING
 def test_under_a_layer_in_memory_it_is_refused(machine, capfd):
     machine.write("proc/mounts", LAYER)
     assert add() == 247
     assert capfd.readouterr() == ("", said(
         "add", "the system disk is read-only under a layer in memory, so this would be undone at the next start: "
-        "server-setup read-only off first, and restart; nothing was changed"))
+        f"{typed.line('server-setup', 'read-only', 'off', '--here')} first, and restart; nothing was changed"))
     assert not unit_file(machine).exists()
 
 
@@ -252,18 +257,20 @@ def test_remove_dry_run_changes_nothing(added, capfd):
     assert added.calls() == []
 
 
+@WAITING
 def test_remove_of_a_mount_that_is_not_added_says_so(machine, capfd):
     assert mounts().remove("/run/casual", False) == 249
-    assert capfd.readouterr() == ("", said("remove", "there is no such memory disk: server-boot --here mount list says what there is"))
+    assert capfd.readouterr() == ("", said("remove", f"there is no such memory disk: {typed.line('server-boot', '--here', 'mount', 'list')} says what there is"))
 
 
+@WAITING
 def test_remove_refuses_while_a_program_needs_the_mount(added, capfd):
     unit = added.root / UNITS / "server-boot-in-house-tools.page.service"
     unit.write_text("[Unit]\nRequiresMountsFor=/data/work /run/casual\n[Service]\nExecStart=/x\n", encoding="utf-8")
     (added.root / UNITS / "server-boot-film.other.service").write_text("[Unit]\nRequiresMountsFor=/data/work\n", encoding="utf-8")
     assert mounts().remove("/run/casual", False) == 247
     assert capfd.readouterr() == ("", said(
-        "remove", "server-boot-in-house-tools.page.service needs it: server-boot --here remove that program first; nothing was changed"))
+        "remove", f"in-house-tools/page needs it: {typed.line('server-boot', '--here', 'remove', '--who', 'in-house-tools', '--name', 'page')} first; nothing was changed"))
     assert unit_file(added).exists()
     assert added.calls() == []
 
@@ -324,9 +331,10 @@ def test_status_of_a_disk_that_is_not_made_at_a_start_is_not_zero(added, capfd):
         "status", "mounted, 4G, mode 0700, owner root", "NOT made at each start of the machine (systemd says disabled): remove it and add it again"), "")
 
 
+@WAITING
 def test_status_of_a_mount_that_is_not_added_says_so(machine, capfd):
     assert mounts().status("/run/casual") == 249
-    assert capfd.readouterr() == ("", said("status", "there is no such memory disk: server-boot --here mount list says what there is"))
+    assert capfd.readouterr() == ("", said("status", f"there is no such memory disk: {typed.line('server-boot', '--here', 'mount', 'list')} says what there is"))
 
 
 def test_status_of_a_unit_not_as_we_wrote_it_says_so(added, capfd):

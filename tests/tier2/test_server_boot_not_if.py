@@ -1,13 +1,16 @@
 """Tier 2: server-boot add --not-if-exists PATH, the reverse of --only-if-exists: a program that must not run while a file is there (the everyday page while a private drive is open: /run/miao/open; Squirrel, 25 December
 2026: "Stop both"; PLAN.md, Settled 263). systemd passes over the start quietly, and it is said plainly."""
 import pytest
-from test_server_boot import CONDITION_UNMET, PAGE, UNIT, machine, page, said  # noqa: F401
+from test_server_boot import AGAIN, CONDITION_UNMET, PAGE, UNIT, machine, page, said  # noqa: F401
 from test_server_boot_cli import ADD, WHO, boot, calls  # noqa: F401
 
 from servertools import serverboot
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
 OPEN = "/run/miao/open"
-NOT_STARTED = f"not started: {OPEN} is there: it does not run while the file is there; once it is gone, it starts at the machine's next start or with server-boot --here start"
+NOT_STARTED = f"not started: {OPEN} is there: it does not run while the file is there; once it is gone, it starts at the machine's next start or with {AGAIN}"
 
 
 def test_the_condition_is_in_the_unit_and_the_path_in_the_first_line(machine, capfd):  # noqa: F811
@@ -23,6 +26,7 @@ def test_without_it_the_unit_is_as_before(machine, capfd):  # noqa: F811
     assert UNIT in capfd.readouterr().out
 
 
+@WAITING
 def test_added_while_the_file_is_there_it_is_not_started_and_no_failure(machine, capfd):  # noqa: F811
     machine.starts_as(CONDITION_UNMET)
     assert serverboot.add(page(not_if=OPEN), False) == 0
@@ -30,6 +34,7 @@ def test_added_while_the_file_is_there_it_is_not_started_and_no_failure(machine,
     assert machine.unit().exists()
 
 
+@WAITING
 @pytest.mark.parametrize("verb", ["status", "start"])
 def test_status_and_start_say_so_and_are_0(machine, capfd, verb):  # noqa: F811
     machine.starts_as(CONDITION_UNMET)

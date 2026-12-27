@@ -16,10 +16,15 @@ from servertools import (
     serverbootbase,
     serverbootlog,
     servernetworkoff,
+    typed,
 )
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 UNITS = "etc/systemd/system"
 PAGE = "server-boot-in-house-tools.page.service"
+PAGE_WORDS = ("--who", "in-house-tools", "--name", "page")
 LOG = "data/work/in-house-tools/boot/page.log"
 PROGRAM = "/opt/in-house-tools/current/page"
 PLAIN = "/dev/vda1 / ext4 rw,relatime 0 0\n"
@@ -222,11 +227,12 @@ def test_add_is_refused_when_what_it_needs_is_not_there(machine, capfd, change, 
     assert (list((machine.root / UNITS).iterdir()), machine.calls()) == ([], [])
 
 
+@WAITING
 def test_add_of_one_that_is_there_is_refused(added, capfd):
     before = added.unit().read_text(encoding="utf-8")
     assert serverboot.add(page(user="root"), False) == 247
     assert capfd.readouterr() == ("", said(
-        "add", "it is there already: server-boot --here restart starts it anew; to change it, remove it first" + NOTHING))
+        "add", f"it is there already: {typed.line('server-boot', '--here', 'restart', *PAGE_WORDS)} starts it anew; to change it, remove it first" + NOTHING))
     assert (added.unit().read_text(encoding="utf-8"), added.calls()) == (before, [])
 
 
@@ -285,13 +291,14 @@ def test_what_changes_the_machine_needs_root(added, capfd, monkeypatch, verb):
     assert added.calls() == []
 
 
+@WAITING
 @pytest.mark.parametrize("verb", ["add", "remove"])
 def test_add_and_remove_are_refused_under_a_read_only_system_disk(added, capfd, verb):
     added.write("proc/mounts", LAYER)
     assert CHANGES[verb]() == 247
     assert capfd.readouterr() == ("", said(
-        verb, "the system disk is read-only under a layer in memory, so this would be undone at the next start: server-setup read-only off first, and "
-        "restart" + NOTHING))
+        verb, "the system disk is read-only under a layer in memory, so this would be undone at the next start: "
+        f"{typed.line('server-setup', 'read-only', 'off', '--here')} first, and restart" + NOTHING))
     assert (added.calls(), added.unit().exists()) == ([], True)
 
 
@@ -304,7 +311,7 @@ def test_the_rest_works_under_a_read_only_system_disk(added):
 
 WHAT = f"starts with the machine, as nobody, in /data/work/in-house-tools: {PROGRAM} --port 8190"
 OUTPUT = f"its output goes to /{LOG}"
-AGAIN = "server-boot --here start"
+AGAIN = typed.line("server-boot", "--here", "start", *PAGE_WORDS)
 
 
 def test_status_of_one_that_runs(added, capfd, monkeypatch):
@@ -357,8 +364,8 @@ def test_status_says_how_often_it_was_started_again(added, capfd, restarts, word
      "not running: it ended (exit 203: systemd could not run the program), and is started again in a few seconds"),
     (shown("activating", "auto-restart", code=1, status=200),
      "not running: it ended (exit 200: its user may not enter its folder), and is started again in a few seconds"),
-    (KEPT_ENDING, f"not running: it ended 5 times within a minute (the last time exit 1), and is left stopped: {AGAIN} tries again"),
-    (STOPPED, f"not running: stopped, until the machine's next start or {AGAIN}"),
+    pytest.param(KEPT_ENDING, f"not running: it ended 5 times within a minute (the last time exit 1), and is left stopped: {AGAIN} tries again", marks=WAITING),
+    pytest.param(STOPPED, f"not running: stopped, until the machine's next start or {AGAIN}", marks=WAITING),
     (shown("deactivating", "stop-sigterm", pid=4321), "not running: systemd says deactivating, stop-sigterm: look again in a moment"),
 ])
 def test_status_of_one_that_does_not_run(added, capfd, answer, words):
@@ -397,15 +404,17 @@ BY_NAME = {"status": lambda: serverboot.status("film", "page"), "stop": lambda: 
            "log": lambda: serverboot.log("film", "page", 20), "remove": lambda: serverboot.remove("film", "page", False)}
 
 
+@WAITING
 @pytest.mark.parametrize("verb", BY_NAME)
 def test_a_program_that_is_not_there(added, capfd, verb):
     assert BY_NAME[verb]() == 249
-    assert capfd.readouterr() == ("", said(verb, "there is no such program: server-boot --here list says what there is", name="film/page"))
+    assert capfd.readouterr() == ("", said(verb, f"there is no such program: {typed.line('server-boot', '--here', 'list')} says what there is", name="film/page"))
     assert added.calls() == []
 
 
 # list
 
+@WAITING
 def test_list_says_each_in_order_and_how_it_is(added, capfd):
     serverboot.add(page(who="film", name="a", folder="/opt"), False)
     added.shows(KEPT_ENDING, "server-boot-film.a.service")
@@ -413,7 +422,7 @@ def test_list_says_each_in_order_and_how_it_is(added, capfd):
     capfd.readouterr()
     assert serverboot.list_all(None) == 0
     assert capfd.readouterr() == (
-        said("list", f"not running: it ended 5 times within a minute (the last time exit 1), and is left stopped: {AGAIN} tries again", name="film/a")
+        said("list", f"not running: it ended 5 times within a minute (the last time exit 1), and is left stopped: {typed.line('server-boot', '--here', 'start', '--who', 'film', '--name', 'a')} tries again", name="film/a")
         + said("list", SINCE), "")
     assert serverboot.list_all("film") == 0
     assert capfd.readouterr().out.count("\n") == 1
@@ -433,6 +442,7 @@ def test_list_that_cannot_be_read(added, capfd):
 
 # stop, start and restart
 
+@WAITING
 def test_stop(added, capfd):
     assert serverboot.stop("in-house-tools", "page") == 0
     assert capfd.readouterr() == (said("stop", f"stopped, until the machine's next start or {AGAIN}"), "")

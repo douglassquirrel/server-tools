@@ -10,6 +10,7 @@ import os
 import pytest
 from conftest import STUBS
 from test_server_boot import (
+    AGAIN,
     ENDED,
     LAYER,
     LOG,
@@ -28,11 +29,16 @@ from servertools import (
     serverbootbase,
     serverbootlog,
     servernetworkoff,
+    typed,
 )
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 SET = "MEMORY=/run/casual\nALLOW=/data/work/model-manager-tools/cache\nALLOW=/data/card-queue\nALLOW=/data/hf/modules\n"
 MOUNT_UNIT = '# server-boot mount {"path": "/run/casual", "size": "4G", "mode": "0700", "owner": "root"}\n[Mount]\nWhere=/run/casual\n'
 MEMORY_LOG = "run/casual/in-house-tools-page.log"
+WHY = typed.line("server-boot", "--here", "mount", "status", "--path", "/run/casual")
 SANDBOX_LINES = """\
 ProtectSystem=strict
 ProtectHome=read-only
@@ -176,23 +182,26 @@ def test_a_set_file_others_can_write_is_refused(machine, capfd):
     refused(capfd, "sandbox set casual: casual.conf can be written by others than the user running this: no set is read from it")
 
 
+@WAITING
 def test_a_memory_disk_that_server_boot_did_not_add_is_refused(machine, capfd):
     (machine.root / UNITS / "run-casual.mount").unlink()
     assert serverboot.add(sandboxed(), False) == 247
-    refused(capfd, "/run/casual is not a memory disk added by server-boot: server-boot --here mount add --path /run/casual first")
+    refused(capfd, f"/run/casual is not a memory disk added by server-boot: add it first ({typed.line('server-boot', '--here', 'mount', 'add', '--help')} says how)")
     assert not machine.unit().exists()
 
 
+@WAITING
 def test_a_mount_unit_that_is_not_ours_is_not_a_memory_disk(machine, capfd):
     machine.write(f"{UNITS}/run-casual.mount", "[Mount]\nWhere=/run/casual\n")
     assert serverboot.add(sandboxed(), False) == 247
-    refused(capfd, "/run/casual is not a memory disk added by server-boot: server-boot --here mount add --path /run/casual first")
+    refused(capfd, f"/run/casual is not a memory disk added by server-boot: add it first ({typed.line('server-boot', '--here', 'mount', 'add', '--help')} says how)")
 
 
+@WAITING
 def test_a_memory_disk_that_is_not_mounted_is_refused(machine, capfd):
     machine.shows("ActiveState=inactive\nSubState=dead\n", "run-casual.mount")
     assert serverboot.add(sandboxed(), False) == 247
-    refused(capfd, "/run/casual is not mounted (systemd says inactive): server-boot --here mount status --path /run/casual says why")
+    refused(capfd, f"/run/casual is not mounted (systemd says inactive): {WHY} says why")
     assert not machine.unit().exists()
     assert machine.calls() == []
 
@@ -241,13 +250,14 @@ def test_status_of_a_program_that_is_not_sandboxed_is_as_before(machine, capfd):
     assert "sandboxed" not in capfd.readouterr().out
 
 
+@WAITING
 def test_status_of_a_stopped_program_whose_memory_disk_is_not_mounted_says_so(added, capfd):
     added.shows(STOPPED, PAGE)
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")
     assert serverboot.status("in-house-tools", "page") == 250
     assert capfd.readouterr().out.splitlines()[0] == (
         "server-boot: status: in-house-tools/page: not running: /run/casual is not mounted, so this was not started: "
-        "server-boot --here mount status --path /run/casual says why, then server-boot --here start")
+        f"{WHY} says why, then {AGAIN}")
 
 
 def test_log_gives_the_end_of_the_output_in_memory(added, capfd):
@@ -262,23 +272,25 @@ def test_log_before_anything_was_written_says_so(added, capfd):
     assert capfd.readouterr() == ("", said("log", "it has written nothing yet"))
 
 
+@WAITING
 def test_a_start_that_fails_with_the_memory_disk_gone_says_what_to_do(added, capfd):
     added.shows(STOPPED, PAGE)
     added.fails("start", "Failed to start: dependency failed")
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")
     assert serverboot.start("in-house-tools", "page") == 248
     assert capfd.readouterr() == ("", said(
-        "start", "/run/casual is not mounted, so this was not started: server-boot --here mount status --path /run/casual says why, "
-        "then server-boot --here start"))
+        "start", f"/run/casual is not mounted, so this was not started: {WHY} says why, "
+        f"then {AGAIN}"))
 
 
+@WAITING
 def test_a_restart_that_fails_with_the_memory_disk_gone_says_what_to_do(added, capfd):
     added.fails("restart", "Failed to restart: dependency failed")
     added.shows("ActiveState=failed\nSubState=failed\n", "run-casual.mount")
     assert serverboot.restart("in-house-tools", "page") == 248
     assert capfd.readouterr().err == said(
-        "restart", "/run/casual is not mounted, so this was not started: server-boot --here mount status --path /run/casual says why, "
-        "then server-boot --here start")
+        "restart", f"/run/casual is not mounted, so this was not started: {WHY} says why, "
+        f"then {AGAIN}")
 
 
 def test_a_program_that_ends_at_once_points_to_its_output_in_memory(machine, capfd):

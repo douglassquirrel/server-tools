@@ -5,7 +5,10 @@ import os
 import pytest
 from test_server_read_only import LAYER, PLAIN, REAL, Machine
 
-from servertools import serverbox, servernotraces, serverreadonly, serversetup
+from servertools import serverbox, servernotraces, serverreadonly, serversetup, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 GRUB = "etc/default/grub.d/80-server-tools-no-traces.cfg"
 SLEEP = "etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf"
@@ -24,7 +27,7 @@ BEGIN = "# server-tools' server-setup no-traces: begin (no-traces off takes thes
 END = "# server-tools' server-setup no-traces: end\n"
 CONFIG = "boot/grub/grub.cfg"
 IN_MEMORY = "tmpfs /tmp tmpfs rw,nosuid,nodev 0 0\ntmpfs /var/tmp tmpfs rw,nosuid,nodev 0 0\n"
-RESTART = "restart now: sudo reboot; then: sudo ./server-setup no-traces status --here"
+RESTART = f"restart now: sudo reboot; then: {typed.line('server-setup', 'no-traces', 'status', '--here')}"
 ON = [*(f"{{0}} /{path}: {what}" for path, what in list(WHOLE.items())[:5]), f"{{1}} /{SWITCH}: {BLOCKS[SWITCH]}", *(f"{{0}} /{path}: {WHOLE[path]}" for path in (MOUNT, LINK)),
       f"{{1}} /{BASHRC}: {BLOCKS[BASHRC]}"]
 
@@ -65,6 +68,7 @@ def started(machine):
 
 # On
 
+@WAITING
 def test_on_writes_every_setting_and_says_what_each_is_for(machine, capfd):
     assert no_traces("on") == 0
     assert capfd.readouterr() == (said(*(line.format("wrote", "added to") for line in ON), "made GRUB's settings anew", RESTART, verb="on"), "")
@@ -122,6 +126,7 @@ def test_on_twice_changes_nothing_the_second_time(machine, capfd):
     assert everything(machine) == before
 
 
+@WAITING
 def test_on_again_sets_only_what_is_missing(machine, capfd):
     no_traces("on")
     (machine.root / SLEEP).unlink()
@@ -130,6 +135,7 @@ def test_on_again_sets_only_what_is_missing(machine, capfd):
     assert capfd.readouterr().out == said(f"wrote /{SLEEP}: {WHOLE[SLEEP]}", RESTART, verb="on")
 
 
+@WAITING
 def test_our_own_file_with_other_words_is_written_anew(machine, capfd):
     no_traces("on")
     right = machine.read(SLEEP)
@@ -212,6 +218,7 @@ def test_no_bash_settings_to_add_to_is_refused(machine, capfd):
     refused(machine, capfd, "on", f"/{BASHRC} cannot be read: No such file or directory")
 
 
+@WAITING
 def test_grub_that_fails_is_said_and_the_next_run_goes_on_from_there(machine, capfd):
     machine.fails("update-grub", "update-grub: no room on /boot")
     assert no_traces("on") == 253

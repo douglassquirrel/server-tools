@@ -7,7 +7,10 @@ from collections import namedtuple
 import pytest
 from conftest import STUBS
 
-from servertools import serverreadonly, serversetup
+from servertools import serverreadonly, serversetup, typed
+
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
 
 NOW = 1_800_000_000.0
 OURS = "etc/default/grub.d/90-server-tools-read-only.cfg"
@@ -95,11 +98,12 @@ MEMORY = "all else that is written goes to memory, and is gone at the next start
 
 # On
 
+@WAITING
 def test_on_sets_it_for_the_next_start_and_says_what_stays_writable(machine, capfd):
     assert read_only("on") == 0
     assert capfd.readouterr() == (said(
         f"wrote /{OURS}, and made GRUB's settings anew: the system disk is read-only from the next start on", STAYS, MEMORY,
-        "restart now: sudo reboot; then: sudo ./server-setup read-only status --here", verb="on"), "")
+        f"restart now: sudo reboot; then: {typed.line('server-setup', 'read-only', 'status', '--here')}", verb="on"), "")
     assert machine.read(OURS).splitlines()[-1] == 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"'
     assert machine.read(OURS).startswith("# server-tools' server-setup read-only on: ")
     assert "rd.overlay" in machine.read(CONFIG)
@@ -423,12 +427,13 @@ def starts_without_an_initramfs(machine):
     machine.write(FORCE, "# Force boot without an initramfs by setting GRUB_FORCE_PARTUUID\nGRUB_FORCE_PARTUUID=a4ab7458-b04e-401a-ad4a-c1a1d5b613e3\n")
 
 
+@WAITING
 def test_on_turns_off_the_start_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     assert read_only("on") == 0
     assert capfd.readouterr() == (said(
         f"wrote /{OURS}, and made GRUB's settings anew: the system disk is read-only from the next start on", STAYS, MEMORY,
-        "restart now: sudo reboot; then: sudo ./server-setup read-only status --here", verb="on"), "")
+        f"restart now: sudo reboot; then: {typed.line('server-setup', 'read-only', 'status', '--here')}", verb="on"), "")
     assert "GRUB_FORCE_PARTUUID=" in machine.read(OURS).splitlines()
     assert machine.read(OURS).splitlines()[-1] == 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay"'
     assert "rd.overlay" in machine.read(CONFIG) and INITRDLESS not in machine.read(CONFIG)
@@ -453,6 +458,7 @@ def test_on_that_cannot_turn_off_the_start_without_an_initramfs_takes_its_file_b
     assert machine.calls() == ["update-grub ", "update-grub "]
 
 
+@WAITING
 def test_on_mends_an_earlier_setting_that_starts_without_an_initramfs(machine, capfd):
     starts_without_an_initramfs(machine)
     machine.write(OURS, OLD_OURS)
@@ -460,7 +466,7 @@ def test_on_mends_an_earlier_setting_that_starts_without_an_initramfs(machine, c
     assert read_only("on") == 0
     assert capfd.readouterr() == (said(
         f"wrote /{OURS}, and made GRUB's settings anew: the system disk is read-only from the next start on", STAYS, MEMORY,
-        "restart now: sudo reboot; then: sudo ./server-setup read-only status --here", verb="on"), "")
+        f"restart now: sudo reboot; then: {typed.line('server-setup', 'read-only', 'status', '--here')}", verb="on"), "")
     assert "GRUB_FORCE_PARTUUID=" in machine.read(OURS).splitlines()
     assert INITRDLESS not in machine.read(CONFIG)
     assert machine.calls() == ["update-grub "]
