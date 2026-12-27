@@ -7,6 +7,9 @@ from test_server_read_only import LAYER, PLAIN, REAL, Machine
 
 from servertools import serverbox, servernotraces, serverreadonly, serversetup, typed
 
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
 GRUB = "etc/default/grub.d/80-server-tools-no-traces.cfg"
 SLEEP = "etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf"
 SYSCTL = "etc/sysctl.d/90-server-tools-no-traces.conf"
@@ -179,6 +182,7 @@ def test_not_root_is_refused(machine, capfd, monkeypatch, verb):
     refused(machine, capfd, verb, "it needs root: run it with sudo in front")
 
 
+@WAITING
 @pytest.mark.parametrize("verb", ["on", "off"])
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])
 def test_under_the_read_only_system_disk_it_is_refused(machine, capfd, verb, flags):
@@ -187,7 +191,7 @@ def test_under_the_read_only_system_disk_it_is_refused(machine, capfd, verb, fla
     (machine.root / SLEEP).unlink()
     machine.mounts(LAYER)
     capfd.readouterr()
-    refused(machine, capfd, verb, "the system disk is read-only, so this would be gone at the next start: run read-only off and restart first", *flags)
+    refused(machine, capfd, verb, f"the system disk is read-only, so this would be gone at the next start: run {typed.line('server-setup', 'read-only', 'off', '--here')} and restart first", *flags)
 
 
 @pytest.mark.parametrize("path", [GRUB, SLEEP, SYSCTL, APPORT, KDUMP, MOUNT, LINK])
