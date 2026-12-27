@@ -1097,7 +1097,7 @@ full). A flag shortened, repeated or given as `--flag=value`, `--out` missing, o
 ## card-try
 
 ```
-card-try [--settings FILE] [--server NAME] [--run-as USER] --who WHO --name TEXT --limit TIME --out FOLDER [--expect TIME] [--uses SERVICE]... [--join] [--no-card]
+card-try [--settings FILE] [--server NAME] [--run-as USER] --who WHO --name TEXT --limit TIME --out FOLDER [--expect TIME] [--uses SERVICE]... [--join]
          [--only PATH]... [--with FILE]... [--keep PATTERN]... [--dry-run] COMMIT -- COMMAND [ARG...]
 ```
 
@@ -1123,16 +1123,13 @@ it is, and three commands to type: the one that shows whether a job of it still 
 **For invented material only:** all that is kept comes to this Mac.
 
 **Never beside a private drive.** While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, nothing is sent (223). Each step asks that again itself, in the same command on the server, as the connection may have been away for long: if a drive was opened meanwhile, no job is queued, none of card's output is
-read, nothing comes home and nothing is taken away (227, or 226 where COMMAND's end was known already).
+read, nothing comes home and nothing is taken away (227, or 226 where COMMAND's end was known already). And each step stands in `/data/work` there to its end, so that `cleanroom open` sees it, names it and does not go on.
 
 **It refuses (223, nothing sent) also** where the folder of an earlier try of the same commit is still there; where the login is root and no `--run-as` is given; and **while another project is at the card:** a job of theirs runs or waits, the card is reserved for them, a `card hold` of theirs stands, or a
 job of theirs ended less than 15 minutes ago (it may be one of a chain). It says whose; `--join` queues the job all the same.
 
-**`--no-card`:** no job is made. COMMAND runs at the lowest priority (`nice` 19), with `CUDA_VISIBLE_DEVICES` empty: that hides the card from CUDA and from what is built on it, not from a program that opens it in another way. Its two outputs come as one. At `--limit` it is asked to stop, and killed after 10 seconds; what it left running in its own group ends with it, and what it started apart from itself (`setsid`, `tmux`, a container) goes on: where that still holds the output, it is said, and the folder stays (226). **COMMAND lives no longer than the connection:** where that is lost, it is ended there as soon as the server notices, and its limit holds in any case (227). `--uses`,
-`--expect` and `--join` do not go with it.
-
 **Ctrl-C** (or a kill) while COMMAND runs ends it there, or takes its job off the queue; what there is comes home and the folder is taken away: exit 229. The stop is asked for once: where the server does not answer just then, or card refuses, the job goes on and the folder stays (227). A second Ctrl-C, or one after COMMAND's end, breaks off at once. **A closed
-window** ends COMMAND, or takes its job off the queue, and no more: the folder stays, and the next try of that commit names it. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
+window** ends COMMAND, or takes its job off the queue, and no more: the folder stays (226; 227 where card did not confirm the stop), and the next try of that commit names it. Under `nohup` a closed window ends nothing. `--dry-run` looks at the commit and the server, says what would be done, and sends nothing.
 
 It needs `python3` (3.9 or later) and `tar` there, and with `--run-as` a sudo rule that lets the login run any command as USER. It starts no service from the folder: card starts what its own settings name.
 
@@ -2599,6 +2596,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 08:50Z: **`card-try` has no `--no-card` any more,** before anybody has used it: a command without the card is `server-run`'s. Each of its steps now stands in `/data/work` on the server to its end, so that `cleanroom open` sees it. After a closed window whose stop card confirmed it ends 226, not 227.
 - 27 December 2026, 08:24Z: **privacy: `server-copy home` and `ls`, `get --dry-run` and `after-job --copy` are refused beside a private drive too,** as `get` was (223; `after-job` ends 125 and stops nothing). Each stands in `/data/work` on the server until it has ended, also where it copies from elsewhere, so that `cleanroom open` sees it. **`cleanroom open` and `backup` now refuse somebody who stands in `/data/work` before the passphrase, not after it,** and no longer the shell that they were typed in: `./cleanroom` in the release's own folder works, for `close` too. An account's message bus, which stands in `/data/work` where its home is there, stops neither.
 - 27 December 2026, 06:12Z: **safety: `server-setup accept --burn-in disks --blank-disk` (and `all`) looks at the disk again right before it writes,** and before each pass that it is still the same disk: one that was swapped or taken out is not written (`NOT OK`). `--out` is written after a stop by hand or a closed window too. A program that cannot be started, or a `smartctl` that hangs, is a line in the report and no longer a traceback or an endless wait. A card that says all but its temperature is told apart from one that does not answer. A stop that comes in the instant in which a load is being started ends that load too: before, it could run on, the card's unwatched for up to its whole time and a minute.
 - 26 December 2026, 23:14Z: **privacy: a copy to the Mac and a private drive see each other.** `cleanroom open` and `backup` refuse (3) while a program stands in `/data/work` once the machine's own were stopped, as a `server-copy get` under way does (and a shell of somebody's: `cd /` first); the first look notes them. `server-copy get` is refused (223) while a private drive is open there, and until the server's next start.

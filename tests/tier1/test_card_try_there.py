@@ -36,12 +36,12 @@ def test_a_pattern_fits_a_file_at_any_depth_or_all_below_a_folder(path, pattern,
 
 def look(capsys, tmp_path, **more):
     (tmp_path / "work").mkdir(exist_ok=True)
-    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "card": None, **more})
+    return ask(capsys, "look", **{"folder": str(tmp_path / "work" / "try"), "card": ["true"], **more})
 
 
 def test_a_look_at_a_server_with_nothing_in_the_way(capsys, tmp_path):
     seen = look(capsys, tmp_path)
-    assert {key: seen[key] for key in ("user", "folder", "project", "card")} == {"user": os.getuid(), "folder": False, "project": True, "card": None}
+    assert {key: seen[key] for key in ("user", "folder", "project", "card")} == {"user": os.getuid(), "folder": False, "project": True, "card": {"exit": 0, "said": "", "error": ""}}
 
 
 def test_a_look_sees_a_folder_left_and_a_project_that_is_not_there(capsys, tmp_path):

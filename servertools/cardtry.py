@@ -1,4 +1,4 @@
-"""card-try: a commit tried on a server's card, in one command that keeps what it saw. The commit's files go to a scratch folder there, one command runs in it as a job of card's (or without the card), its output and what was asked for come home, and only then is the folder taken away. Nothing is installed.
+"""card-try: a commit tried on a server's card, in one command that keeps what it saw. The commit's files go to a scratch folder there, one command runs in it as a job of card's, its output and what was asked for come home, and only then is the folder taken away. Nothing is installed.
 The one rule: Ctrl-C, a kill or a closed window ends the command, or takes its job off the queue; after the command each step is made once; whatever fails, nothing more is done, the folder stays, and one line, always the same, says where it is.
 PLAN.md, "card-try" (model-manager-tools' Request 78; Settled 310). What is asked of the server is in cardtrythere.py."""
 import argparse
@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from servertools import cardtrythere, drivemarks, servercardlink, servercopy, servers
-from servertools.cardbase import CardError, clock_time, format_duration, parse_duration
+from servertools.cardbase import CardError, clock_time, parse_duration
 from servertools.cardjobs import check_name
 from servertools.copyhome import counted, size_words
 from servertools.serverplace import last_line
@@ -71,7 +71,7 @@ def say(text):
 
 def build_parser():
     parser = argparse.ArgumentParser(prog=PROG, allow_abbrev=False, formatter_class=argparse.RawDescriptionHelpFormatter, epilog=EXIT_CODES,
-                                     usage=f"{PROG} [--settings FILE] [--server NAME] [--run-as USER] --who WHO --name TEXT --limit TIME --out FOLDER [--expect TIME] [--uses SERVICE]... [--join] [--no-card] [--only PATH]... "
+                                     usage=f"{PROG} [--settings FILE] [--server NAME] [--run-as USER] --who WHO --name TEXT --limit TIME --out FOLDER [--expect TIME] [--uses SERVICE]... [--join] [--only PATH]... "
                                            "[--with FILE]... [--keep PATTERN]... [--dry-run] COMMIT -- COMMAND [ARG...]",
                                      description="Tries a commit of the checkout you stand in on a server's card, with nothing installed: its files go to a new scratch folder there, COMMAND runs in it as one stoppable job of card's, and its output "
                                                  "and what --keep asks for come back, also after a failure, a stop or the limit; only then is the folder taken away. For invented material only: all that is kept comes to this Mac.")
@@ -85,7 +85,6 @@ def build_parser():
     parser.add_argument("--expect", metavar="TIME", help="how long it should take, as card run takes it")
     parser.add_argument("--uses", action="append", default=[], metavar="SERVICE", help="a service of card's that it uses; again for more")
     parser.add_argument("--join", action="store_true", help="queue the job although another project is at the card, or was in the last 15 minutes")
-    parser.add_argument("--no-card", action="store_true", help="no job: COMMAND runs at the lowest priority with the card hidden (CUDA_VISIBLE_DEVICES empty)")
     parser.add_argument("--only", action="append", default=[], metavar="PATH", help="send only this file or folder of the commit; again for more")
     parser.add_argument("--with", action="append", default=[], metavar="FILE", dest="own", help="send this file of yours too, to the top of the scratch folder; again for more")
     parser.add_argument("--keep", action="append", default=[], metavar="PATTERN", help="bring back the files that fit, such as '*.log', or all below a folder, such as out; again for more. At most 100 MB come home in all")
@@ -124,9 +123,6 @@ def parse(argv):
             raise Refused(f"--only '{path}': give a file or a folder of the commit", 2)
     for pattern in args.keep:
         _check_pattern(pattern)
-    for flag, given in (("--uses", args.uses), ("--expect", args.expect), ("--join", args.join)):
-        if args.no_card and given:
-            raise Refused(f"{flag} is for a job on the card: leave it out with --no-card", 2)
     return args
 
 
@@ -222,9 +218,10 @@ def read_status(answer, name):
 
 # The try
 
+LEFT = 98          # what the sending ends with where it failed and what there was of it could not be taken away: neither mkdir nor tar ends so
 SEND = """set -e
 mkdir -- "$1"
-trap 'rm -rf -- "$1"' EXIT
+trap 'code=$?; rm -rf -- "$1" || code=""" + str(LEFT) + """; exit $code' EXIT
 mkdir -- "$1/files"
 printf '%s\\n' "$2" > "$1/""" + cardtrythere.BEGIN + """"
 tar -xzf - -C "$1/files"
@@ -237,8 +234,6 @@ cd "$at/files" && case $1 in */*) [ -f "$1" ] && [ -x "$1" ] ;; *) command -v "$
 }
 true > "$at/""" + cardtrythere.BEGUN + """" && exec "$@"
 exit 126"""
-# Python's first words there: it reads our program, whose length is given, and leaves standard input open, whose end is the connection's
-READ_ON = 'import sys; exec(compile(sys.stdin.buffer.read(int(sys.argv.pop(1))), "card-try", "exec"))'
 
 
 class Trial:
@@ -248,13 +243,12 @@ class Trial:
         self.args, self.settings, self.name, self.clock = args, settings, name, clock
         self.first = drivemarks.asked_first()          # every call to the server asks it, so that no step is made beside a drive that was opened since the last one
         self.server = dict(server, first=self.first)
-        self.card = None if args.no_card else server["card"]
+        self.card = server["card"]
         self.folder = f"{server['projects']}/{args.who}/{PROG}-{commit[:12]}"
         self.home = Path(args.out).absolute() / f"{commit[:12]}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
         self.given = ["--settings", os.path.abspath(settings["path"]), "--server", name, *(["--run-as", args.run_as] if args.run_as else [])]
         self.command = ["sh", f"{self.folder}/{cardtrythere.BEGIN}", *args.command]
         self.number = None          # the job's, once card has said it
-        self.ssh = None          # the one that a command without the card lives by
         self.ended = None          # how the command ended, in words, once that is known
         self.is_whole = False          # whether what lies in the folder here is all that was gathered
         self.since = 0         # the server's time at the look: what ended before is an earlier try's
@@ -286,17 +280,12 @@ class Trial:
 
     # What is asked of the server
 
-    def _asking(self, what, **words):
-        """(ssh's arguments for one question to cardtrythere; what it is to be sent)."""
-        ask = {"do": what, "folder": self.folder, "card": self.card, "who": self.args.who, "name": self.args.name, "command": self.command, "since": self.since, **words}
-        program = THERE.encode()
-        return servers.ssh_argv(self.settings, self.server, servers.remote(["python3", "-I", "-c", READ_ON, str(len(program)), json.dumps(ask)])), program
-
     def there(self, what, **words):
         """What cardtrythere answers on the server; a Refused if there is no answer to go by. Its ssh is out of the window's reach: a stop that was asked for arrives, whatever becomes of the window."""
-        argv, program = self._asking(what, **words)
+        ask = {"do": what, "folder": self.folder, "card": self.card, "who": self.args.who, "name": self.args.name, "command": self.command, "since": self.since, **words}
+        argv = servers.ssh_argv(self.settings, self.server, servers.remote(["python3", "-I", "-", json.dumps(ask)]))
         ssh = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True)
-        said, _ = ssh.communicate(program)
+        said, _ = ssh.communicate(THERE.encode())
         if ssh.returncode == 255 or ssh.returncode < 0:          # below 0: a signal ended ssh here
             raise Refused(f"cannot reach server {self.name} (ssh exit 255)", AWAY)
         if ssh.returncode == servers.NOT_FIRST:
@@ -314,8 +303,8 @@ class Trial:
             more = f": it may be stopped, or this network not let in. Nothing was sent. {PROG} never starts a server." if refused.code == AWAY else ". Nothing was sent"
             raise Refused(refused.message + more, refused.code) from None
         self.since = seen["now"]
-        status = read_status(seen["card"], self.name) if self.card else None
-        way = in_the_way(status, self.args.who, seen["now"]) if status and not self.args.join else None
+        status = read_status(seen["card"], self.name)
+        way = None if self.args.join else in_the_way(status, self.args.who, seen["now"])
         why = why_not(seen, self.name, self.folder, way)
         if why and seen["folder"] is True:
             raise self.stays(f"{why}. Nothing was sent", NOT_NOW)
@@ -332,46 +321,31 @@ class Trial:
             raise self.stays(f"the connection to {self.name} was lost while the files were sent", NOT_SENT)
         if code == servers.NOT_FIRST:          # a private drive was opened since the look
             raise Refused(f"{BESIDE}. Nothing was sent", NOT_NOW)
+        if code == LEFT:
+            raise self.stays(f"the commit could not be unpacked on {self.name}, nor what there was of it be taken away (the words are above)", NOT_SENT)
         if code != 0:
             raise Refused(f"the commit could not be unpacked on {self.name} (exit {code}, its words are above); nothing of it is left there", NOT_SENT)
 
     # The command
 
-    def _as_a_job(self):
-        """Whether it came to its end, over new connections where one was lost."""
+    def run(self):
+        """Run the command there as a job, its output passed on as it comes, over new connections where one was lost. How it ended is asked afterwards: an exit code of ssh's or of card's could be the command's own."""
         flags = [word for flag, values in (("--expect", [self.args.expect] if self.args.expect else []), ("--uses", self.args.uses)) for value in values for word in (flag, value)]
         words = ["sh", "-c", 'cd "$0" && exec "$@"', self.folder, *self.card, "run", "--who", self.args.who, "--name", self.args.name, "--limit", self.args.limit, "--stoppable", *flags, "--", *self.command]
 
         def heard(number):
             self.number = number
-        return servercardlink.follow(self.settings, self.name, self.server, words, f"{PROG}: the connection to {self.name} was lost before card had said the job's number.", self.clock, heard,
-                                     lambda number: self._line("server-card", "wait", str(number), "--output")) is not None
-
-    def _without_the_card(self):
-        """Whether it came to its end: it lives no longer than this ssh, which hears no Ctrl-C itself, so that what the command still says is heard."""
-        say(f"the command runs on {self.name} without the card, for at most {format_duration(self.args.limit_seconds)}")
-        argv, program = self._asking("run", limit=self.args.limit_seconds)
-        self.ssh = subprocess.Popen(argv, stdin=subprocess.PIPE, start_new_session=True)
-        with contextlib.suppress(BrokenPipeError):          # ssh has ended already, and its exit code says why
-            self.ssh.stdin.write(program)
-            self.ssh.stdin.flush()
-        return 0 <= self.ssh.wait() < 255
-
-    def run(self):
-        """Run the command there, its output passed on as it comes. How it ended is asked afterwards: an exit code of ssh's or of card's could be the command's own."""
-        if not (self._as_a_job() if self.card else self._without_the_card()):
+        came_to_its_end = servercardlink.follow(self.settings, self.name, self.server, words, f"{PROG}: the connection to {self.name} was lost before card had said the job's number.", self.clock, heard,
+                                                lambda number: self._line("server-card", "wait", str(number), "--output")) is not None
+        if not came_to_its_end:
             raise self.not_known(f"the connection to {self.name} was lost")
 
     def stop(self):
         """Have the command end there, or its job taken off the queue."""
-        if self.ssh:
-            with contextlib.suppress(BrokenPipeError):
-                self.ssh.stdin.close()
-            self.ssh.wait()
-        elif self.card:
-            why = self._ask("stop", number=self.number)["why"]
-            if why:
-                raise self.not_known(why)
+        why = self._ask("stop", number=self.number)["why"]
+        if why:
+            raise self.not_known(why)
+        self.ended = "the command was ended"
 
     def _ask(self, what, **words):
         try:
@@ -412,7 +386,7 @@ class Trial:
         """After the command: what it left comes home, then the folder goes. The exit code."""
         end = self._ask("gather", out=self.home.name, keep=self.args.keep, number=self.number)
         if end["how"] == "not known":
-            raise self.not_known("card there does not say" if self.card else f"nothing is noted of it on {self.name}")
+            raise self.not_known("card there does not say")
         code, self.ended = how_it_ended(end, by_hand)
         if end["how"] != "no job":
             self.bring_home(end)
@@ -433,6 +407,8 @@ class Trial:
                 if not by_hand:
                     raise
             return self.finish(by_hand)
+        except Closed:
+            raise self.broken_off("the window was closed") from None
         except KeyboardInterrupt:
             raise self.broken_off("stopped by hand") from None
         except OSError as error:
@@ -475,7 +451,7 @@ def try_it(args, clock):
         say(changes)
     what = f"commit {commit}: {files} files ({max(1, round(len(packed) / 1000))} KB packed) to {trial.folder} on {name}"
     if args.dry_run:
-        print(f"{PROG}: would send {what}, and run there {'without the card' if args.no_card else 'as a job of card'}: {shlex.join(args.command)}. Nothing was sent")
+        print(f"{PROG}: would send {what}, and run there as a job of card: {shlex.join(args.command)}. Nothing was sent")
         return 0
     try:
         trial.home.parent.mkdir(parents=True, exist_ok=True)
@@ -488,13 +464,13 @@ def try_it(args, clock):
 
 @contextlib.contextmanager
 def _hearing_stops():
-    """Ctrl-C, a kill and a closed window all stop the try, and so its command: also where whoever started us had us not hear Ctrl-C, as a shell does with what it runs in the background."""
+    """Ctrl-C, a kill and a closed window all stop the try, and so its command: also where whoever started us had us not hear Ctrl-C, as a shell does with what it runs in the background. Not a closed window where nohup, say, asked for that."""
     def hear(number, _frame):
         if number != signal.SIGHUP:
             raise KeyboardInterrupt
         signal.signal(signal.SIGHUP, signal.SIG_IGN)          # the kernel and a shell may both say so
         raise Closed
-    before = {number: signal.signal(number, hear) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    before = {number: signal.signal(number, hear) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if number != signal.SIGHUP or signal.getsignal(number) is not signal.SIG_IGN}
     try:
         yield
     finally:

@@ -102,10 +102,9 @@ def test_a_service_that_does_not_start_is_no_end_of_the_command(trying, capfd): 
     assert trying.brought() == ["output.log"] and not trying.folder.exists() and trying.state()["ended"][-1]["exit"] == 130
 
 
-@pytest.mark.parametrize("words", [(), ("--no-card",)])
 @pytest.mark.parametrize("command", ["./no-such", "no-such-program", "./servertools"])
-def test_a_program_that_is_not_there_is_no_end_of_the_command(trying, capfd, command, words):  # noqa: F811
-    assert trying.run(*words, "HEAD", "--", command) == 225
+def test_a_program_that_is_not_there_is_no_end_of_the_command(trying, capfd, command):  # noqa: F811
+    assert trying.run("HEAD", "--", command) == 225
     heard = capfd.readouterr()
     assert f"card-try: could not start {command}: there is no such program, or it may not be run" in heard.err + heard.out
     assert heard.err.splitlines()[-1] == "card-try: the command did not end by itself: could not start"

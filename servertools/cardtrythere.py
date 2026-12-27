@@ -4,17 +4,13 @@ import fnmatch
 import json
 import os
 import shutil
-import signal
 import stat
 import subprocess
 import sys
-import threading
 import time
 
-FILES, OUTPUT, END = "files", "output.log", "end.json"          # in the scratch folder: the commit's files; the command's output and how it ended (these two without the card only)
+FILES, OUTPUT = "files", "output.log"          # the commit's files, in the scratch folder; the command's output, in what is brought home
 BEGIN, BEGUN = "begin", "begun"          # there too: the shell script that begins the command, whose path in card's record tells this try's job from any other; and what it makes just before the command begins
-STILL_WRITES = "something that the command started apart from itself goes on, and may still write"
-PATIENCE = 10         # seconds from the asking of a command to stop to its killing
 
 
 def _is_there(path):
@@ -39,95 +35,7 @@ def _card(words):
 
 def look(ask):
     """All that is asked of the server before anything is made there."""
-    return {"user": os.getuid(), "now": time.time(), "folder": _is_there(ask["folder"]), "project": os.path.isdir(os.path.dirname(ask["folder"])), "card": _card([*ask["card"], "status", "--json"]) if ask["card"] else None}
-
-
-# The command without the card
-
-def _tell(group, number):
-    """Send this signal to a command and all that it started; whether anything of it is left. group: the number of the command's own process, which leads it."""
-    try:
-        os.killpg(group, number)
-    except (ProcessLookupError, PermissionError):          # the second: all that is left has ended, on a Mac
-        return False
-    return True
-
-
-def _leave_nothing(group):
-    """End what is left of a command and of what it started in its group: asked first, killed after PATIENCE."""
-    last = time.monotonic() + PATIENCE
-    left = _tell(group, signal.SIGTERM)
-    while left and time.monotonic() < last:
-        time.sleep(0.05)
-        left = _tell(group, 0)
-    _tell(group, signal.SIGKILL)
-
-
-class _Run:
-    """One command in a group of its own, at the lowest priority and with the card hidden. It lives no longer than its limit, nor than the connection, whose end is the end of our standard input."""
-
-    def __init__(self, ask):
-        self.folder, self.asked = ask["folder"], None          # asked: why it was asked to stop
-        self.missed = None          # why not all of the output is in its file
-        self.child = subprocess.Popen(ask["command"], cwd=self.folder, env={**os.environ, "CUDA_VISIBLE_DEVICES": ""}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-
-    def _end(self, how):
-        if self.child.returncode is None:          # else its number may be another's by now
-            self.asked = self.asked or how
-            _leave_nothing(self.child.pid)
-
-    def _listen(self):
-        """End the command when our standard input ends: whoever began it stopped it, or is gone."""
-        while os.read(0, 4096):
-            pass
-        self._end("stopped by hand")
-
-    def _pass_on(self):
-        """The command's output into its file, and to whoever listens."""
-        heard = True
-        with open(os.path.join(self.folder, OUTPUT), "wb", buffering=0) as kept:
-            for piece in iter(lambda: self.child.stdout.read1(65536), b""):
-                try:
-                    kept.write(piece)
-                except OSError as error:          # a full disk: the command is not made to wait for it
-                    self.missed = error.strerror
-                try:
-                    while heard and piece:
-                        piece = piece[os.write(1, piece):]
-                except OSError:          # nobody is there any more
-                    heard = False
-                    threading.Thread(target=self._end, args=("stopped by hand",), daemon=True).start()
-
-    def go(self, limit):
-        """Wait for its end, and note it."""
-        timer = threading.Timer(limit, self._end, ("stopped at limit",))
-        passing = threading.Thread(target=self._pass_on, daemon=True)
-        listening = threading.Thread(target=self._listen, daemon=True)
-        timer.daemon = True
-        for thread in (timer, passing, listening):
-            thread.start()
-        code = self.child.wait()
-        _leave_nothing(self.child.pid)
-        passing.join(PATIENCE)
-        if passing.is_alive():
-            self.missed = STILL_WRITES
-        with open(os.path.join(self.folder, END), "w", encoding="utf-8") as file:
-            json.dump({"how": self.asked or "ended", "exit": code if code >= 0 else 128 - code, "missed": self.missed}, file)
-
-
-def run(ask):
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    os.nice(19)
-    _Run(ask).go(ask["limit"])
-
-
-def _end_without_card(folder):
-    """How the command ended, as noted; "not known" where nothing is: what ran it was killed, say."""
-    try:
-        with open(os.path.join(folder, END), encoding="utf-8") as file:
-            return json.load(file)
-    except (OSError, ValueError):
-        return {"how": "not known", "exit": None}
+    return {"user": os.getuid(), "now": time.time(), "folder": _is_there(ask["folder"]), "project": os.path.isdir(os.path.dirname(ask["folder"])), "card": _card([*ask["card"], "status", "--json"])}
 
 
 # The job of card
@@ -233,10 +141,7 @@ def _keep(ask, home):
 
 
 def _keep_output(ask, end, there):
-    """The output of the command, by card's own record of the job, or as it was kept here; why it is not the whole of it, or None."""
-    if not ask["card"]:
-        _second_name(os.path.join(ask["folder"], OUTPUT), there)
-        return end["missed"]
+    """The output of the command, by card's own record of the job; why it is not the whole of it, or None."""
     with open(there, "wb") as file:
         code = subprocess.run([*ask["card"], "log", str(end["number"])], stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, check=False).returncode
     return None if code == 0 else f"card did not give all of it: exit {code}"
@@ -244,7 +149,7 @@ def _keep_output(ask, end, there):
 
 def gather(ask):
     """How the command ended; and, if that is known, what is in the folder to be brought home, or why there is none."""
-    end = _end_by_card(ask) if ask["card"] else _end_without_card(ask["folder"])
+    end = _end_by_card(ask)
     if end["how"] in ("no job", "not known"):
         return end
     known = {"how": _how(end, ask["folder"]), "exit": end["exit"], "number": end.get("number")}
@@ -263,15 +168,14 @@ def gather(ask):
 
 
 def main(argv):
-    """Do what the one argument asks, and print the answer as JSON (`run` prints the command's output instead); the exit code."""
+    """Do what the one argument asks, and print the answer as JSON; the exit code."""
     ask = json.loads(argv[0])
     try:
-        answer = {"look": look, "run": run, "stop": stop, "gather": gather}[ask["do"]](ask)
+        answer = {"look": look, "stop": stop, "gather": gather}[ask["do"]](ask)
     except OSError as error:
         print(f"card-try: {error.filename or ask['folder']}: {error.strerror}", file=sys.stderr)
         return 1
-    if answer is not None:
-        print(json.dumps(answer))
+    print(json.dumps(answer))
     return 0
 
 

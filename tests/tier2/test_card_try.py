@@ -183,30 +183,6 @@ def test_a_card_that_does_not_say_what_goes_on_stops_it(trying, capfd):
     assert err.startswith("card-try: card on gex does not say what runs and waits (exit ") and err.endswith("). Nothing was sent\n") and not trying.sent()
 
 
-# Without the card
-
-def test_without_the_card_no_job_is_made_and_the_command_sees_no_card_at_the_lowest_priority(trying, capfd):
-    before = (trying.site.queue / "state.json").read_bytes()
-    assert trying.shell(f'echo "card:[$CUDA_VISIBLE_DEVICES]"; {sys.executable} -c "import os; print(os.nice(0))"; echo said >&2; echo x > a.log; exit 4', "--no-card", "--keep", "*.log") == 4
-    assert capfd.readouterr().out == "card:[]\n19\nsaid\n"
-    assert (trying.home() / "output.log").read_text(encoding="utf-8") == "card:[]\n19\nsaid\n" and trying.brought() == ["files/a.log", "output.log"]
-    assert (trying.site.queue / "state.json").read_bytes() == before and not trying.folder.exists()
-
-
-def test_without_the_card_the_limit_ends_the_command_and_all_that_it_started(trying, tmp_path, capfd):
-    mark = tmp_path / "still"
-    assert trying.shell(f"echo begun; (sleep 3; touch '{mark}') & sleep 60", "--no-card", "--limit", "1s") == 225
-    assert capfd.readouterr().err.splitlines()[-1] == "card-try: the command did not end by itself: stopped at limit"
-    time.sleep(2.5)
-    assert not mark.exists()
-
-
-@pytest.mark.parametrize("words", [("--uses", "x"), ("--expect", "1s"), ("--join",)])
-def test_what_is_for_the_card_goes_not_with_no_card(trying, capfd, words):
-    assert trying.shell("true", "--no-card", *words) == 2
-    assert capfd.readouterr().err == f"card-try: {words[0]} is for a job on the card: leave it out with --no-card\n"
-
-
 # When the connection is lost, or something cannot be brought home
 
 class Clock:
@@ -315,18 +291,6 @@ def test_stopped_by_hand_while_it_waits_the_job_is_off_the_queue(trying):
     assert trying.state()["jobs"] == [] and not trying.folder.exists()
 
 
-def test_stopped_by_hand_without_the_card_the_command_ends(trying, tmp_path):
-    mark = tmp_path / "still"
-    child = started(trying, "--no-card", "HEAD", "--", "sh", "-c", f"echo begun; sleep 3; touch '{mark}'")
-    heard_until(child, "runs on gex without the card")
-    time.sleep(0.5)
-    child.send_signal(signal.SIGINT)
-    child.stderr.read()
-    assert child.wait() == 229 and not trying.folder.exists()
-    time.sleep(3)
-    assert not mark.exists()
-
-
 # The arguments, the settings, the help
 
 def test_a_dry_run_looks_and_sends_nothing(trying, capfd):
@@ -397,12 +361,6 @@ def test_a_command_that_had_ended_when_it_was_stopped_is_told_with_its_exit(tryi
     monkeypatch.setattr(cardtry.Trial, "run", then_stopped)
     assert trying.shell("exit 3") == 229
     assert capfd.readouterr().err.splitlines()[-1] == "card-try: stopped by hand: the command had ended with exit 3"
-
-
-def test_without_the_card_what_the_command_left_running_ends_with_it(trying, tmp_path):
-    begun = time.monotonic()
-    assert trying.shell("sleep 50 & echo begun", "--no-card") == 0
-    assert time.monotonic() - begun < 20 and (trying.home() / "output.log").read_text(encoding="utf-8") == "begun\n"
 
 
 def test_the_help_names_every_drive_that_stops_it_and_a_service_that_did_not_start(capfd):

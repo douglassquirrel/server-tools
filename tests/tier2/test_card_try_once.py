@@ -126,7 +126,6 @@ def test_a_sending_cut_off_is_said_with_the_line(trying, monkeypatch, capfd):  #
     assert last(capfd) == f"card-try: the connection to gex was lost while the files were sent. {the_line(trying)}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_an_unpacking_that_failed_leaves_is_said_with_the_line(trying, monkeypatch, capfd):  # noqa: F811
     """It said that nothing was left, also where the clearing up had failed."""
     from servertools import cardtry
@@ -140,7 +139,6 @@ def test_what_an_unpacking_that_failed_leaves_is_said_with_the_line(trying, monk
     assert last(capfd) == f"card-try: the commit could not be unpacked on gex, nor what there was of it be taken away (the words are above). {the_line(trying)}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_there_is_no_try_without_the_card(trying, capfd):  # noqa: F811
     """server-run is there for that; nobody had a use for it here (model-manager-tools, 27 December 2026)."""
     assert trying.shell("true", "--no-card") == 2
@@ -222,45 +220,6 @@ def test_a_window_closed_after_ctrl_c_leaves_the_stop_to_its_work(trying, monkey
     assert left(trying) == ([], True)
 
 
-# Without the card: the command lives no longer than the connection
-
-def test_without_the_card_a_connection_that_is_gone_ends_the_command_there(trying, tmp_path):  # noqa: F811
-    child = started(trying, "--no-card", "HEAD", "--", "sh", "-c", f"echo $$ > '{tmp_path}/number'; exec sleep 41")
-    heard_until(child, "runs on gex without the card")
-    until = time.monotonic() + 20
-    while not (tmp_path / "number").exists() and time.monotonic() < until:
-        time.sleep(0.05)
-    time.sleep(0.2)
-    number = int((tmp_path / "number").read_text(encoding="utf-8"))
-    child.kill()          # card-try is gone at once, and with it all that held the connection
-    child.wait()
-    while time.monotonic() < until:
-        try:
-            os.kill(number, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.05)
-    else:
-        raise AssertionError("the command goes on")
-    assert trying.folder.exists()
-
-
-def test_without_the_card_a_lost_connection_is_not_waited_for(trying, quick, monkeypatch, capfd):  # noqa: F811
-    lose(trying, monkeypatch, '"do": "run"', 1)
-    assert trying.shell("exit 3", "--no-card", clock=quick) == 227
-    assert last(capfd) == f"card-try: how the command ended is not known, and it may go on: the connection to gex was lost. {the_line(trying)}"
-    assert quick.time == 0 and calls(trying, '"do": "gather"') == []
-
-
-def test_what_was_started_apart_and_still_writes_keeps_the_folder(trying, monkeypatch, capfd):  # noqa: F811
-    from servertools import cardtry, cardtrythere
-    text = cardtry.THERE.replace("PATIENCE = 10 ", "PATIENCE = 1 ")
-    assert text != cardtry.THERE and cardtrythere.PATIENCE == 10
-    monkeypatch.setattr(cardtry, "THERE", text)
-    assert trying.shell("python3 -c \"import subprocess; subprocess.Popen(['sleep', '5'], start_new_session=True)\"; exit 3", "--no-card") == 226
-    assert last(capfd) == f"card-try: the command ended with exit 3, but it could not all be brought home: output.log (something that the command started apart from itself goes on, and may still write). {the_line(trying)}"
-
-
 # No step beside a private drive: the question is in each step's own command
 
 BESIDE = "nothing is done beside a private drive (above)"
@@ -269,18 +228,16 @@ BESIDE = "nothing is done beside a private drive (above)"
 @pytest.mark.parametrize("step, code, why", [
     ("look", 223, None), ("send", 227, f"how the command ended is not known, and it may go on: {BESIDE}"), ("run", 227, f"how the command ended is not known, and it may go on: {BESIDE}"),
     ("bring_home", 226, "the command ended with exit 3, but the folder could not be taken away (above)")])
-@pytest.mark.parametrize("words", [(), ("--no-card",)])
-def test_a_drive_opened_after_a_step_stops_all_that_would_follow(trying, mark, monkeypatch, capfd, tmp_path, step, code, why, words):  # noqa: F811
+def test_a_drive_opened_after_a_step_stops_all_that_would_follow(trying, mark, monkeypatch, capfd, tmp_path, step, code, why):  # noqa: F811
     after(monkeypatch, step, mark)
-    assert trying.shell(f"echo x > '{tmp_path}/ran'; exit 3", *words) == code
+    assert trying.shell(f"echo x > '{tmp_path}/ran'; exit 3") == code
     err = capfd.readouterr().err
     assert f"a private drive ({trying.miao}/open is there, or cannot be looked at): nothing is done beside it\n" in err
     assert err.splitlines()[-1] == (f"card-try: {why}. {the_line(trying)}" if why else f"card-try: {BESIDE}. Nothing was sent")
     assert trying.folder.exists() is (step != "look") and (tmp_path / "ran").exists() is (step in ("run", "bring_home")) and (step == "bring_home" or not trying.out.exists() or list(trying.out.iterdir()) == [])
 
 
-@pytest.mark.parametrize("words", [(), ("--no-card",)])
-def test_every_call_to_the_server_asks_for_the_drive_itself(trying, words):  # noqa: F811
-    assert trying.shell("exit 3", *words) == 3
+def test_every_call_to_the_server_asks_for_the_drive_itself(trying):  # noqa: F811
+    assert trying.shell("exit 3") == 3
     asked = [call[-1] for call in trying.site.ssh_calls()]          # look, send, the command, its end, server-copy's
     assert len(asked) >= 7 and all("nothing is done beside it" in words and "marks/backup" in words for words in asked)
