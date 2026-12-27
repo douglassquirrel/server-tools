@@ -23,6 +23,7 @@ JOURNAL_TEXT = "# cleanroom: the journal stays in memory until the next start.\n
 UNITS = "/etc/systemd/system"
 # systemd itself opens this log, as root: its folder on the drive is root's. The empty variable keeps the program from opening its everyday log (serverbootlog.IN_THE_LOG).
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\nEnvironment=" + serverbootlog.VARIABLE + "=\n"
+TRIES = 10          # to unmount a drive on the way back, half a second apart
 ENDS_WITHIN = 30          # seconds that cryptsetup is given to end when it is asked to: the longest step of it is the reckoning of the key
 MARKS = "/run/miao"
 MEMORY_LOG = f"{MARKS}/audit"         # the folder of the command log once it is off the drive, until the next start
@@ -272,9 +273,16 @@ def _writable_no_more(place):
 
 
 def umount_if_mounted(code, place):
-    """The way back of a mount that may not have been made."""
-    if any((device, where) == (f"/dev/mapper/{code}", place) for device, where, _, _ in Machine().mounts):
-        umount(place)
+    """The way back of a mount that may not have been made. Tried again for some seconds: a stop ends rsync, and its own children a moment later."""
+    for tries_left in reversed(range(TRIES)):
+        if not any((device, where) == (f"/dev/mapper/{code}", place) for device, where, _, _ in Machine().mounts):
+            return
+        try:
+            return umount(place)
+        except Failed:
+            if not tries_left:
+                raise
+        sleep(0.5)
 
 
 def remount(place, how):

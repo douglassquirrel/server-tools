@@ -16,9 +16,6 @@ from test_cleanroom_open import OPENING, PAGE, active, calls, ready  # noqa: F40
 
 from servertools import cleanroomclose, cleanroomsteps, stops, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 STOPS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT]
 
 
@@ -235,7 +232,6 @@ def busy(monkeypatch):
     return once_free
 
 
-@WAITING
 def test_the_way_back_waits_for_what_is_just_ending_on_the_drive(busy):
     assert busy(3) == (4, [0.5, 0.5, 0.5])
 
