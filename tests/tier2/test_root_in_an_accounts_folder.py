@@ -440,7 +440,6 @@ def test_folder_links_looks_at_each_pair_though_one_before_it_has_a_file_on_its_
     assert "sudo chmod go-w /data/work/open; nothing was changed" in capfd.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_folder_links_takes_no_right_from_a_group_of_the_systems_own(linked, capfd, monkeypatch):
     """Ubuntu's /var/log may be written in by the group syslog: with that right taken away its log program can make no new file there (gardener's reading of 7be9521, 27 December 2026, D M3; PLAN.md, Settled 334)."""
     monkeypatch.setattr(serverfolderlinks, "OF_PEOPLE", os.lstat(linked).st_gid + 1, raising=False)

@@ -3,12 +3,14 @@ import contextlib
 import os
 import posixpath
 import shlex
+import stat
 from pathlib import Path
 
 from servertools import whoseplace
 from servertools.serverplace import Place
 
 ROOT = Path("/")
+OF_PEOPLE = 1000          # the first number that Ubuntu gives to a group of a person or a service account of ours; those below are the system's
 WORK = "/data/work"
 PLACE = Place("here")
 
@@ -125,6 +127,12 @@ def _as_its_account(path):
         whoseplace.act_as(os.getuid())
 
 
+def _is_the_systems(place):
+    """Whether only a group of the system's own may write in this folder besides its owner, as syslog in Ubuntu's /var/log: its log program makes its files there by that right."""
+    held = os.lstat(place)
+    return held.st_gid < OF_PEOPLE and not held.st_mode & stat.S_IWOTH
+
+
 def _shared_place(split_pairs):
     """Why something that is to be made lies where many may write, so that it is not known whose it is to be; None if nothing does."""
     for path in (path for pair in split_pairs for path in pair):
@@ -133,7 +141,12 @@ def _shared_place(split_pairs):
         try:
             whoseplace.account_of(path, ROOT)
         except whoseplace.Shared as shared:
-            found = str(shared) if isinstance(shared, whoseplace.Nameless) else f"{shared}: sudo chmod go-w {shlex.quote(shared.place)}"
+            if isinstance(shared, whoseplace.Nameless):
+                found = str(shared)
+            elif _is_the_systems(shared.place):
+                found = f"{shared}: that group is the system's own, so leave its right as it is, and link another place, or have the program write under /data/work itself"
+            else:
+                found = f"{shared}: sudo chmod go-w {shlex.quote(shared.place)}"
             return found.replace(os.path.realpath(ROOT).rstrip("/"), "")
         except OSError:                  # a file on the way, say: whoever makes something there says it, in words
             continue
