@@ -1,5 +1,5 @@
 """Tier 2: every call from the Mac to a server that shows, or works on, what lies in the work disk asks for cleanroom's marks first and stands there meanwhile (gardener, 27 December 2026, 09:39Z, point 3; PLAN.md, Settled 317): in a private session card's folder, the logs of the jobs and the projects'
-folders are the drive's. `server-card log`, `wait --output`, `run` and `status`, card-pause, card-view, server-job, after-job's questions, server-hours, and what server-copy puts and removes. Only server-run does not ask: its words are the person's own. The drive is invented: a mark in a folder of the
+folders are the drive's. `server-card log`, `wait --output`, `run` and `status`, card-pause, card-view, server-job, after-job's questions, server-hours, and what server-copy puts and removes. The drive is invented: a mark in a folder of the
 test's own; the stand-in ssh runs each command in a real shell."""
 import json
 import subprocess
@@ -151,10 +151,10 @@ def test_and_from_the_top_where_that_folder_may_not_be_entered(marks, tmp_path):
     assert done.stdout.strip() == "/"
 
 
-def test_server_run_does_not_ask(private, capfd):
-    """Its words are the person's own."""
-    assert serverrun.main(["gex", "echo hello"]) == 0
-    assert "hello" in capfd.readouterr().out
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_server_run_asks_too(private, capfd):
+    """Its words are seldom the person's own: programs of five claws run it. More in test_server_run_asks.py."""
+    nothing_came(capfd, serverrun.main(["gex", "echo secret"]))
 
 
 @pytest.mark.parametrize("words", [["install", "--dry-run"], ["install", "--dry-run", "--although-held", "ana"]])

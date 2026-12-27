@@ -14,6 +14,12 @@ from servertools import serverrun
 SUDO = ["sudo", "-n", "-u", "miao", "--", "sh", "-c"]
 
 
+def sent(call):
+    """The words of the one command sent, without the question for a private drive, which is asked as that account too."""
+    *before, last = shlex.split(call[-1])
+    return [*before, shlex.split(last)[-1] if last.startswith("sh -c 'away()") else last]
+
+
 def server_run(site, *args):
     return serverrun.main(["--settings", str(site.settings), "--server", "gex", *[str(arg) for arg in args]])
 
@@ -31,12 +37,13 @@ def sudo_log(site, monkeypatch, tmp_path):
     return calls
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_is_run_as_the_user_and_its_output_comes_back(site, sudo_log, capfd):
     assert server_run(site, "--run-as", "miao", "echo \"it's $((6 * 7))\"") == 0
     assert capfd.readouterr().out == "it's 42\n"
     assert [call[-1].startswith("sudo -n -u miao -- sh -c ") for call in site.ssh_calls()] == [True]
-    assert shlex.split(site.ssh_calls()[0][-1]) == [*SUDO, "echo \"it's $((6 * 7))\""]
-    assert sudo_log() == [["-n", "-u", "miao", "--", "sh", "-c", "echo \"it's $((6 * 7))\""]]
+    assert sent(site.ssh_calls()[0]) == [*SUDO, "echo \"it's $((6 * 7))\""]
+    assert [sent(call) for call in sudo_log()] == [["-n", "-u", "miao", "--", "sh", "-c", "echo \"it's $((6 * 7))\""]]
 
 
 def test_a_dry_run_shows_the_wrapped_command_and_runs_nothing(site, sudo_log, capfd):
@@ -52,14 +59,14 @@ def test_a_script_is_sent_on_standard_input_to_a_shell_run_as_the_user(site, sud
     script.write_text("echo \"as $((1 + 1)) lines\"\nprintf 'Zoë\\n'\n", encoding="utf-8")
     assert server_run(site, "--run-as", "miao", "--script", script) == 0
     assert capfd.readouterr().out == "as 2 lines\nZoë\n"
-    assert shlex.split(site.ssh_calls()[0][-1]) == [*SUDO, "bash -s"]
+    assert sent(site.ssh_calls()[0]) == [*SUDO, "bash -s"]
     assert len(sudo_log()) == 1
 
 
 def test_args_are_one_program_with_its_words_run_as_the_user(site, sudo_log, capfd):
     assert server_run(site, "--run-as", "miao", "--args", "printf", "%s|", "a b", "it's $HOME") == 0
     assert capfd.readouterr().out == "a b|it's $HOME|"
-    assert shlex.split(site.ssh_calls()[0][-1]) == [*SUDO, "printf '%s|' 'a b' 'it'\"'\"'s $HOME'"]
+    assert sent(site.ssh_calls()[0]) == [*SUDO, "printf '%s|' 'a b' 'it'\"'\"'s $HOME'"]
 
 
 def test_the_exit_code_of_the_command_goes_through(site, sudo_log, capfd):

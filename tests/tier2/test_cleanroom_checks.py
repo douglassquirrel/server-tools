@@ -150,12 +150,12 @@ def test_an_open_network_is_refused_and_says_what_is_open(box, capfd):
     refused_for(capfd, "the network: the link eth0: up, 192.168.1.5/24 (expected closed)")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_open_network_is_noted_where_it_is_told(box, capfd):
     box.write("sys/class/net/eth0/flags", "0x1003\n")
     left, lines = look(capfd, "--network-open")
     assert left == 0
-    assert ("to note: the network: open, as told: the link eth0: up, no address. What was begun on a Mac with server-run before this goes on beside the drive, "
-            "and what it reads under /data/work then comes to the Mac: end it first") in lines
+    assert "to note: the network: open, as told: the link eth0: up, no address" in lines          # a server-run that began before is seen by where it stands
 
 
 def test_a_network_that_cannot_be_read_is_not_taken_for_closed(box, capfd):

@@ -5,6 +5,7 @@ The program is $SERVER_RUN, or server-run in this folder. It is started with the
 in a temporary folder of its own, with PATH holding only that test's bin folder: `ssh` there is a copy of
 standin-ssh (which connects to nothing), and `python3` a link to this Python. See NOTES.md.
 """
+import pytest  # noqa: I001  (commit-green: for the marks)
 
 import ast
 import base64
@@ -127,6 +128,13 @@ class HarnessClock:
 
     def monotonic(self):
         return time.monotonic()
+
+
+def without_question(command):
+    """The command as it was given, out of the one sent: the question for a private drive stands before it there (its own tests: tests/tier2/test_server_run_asks.py)."""
+    if not command.startswith("sh -c 'away()"):
+        return command
+    return shlex.split(command)[-1]
 
 
 def resolve(cwd, path):
@@ -401,6 +409,8 @@ class ServerRunTest(unittest.TestCase):
         for path in sorted(glob.glob(os.path.join(self.records, "*.json"))):
             with open(path, encoding="utf-8") as handle:
                 records.append(json.load(handle))
+            if "argv" in records[-1]:
+                records[-1]["argv"][-1:] = map(without_question, records[-1]["argv"][-1:])
         return records
 
     def only_record(self):
@@ -1628,12 +1638,13 @@ class DryRunTests(ServerRunTest):
         self.assertEqual(words[0], "ssh")
         self.assert_ssh_args(words[1:], expected_args, cwd=cwd)
 
+    @pytest.mark.xfail(strict=True, reason="waiting for the code")
     def test_dry_run_prints_the_command_and_the_log_path_and_starts_nothing(self):
         day = self.today()
         result = self.run_program(self.args("--dry-run", "gex", COMMAND))
         self.same_day_or_skip(day)
         lines = self.dry_lines(result)
-        self.assertEqual(len(lines), 2, lines)
+        self.assertEqual(len(lines), 3, lines)
         self.check_would_run(lines[0], self.expected_ssh_args(COMMAND))
         self.assertTrue(lines[0].endswith(f" -- root@{ADDRESS} 'nvidia-smi --list-gpus'"), lines[0])
         self.assertEqual(lines[1], f"would log to: {os.path.join(self.log_dir, f'{day}.log')}")
@@ -1651,6 +1662,7 @@ class DryRunTests(ServerRunTest):
         args = self.expected_ssh_args("echo it's done", key=key, known_hosts=known_hosts, port=2222)
         self.assertEqual(lines[0], "would run: " + shlex.join(["ssh"] + args))
 
+    @pytest.mark.xfail(strict=True, reason="waiting for the code")
     def test_dry_run_with_a_script_says_what_it_would_send(self):
         day = self.today()
         content = "echo caf\u00e9\n".encode("utf-8")
@@ -1658,7 +1670,7 @@ class DryRunTests(ServerRunTest):
         result = self.run_program(self.args("--dry-run", "gex", "--script", script))
         self.same_day_or_skip(day)
         lines = self.dry_lines(result)
-        self.assertEqual(len(lines), 3, lines)
+        self.assertEqual(len(lines), 4, lines)
         self.check_would_run(lines[0], self.expected_ssh_args("bash -s"))
         self.assertEqual(lines[1], f"would send: {script} ({len(content)} bytes)")
         self.assertEqual(lines[2], f"would log to: {os.path.join(self.log_dir, f'{day}.log')}")
