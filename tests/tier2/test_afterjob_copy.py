@@ -72,7 +72,6 @@ def test_no_rsync_here_is_125_and_nothing_stopped(clock, site, monkeypatch, tmp_
     assert not site.stopped.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_beside_a_private_drive_nothing_comes_and_nothing_is_stopped(clock, site, monkeypatch, tmp_path, capsys):
     """Unattended, perhaps hours later: the results stay on the server, and it is said (gardener, 27 December 2026)."""
     from servertools import drivemarks

@@ -1,31 +1,43 @@
 """Cleanroom's marks of a private drive on a server, and the question that a call to that server asks of them first, in the same command: a drive may have been opened since the last one.
-PLAN.md, Settled 305, 307, 310 (card-try, every call) and 312 (server-copy get)."""
+PLAN.md, Settled 305, 307, 310 (card-try, every call), 312 (server-copy get) and 314 (all that server-copy brings to the Mac)."""
 from servertools import cardstate, cleanroomchecks, cleanroomsteps, servers
 
+WORK = cleanroomchecks.WORK
 MARKS = [cleanroomsteps.OPEN, cardstate.CLOSING, cleanroomsteps.BACKING, cleanroomchecks.OPENED]          # all of them, as an opening writes `open` last and a backup never does
-# In a shell there, given MARK... -- and what comes after: it goes on to that only where no mark is, and ends with servers.NOT_FIRST where there is one, or where that cannot be told
-ASK = """while [ "$1" != -- ]; do
-  [ ! -e "$1" ] && [ ! -L "$1" ] && { [ ! -e "${1%/*}" ] || { [ -d "${1%/*}" ] && [ -x "${1%/*}" ]; }; } || {
-    echo "a private drive ($1 is there, or cannot be looked at): nothing is done beside it" >&2; exit """ + str(servers.NOT_FIRST) + """
-  }
+BESIDE = "nothing is done beside it"
+# In a shell there, given WORK MARK... -- COMMAND...: it steps into the work disk before it asks, wherever what is wanted lies. `cleanroom open` writes its mark first and then looks who stands in the work disk: one of the two always sees the other. It ends with servers.NOT_FIRST
+# where there is a mark, or where one of these cannot be told
+STAND = """away() { [ ! -e "$1" ] && [ ! -L "$1" ] && { [ ! -e "${1%/*}" ] || { [ -d "${1%/*}" ] && [ -x "${1%/*}" ]; }; }; }
+from=$PWD
+cd -- "$1" 2> /dev/null || away "$1" || {
+  echo "$1 cannot be entered, so a private drive that is opened meanwhile would not wait for this: nothing is done" >&2; exit """ + str(servers.NOT_FIRST) + """
+}
+shift
+while [ "$1" != -- ]; do
+  away "$1" || { echo "a private drive ($1 is there, or cannot be looked at): """ + BESIDE + """" >&2; exit """ + str(servers.NOT_FIRST) + """; }
   shift
 done
-shift; exec "$@"
-"""          # no `cd .` in it: sudo leaves the account in the folder of the login, which may be closed to it
-# The same, given FOLDER NAME and the question: it packs what has that name, and stands in it (or in its folder, where it is none to stand in) from before it asks until all is packed. `cleanroom open` writes its mark first and then looks who stands in the work
-# disk: one of the two always sees the other. tar itself steps out into the folder above at once, so the shell stays
-PACK = """unset CDPATH; folder=$1; name=$2; shift 2
-cd -- "$folder" && folder=$(pwd) || exit
-cd -- "./$name" 2> /dev/null
-"$@" true || exit
-tar -C "$folder" -cf - "$name"; exit $?"""
+shift
+"""
+GO_ON = 'exec "$@"\n'          # the command itself stands in the work disk then, to its end
+STAY = '(cd -- "$from" 2> /dev/null; exec "$@"); exit $?\n'          # for a command that steps elsewhere (tar, rsync), or is given paths from the login's folder: this shell stays
 
 
 def asked_first():
-    """The words that stand before a command there, for one that is run only where no private drive is."""
-    return ["sh", "-c", ASK, "sh", *MARKS, "--"]
+    """The words that stand before a command there, for one that is run only where no private drive is, and in the work disk."""
+    return ["sh", "-c", STAND + GO_ON, "sh", WORK, *MARKS, "--"]
+
+
+def beside_none(*command):
+    """This command for the server, run only where no private drive is, from the login's own folder, while a shell stands in the work disk until it has ended."""
+    return ["sh", "-c", STAND + STAY, "sh", WORK, *MARKS, "--", *command]
+
+
+def refusal(stderr):
+    """What STAND said where it did not go on, out of all that came on stderr; None if it said nothing."""
+    return next((line.strip() for line in stderr.splitlines() if line.rstrip().endswith((BESIDE, ": nothing is done"))), None)
 
 
 def packed(folder, name):
     """The command there that packs one file or folder onto its standard output, for a copy to the Mac."""
-    return ["sh", "-c", PACK, "sh", str(folder), name, *asked_first()]
+    return beside_none("tar", "-C", str(folder), "-cf", "-", "--", name)

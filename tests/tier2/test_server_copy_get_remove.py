@@ -51,8 +51,8 @@ def test_a_copy_that_arrives_short_removes_nothing(site, disk, capfd, tmp_path, 
     jobs, _clips, _other = disk
     real = servercopy.ask_server
 
-    def longer(settings, server, question):
-        answer = real(settings, server, question)
+    def longer(settings, server, question, **more):
+        answer = real(settings, server, question, **more)
         if question["op"] == "files":
             answer = [[path, size + 1] for path, size in answer]
         return answer

@@ -76,7 +76,6 @@ def test_rsync_is_the_macs_own():
     assert copyhome.RSYNC == "/usr/bin/rsync"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_source_is_one_rsync_with_the_checked_ssh_and_says_what_came(site, rsync, tmp_path, capfd):
     rsync.answer(1, FIRST)
     local = tmp_path / "home results"
@@ -111,7 +110,6 @@ def test_the_link_folder_is_removed_when_the_copy_fails_too(site, rsync, tmp_pat
     assert not ssh_folder(rsync.calls()[0]).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_check_dry_run_and_excludes_go_in_that_order(site, rsync, tmp_path, capfd):
     rsync.answer(1, ">f.s..... results/a.txt\n\nNumber of files: 4\nTotal transferred file size: 10 B\n")
     local = tmp_path / "home"

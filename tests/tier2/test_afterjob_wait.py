@@ -53,7 +53,7 @@ def test_every_ssh_call_goes_to_the_listed_server_with_its_known_hosts_and_key(c
     folder = os.path.dirname(copy_call[copy_call.index("-i") + 1])
     assert copy_call[:-2] == copyhome.ssh_command(folder, {"port": 22}).split(" ")[1:]
     assert copy_call[-2] == "root@203.0.113.7"
-    assert copy_call[-1].startswith("/usr/bin/rsync ")
+    assert " -- /usr/bin/rsync " in copy_call[-1]          # after the question for a private drive (drivemarks.py)
 
 
 def test_leaves_out_what_is_excluded(clock, site):

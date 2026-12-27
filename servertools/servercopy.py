@@ -43,7 +43,9 @@ EXIT_CODES = """exit codes:
   159  rm: a removal failed part way (the message says what was removed)
   160  home: there is no rsync on this Mac (/usr/bin/rsync)
   161  home: the copy is not complete (rsync exit 23 or 24): run it again to carry on
-  162  home: rsync failed in another way (the message gives its words)"""
+  162  home: rsync failed in another way (the message gives its words)
+  223  get, home and ls: a private drive is open on the server, or was since its last start, or that cannot be told:
+       nothing is brought to the Mac beside one"""
 
 
 def build_parser():
@@ -275,7 +277,7 @@ def reach(settings, name, server):
 def do_ls(args, settings, name, server):
     """List files and folders directly in the server folder."""
     folder = args.paths[0]
-    result = ask_server(settings, server, {"op": "ls", "folder": folder})
+    result = ask_server(settings, server, {"op": "ls", "folder": folder}, beside_none=True)
     if isinstance(result, dict) and result.get("error"):
         raise Refused(f"server-copy: {folder} is not a folder on {name}", 155)
 
@@ -299,9 +301,10 @@ def do_ls(args, settings, name, server):
             print(line)
 
 
-def ask_server(settings, server, question):
-    """Ask the server's python3 a question about its files; its answer, decoded."""
-    command = servers.remote(["python3", "-I", "-c", LOOK, json.dumps(question)])
+def ask_server(settings, server, question, beside_none=False):
+    """Ask the server's python3 a question about its files; its answer, decoded. beside_none: only where no private drive is, as the answer comes to the Mac."""
+    words = ["python3", "-I", "-c", LOOK, json.dumps(question)]
+    command = servers.remote(drivemarks.beside_none(*words) if beside_none else words)
     done = subprocess.run(servers.ssh_argv(settings, server, command), stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, check=False)
     if done.returncode == 255:
@@ -335,7 +338,7 @@ def check_put(args, settings, name, server):
 def check_get(args, settings, name, server):
     """Before a get: every server path is a file or folder there, and no name is here yet."""
     sources = args.paths[:-1]
-    kinds = ask_server(settings, server, {"op": "kinds", "paths": sources})
+    kinds = ask_server(settings, server, {"op": "kinds", "paths": sources}, beside_none=True)
     for path, ok in zip(sources, kinds):
         if not ok:
             raise Refused(f"server-copy: {path} is not a file or folder on {name}", 155)
@@ -415,7 +418,7 @@ def get(args, settings, name, server, progress):
         pipe(copyagain.sooner(servers.ssh_argv(settings, server, command)), ["tar", "-C", str(local), "-xf", "-"],
              source, name, "first", progress)
         sent += ask_server(settings, server, {"op": "files", "root": str(source.parent),
-                                              "names": [source.name]})
+                                              "names": [source.name]}, beside_none=True)
     where = f"from {name} to {local}"
     check_complete(sent, files_under(local, [source.name for source in sources]), where)
     return where, sent
@@ -448,7 +451,7 @@ def dry_run(args, settings, name, server):
         sent = []
         for path in map(PurePosixPath, sources):
             sent += ask_server(settings, server, {"op": "files", "root": str(path.parent),
-                                                  "names": [path.name]})
+                                                  "names": [path.name]}, beside_none=True)
         where = f"from {name} to {args.paths[-1]}"
     count = "1 file" if len(sent) == 1 else f"{len(sent)} files"
     print(f"server-copy: would copy {', '.join(sources)} {where} ({count}, "

@@ -2081,10 +2081,12 @@ server-copy --json ls /data/clips
 - **It checks the copy.** Afterwards it lists every file copied, with its size, at both ends; a file
   missing or of another size is an error that names it. Then it says, on stdout:
   `server-copy: copied 3 files, 37 bytes to /data/in on gex`.
-- **`get` never copies beside a private drive.** While `cleanroom` has one open there, closes one or
-  backs one up, and after that until the server's next start, it is refused (223). And a `get` that is
-  under way stands in what it copies: `cleanroom open` and `backup` see it there, name it and do not go
-  on. Of `home` only the second holds: rsync stands there too, but does not ask.
+- **Nothing is brought to the Mac beside a private drive,** by `get` (the look before, the copy, the
+  check after it, `--dry-run`), `home` or `ls`, nor by `after-job`'s `--copy`. While `cleanroom` has one
+  open there, closes one or backs one up, and after that until the server's next start, it is refused
+  (223; `after-job` ends 125, and the results stay on the server). And while one of them is under way a
+  shell of it stands in `/data/work` on the server, wherever the files lie: `cleanroom open` and `backup`
+  see it there, name it and do not go on. An account that may not enter `/data/work` can bring nothing.
 - `--dry-run` makes the same checks (it connects once, and only reads), says what it would copy and
   how much, and copies nothing.
 - **It says how far it has got**, on stderr, at most once a second: `server-copy: 12 files, 734003200
@@ -2193,7 +2195,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 160 | `home`: there is no rsync on this Mac (`/usr/bin/rsync`) |
 | 161 | `home`: the copy is not complete (rsync exit 23 or 24: a file that cannot be read, or that vanished there): run it again to carry on |
 | 162 | `home`: rsync failed in another way (the message gives its last line) |
-| 223 | `get`: a private drive is open on the server, or was since its last start, or that cannot be told: nothing is copied beside one |
+| 223 | `get`, `home`, `ls`: a private drive is open on the server, or was since its last start, or that cannot be told: nothing is brought to the Mac beside one |
 
 ## vmiao-server
 
@@ -2597,6 +2599,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 08:24Z: **privacy: `server-copy home` and `ls`, `get --dry-run` and `after-job --copy` are refused beside a private drive too,** as `get` was (223; `after-job` ends 125 and stops nothing). Each stands in `/data/work` on the server until it has ended, also where it copies from elsewhere, so that `cleanroom open` sees it. **`cleanroom open` and `backup` now refuse somebody who stands in `/data/work` before the passphrase, not after it,** and no longer the shell that they were typed in: `./cleanroom` in the release's own folder works.
 - 27 December 2026, 06:12Z: **safety: `server-setup accept --burn-in disks --blank-disk` (and `all`) looks at the disk again right before it writes,** and before each pass that it is still the same disk: one that was swapped or taken out is not written (`NOT OK`). `--out` is written after a stop by hand or a closed window too. A program that cannot be started, or a `smartctl` that hangs, is a line in the report and no longer a traceback or an endless wait. A card that says all but its temperature is told apart from one that does not answer. A stop that comes in the instant in which a load is being started ends that load too: before, it could run on, the card's unwatched for up to its whole time and a minute.
 - 26 December 2026, 23:14Z: **privacy: a copy to the Mac and a private drive see each other.** `cleanroom open` and `backup` refuse (3) while a program stands in `/data/work` once the machine's own were stopped, as a `server-copy get` under way does (and a shell of somebody's: `cd /` first); the first look notes them. `server-copy get` is refused (223) while a private drive is open there, and until the server's next start.
 - 26 December 2026, 22:59Z: **safety: `server-setup accept --burn-in card` (and `all`) never runs the card's load as root:** `--card-load-as root` is refused (237); name an account that may use the card. This takes the place of the note of 22:08Z. And the load ends a minute after its time even where the burn-in itself was killed or is held by a disk; Ctrl-Z no longer pauses the watch, Ctrl-\ stops it all, and a clock that somebody sets changes nothing. docs/server-setup.md, "accept --burn-in".

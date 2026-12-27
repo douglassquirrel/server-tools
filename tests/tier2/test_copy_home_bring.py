@@ -50,7 +50,6 @@ def ssh_folder(call):
     return os.path.dirname(call[call.index("-e") + 1].split(" -i ")[1].split(" ")[0])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_bring_makes_the_one_rsync_home_makes_and_returns_the_count_saying_nothing(site, rsync, tmp_path, capfd):
     rsync.answer(1, FIRST)
     local = tmp_path / "home"

@@ -357,16 +357,18 @@ def parent_of(folder):
     return int(found[1]) if found else 0
 
 
-def holders(top, writing=True, standing=False):
+def holders(top, writing=True, standing=False, waiting=()):
     """The programs that have a file open under a folder, as (number, name, path, control group): those that may write to it, or all if writing is not asked for; and with these, or if standing is asked for, those that stand in it (a copy to the Mac only reads, and
-    stands in what it copies: drivemarks.PACK)."""
+    stands there: drivemarks.STAND). waiting: the numbers of those that may stand there, but not write."""
     found = []
     for folder in sorted((path for path in at("/proc").iterdir() if path.name.isdigit()), key=lambda path: int(path.name)):
         try:
             links = sorted((folder / "fd").iterdir())
-        except OSError:
+        except (FileNotFoundError, ProcessLookupError):
             continue                         # it has ended
-        for link in links if writing and not standing else [folder / "cwd", *links]:
+        except OSError:
+            links = []                       # where it stands may be told all the same
+        for link in links if (writing and not standing) or int(folder.name) in waiting else [folder / "cwd", *links]:
             try:
                 path = os.readlink(link)
             except OSError:
@@ -384,20 +386,45 @@ def in_words(held):
     return "; ".join(f"{name} ({number}): {path}" for number, name, path, _ in held)
 
 
+def _own_line():
+    """Our own number and those of the programs that we were begun by, one by the other (sudo, and the shell that it was typed in): each waits for us, and copies nothing meanwhile. A copy over ssh is never among them."""
+    line, number = set(), os.getpid()
+    while number > 0 and number not in line:
+        line.add(number)
+        number = parent_of(at("/proc") / str(number))
+    return line
+
+
 def none_left():
     """A Failed's words where a program may still write on the work disk, or stands in it, once all that cleanroom stops was stopped and its mark is there; "" if none does."""
-    held = holders(WORK, standing=True)
+    held = holders(WORK, standing=True, waiting=_own_line())
     return f"still writing on {WORK}, or standing in it: {in_words(held)}" if held else ""
 
 
-def _writers():
-    """The first look at the work disk. Who only stands there is a note: the programs of server-boot and the card's services may, and are stopped before the look that counts (none_left)."""
+def _stopped_later(standing, card):
+    """Those of these programs that are the card's services, which are stopped before the look that counts; all of them where a service would run in no group of its own, as it cannot be told from others then."""
+    from servertools import cleanroomservices  # here, as it reads /proc by this module
+    try:
+        if card and cardapart.without_groups(card):
+            return standing
+    except Failed:          # the look at card's jobs says it
+        return standing
+    others = {holder[0] for holder in cleanroomservices.none_of_cards(standing)}
+    return [holder for holder in standing if holder[0] not in others]
+
+
+def _writers(card):
+    """The first look at the work disk. Who only stands there is refused now, before the passphrase, but for the card's services, which may and are noted; the programs of server-boot are passed over."""
     held = [holder for holder in holders(WORK) if not holder[3].startswith(OWN_GROUPS)]
     writing = {holder[0] for holder in held}
-    standing = [holder for holder in holders(WORK, standing=True) if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
+    standing = [holder for holder in holders(WORK, standing=True, waiting=_own_line()) if holder[0] not in writing and not holder[3].startswith(OWN_GROUPS)]
     found = [_check(f"programs writing on {WORK}", "none", in_words(held) or "none", not held)]
-    if standing:
-        found.append(Check(f"programs standing in {WORK}", "", f"{in_words(standing)}: nothing is opened while one stands there once the machine's own programs are stopped", "to note"))
+    later = _stopped_later(standing, card) if standing else []
+    others = [holder for holder in standing if holder not in later]
+    if others:
+        found.append(_check(f"programs standing in {WORK}", "none but those that are stopped for the drive", f"{in_words(others)}: somebody's shell leaves it with cd /, and a copy to the Mac ends by itself", False))
+    if later:
+        found.append(Check(f"programs standing in {WORK}", "", f"{in_words(later)}: nothing is opened while one stands there once the machine's own programs are stopped", "to note"))
     return found
 
 
@@ -502,7 +529,7 @@ def _must_be_empty(folders):
 
 def look(code, settings, machine, network_may_be_open, none_started=False):
     """All that must be so before this drive is opened. none_started: open will start no program of server-boot's again."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), *_cut_off(), _drive(code), *_card(settings.card), *_no_scope(settings.card), *_writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _work_disk(machine), _before(code), *_cut_off(), _drive(code), *_card(settings.card), *_no_scope(settings.card), *_writers(settings.card),
             *_must_be_empty(settings.empty), _must_not_run(settings.pages, NONE_STARTED if none_started else FIRST)]
 
 
@@ -513,5 +540,5 @@ def _no_drive_before():
 
 def look_for_backup(main, backup, machine, network_may_be_open, settings):
     """All that must be so before a backup drive is brought up to date from its main drive."""
-    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), *_cut_off(), _drive(main), _drive(backup), *_card(settings.card), *_writers(),
+    return [_system_disk(machine), _memory(), _network(network_may_be_open), _command_log(), _no_drive_before(), *_cut_off(), _drive(main), _drive(backup), *_card(settings.card), *_writers(settings.card),
             _must_not_run(settings.pages, NONE_STARTED)]

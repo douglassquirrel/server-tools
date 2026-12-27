@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
+from servertools import drivemarks, servers
 from servertools.copybase import Refused
 
 RSYNC = "/usr/bin/rsync"
@@ -25,6 +26,11 @@ def ssh_command(folder, server):
             f"-o ConnectTimeout=30 -p {port}")
 
 
+def asking():
+    """What --rsync-path names: the server's rsync, begun only where no private drive is. Quoted twice, as the Mac's rsync splits it as a shell does, and ssh joins the words again without the quotes."""
+    return shlex.quote(servers.remote(drivemarks.beside_none("rsync")))
+
+
 def rsync_argv(ssh, server, source, local_folder, excludes, check, dry_run):
     """Return the argument list for rsync."""
     argv = [RSYNC, "-a", "--partial", "--itemize-changes", "--stats"]
@@ -34,7 +40,7 @@ def rsync_argv(ssh, server, source, local_folder, excludes, check, dry_run):
         argv.append("-n")
     for pattern in excludes:
         argv.append(f"--exclude={pattern}")
-    argv.extend(["-e", ssh])
+    argv.extend([f"--rsync-path={asking()}", "-e", ssh])
 
     remote = source.rstrip("/") or "/"
     user = server["user"]
@@ -96,6 +102,9 @@ def _judge(proc, name, source):
     if code == 0:
         return
     last_err = _last_line(proc.stderr)
+    refusal = drivemarks.refusal(proc.stderr)
+    if refusal or code == servers.NOT_FIRST:          # by the words first: another rsync may end as where a connection was lost
+        raise Refused(f"server-copy: nothing of {source} is copied from {name} now: {refusal or last_err}", servers.NOT_FIRST)
     if code in (12, 255):
         msg = (f"server-copy: cannot reach server {name}, or the connection was lost (rsync exit {code}):"
                f" {last_err}; server-copy never starts a server; run it again to carry on")

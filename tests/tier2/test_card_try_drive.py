@@ -111,12 +111,13 @@ def test_a_program_that_is_not_there_is_no_end_of_the_command(trying, capfd, com
     assert heard.err.splitlines()[-1] == "card-try: the command did not end by itself: could not start"
 
 
-def test_the_question_goes_on_where_the_account_may_not_enter_the_logins_folder(tmp_path):
+def test_the_question_goes_on_where_the_account_may_not_enter_the_logins_folder(tmp_path, monkeypatch):
     """sudo leaves the account where the login begins, which may be closed to it: seen on a real server, 26 December 2026."""
     from servertools import drivemarks
     shut = tmp_path / "home of the login"
     shut.mkdir()
-    asked = ["sh", "-c", drivemarks.ASK, "sh", str(tmp_path / "none" / "open"), "--", "echo", "went on"]
+    monkeypatch.setattr(drivemarks, "MARKS", [str(tmp_path / "none" / "open")])
+    asked = [*drivemarks.asked_first(), "echo", "went on"]
     try:
         done = subprocess.run(["sh", "-c", 'cd "$1" && chmod 0 . && shift && exec "$@"', "sh", str(shut), *asked], capture_output=True, text=True, check=False)
     finally:

@@ -10,7 +10,6 @@ from test_cleanroom_open import PLACE, active, calls, not_opened, opened, ready 
 
 from servertools import cleanroomchecks
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 TAKES = "/data/work/film-director-tools/takes"
 COPY = f"sh (700): {TAKES}"
 STANDS = f"still writing on /data/work, or standing in it: {COPY}"
@@ -79,13 +78,11 @@ def test_the_mark_is_there_before_it_is_looked_who_stands_there(request, monkeyp
 
 # The first look
 
-@waiting
 def test_somebody_who_stands_there_is_refused_before_the_passphrase(box, capfd):  # noqa: F811
     stands(box, 700, "sh", TAKES)
     refused_for(capfd, REFUSED)
 
 
-@waiting
 def test_and_by_a_backup_before_both_drives_are_read_whole(pair, capfd):  # noqa: F811
     stands(pair, 700, "sh", TAKES)
     assert cleanroom("backup", "c07", "c08") == 3
@@ -117,20 +114,17 @@ def typed_in_the_release(box):  # noqa: F811
     stands(box, 400, "sshd", "/", parent=1)
 
 
-@waiting
 def test_cleanroom_typed_in_the_releases_folder_opens(ready, capfd):  # noqa: F811
     typed_in_the_release(ready)
     assert cleanroom("open", "c07") == 0
     assert "standing in" not in capfd.readouterr().out
 
 
-@waiting
 def test_and_backs_up(pair):  # noqa: F811
     typed_in_the_release(pair)
     assert cleanroom("backup", "c07", "c08") == 0
 
 
-@waiting
 def test_another_shell_of_the_same_login_is_not_in_our_line(ready, capfd):  # noqa: F811
     typed_in_the_release(ready)
     stands(ready, 700, "sh", TAKES, parent=400)
@@ -146,7 +140,6 @@ def test_who_began_us_and_writes_there_is_named_all_the_same(ready, capfd):  # n
     assert code == 3 and "NOT OK: programs writing on /data/work: bash (501): /data/work/said.log (expected none)" in lines
 
 
-@waiting
 def test_a_program_whose_open_files_cannot_be_listed_is_still_looked_at(ready, capfd):  # noqa: F811
     stands(ready, 700, "sh", TAKES)
     shut = ready.root / "proc/700/fd"
