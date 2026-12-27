@@ -6,9 +6,10 @@ import os
 import re
 import sys
 
-from servertools import servers
+from servertools import serverkernellog, servers
 
 TIME_LIMIT = 120
+FAILED = 225          # what was asked for could not be done, or not be looked at
 
 REPORT = """\
 s=$(cat /run/server-tools-block.since 2>/dev/null)
@@ -17,11 +18,7 @@ echo "@@since@@ $s"
 echo "@@ended@@ $e"
 [ -n "$s" ] || exit 0
 echo "@@kernel@@"
-if [ -n "$e" ]; then
-  journalctl -k --since "$s" --until "$e" --no-pager -o cat | grep 'SERVER-TOOLS-BLOCKED '
-else
-  journalctl -k --since "$s" --no-pager -o cat | grep 'SERVER-TOOLS-BLOCKED '
-fi
+if """ + serverkernellog.READABLE + """ && said=$(journalctl -k --since "$s" ${e:+--until "$e"} --no-pager -o cat); then printf '%s\\n' "$said" | grep 'SERVER-TOOLS-BLOCKED '; else echo @@unread@@; fi
 echo "@@audit@@"
 if [ -n "$e" ]; then
   ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" --end "$(date -d "$e" +%x)" "$(date -d "$e" +%T)" 2>/dev/null | grep -E '^type=(SYSCALL|SOCKADDR) '
@@ -35,11 +32,13 @@ echo "@@end@@"
 
 
 def read_report(text):
-    facts = {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}}
+    facts = {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}, "unread": False}
     part = ""
     sockaddrs = {}
     for line in text.splitlines():
-        if line.startswith("@@since@@"):
+        if line == serverkernellog.MARK:
+            facts["unread"] = True
+        elif line.startswith("@@since@@"):
             facts["since"] = line[len("@@since@@"):].strip()
         elif line.startswith("@@ended@@"):
             facts["ended"] = line[len("@@ended@@"):].strip()
@@ -179,6 +178,8 @@ def summary(facts):
 
     head = f"since {since}, until {ended}" if ended else f"since {since}, still on"
 
+    if facts["unread"]:
+        return [f"block report: {head}: what was blocked is not known: {serverkernellog.NOT_READ}"]
     result = _summary_head(head, blocked)
     if isinstance(result, list):
         return result
@@ -219,7 +220,7 @@ def _do_read(settings, server, name):
         msg = (f"server-setup: {name}: block report: the read failed on the "
                f"server (exit {proc.returncode}): {last_err}")
         sys.stderr.write(msg + "\n")
-        return None, 225
+        return None, FAILED
 
     return read_report(proc.stdout), 0
 
@@ -259,4 +260,4 @@ def report(settings, server, name, out=None):
         path = _write_out(out, facts["since"], lines)
         print(prefix + f"block report: written to {path}")
 
-    return 0
+    return FAILED if facts["unread"] else 0

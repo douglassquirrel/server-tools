@@ -275,11 +275,18 @@ class Drive:
             raise _failed(error) from None
 
     def record(self, stamp, lines):
-        """Keep what a run said, in a file of its own on the drive, never over another; its path on the drive."""
+        """Keep what a run said, in a file of its own on the drive, never over another; its path on the drive. Nothing is written after it, and the drive may be unplugged soon: it is on the drive itself before it is said to be."""
         name = f"{RUNS}/{stamp}.txt"
         try:
             with open(self.top / name, "x", encoding="utf-8") as file:
                 file.write("".join(f"{line}\n" for line in lines))
+                file.flush()
+                os.fsync(file.fileno())
+            folder = os.open((self.top / name).parent, os.O_RDONLY)          # its name in it, too
+            try:
+                os.fsync(folder)
+            finally:
+                os.close(folder)
         except OSError as error:
             raise DriveFailed(f"{name} cannot be written: {error.strerror}") from None
         return name

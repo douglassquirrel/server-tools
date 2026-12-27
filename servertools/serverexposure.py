@@ -5,7 +5,7 @@ from servertools.serverreport import Check
 
 READ = r"""
 echo @@sshd@@
-sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin) ' || true
+sshd -T 2>/dev/null | grep -E '^(passwordauthentication|kbdinteractiveauthentication|usepam|permitrootlogin) ' || true
 echo @@keylogins@@
 journalctl --no-pager -o cat _UID=0 _COMM=sshd _COMM=sshd-session 2>/dev/null | grep -c 'Accepted publickey' || true
 echo @@listening@@
@@ -99,6 +99,13 @@ def exposure_checks(facts):
     ]
 
 
+def _password_by_pam(sshd):
+    """Whether a password still comes in with PasswordAuthentication off: PAM asks for it, by keyboard-interactive. None where one of the two settings is not known."""
+    if "kbdinteractiveauthentication" not in sshd or "usepam" not in sshd:
+        return None
+    return sshd["kbdinteractiveauthentication"].lower() != "no" and sshd["usepam"].lower() != "no"
+
+
 def _check_passwords(facts):
     """Check if ssh logins with a password are allowed."""
     looked = "ssh logins with a password"
@@ -109,10 +116,14 @@ def _check_passwords(facts):
         verdict = "to note"
     else:
         val = sshd["passwordauthentication"].lower()
-        if val == "no":
+        by_pam = _password_by_pam(sshd)
+        if val == "no" and by_pam is None:
+            found = "not known: sshd's settings could not be read whole"
+            verdict = "to note"
+        elif val == "no" and not by_pam:
             found = "off"
             verdict = "ok"
-        elif val == "yes":
+        elif val == "yes" or by_pam:
             n = facts["keylogins"]
             if n == 0:
                 found = "on; no login with a key is shown yet, so it stays on for now"
@@ -120,7 +131,8 @@ def _check_passwords(facts):
             else:
                 plural = "is" if n == 1 else "are"
                 noun = "login" if n == 1 else "logins"
-                found = f"on, and {n} {noun} with a key {plural} shown: turn it off (PasswordAuthentication no in sshd's settings)"
+                off = " and ".join([*(["PasswordAuthentication no"] if val == "yes" else []), *(["KbdInteractiveAuthentication no"] if by_pam else [])])
+                found = f"on, and {n} {noun} with a key {plural} shown: turn it off ({off} in sshd's settings)"
                 verdict = "not ok"
         else:
             found = "unknown value"

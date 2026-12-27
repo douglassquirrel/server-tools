@@ -1,6 +1,12 @@
 """What server-setup accept makes of the facts it read on a machine, beside the values expected of it: one check a line. PLAN.md,
 "server-setup accept"."""
-from servertools import serverclock, serverexposure, serverlook, serversecureboot
+from servertools import (
+    serverclock,
+    serverexposure,
+    serverkernellog,
+    serverlook,
+    serversecureboot,
+)
 from servertools.serverreport import Check
 
 
@@ -289,7 +295,9 @@ def _health_check(disk, hours_max):
 
 def _rest_checks(facts, expected):
     errors = facts.get("errors", [])
-    if not errors:
+    if errors is None:
+        checks = [Check("hardware errors in the kernel's log", "none", f"not known: {serverkernellog.NOT_READ}", "not ok")]
+    elif not errors:
         found_err = "none"
         checks = [Check("hardware errors in the kernel's log", "none", found_err, "ok")]
     else:

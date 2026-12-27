@@ -23,11 +23,7 @@ echo "@@since@@ $s"
 echo "@@ended@@ $e"
 [ -n "$s" ] || exit 0
 echo "@@kernel@@"
-if [ -n "$e" ]; then
-  journalctl -k --since "$s" --until "$e" --no-pager -o cat | grep 'SERVER-TOOLS-BLOCKED '
-else
-  journalctl -k --since "$s" --no-pager -o cat | grep 'SERVER-TOOLS-BLOCKED '
-fi
+if [ -n "$(journalctl -k -b -n 1 -q --no-pager -o short 2>/dev/null)" ] && said=$(journalctl -k --since "$s" ${e:+--until "$e"} --no-pager -o cat); then printf '%s\\n' "$said" | grep 'SERVER-TOOLS-BLOCKED '; else echo @@unread@@; fi
 echo "@@audit@@"
 if [ -n "$e" ]; then
   ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" --end "$(date -d "$e" +%x)" "$(date -d "$e" +%T)" 2>/dev/null | grep -E '^type=(SYSCALL|SOCKADDR) '
@@ -127,7 +123,7 @@ def test_read_report_takes_a_packet_with_no_user_and_lines_it_does_not_know():
 
 
 def test_read_report_of_nothing():
-    assert serverblockreport.read_report("") == {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}}
+    assert serverblockreport.read_report("") == {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}, "unread": False}
 
 
 def test_summary_counts_by_place_names_the_user_and_the_programs_and_who_asked_for_names():

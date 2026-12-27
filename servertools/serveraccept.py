@@ -9,6 +9,7 @@ from servertools import (
     serverclock,
     serverexpect,
     serverexposure,
+    serverkernellog,
     serverlook,
     serverreport,
     serversecureboot,
@@ -18,7 +19,7 @@ from servertools.serversensors import read_smart
 
 __all__ = ["READ", "accept", "judge", "read_accept"]
 
-_READ = r"""
+_READ = (r"""
 T=${1:-}
 tool() {
   if command -v "$1" >/dev/null 2>&1; then "$@"; return; fi
@@ -48,13 +49,15 @@ for n in $(lsblk -dn -o NAME,TYPE 2>/dev/null | awk '$2 == "disk" {print $1}'); 
   tool smartctl -j -H -A "/dev/$n" 2>/dev/null || true
 done
 echo @@errors@@
-journalctl -k -b --no-pager -o short-iso 2>/dev/null | grep -E '\[Hardware Error\]|NVRM: Xid|EDAC MC[0-9]+: [0-9]+ [CU]E|I/O error, dev|critical medium error|Memory failure' | head -20
+""" + f"if {serverkernellog.READABLE}; then" + r"""
+  journalctl -k -b --no-pager -o short-iso 2>/dev/null | grep -E '\[Hardware Error\]|NVRM: Xid|EDAC MC[0-9]+: [0-9]+ [CU]E|I/O error, dev|critical medium error|Memory failure' | head -20
+else echo @@unread@@; fi
 echo @@links@@
 ip -br addr 2>/dev/null
 echo @@radios@@
 for r in /sys/class/rfkill/*; do if [ -e "$r/type" ]; then echo "$(cat "$r/name") $(cat "$r/type") soft=$(cat "$r/soft") hard=$(cat "$r/hard")"; fi; done
 echo @@end@@
-""".lstrip("\n")
+""").lstrip("\n")
 
 READ = _READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + "echo @@end@@\n")
 
@@ -70,7 +73,7 @@ def read_accept(text):
     modules, ecc = _parse_modules(lines["modules"])
     facts = {**{name: values[name] for name in ("cpu", "release", "kernel", "cuda")},
              **{name: _int_or_none(values[name]) for name in ("cores", "threads", "edac", "memory")},
-             "ecc": ecc, "modules": modules, "card": _parse_card(lines["card"]), "pci": lines["pci"], "errors": lines["errors"],
+             "ecc": ecc, "modules": modules, "card": _parse_card(lines["card"]), "pci": lines["pci"], "errors": None if "unread" in sections else lines["errors"],
              "disks": _parse_disks(lines["disks"], sections.get("smarts", [])), "links": _parse_links(lines["links"]),
              "radios": _parse_radios(lines["radios"])}
     exposure = serverexposure.read_exposure(text)

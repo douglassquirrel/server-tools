@@ -273,7 +273,6 @@ def test_the_record_of_a_run_is_never_written_over_another(root):
     assert (root / "drive/work-backup/runs/2026-12-24T130000Z.txt").read_text(encoding="utf-8") == "one\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_record_of_a_run_is_on_the_drive_itself_before_it_is_said_to_be(root, monkeypatch):
     """It is the last thing written: "you can unplug it" follows (gardener's Request 108, 5)."""
     drive, reached, real = drive_of(root), [], os.fsync
@@ -286,7 +285,6 @@ def test_the_record_of_a_run_is_on_the_drive_itself_before_it_is_said_to_be(root
     assert reached == [(drive.top / name).stat().st_ino, (drive.top / name).parent.stat().st_ino]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_record_that_does_not_reach_the_drive_is_said(root, monkeypatch):
     drive = drive_of(root)
 

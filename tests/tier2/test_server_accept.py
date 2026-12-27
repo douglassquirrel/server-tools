@@ -42,7 +42,9 @@ for n in $(lsblk -dn -o NAME,TYPE 2>/dev/null | awk '$2 == "disk" {print $1}'); 
   tool smartctl -j -H -A "/dev/$n" 2>/dev/null || true
 done
 echo @@errors@@
-journalctl -k -b --no-pager -o short-iso 2>/dev/null | grep -E '\[Hardware Error\]|NVRM: Xid|EDAC MC[0-9]+: [0-9]+ [CU]E|I/O error, dev|critical medium error|Memory failure' | head -20
+if [ -n "$(journalctl -k -b -n 1 -q --no-pager -o short 2>/dev/null)" ]; then
+  journalctl -k -b --no-pager -o short-iso 2>/dev/null | grep -E '\[Hardware Error\]|NVRM: Xid|EDAC MC[0-9]+: [0-9]+ [CU]E|I/O error, dev|critical medium error|Memory failure' | head -20
+else echo @@unread@@; fi
 echo @@links@@
 ip -br addr 2>/dev/null
 echo @@radios@@

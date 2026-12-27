@@ -4,9 +4,10 @@ of Miao's tests: start, stop and report. PLAN.md, "server-setup memlog" (Settled
 import os
 import sys
 
-from servertools import servers
+from servertools import serverkernellog, servers
 
 TIME_LIMIT = 120
+FAILED = 228          # what was asked for could not be done, or not be looked at
 
 
 MINUTES = 90
@@ -52,7 +53,9 @@ echo "@@samples@@"
 cat /run/server-tools-memlog.csv 2>/dev/null
 echo "@@kills@@"
 since=$(cat /run/server-tools-memlog.since 2>/dev/null)
-if [ -n "$since" ]; then journalctl -k --since "$(date -u -d "$since" '+%Y-%m-%d %H:%M:%S') UTC" --no-pager 2>/dev/null | grep -i -E 'out of memory|killed process|oom-kill' || true; fi
+if [ -n "$since" ]; then
+  if """ + serverkernellog.READABLE + """ && said=$(journalctl -k --since "$(date -u -d "$since" '+%Y-%m-%d %H:%M:%S') UTC" --no-pager 2>/dev/null); then printf '%s\\n' "$said" | grep -i -E 'out of memory|killed process|oom-kill' || true; else echo @@unread@@; fi
+fi
 echo "@@end@@"
 """
 
@@ -75,7 +78,7 @@ def _fail_change(name, verb, code, stderr):
         last = "it said nothing"
     msg = f"memlog {verb}: the change failed on the server (exit {code}): {last}; see server-setup memlog report"
     print(f"server-setup: {name}: {msg}", file=sys.stderr)
-    return 228
+    return FAILED
 
 
 def _handle_change_response(name, verb, rc, out, err, marker_yes, marker_no, success_msg, no_change_msg):
@@ -114,10 +117,12 @@ def memlog_stop(settings, server, name):
 
 
 def read_log(text):
-    facts = {"running": False, "since": "", "ended": "", "samples": [], "kills": []}
+    facts = {"running": False, "since": "", "ended": "", "samples": [], "kills": [], "unread": False}
     section = ""
     for line in text.splitlines():
-        if line.startswith("@@running@@"):
+        if line == serverkernellog.MARK:
+            facts["unread"] = True
+        elif line.startswith("@@running@@"):
             val = _value_after_mark(line)
             if val is not None:
                 facts["running"] = (val == "active")
@@ -202,7 +207,7 @@ def summary(facts):
         head = f"{prefix}since {since}, still sampling"
     lines = []
     lines.extend(_sample_lines(prefix, head, samples))
-    lines.extend(_kill_lines(prefix, kills))
+    lines.extend([f"{prefix}kernel: whether something was killed for lack of memory is not known: {serverkernellog.NOT_READ}"] if facts["unread"] else _kill_lines(prefix, kills))
     return lines
 
 
@@ -266,7 +271,7 @@ def _read_state(settings, server, name):
             last = "it said nothing"
         msg = f"memlog report: the read failed on the server (exit {rc}): {last}"
         print(f"server-setup: {name}: {msg}", file=sys.stderr)
-        return None, 228
+        return None, FAILED
 
     return read_log(stdout), 0
 
@@ -323,4 +328,4 @@ def memlog_report(settings, server, name, out=None):
         print(f"server-setup: {name}: memlog report: written to {path_txt}")
         print(f"server-setup: {name}: memlog report: the samples are in {path_csv}")
 
-    return 0
+    return FAILED if facts["unread"] else 0

@@ -12,7 +12,6 @@ from servertools import (
 )
 
 NOT_READ = "the kernel's log could not be read"
-WAITS = pytest.mark.xfail(strict=True, reason="waiting for the code")
 QUIET = "2026-12-27T10:00:00+00:00 miao kernel: Linux version 7.0.0\n"
 XID = "2026-12-27T10:01:00+00:00 miao kernel: NVRM: Xid (PCI:0000:01:00): 79, GPU has fallen off the bus.\n"
 KILLED = "2026-12-27T10:01:00+00:00 miao kernel: Out of memory: Killed process 411 (python3)\n"
@@ -42,14 +41,14 @@ def hardware_errors(answer):
 
 
 @pytest.mark.parametrize("log, found", [(QUIET, ("none", "ok")), (QUIET + XID, (f"1: {XID.strip()}", "not ok")),
-                                        pytest.param(None, (f"not known: {NOT_READ}", "not ok"), marks=WAITS), pytest.param("", (f"not known: {NOT_READ}", "not ok"), marks=WAITS)])
+                                        (None, (f"not known: {NOT_READ}", "not ok")), ("", (f"not known: {NOT_READ}", "not ok"))])
 def test_accept(kernel, log, found):
     """A Mac has no os-release: that line of the script is left out."""
     assert hardware_errors(kernel(serveraccept.READ.replace(". /etc/os-release; ", ""), log)) == found
 
 
 @pytest.mark.parametrize("log, last", [(QUIET, "kernel: nothing was killed for lack of memory"), (QUIET + KILLED, f"  {KILLED.strip()}"),
-                                       pytest.param(None, f"kernel: whether something was killed for lack of memory is not known: {NOT_READ}", marks=WAITS)])
+                                       (None, f"kernel: whether something was killed for lack of memory is not known: {NOT_READ}")])
 def test_memlog_report(kernel, log, last):
     assert servermemlog.summary(servermemlog.read_log(kernel(servermemlog.READ, log)))[-1] == f"memlog report: {last}"
 
@@ -60,12 +59,11 @@ def test_a_kernel_that_said_nothing_since_is_not_taken_for_one_that_cannot_be_re
 
 
 @pytest.mark.parametrize("log, last", [(QUIET, "nothing was blocked"), (QUIET + BLOCKED, "192.0.2.7 port 443 (tcp), from user 1000"),
-                                       pytest.param(None, f"since {SINCE}, still on: what was blocked is not known: {NOT_READ}", marks=WAITS)])
+                                       (None, f"since {SINCE}, still on: what was blocked is not known: {NOT_READ}")])
 def test_block_report(kernel, log, last):
     assert last in serverblockreport.summary(serverblockreport.read_report(kernel(serverblockreport.REPORT, log)))[-1]
 
 
-@WAITS
 def test_a_report_that_could_not_look_does_not_end_with_0(monkeypatch, capsys):
     monkeypatch.setattr(servermemlog, "_read_state", lambda *_args: (servermemlog.read_log(f"@@since@@ {SINCE}\n@@kills@@\n@@unread@@\n@@end@@\n"), 0))
     monkeypatch.setattr(serverblockreport, "_do_read", lambda *_args: (serverblockreport.read_report(f"@@since@@ {SINCE}\n@@kernel@@\n@@unread@@\n@@end@@\n"), 0))

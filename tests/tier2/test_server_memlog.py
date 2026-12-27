@@ -50,7 +50,9 @@ echo "@@samples@@"
 cat /run/server-tools-memlog.csv 2>/dev/null
 echo "@@kills@@"
 since=$(cat /run/server-tools-memlog.since 2>/dev/null)
-if [ -n "$since" ]; then journalctl -k --since "$(date -u -d "$since" '+%Y-%m-%d %H:%M:%S') UTC" --no-pager 2>/dev/null | grep -i -E 'out of memory|killed process|oom-kill' || true; fi
+if [ -n "$since" ]; then
+  if [ -n "$(journalctl -k -b -n 1 -q --no-pager -o short 2>/dev/null)" ] && said=$(journalctl -k --since "$(date -u -d "$since" '+%Y-%m-%d %H:%M:%S') UTC" --no-pager 2>/dev/null); then printf '%s\\n' "$said" | grep -i -E 'out of memory|killed process|oom-kill' || true; else echo @@unread@@; fi
+fi
 echo "@@end@@"
 """
 
@@ -95,7 +97,7 @@ def test_read_log_reads_the_state_each_sample_and_each_kill():
         "samples": [("2026-12-19T10:00:00Z", 3402, 0, 0), ("2026-12-19T10:00:05Z", 81935, 0, 61200),
                     ("2026-12-19T10:00:10Z", 120500, 2, 97012), ("2026-12-19T10:00:15Z", 120500, 0, 97012),
                     ("2026-12-19T10:00:20Z", 90100, 0, 40000)],
-        "kills": [KILL]}
+        "kills": [KILL], "unread": False}
 
 
 def test_read_log_takes_a_card_that_is_none_as_no_card_and_passes_over_lines_it_does_not_know():
@@ -109,7 +111,7 @@ def test_read_log_counts_only_active_as_running(state):
 
 
 def test_read_log_of_nothing():
-    assert servermemlog.read_log("") == {"running": False, "since": "", "ended": "", "samples": [], "kills": []}
+    assert servermemlog.read_log("") == {"running": False, "since": "", "ended": "", "samples": [], "kills": [], "unread": False}
 
 
 def test_peak_is_the_greatest_value_and_the_first_time_it_was_seen():
