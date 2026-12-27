@@ -109,7 +109,7 @@ def test_a_stop_that_outruns_its_limit_is_stopped_with_all_it_started(clock, fol
     with pytest.raises(card.CardError) as caught:
         cardload.stop_unused(card.Folder(str(folder)), job(), clock)
     assert (caught.value.code, caught.value.message) == (
-        130, "card: job 5: alpha's STOP did not end within 0s: the card may not be empty, so the job is not run.")
+        130, "card: job 5: alpha's STOP did not end within 0s: the card may not be empty, so the job is not run. " + cardload.WAY_ON)
     stop, child = read_pids(pids)
     assert gone_soon(stop)
     assert gone_soon(child)

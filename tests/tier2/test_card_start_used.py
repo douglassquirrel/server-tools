@@ -140,7 +140,7 @@ def test_a_service_on_the_record_that_does_not_answer_is_started_again(clock, fo
     loaded(folder, {"alpha": {"since": START - 600, "job": 3}})
     up_at(clock, marks, 4, "alpha")
     assert start_used(clock, folder, job(uses=["alpha"])) == ["alpha"]
-    assert read_state(folder)["loaded"] == {"alpha": {"since": START, "job": 5}}
+    assert read_state(folder)["loaded"] == {"alpha": {"since": START + 2, "job": 5}}          # asked twice, two seconds apart, and its STOP run first
 
 
 def test_only_what_the_job_uses_is_started_in_the_order_given(clock, folder, services, marks):

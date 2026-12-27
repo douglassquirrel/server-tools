@@ -137,9 +137,12 @@ def is_loaded(name, record, service):
     return ask_health(service)
 
 
-def run_stop(folder, job, service, name, clock):
+WAY_ON = "Then: end what is left of it by hand (its STOP must end with 0 where nothing runs, or its HEALTH with 3), or restart the machine."
+
+
+def run_stop(folder, job, service, name, clock, why="not used by this job"):
     """Run STOP for service; raise CardError if it fails; update state if it succeeds."""
-    say(f"job {job['id']}: stopping {name} (not used by this job).")
+    say(f"job {job['id']}: stopping {name} ({why}).")
     if "sandbox" in service:
         _stop_unit(name)
     cmd = service["stop"]
@@ -147,16 +150,16 @@ def run_stop(folder, job, service, name, clock):
         rc = _run_limited(cmd, STOP_LIMIT)
     except subprocess.TimeoutExpired:
         limit_str = format_duration(STOP_LIMIT)
-        msg = f"card: job {job['id']}: {name}'s STOP did not end within {limit_str}: the card may not be empty, so the job is not run."
+        msg = f"card: job {job['id']}: {name}'s STOP did not end within {limit_str}: the card may not be empty, so the job is not run. {WAY_ON}"
         keep_on_record(folder, name, clock)
         raise CardError(msg, 130)
     except OSError as exc:
-        msg = f"card: job {job['id']}: {name}'s STOP could not be started ({exc.strerror}): the card may not be empty, so the job is not run."
+        msg = f"card: job {job['id']}: {name}'s STOP could not be started ({exc.strerror}): the card may not be empty, so the job is not run. {WAY_ON}"
         keep_on_record(folder, name, clock)
         raise CardError(msg, 130)
 
     if rc != 0:
-        msg = f"card: job {job['id']}: {name}'s STOP failed (exit {rc}): the card may not be empty, so the job is not run."
+        msg = f"card: job {job['id']}: {name}'s STOP failed (exit {rc}): the card may not be empty, so the job is not run. {WAY_ON}"
         keep_on_record(folder, name, clock)
         raise CardError(msg, 130)
 
@@ -192,7 +195,7 @@ def keep_on_record(folder, name, clock, answers=False):
 
 
 def start_used(folder, job, clock):
-    """Start services used by the job that are not up. Returns names started, in the order the job gives them."""
+    """Start services used by the job that are not up. Returns names started, in the order the job gives them. One that is on the record and does not answer may hold the card still: its STOP comes first."""
     uses = job.get("uses", [])
     if not uses or not folder.conf.get("SERVICES"):
         return []
@@ -204,10 +207,22 @@ def start_used(folder, job, clock):
             keep_on_record(folder, name, clock, answers=True)
             continue
 
+        if _hangs(folder, job, name):
+            clock.sleep(2)
+            if ask_health(service):
+                keep_on_record(folder, name, clock, answers=True)
+                continue
+            run_stop(folder, job, service, name, clock, "it is on card's record and does not answer")
         _start_one_service(folder, job, service, name, clock)
         started.append(name)
 
     return started
+
+
+def _hangs(folder, job, name):
+    """Whether a service that did not answer is one that card has loaded. Not while another job runs: that one may share it, and it be too busy to answer."""
+    state = folder.load()
+    return name in state.get("loaded", {}) and not any(other["id"] != job["id"] and other.get("state") == "running" for other in state.get("jobs", []))
 
 
 def used_service(folder, job, name):

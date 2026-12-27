@@ -104,7 +104,6 @@ def test_and_is_where_it_is_not(clock, folder, services, capsys, used):
     assert capsys.readouterr().out == "card: nothing is loaded: the card is free.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [[], ["--dry-run"]])
 def test_whether_a_card_is_free_is_not_known_where_its_memory_cannot_be_read(clock, folder, services, capsys, more):
     """nvidia-smi fails where the driver is gone (gardener, 27 December 2026)."""
@@ -115,7 +114,6 @@ def test_whether_a_card_is_free_is_not_known_where_its_memory_cannot_be_read(clo
     assert out == "" and err == "card: nothing is loaded that card knows of, and whether the card is free is not known: MEMORY cannot be read.\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_is_it_after_the_stops(clock, folder, hung, marks, capsys):
     with (folder / "card.conf").open("a", encoding="utf-8") as conf:
         conf.write("MEMORY=false\n")
@@ -128,7 +126,6 @@ def test_nor_is_it_after_the_stops(clock, folder, hung, marks, capsys):
 
 # A job that uses the silent service itself (gardener, 27 December 2026): it was started beside what still held the card, and refused for want of room, one job after another
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_that_uses_it_runs_its_stop_and_then_starts_it(clock, folder, hung, marks, capsys):
     record(folder, alpha=True)
     assert run(clock, folder, "true") == 0
@@ -141,7 +138,6 @@ def test_one_that_is_not_on_the_record_is_started_with_no_stop(clock, folder, hu
     assert run(clock, folder, "true") == 0 and stopped(marks) == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_that_fails_then_refuses_the_job_and_says_the_way_on(clock, folder, hung, marks, capsys):
     hung.touch()
     record(folder, alpha=True)
@@ -150,7 +146,6 @@ def test_a_stop_that_fails_then_refuses_the_job_and_says_the_way_on(clock, folde
     assert not (marks / "alpha.up").exists() and "alpha" in read_state(folder)["loaded"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_answers_the_second_time_is_not_stopped(clock, folder, services, marks):
     write_service(services, "alpha", f"START=false\nSTOP=sh -c 'echo alpha >> \"{marks}/stopped.log\"'\nHEALTH=sh -c 'n=$(cat \"{marks}/asked\" 2>/dev/null || echo 0); echo $((n + 1)) > \"{marks}/asked\"; test $n -ne 1'\nMAINTAINER=film-director-tools\n")
     record(folder, alpha=True)

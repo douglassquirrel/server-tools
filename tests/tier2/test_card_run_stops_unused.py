@@ -10,6 +10,8 @@ import shlex
 import pytest
 from conftest import START, card_main, read_state, write_state
 
+from servertools import cardload
+
 
 def service(marks, name, stop=None):
     up = shlex.quote(str(marks / f"{name}.up"))
@@ -95,7 +97,7 @@ def test_a_stop_that_fails_refuses_the_job_its_command_never_runs(clock, folder,
     assert run(clock, folder, ran) == 130
     assert not ran.exists()
     assert capsys.readouterr().err.endswith(
-        "card: job 1: beta's STOP failed (exit 3): the card may not be empty, so the job is not run.\n")
+        "card: job 1: beta's STOP failed (exit 3): the card may not be empty, so the job is not run. " + cardload.WAY_ON + "\n")
     state = read_state(folder)
     assert state["jobs"] == []
     assert [(entry["id"], entry["how"], entry["exit"]) for entry in state["ended"]] == [(1, "ended", 130)]

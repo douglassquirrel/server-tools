@@ -677,7 +677,7 @@ card: job 10: SCOPE=user in card.conf cannot start standin-a: miao's user manage
 
 **A service that has gone is taken off card's record, and one that is silent is stopped.** When a job is queued, card asks HEALTH of every service on its record of loaded
 services. When a job ends, it asks the services that job used or kept. One whose HEALTH fails twice, 2 seconds apart, and ends with **3 (down)** the second time is
-taken off the record, and the job's output says so. **With any other code it may be hanging, with the card's memory still held** (27 December 2026): it stays on the record, `card status` says `which does not answer` (`--json`: `"silent": true`), it counts as not loaded for the order of the queue and for sizes, and the next job that does not use it runs its STOP, and does not start while that fails. So let a HEALTH end with 3 where the service is down for certain, and a STOP with 0 where there is nothing to stop. A service that a running job is still starting is left alone when another job is
+taken off the record, and the job's output says so. **With any other code it may be hanging, with the card's memory still held** (27 December 2026): it stays on the record, `card status` says `which does not answer` (`--json`: `"silent": true`), it counts as not loaded for the order of the queue and for sizes, and the next job runs its STOP, and does not start while that fails: a job that uses it too, before it is started anew (but not while another job runs, which may share it). So let a HEALTH end with 3 where the service is down for certain, and a STOP with 0 where there is nothing to stop. A service that a running job is still starting is left alone when another job is
 queued: it is on the record from the moment card starts it, and does not answer until it is up. Once a service is taken off, `card status`
 no longer lists it, and the next job that uses it starts it again:
 
@@ -698,7 +698,7 @@ Stops every loaded service, so that the card is empty: those on card's record, a
 them, each by its STOP. No job is queued. It refuses, stopping nothing, while a job runs or waits or the card is reserved (exit 121). While
 it stops them the card is reserved for `card free` itself, so that no job starts meanwhile on a service that is being stopped; that ends with
 it, and by itself after some minutes if it was killed. It never starts or stops the server. With `MEMORY` in card.conf it prints the memory in use before and after. If more than 500 MiB are still in
-use after the stops, or a STOP failed, it says so (exit 130). With `HOLDERS` in card.conf, it then lists what holds the memory. Run on
+use after the stops, a STOP failed, or `MEMORY` cannot be read, it says so (exit 130), and the last also where nothing is loaded. With `HOLDERS` in card.conf, it then lists what holds the memory. Run on
 the Mac, it is `server-card SERVER free`.
 
 - `--dry-run`: say what would be stopped and reserved; stop nothing.
@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 22:06Z: **`card`: a job that uses a service that hangs runs its STOP before it starts it anew;** before, it was started beside what still held the card, and each such job was refused for want of room (130). A STOP that fails names the way on. **`card free` no longer says "the card is free" where `MEMORY` cannot be read** (130).
 - 27 December 2026, 22:02Z: **safety: `server-copy get --remove` keeps a file that was written again at the same size,** as a training does with its last checkpoint: it goes by the time of the last change too, asked before the copy begins (157).
 - 27 December 2026, 21:59Z: **reports no longer say "none" of a kernel's log that nobody could read:** `server-setup accept` (hardware errors: not ok), `memlog report` (228) and `block report` (225) say that it could not be read. `accept` and `network status` count a password that PAM asks for (`KbdInteractiveAuthentication`) as an ssh login with a password. `work-backup`'s record of a run is on the drive itself before you are told that you can unplug it.
 - 27 December 2026, 21:48Z: **`server-setup update --here` is not cut off by a stop:** it takes up to 30 minutes, says so first, and Ctrl-C, a closed window or a kill is heard once the upgrade has ended and the hold is back. **`update` (over ssh too) no longer says "nothing to update" beside packages that are not set up whole:** it names them and ends with 215.

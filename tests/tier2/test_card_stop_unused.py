@@ -115,7 +115,7 @@ def test_a_stop_that_fails_refuses_the_job_and_keeps_the_service_on_the_record(c
     with pytest.raises(card.CardError) as caught:
         stop_unused(clock, folder, job(uses=["alpha"]))
     assert (caught.value.code, caught.value.message) == (
-        130, "card: job 5: beta's STOP failed (exit 3): the card may not be empty, so the job is not run.")
+        130, "card: job 5: beta's STOP failed (exit 3): the card may not be empty, so the job is not run. " + cardload.WAY_ON)
     assert read_state(folder)["loaded"] == {"beta": {"since": START, "job": None}}
 
 
@@ -126,7 +126,7 @@ def test_a_stop_that_cannot_be_started_refuses_the_job(clock, folder, services, 
         stop_unused(clock, folder, job())
     assert (caught.value.code, caught.value.message) == (
         130, ("card: job 5: beta's STOP could not be started (No such file or directory): the card may not be "
-              "empty, so the job is not run."))
+              "empty, so the job is not run. " + cardload.WAY_ON))
     assert read_state(folder)["loaded"] == {"beta": {"since": START - 600, "job": 3}}
 
 
@@ -138,7 +138,7 @@ def test_a_stop_that_does_not_end_in_time_refuses_the_job(clock, folder, service
         stop_unused(clock, folder, job())
     assert caught.value.code == 130
     assert caught.value.message == (
-        "card: job 5: beta's STOP did not end within 1s: the card may not be empty, so the job is not run.")
+        "card: job 5: beta's STOP did not end within 1s: the card may not be empty, so the job is not run. " + cardload.WAY_ON)
 
 
 def test_a_health_that_does_not_answer_in_time_counts_as_not_up(clock, folder, services, marks, monkeypatch):

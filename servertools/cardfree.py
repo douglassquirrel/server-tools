@@ -63,6 +63,9 @@ def _dry_free(folder, args, names, faulty):
     return _say_dry_run(args, folder, names)
 
 
+NOT_KNOWN = "whether the card is free is not known: MEMORY cannot be read."
+
+
 def command_free(folder, args, clock):
     """card free [--dry-run] [--reserve DURATION] [--who NAME]: refuse while a job runs or waits or the card is reserved; else stop every loaded service and say so."""
     _refuse_wrong_use(folder, args)
@@ -86,7 +89,7 @@ def command_free(folder, args, clock):
         failures = _stop_all(folder, services, clock)
     used_after = _say_memory(folder, "after")
 
-    _check_outcome(folder, failures, used_after)
+    _check_outcome(folder, failures, used_after, names)
     if faulty:
         raise CardError(f"card: {'; '.join(faulty)}: the card is not free{f', though card stopped {format_name_list(names)}' if names else ''}", 130)
 
@@ -101,12 +104,14 @@ def _reserve_after(args, folder, clock):
     return command_reserve(folder, ns, clock)
 
 
-def _check_outcome(folder, failures, used_after):
-    """Raise CardError if stops failed or memory still high."""
+def _check_outcome(folder, failures, used_after, names):
+    """Raise CardError if stops failed, or memory is still high or cannot be read."""
     if failures:
         msg = " ".join(failures) + " The card may not be empty."
         raise CardError(msg, 130)
 
+    if used_after is None and folder.conf.get("MEMORY"):
+        raise CardError(f"card: {format_name_list(names) or 'nothing'} {'were' if len(names) > 1 else 'was'} stopped, but {NOT_KNOWN}", 130)
     if used_after is not None and used_after > EMPTY:
         raise _not_free(folder, f"card: the card is not free: {used_after} MiB are still in use after the stops (more than {EMPTY} MiB).")
 
@@ -115,6 +120,8 @@ def _refuse_if_held(folder):
     """Raise CardError if the card's memory is in use though no service is known to be loaded: one that was taken off the record, or a program that card did not start."""
     command = folder.conf.get("MEMORY")
     used = _read_memory(command)[0] if command else None
+    if used is None and command:
+        raise CardError(f"card: nothing is loaded that card knows of, and {NOT_KNOWN}", 130)
     if used is not None and used > EMPTY:
         raise _not_free(folder, f"card: nothing is loaded that card knows of, and the card is not free: {used} MiB are in use (more than {EMPTY} MiB).")
 
