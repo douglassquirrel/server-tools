@@ -128,10 +128,10 @@ class _Closing:
         self.say(f"{why}: {SOME_STOPPED if self.services or self.stopping else NOT_ASKED}{under_way}")
 
     def others(self):
-        """The programs, but for our own, that have anything of the drive open, or stand in it."""
+        """The programs, but for our own, that have anything of the drive open, or stand in it. Who stood in the work disk before the opening stands below the drive's layer: the shell that `open` was typed in, say."""
         found = {}
         for top in self.mounted:
-            for holder in cleanroomchecks.holders(top, writing=False):
+            for holder in cleanroomchecks.holders(top, writing=False, mounted=True):
                 found[holder[0], holder[2]] = holder
         return [holder for _, holder in sorted(found.items()) if not holder[3].startswith(cleanroomchecks.OWN_GROUPS)]
 

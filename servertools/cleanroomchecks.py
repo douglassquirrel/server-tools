@@ -359,9 +359,23 @@ def parent_of(folder):
     return int(found[1]) if found else 0
 
 
-def holders(top, writing=True, standing=False, may_stand=()):
+def _device(folder):
+    """The number of the filesystem that a folder is on; None if it cannot be told."""
+    try:
+        return os.stat(folder).st_dev
+    except OSError:
+        return None
+
+
+def _stands_below(link, top):
+    """Whether a program stands in what the mount at top hides: it went there before that was mounted, and the path is the same."""
+    where, mounted = _device(link), _device(at(top))
+    return None not in (where, mounted) and where != mounted
+
+
+def holders(top, writing=True, standing=False, may_stand=(), mounted=False):
     """The programs that have a file open under a folder, as (number, name, path, control group): those that may write to it, or all if writing is not asked for; and with these, or if standing is asked for, those that stand in it (a copy to the Mac only reads, and
-    stands there: drivemarks.STAND). may_stand: the numbers of those that may stand there, but not write."""
+    stands there: drivemarks.STAND). may_stand: the numbers of those that may stand there, but not write. mounted: top is a mount, and who stands below it does not count."""
     found = []
     for folder in sorted((path for path in at("/proc").iterdir() if path.name.isdigit()), key=lambda path: int(path.name)):
         try:
@@ -375,7 +389,7 @@ def holders(top, writing=True, standing=False, may_stand=()):
                 path = os.readlink(link)
             except OSError:
                 continue
-            if path != top and not path.startswith(f"{top}/"):
+            if (path != top and not path.startswith(f"{top}/")) or (mounted and link.name == "cwd" and _stands_below(link, top)):
                 continue
             flags = re.search(r"^flags:\s*([0-7]+)$", _read_proc(folder, f"fdinfo/{link.name}"), re.MULTILINE)
             if not writing or link.name == "cwd" or (flags and int(flags[1], 8) & 3):

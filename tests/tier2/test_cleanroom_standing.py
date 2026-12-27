@@ -182,7 +182,6 @@ def devices(monkeypatch):
     return are
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("name, group", [("dbus-daemon", BUS), ("bash", "user.slice/session-4.scope")])
 def test_who_stands_below_the_layer_keeps_no_drive_open(private, devices, capfd, name, group):  # noqa: F811
     """The shell that ./cleanroom open was typed in, and the message bus: seen on a real machine."""
@@ -198,7 +197,6 @@ def test_who_stands_in_the_layer_or_cannot_be_told_still_does(private, devices, 
     assert close(capfd, left=3)[1].startswith(f"cleanroom: c07 stays open: in use by bash (700): {TAKES}: ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_who_has_a_file_open_there_wherever_he_stands(private, devices, capfd):  # noqa: F811
     devices(66305)
     stands(private, 700, "less", RELEASE)
