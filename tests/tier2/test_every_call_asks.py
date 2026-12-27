@@ -172,3 +172,52 @@ def test_nor_do_server_setups_reports_of_what_went_on(private, capfd, words, cod
     """What programs of the session asked for by name, or tried to reach; each says it as a read that failed."""
     heard = nothing_came(capfd, serversetup.main([*words]), wanted=code)
     assert "the read failed on the server (exit 223): a private drive (" in heard.err and heard.out == ""
+
+
+# server-setup: every verb that goes to a server from the Mac (gardener's reading of 7be9521, 27 December 2026, B1 to B3)
+
+READ, CHANGED = "the read failed on the server (exit 223)", "the change failed on the server (exit 223)"
+VERBS = [
+    (["inspect"], 220, READ), (["check"], 220, READ), (["baseline", "--out", "OUT"], 220, READ),
+    (["hold", "status"], 220, READ), (["hold", "on"], 220, READ), (["hold", "off"], 220, READ),
+    (["driver", "list"], 210, READ), (["driver", "install"], 210, READ), (["driver", "install", "--packages", "/mnt/deb"], 210, READ),
+    (["update"], 220, READ), (["update", "--dry-run"], 220, READ),
+    (["log", "status"], 220, READ), (["log", "on"], 220, READ), (["log", "off"], 220, READ), (["log", "off", "--dry-run"], 220, READ),
+    (["block", "status"], 225, READ), (["block", "on"], 225, READ), (["block", "keep"], 225, CHANGED), (["block", "off"], 225, CHANGED), (["block", "report", "--out", "OUT"], 225, READ),
+    (["names", "start"], 228, CHANGED), (["names", "stop"], 228, CHANGED), (["names", "report", "--out", "OUT"], 228, READ),
+    (["memlog", "start"], 228, CHANGED), (["memlog", "stop"], 228, CHANGED), (["memlog", "report", "--out", "OUT"], 228, READ),
+    (["freeze", "--out", "OUT", "--models", "MODELS"], 229, READ), (["freeze", "--out", "OUT", "--models", "MODELS", "--checksums"], 229, READ),
+    (["first-boot"], 232, READ), (["accept", "--out", "OUT"], 234, "accept: the read failed (exit 223)"),
+    (["network", "status"], 240, "network status: the read failed (exit 223)"), (["network", "open", "--days", "3"], 241, "cannot be written (exit 223)"),
+]
+AT_THE_MACHINE = {"stick", "packages", "read-only", "folder-links", "log-folders", "no-traces", "service-account"}          # no server is named to them
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("words, code, why", [verb for verb in VERBS if verb[0][:2] not in (["log", "status"], ["block", "report"], ["names", "report"])], ids=lambda value: "-".join(value[:2]) if isinstance(value, list) else "")
+def test_no_verb_of_server_setup_shows_or_changes_anything_of_a_session(private, tmp_path, capfd, words, code, why):
+    """`freeze` wrote the drive's folder and file names into files on the Mac; `memlog report`, `network status`, `inspect`, `baseline` and `accept` showed traces of a session; `log off` ended its command log."""
+    out = tmp_path / "out"
+    (private.results / "secret.gguf").write_text("words\n", encoding="utf-8")
+    given = [{"OUT": str(out), "MODELS": str(private.results)}.get(word, word) for word in words]
+    heard = nothing_came(capfd, serversetup.main(given), wanted=code)
+    assert f"{why}: a private drive (" in heard.err and heard.out == ""
+    assert not list(out.rglob("*"))
+
+
+def test_each_verb_that_goes_to_a_server_is_among_them():
+    """So that a new verb is thought of here."""
+    parser = serversetup.build_parser()
+    verbs = next(action.choices for action in parser._actions if getattr(action, "choices", None))
+    assert set(verbs) - AT_THE_MACHINE == {words[0] for words, _code, _why in VERBS}
+    for name in ("hold", "driver", "log", "block", "names", "memlog"):
+        actions = next(action.choices for action in verbs[name]._actions if action.dest == "action")
+        assert set(actions) == {words[1] for words, _code, _why in VERBS if words[0] == name}, name
+
+
+def test_whether_a_server_is_up_is_told_beside_a_drive_too(private, capfd):
+    """It says nothing of the work disk, and after-job and vmiao-server go by it."""
+    from servertools import serverup
+    serverup.main([])
+    heard = capfd.readouterr()
+    assert NOW not in heard.out + heard.err
