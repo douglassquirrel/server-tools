@@ -349,7 +349,7 @@ def main(argv, clock=None, own_signals=True):
         cardowner.forget()
     before = {number: signal.signal(number, on_signal) for number in SIGNALS} if own_signals else {}
     if own_signals:
-        before[signal.SIGHUP] = signal.signal(signal.SIGHUP, on_hangup)
+        before.update({number: signal.signal(number, on_hangup) for number in (signal.SIGHUP, signal.SIGTSTP)})
     try:
         args = parse(argv)
         if args.verb == "install-release":

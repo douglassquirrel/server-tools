@@ -41,7 +41,6 @@ class Full:
         return None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("room", [0, 3, 40])
 def test_a_job_that_fills_the_disk_with_its_output_runs_on_to_its_end(clock, folder, monkeypatch, capfd, room):
     clock.real_wait = 5
@@ -67,7 +66,6 @@ def failing(monkeypatch, clock, seconds, error):
     monkeypatch.setattr(cardstate.Folder, "load", looked)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("error", [cardbase.CardError("card: cannot read state.json", 131), OSError(errno.EMFILE, "Too many open files")])
 def test_a_look_at_the_queue_that_fails_is_said_once_and_the_job_goes_on(clock, folder, monkeypatch, capsys, error):
     failing(monkeypatch, clock, 20, error)
@@ -77,21 +75,18 @@ def test_a_look_at_the_queue_that_fails_is_said_once_and_the_job_goes_on(clock, 
     assert [(one["id"], one["exit"]) for one in read_state(folder)["ended"]] == [(1, 3)]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_its_limit_is_kept_without_the_queue(clock, folder, monkeypatch):
     failing(monkeypatch, clock, 60, OSError(errno.EIO, "Input/output error"))
     assert run(clock, folder, "sleep", "30", limit="30s") == 122
     assert clock.time - START < 60
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_card_stop_is_heard_once_the_queue_can_be_looked_at_again(clock, folder, monkeypatch):
     failing(monkeypatch, clock, 10, OSError(errno.EIO, "Input/output error"))
     clock.at(14, lambda: cardjobs.ask_stop(cardstate.Folder(folder), 1, clock.now()))
     assert run(clock, folder, "sleep", "30") == 128
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_whatever_else_ends_the_watching_ends_the_job_first(clock, folder, monkeypatch, tmp_path):
     def broken(*_args):
         raise ZeroDivisionError("a fault of our own")
@@ -105,7 +100,6 @@ def test_whatever_else_ends_the_watching_ends_the_job_first(clock, folder, monke
 
 # M3: somebody sets the clock
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("hours", [3, -3])
 def test_a_job_ends_at_its_limit_by_the_time_that_went_by(clock, folder, hours):
     clock.at(5, lambda: setattr(clock, "set_by", hours * 3600))
@@ -113,7 +107,6 @@ def test_a_job_ends_at_its_limit_by_the_time_that_went_by(clock, folder, hours):
     assert 600 <= clock.time - START < 660
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("hours", [3, -3])
 def test_a_job_that_is_asked_to_stop_has_its_time_for_it(clock, folder, capsys, hours):
     """With the clock set forward it was killed at once, with no time to save; set back, it kept the card."""
@@ -121,7 +114,8 @@ def test_a_job_that_is_asked_to_stop_has_its_time_for_it(clock, folder, capsys, 
     clock.at(8, lambda: setattr(clock, "set_by", hours * 3600))
     assert run(clock, folder, "sh", "-c", "trap '' TERM; while :; do sleep 0.01; done") == 128
     assert "did not stop within" in capsys.readouterr().err
-    assert 60 <= clock.time - START < 90
+    grace = cardstate.Folder(folder).conf["GRACE"]
+    assert 3 < grace and 5 + grace <= clock.time - START < 5 + grace + 5
 
 
 BOOT, OTHER = "5b3c", "77aa"
@@ -134,13 +128,11 @@ def loaded(folder, monkeypatch, info, uptime=100.0, boot=BOOT):
     return cardstate.looking(cardstate.Folder(folder), START)["loaded"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_service_is_known_by_the_start_of_the_machine_not_by_its_clock(folder, monkeypatch):
     """The clock was set forward: by the wall's time it was loaded before the last start."""
     assert loaded(folder, monkeypatch, {"since": START - 9000, "job": 1, "boot": BOOT}) != {}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_of_another_start_is_gone_whatever_the_clock_says(folder, monkeypatch):
     assert loaded(folder, monkeypatch, {"since": START - 5, "job": 1, "boot": OTHER}) == {}
 
@@ -152,7 +144,6 @@ def test_one_that_an_older_card_loaded_goes_by_the_uptime_as_before(folder, monk
 
 # M5: two keys at the keyboard
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_backslash_stops_the_job_as_ctrl_c_does(folder, tmp_path):
     caller = start_run(folder, *until_flag(tmp_path / "never", "echo done"))
     soon(lambda: any(job["state"] == "running" for job in cardstate.Folder(folder).load()["jobs"]))
@@ -161,11 +152,10 @@ def test_ctrl_backslash_stops_the_job_as_ctrl_c_does(folder, tmp_path):
     assert [one["how"] for one in read_state(folder)["ended"]] == ["card stopped"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_z_does_nothing_to_card(folder, tmp_path):
     flag = tmp_path / "go"
     caller = subprocess.Popen([sys.executable, CARD, "--dir", str(folder), "run", "--name", "take", "--who", "film", "--limit", "1m", "--", *until_flag(flag, "exit 5")], stderr=subprocess.DEVNULL,
-                              preexec_fn=lambda: os.setpgid(0, 0))          # a group of its own in our session, as a shell makes it: in a session of its own the kernel passes over the signal
+                              preexec_fn=lambda: os.setpgid(0, 0))  # noqa: PLW1509 (no thread is started here)          # a group of its own in our session, as a shell makes it: in a session of its own the kernel passes over the signal
     soon(lambda: any(job["state"] == "running" for job in cardstate.Folder(folder).load()["jobs"]))
     os.kill(caller.pid, signal.SIGTSTP)
     time.sleep(0.3)
@@ -180,7 +170,6 @@ def test_ctrl_z_does_nothing_to_card(folder, tmp_path):
 
 # I4: a job that will not wait is not passed over
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_job_with_no_wait_is_never_passed_over(folder, clock):
     def job(number, uses, **more):
         return {"id": number, "who": f"p{number}", "limit": 60, "added": START, "state": "waiting", "requeued": False, "stoppable": True, "uses": uses, "keeps": [], **more}
@@ -191,7 +180,6 @@ def test_a_job_with_no_wait_is_never_passed_over(folder, clock):
     assert cardloaded.goes_first([dict(first, no_wait=True), other], state, conf, START) is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_job_keeps_that_it_will_not_wait(clock, folder, tmp_path):
     kept = tmp_path / "kept.json"
     assert run(clock, folder, "cp", str(folder / "state.json"), str(kept), more=["--no-wait"]) == 0

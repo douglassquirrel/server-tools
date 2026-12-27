@@ -191,7 +191,7 @@ def day_time(moment):
 
 
 STOPPED = {"signal": None, "times": 0}          # the last signal that asked card to stop, and how often one did: a second Ctrl-C has the number of the first
-SIGNALS = (signal.SIGINT, signal.SIGTERM)
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGQUIT)          # Ctrl-\ is what a person tries after a Ctrl-C that seems to do nothing: by itself it would end card and leave the job running, with no limit and beside the next
 # Where the job's output is kept while card run runs it, and card's own outputs found gone (Settled 37).
 KEPT = {"file": None, "lock": threading.Lock()}
 GONE = set()
@@ -207,7 +207,7 @@ def on_signal(number, _frame):
 def on_hangup(_number, _frame):
     """A hang-up (the connection that started card gone) changes nothing: the job goes on.
 
-    A handler, not SIG_IGN, so that the job's own command starts with the default again.
+    A handler, not SIG_IGN, so that the job's own command starts with the default again. Ctrl-Z neither: while card is paused nobody keeps the job's limit, and all that wait behind it wait on.
     """
 
 
@@ -218,10 +218,17 @@ def stop_signal():
 
 
 def keep(data):
-    """Add bytes to the kept output of the job card run is running, if there is one."""
+    """Add bytes to the kept output of the job card run is running, if there is one. Where that fails, as on a full disk, nothing is kept from then on, and that is said once: the job and its messages go on."""
     with KEPT["lock"]:
-        if KEPT["file"] is not None:
-            KEPT["file"].write(data)
+        if KEPT["file"] is None:
+            return
+        try:
+            while data:
+                data = data[KEPT["file"].write(data):]
+            return
+        except OSError as error:
+            KEPT["file"], why = None, error.strerror
+    _to_the_screen(f"card: what the job says is kept no further, as the queue's disk cannot be written ({why}): it goes on, and here all of it is shown\n")
 
 
 def gone(fd):
@@ -247,6 +254,10 @@ def to_caller(fd, data):
 def say(message):
     line = f"card: {message}\n"
     keep(line.encode("utf-8"))
+    _to_the_screen(line)
+
+
+def _to_the_screen(line):
     if 2 in GONE:
         return
     try:

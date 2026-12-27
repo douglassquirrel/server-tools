@@ -57,6 +57,7 @@ def new_job(state, args, now):
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
             "no_output": bool(getattr(args, "no_output", False)),
+            **({"no_wait": True} if getattr(args, "no_wait", False) else {}),
             **({"shares": args.shares, "share_most": args.share_most} if getattr(args, "shares", None) else {}),
             **({"idle_check": args.idle_check} if getattr(args, "idle_check", None) else {}),
             **({"give_way": args.give_way} if getattr(args, "give_way", None) else {})}
@@ -228,8 +229,8 @@ def signal_group(child, signal_number):
 def stop(child, number, grace, clock):
     """Ask the job to stop (SIGTERM), kill it (SIGKILL) if it has not after grace; its exit code."""
     signal_group(child, signal.SIGTERM)
-    asked = clock.now()
-    while clock.now() - asked < grace:
+    asked = clock.steady()
+    while clock.steady() - asked < grace:
         code = clock.wait_for(child, POLL)
         if code is not None:
             return exit_code(code)
@@ -338,7 +339,11 @@ def run_queued(folder, job, clock):
             continue
         say(f"job {number} starts: {describe(job)}")
         child = start(folder, job, clock)
-        outcome, code = watch(folder, job, child, clock)
+        try:
+            outcome, code = watch(folder, job, child, clock)
+        except BaseException:            # a fault of our own: nobody would keep the job's limit any more, and the next job would start beside it
+            stop(child, number, folder.conf["GRACE"], clock)
+            raise
         end_leftovers(child, number, folder.conf["GRACE"], clock)
         finish_copying(child)
         if outcome == "gave way":
@@ -437,8 +442,8 @@ def end_leftovers(child, number, grace, clock):
     if not group_alive(child.pid):
         return
     signal_group(child, signal.SIGTERM)
-    asked = clock.now()
-    while clock.now() - asked < grace:
+    asked = clock.steady()
+    while clock.steady() - asked < grace:
         if not group_alive(child.pid):
             break
         clock.sleep(POLL)
@@ -450,28 +455,40 @@ def end_leftovers(child, number, grace, clock):
 
 def watch(folder, job, child, clock):
     """Wait for the job to end, stopping it at its limit, for card stop, for a reservation, for a short job by day, or,
-    idle, for any job that waits; (outcome, code)."""
-    grace = folder.conf["GRACE"]
+    idle, for any job that waits; (outcome, code). A look at the queue that fails tells nothing new: it is said once, and the next second looks again, while the limit and a stop of card itself are kept without it."""
+    grace, begun, told = folder.conf["GRACE"], clock.steady(), False
     while True:
         code = clock.wait_for(child, POLL)
         if code is not None:
             return "ended", exit_code(code)
         if stop_signal():
             return "card stopped", stop(child, job["id"], grace, clock)
-        if clock.now() - job["started"] >= job["limit"]:
+        if clock.steady() - begun >= job["limit"]:
             return "stopped at limit", stop(child, job["id"], grace, clock)
-        state = folder.load()
-        if any(other["id"] == job["id"] and other.get("stop") for other in state["jobs"]):
-            return "stopped by card stop", stop(child, job["id"], grace, clock)
-        reservation = active_reservation(state, clock.now())
-        if job["stoppable"] and reservation and reservation["who"] != job["who"] and reservation.get("until") is not None:
-            return "reserved", stop(child, job["id"], grace, clock)
-        job["gave_way_to"] = gives_way_to(state, folder.conf, job, clock.now())
-        if job["gave_way_to"] is not None:
-            return "gave way", stop(child, job["id"], grace, clock)
-        job["idle_for"] = gives_card_to(folder, state, job, clock)
-        if job["idle_for"] is not None:
-            return "stopped, idle", stop(child, job["id"], grace, clock)
+        try:
+            outcome, told = _asked_to_end(folder, job, clock), False
+        except (CardError, OSError) as error:
+            if not told:
+                why = error.message.removeprefix("card: ") if isinstance(error, CardError) else error.strerror
+                say(f"job {job['id']} goes on, with its limit, though the queue cannot be looked at just now ({why})")
+            outcome, told = None, True
+        if outcome:
+            return outcome, stop(child, job["id"], grace, clock)
+
+
+def _asked_to_end(folder, job, clock):
+    """How the running job is to end by what the queue says now; None if it goes on. For whom it gives way or was idle is kept in the job."""
+    state = folder.load()
+    if any(other["id"] == job["id"] and other.get("stop") for other in state["jobs"]):
+        return "stopped by card stop"
+    reservation = active_reservation(state, clock.now())
+    if job["stoppable"] and reservation and reservation["who"] != job["who"] and reservation.get("until") is not None:
+        return "reserved"
+    job["gave_way_to"] = gives_way_to(state, folder.conf, job, clock.now())
+    if job["gave_way_to"] is not None:
+        return "gave way"
+    job["idle_for"] = gives_card_to(folder, state, job, clock)
+    return None if job["idle_for"] is None else "stopped, idle"
 
 
 def put_back(folder, number, clock, requeued=True, ran=True):

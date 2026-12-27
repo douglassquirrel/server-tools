@@ -527,6 +527,12 @@ def boot_id(path="/proc/sys/kernel/random/boot_id"):
     return stripped if stripped else None
 
 
+def this_boot():
+    """For a note that holds only until the next start: the id of this boot, on a machine that has one."""
+    number = boot_id()
+    return {"boot": number} if number else {}
+
+
 def still_here(entry):
     """Whether a job or a waiting reservation is still there: its process lives, and is of the boot it was queued in."""
     if not is_alive(entry["pid"]):
@@ -562,17 +568,15 @@ def machine_uptime(path="/proc/uptime"):
 
 
 def clear_unbooted(state, now):
-    """Remove services loaded before the last boot from the state's loaded record."""
-    uptime = machine_uptime()
-    if uptime is None:
-        return
-    boot_time = now - uptime
-    loaded = state.get("loaded")
-    if loaded is None:
-        return
-    keys_to_remove = [name for name, info in loaded.items() if info.get("since") < boot_time]
-    for name in keys_to_remove:
-        del loaded[name]
+    """Remove services loaded before the last boot from the state's loaded record: by the boot that each was loaded in, and only where that is not known (an older card noted none) by the uptime, which a clock that somebody sets leads astray."""
+    loaded, uptime, now_in = state.get("loaded"), machine_uptime(), boot_id()
+    for name, info in list((loaded or {}).items()):
+        if info.get("boot") and now_in:
+            before = info["boot"] != now_in
+        else:
+            before = uptime is not None and info.get("since") < now - uptime
+        if before:
+            del loaded[name]
 
 
 def why_waiting(state, conf, job, now):

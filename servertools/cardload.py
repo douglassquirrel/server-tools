@@ -6,7 +6,7 @@ import re
 import signal
 import subprocess
 
-from servertools import cardroom, sandboxset, typed
+from servertools import cardroom, cardstate, sandboxset, typed
 from servertools.cardbase import CardError, format_duration, run_setting, say, stop_signal
 from servertools.cardservices import (
     find_service_file,
@@ -186,7 +186,7 @@ def keep_on_record(folder, name, clock):
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})
         if name not in loaded:
-            loaded[name] = {"since": now, "job": None}
+            loaded[name] = {"since": now, "job": None, **cardstate.this_boot()}
 
 
 def start_used(folder, job, clock):
@@ -252,7 +252,7 @@ def _parse_needs(job_id, name, needs_str):
 
 def _wait_for_room(job_id, name, needs_str, needs_mib, mem_cmd, clock):
     """Wait up to 30s for room; return free MiB at end. Raises CardError if no room."""
-    deadline = clock.now() + 30
+    deadline = clock.steady() + 30
     while True:
         used, total = _read_memory(mem_cmd)
         if used is None:
@@ -261,7 +261,7 @@ def _wait_for_room(job_id, name, needs_str, needs_mib, mem_cmd, clock):
         free = total - used
         if free >= needs_mib:
             return free
-        if clock.now() >= deadline:
+        if clock.steady() >= deadline:
             break
         clock.sleep(2)
 
@@ -368,7 +368,7 @@ def _start_one_service(folder, job, service, name, clock):
     now = clock.now()
     with folder.changing(now) as state:
         loaded = state.setdefault("loaded", {})
-        loaded[name] = {"since": now, "job": job["id"]}
+        loaded[name] = {"since": now, "job": job["id"], **cardstate.this_boot()}
         _mark_starting(state, job["id"], name)
     try:
         _start_and_wait(folder, job, service, name, clock)
@@ -395,7 +395,7 @@ def _start_and_wait(folder, job, service, name, clock):
         _ensure_linger(job["id"])
 
     say(f"job {job['id']}: starting {name}.")
-    start_time = clock.now()
+    start_time = clock.steady()
 
     cmd = _build_start_cmd(service, folder)
 
@@ -497,7 +497,7 @@ def _wait_for_health(folder, job, service, name, clock, start_time):
     """Wait for HEALTH to answer; raise CardError if it does not."""
     wait_limit = service.get("wait", 600)
     while True:
-        elapsed = clock.now() - start_time
+        elapsed = clock.steady() - start_time
         sig = stop_signal()
         if sig:
             why = f"stopped by {sig} while waiting for {name} to answer"

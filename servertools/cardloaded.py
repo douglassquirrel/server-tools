@@ -33,7 +33,7 @@ def goes_first(order, state, conf, now):
         return None
     first, loaded = order[0], set(state.get("loaded", {}))
     stopped = _stops(first, loaded)
-    if not stopped or not _plain_short(first, conf) or not _within_limit(first, now):
+    if not stopped or first.get("no_wait") or not _plain_short(first, conf) or not _within_limit(first, now):          # who will not wait was queued only as it could start at once
         return None
     for job in order[1:]:
         uses = set(job.get("uses", []))
