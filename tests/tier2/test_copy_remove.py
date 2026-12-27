@@ -214,7 +214,8 @@ def test_no_program_that_is_sent_looks_for_a_module_in_the_folder_it_stands_in(s
     jobs, _clips, _other = disk
     assert rm(site, "film", jobs / "J1") == 0
     assert servercopy.main(["ls", str(jobs)]) == 0
-    assert [shlex.split(call[-1])[:3] for call in site.ssh_calls()] == [["python3", "-I", "-c"]] * 2
+    asked = [shlex.split(call[-1]) for call in site.ssh_calls()]          # before that of ls stands the question for a private drive (drivemarks.py)
+    assert len(asked) == 2 and all(words[words.index("python3"):][:3] == ["python3", "-I", "-c"] for words in asked)
 
 
 @pytest.mark.parametrize("what", ["a pipe", "a socket"])
