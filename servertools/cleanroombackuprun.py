@@ -69,8 +69,9 @@ class _Run:
     def __init__(self, main, backup, adopt, allow, right, say, settings):
         self.main, self.backup, self.adopt, self.allow, self.right, self.say, self.settings = main, backup, adopt, allow, right, say, settings
         self.back, self.unlocked, self.mounted, self.services, self.stopping = [], [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
+        self.once_locked, self.stopped = [], []      # what is put back last of all, in this order, and only once both drives are locked: the marks, then the programs; and those programs
         self.changes, self.how, self.record = None, None, []
-        self.asked = None                # the drive that cryptsetup is asked to unlock, while how that ended is not known
+        self.asked, self.locked = None, []           # asked: the drive that cryptsetup is asked to unlock, while how that ended is not known; locked: those that the way back locked
 
     def _unlock(self, code):
         """Have cryptsetup unlock a drive. Its way back is known before it begins: a stop may come when it is done and nobody has said so."""
@@ -87,12 +88,26 @@ class _Run:
     def _lock(self, code):
         if code not in self.unlocked and self.asked == code and cleanroomsteps.is_unlocked(code):
             self.unlocked.append(code)
+        if self.asked == code:
+            self.asked = None            # it is known now
         if code in self.unlocked:
             cleanroomsteps.lock(code)
+            self.locked.append(code)
+
+    def put_back(self):
+        """Undo what was done, last first; what could not be undone, in words. While a drive is not locked the marks stay and nothing starts."""
+        left = cleanroomsteps.undo(self.back)
+        return left if self.stays_marked() else left + cleanroomsteps.undo(self.once_locked[::-1])
+
+    def stays_marked(self):
+        return bool(self.asked or set(self.unlocked) - set(self.locked))
 
     def prepare(self):
         """Everything up to the copy: nothing is written on a drive until the word is given."""
         self._mark_opened()
+        came = cleanroomchecks.came_meanwhile(self.settings.card)        # who asks for the mark from now on finds it, and who began before it stands in the work disk
+        if came:
+            raise Failed(came)
         for code in (self.main, self.backup):
             self._unlock(code)
         at(PLACES).mkdir(parents=True, exist_ok=True)
@@ -121,9 +136,9 @@ class _Run:
     def _mark_opened(self):
         """At once: if we are killed half way, another drive must still wait for a restart. The backup's code is put, so that not even the main drive is opened before it."""
         before = cleanroomchecks.opened_before()
-        self.back.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
+        self.once_locked.append(lambda: at(OPENED).unlink(missing_ok=True) if before is None else cleanroomsteps.write(OPENED, f"{before}\n"))
         cleanroomsteps.write(OPENED, f"{self.backup}\n")
-        self.back.append(lambda: at(cleanroomsteps.BACKING).unlink(missing_ok=True))
+        self.once_locked.append(lambda: at(cleanroomsteps.BACKING).unlink(missing_ok=True))
         cleanroomsteps.write(cleanroomsteps.BACKING, f"{self.backup}\n")
 
     @staticmethod
@@ -188,7 +203,8 @@ class _Run:
         """After the word is given: server-boot's programs and the card's services stopped, the backup writable and the command log on it, no one writing on /data/work, which is read-only until the restart; the leak check counts from here."""
         running = cleanroomsteps.running_programs()
         if running:
-            self.back.append(lambda: cleanroomsteps.run("systemctl", "start", *running))
+            self.stopped = running
+            self.once_locked.append(lambda: cleanroomsteps.start_as_before(running))
             cleanroomsteps.stop_programs(running)
         if self.settings.card:
             cardapart.stop_services(self.settings.card, self.services, self.stopping)
@@ -202,11 +218,10 @@ class _Run:
         self.back.append(cleanroomsteps.journal_as_before)
         cleanroomsteps.journal_in_memory()
         self.say(f"the command log is on {self.backup} now, and the journal in memory")
-        held = cleanroomchecks.none_left()           # only now: until the command log is moved, auditd writes in /data/work/log
-        if held:
-            raise Failed(held)
+        cleanroomchecks.refuse_who_is_left()         # only now: until the command log is moved, auditd writes in /data/work/log
         self.back.append(cleanroomsteps.work_as_before)
         cleanroomsteps.make_work("ro")
+        cleanroomchecks.refuse_who_is_left()         # once more: from now on card can note no job, and so start no service, but until just now it could
         page = cleanroomchecks.running_pages(self.settings.pages, cleanroomchecks.LAST)
         if page:
             raise Failed(f"a page that must not run while a private drive is open runs: {page}")
@@ -287,9 +302,10 @@ def _still_unlocked(run):
 def _not_done(run, why):
     """Undo what was done; the Stopped that says how it ended."""
     ignore_stops()                       # the way back is not cut off
-    left = cleanroomsteps.undo(run.back)
+    left = run.put_back()
     if left:
-        return Stopped(f"{why}{_still_unlocked(run)}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+        stay = cleanroomsteps.marks_stay(run.stopped) if run.stays_marked() else ""
+        return Stopped(f"{why}{_still_unlocked(run)}; and not all could be put back ({'; '.join(left)}): restart the machine before anything else{stay}", 4)
     return Stopped(f"{why}; {_locked(run)}{cleanroomsteps.but_for_services(run.services, run.stopping)}", 3)
 
 

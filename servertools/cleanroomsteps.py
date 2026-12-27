@@ -108,6 +108,19 @@ def undo(ways_back):
     return left
 
 
+def marks_stay(units):
+    """What is so until the restart where a drive could not be locked on the way back, for the end of a sentence. units: the programs that were stopped for it."""
+    stopped = f", and what was stopped for it stays stopped: {', '.join(map(program_name, units))}" if units else ""
+    return f" (until then the marks of an open drive stay, so that nothing is brought to the Mac beside it{stopped})"
+
+
+def start_as_before(units):
+    """Start the programs that ran before; a Failed that names each that does not run then."""
+    wrong = start_programs(units)
+    if wrong:
+        raise Failed("; ".join(f"{program_name(unit)} does not run again{why and ': '}{why}" for unit, why in wrong.items()))
+
+
 def lock(code):
     run("cryptsetup", "close", code)
 

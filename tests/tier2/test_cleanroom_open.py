@@ -56,6 +56,14 @@ def calls(box):  # noqa: F811
     return [line for line in path.read_text(encoding="utf-8").splitlines() if " is-active " not in line] if path.exists() else []
 
 
+def locked_last(box):  # noqa: F811
+    """Whether the way back ends with the lock, and after it only starts again what ran: the marks go first, and they go only once the drive is locked."""
+    those = calls(box)
+    while those and those[-1].startswith("systemctl start "):
+        those.pop()
+    return those[-1:] == ["cryptsetup close c07"]
+
+
 def active(box):  # noqa: F811
     return sorted((box.folder / "active").read_text(encoding="utf-8").split())
 
@@ -432,14 +440,14 @@ def test_a_drive_that_cannot_keep_its_name_is_locked_again(ready, capfd, monkeyp
 def test_when_a_step_fails_all_is_put_back(ready, capfd, call):
     (ready.folder / "fails-once").write_text(call, encoding="utf-8")
     not_opened(ready, capfd, f"{call.split()[0]}: for the test")
-    assert calls(ready)[-1] == "cryptsetup close c07"
+    assert locked_last(ready)
 
 
 def test_the_way_back_is_the_way_there_backwards(ready, capfd):
     (ready.folder / "fails-once").write_text(OPENING[10], encoding="utf-8")
     not_opened(ready, capfd, "mount: for the test")
-    assert calls(ready)[11:] == [f"umount {LOWER}", "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd", f"systemctl start {PAGE}",
-                                f"umount {PLACE}", "cryptsetup close c07"]
+    assert calls(ready)[11:] == [f"umount {LOWER}", "mount -o remount,rw /data/work", "systemctl restart systemd-journald", "systemctl restart auditd",
+                                f"umount {PLACE}", "cryptsetup close c07", f"systemctl start {PAGE}"]
 
 
 def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
@@ -451,7 +459,7 @@ def test_what_cannot_be_put_back_is_said_and_asks_for_a_restart(ready, capfd):
     (ready.folder / "fails").write_text("systemctl restart auditd\n", encoding="utf-8")
     _, err = opened(capfd, left=4)
     assert err == ("cleanroom: systemctl: for the test; and not all could be put back (systemctl: for the test): restart the machine before anything else\n")
-    assert calls(ready)[-1] == "cryptsetup close c07"
+    assert locked_last(ready)
 
 
 def test_a_drive_that_cannot_be_locked_again_is_said(ready, capfd):

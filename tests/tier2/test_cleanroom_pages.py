@@ -12,6 +12,7 @@ from test_cleanroom_open import (  # noqa: F401
     active,
     calls,
     cleanroom,
+    locked_last,
     not_opened,
     opened,
     ready,
@@ -128,7 +129,7 @@ def test_a_page_that_began_after_the_look_is_found_once_no_other_can_start_and_a
     monkeypatch.setattr(cleanroomopen._Opening, "_mark", late)
     assert cleanroom("open", "c07") == 3
     assert capfd.readouterr().err == f"cleanroom: a page that must not run while a private drive is open runs: python3 (812), of {VOICE}: end it first; c07 is locked, and all is as it was\n"
-    assert calls(ready)[-1] == "cryptsetup close c07" and PAGE in active(ready) and not (ready.root / "run/miao/open").exists()
+    assert locked_last(ready) and PAGE in active(ready) and not (ready.root / "run/miao/open").exists()
 
 
 # Put back when the opening is undone (gardener's Request 38): systemd passes over the start of a page whose condition says no, with exit 0, so /run/miao/open goes before any program is started again
@@ -180,7 +181,7 @@ def test_stopped_by_hand_while_programs_are_started_again_all_is_put_back(everyd
             raise KeyboardInterrupt
     monkeypatch.setattr(cleanroomsteps, "run", by_hand)
     not_opened(everyday, capfd, "stopped by hand")
-    assert stopped and calls(everyday)[-1] == "cryptsetup close c07"
+    assert stopped and locked_last(everyday)
 
 
 @pytest.mark.parametrize("passed_over", [True, False])
@@ -195,7 +196,7 @@ def test_a_program_that_does_not_run_again_is_named_and_all_is_as_it_was_is_not_
         why = "in-house-tools/page does not run again: systemctl: for the test"
     assert cleanroom("open", "c07") == 4
     assert capfd.readouterr().err == f"{LATE}; and not all could be put back ({why}): restart the machine before anything else\n"
-    assert OTHER in active(everyday) and PAGE not in active(everyday) and calls(everyday)[-1] == "cryptsetup close c07"
+    assert OTHER in active(everyday) and PAGE not in active(everyday) and locked_last(everyday)
 
 
 # A program that open starts again and that does not run (Request 46)

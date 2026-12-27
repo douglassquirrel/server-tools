@@ -29,19 +29,21 @@ def stands(box, number, name, path, group="user.slice/session-4.scope", parent=1
 
 @pytest.fixture
 def comes_later(monkeypatch):
-    """Has a copy begin once the first look is over, as the passphrase may take minutes."""
+    """Has a copy begin once the first look and the one after the passphrase are over, for the look that counts."""
     def arm(box):  # noqa: F811
-        real = cleanroomchecks._writers
+        real, looks = cleanroomchecks._writers, []
 
         def writers(*args):
             found = real(*args)
-            stands(box, 700, "sh", TAKES)
+            looks.append(1)
+            if len(looks) == 2:
+                stands(box, 700, "sh", TAKES)
             return found
         monkeypatch.setattr(cleanroomchecks, "_writers", writers)
     return arm
 
 
-def test_a_copy_that_begins_after_the_first_look_stops_the_opening(ready, comes_later, capfd):  # noqa: F811
+def test_a_copy_that_begins_after_the_first_two_looks_stops_the_opening(ready, comes_later, capfd):  # noqa: F811
     comes_later(ready)
     assert cleanroom("open", "c07") == 3
     assert capfd.readouterr().err == f"cleanroom: {STANDS}; c07 is locked, and all is as it was\n"
@@ -74,7 +76,7 @@ def test_the_mark_is_there_before_it_is_looked_who_stands_there(request, monkeyp
         return real(top, *args, **more)
     monkeypatch.setattr(cleanroomchecks, "holders", holders)
     cleanroom(verb, "c07", *(["c08"] if verb == "backup" else []))
-    assert seen == [set(), marks]          # the first look, and the one that counts
+    assert seen == [set(), marks, marks, marks]          # the first look, the one before the mount, and the two that count: before the work disk is read-only, and after it
 
 
 # The first look

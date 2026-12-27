@@ -416,10 +416,11 @@ def _may_stand():
     return _own_line() | {int(folder.name) for folder in at("/proc").iterdir() if folder.name.isdigit() and BUS.search(group_of(folder))}
 
 
-def none_left():
-    """A Failed's words where a program may still write on the work disk, or stands in it, once all that cleanroom stops was stopped and its mark is there; "" if none does."""
+def refuse_who_is_left():
+    """A Failed where a program may still write on the work disk, or stands in it, once all that cleanroom stops was stopped and its mark is there."""
     held = holders(WORK, standing=True, may_stand=_may_stand())
-    return f"still writing on {WORK}, or standing in it: {in_words(held)}" if held else ""
+    if held:
+        raise Failed(f"still writing on {WORK}, or standing in it: {in_words(held)}")
 
 
 def _stopped_later(standing, card):
@@ -447,6 +448,11 @@ def _writers(card):
     if later:
         found.append(Check(f"programs standing in {WORK}", "", f"{in_words(later)}: nothing is opened while one stands there once the machine's own programs are stopped", "to note"))
     return found
+
+
+def came_meanwhile(card):
+    """A Failed's words where somebody writes or stands in the work disk by the rule of the first look, looked at once more: a copy to the Mac may have begun while the passphrase was typed, before there was a mark, and would read the drive as soon as it is mounted; "" if nobody does."""
+    return _problems(_writers(card))
 
 
 def _held_in(folder):

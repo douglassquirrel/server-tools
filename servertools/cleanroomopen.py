@@ -33,6 +33,7 @@ class _Opening:
         self.place = cleanroomchecks.place_of(code)
         self.held = f"{self.place}/cleanroom"
         self.back, self.services, self.stopping, self.units = [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
+        self.once_locked, self.stopped = [], []                # what is put back last of all, in this order, and only once the drive is locked: the marks, then the programs; and those programs
         self.was_backup, self.hides = None, False
         self.queues, self.not_its = None, []                   # the account whose queue card's is, and the files of it on the drive that are not that account's
         self.asked = self.unlocked = self.locked = False       # asked: cryptsetup was started, and how it ended is not known
@@ -59,6 +60,7 @@ class _Opening:
     def open(self):
         """Every step, once the drive is unlocked."""
         self._mark_opened()
+        self._nobody_came()
         self._mount()
         self._stop()
         self._move_logs()
@@ -69,6 +71,20 @@ class _Opening:
         self._no_page()
         if self.was_backup:
             self._main_now()
+
+    def _nobody_came(self):
+        """Between the mark and the mount: who asks for the mark from now on finds it, and who began before it stands in the work disk."""
+        came = cleanroomchecks.came_meanwhile(self.settings.card)
+        if came:
+            raise Failed(came)
+
+    def put_back(self):
+        """Undo what was done, last first; what could not be undone, in words. While the drive is not locked its marks stay and nothing starts: every call from the Mac and every everyday page goes by them."""
+        left = cleanroomsteps.undo(self.back)
+        return left if self.stays_marked() else left + cleanroomsteps.undo(self.once_locked[::-1])
+
+    def stays_marked(self):
+        return bool(self.once_locked) and not self.locked
 
     def _mount(self):
         self.step(lambda: cleanroomsteps.umount_if_mounted(self.code, self.place), cleanroomsteps.mount, self.code, self.place, "ro,nosuid,nodev")
@@ -121,20 +137,14 @@ class _Opening:
         running = cleanroomsteps.running_programs()
         self.units = sorted({*running, *cleanroomsteps.programs_before(), *cleanroomsteps.conditional_programs()})
         if running:
-            self.back.append(lambda: self._run_again(running))
-            self.step(self._take_marks_away, cleanroomsteps.stop_programs, running)      # undone last first: the marks go before a program starts
+            self.stopped = running
+            self.once_locked.append(lambda: cleanroomsteps.start_as_before(running))
+            cleanroomsteps.stop_programs(running)
         if self.settings.card:
             cardapart.stop_services(self.settings.card, self.services, self.stopping)
         stopped = [*map(cleanroomsteps.program_name, running), *(f"the card's service {name}" for name in self.services)]
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
-
-    @staticmethod
-    def _run_again(units):
-        """Start the programs that ran before; a Failed that names each that does not run then."""
-        wrong = cleanroomsteps.start_programs(units)
-        if wrong:
-            raise Failed("; ".join(f"{cleanroomsteps.program_name(unit)} does not run again{why and ': '}{why}" for unit, why in wrong.items()))
 
     def _move_logs(self):
         before = cleanroomsteps.read_audit_conf()
@@ -143,12 +153,11 @@ class _Opening:
         self.say("the command log is on the drive now, and the journal in memory")
 
     def _close_work(self):
-        held = cleanroomchecks.none_left()
-        if held:
-            raise Failed(held)
+        cleanroomchecks.refuse_who_is_left()
         if self.settings.card:
             self.queues, self.not_its = cleanroomsteps.bring_card_conf(self.settings.card, self.place)
         self.step(cleanroomsteps.work_as_before, cleanroomsteps.make_work, "ro")
+        cleanroomchecks.refuse_who_is_left()          # once more: from now on card can note no job, and so start no service, but until just now it could
         self.say(f"{WORK} is read-only until the next start")
 
     def _still_empty(self):
@@ -181,7 +190,7 @@ class _Opening:
     def _mark_opened(self):
         """At once, not at the end: if we are killed half way, another drive must still wait for a restart."""
         before = cleanroomchecks.opened_before()
-        self.back.append(lambda: self._unmark(before))
+        self.once_locked.append(lambda: self._unmark(before))
         cleanroomsteps.write(OPENED, f"{self.code}\n")
 
     def _mark(self):
@@ -194,14 +203,10 @@ class _Opening:
             cleanroomsteps.write(cleanroomsteps.CLIENT, f"{self.code}\n")
 
     @staticmethod
-    def _take_marks_away(*others):
-        """The marks that say that a drive is open, and others if named, are there no more."""
-        for path in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, *others):
-            if at(path).exists():
-                at(path).unlink()
-
-    def _unmark(self, before):
-        self._take_marks_away(*([] if before else [OPENED, cleanroomsteps.PROGRAMS]))
+    def _unmark(before):
+        """The marks that say that a drive is open are there no more; those of a drive that was opened before stay."""
+        for path in (cleanroomsteps.CLIENT, cleanroomsteps.OPEN, *([] if before else [OPENED, cleanroomsteps.PROGRAMS])):
+            at(path).unlink(missing_ok=True)
 
     def start_again(self):
         """Start the programs that ran, with what they say on the drive, unless they are to stay stopped; those that did not start, with why."""
@@ -234,10 +239,11 @@ class _Opening:
 def _not_opened(opening, why):
     """Undo what was done; the NotOpened that says how it ended."""
     ignore_stops()                       # the way back is not cut off
-    left = cleanroomsteps.undo(opening.back)
+    left = opening.put_back()
     if left:
         open_still = "" if opening.locked else f"{opening.code} is NOT locked, "
-        return NotOpened(f"{why}; {open_still}and not all could be put back ({'; '.join(left)}): restart the machine before anything else", 4)
+        stay = cleanroomsteps.marks_stay(opening.stopped) if opening.stays_marked() else ""
+        return NotOpened(f"{why}; {open_still}and not all could be put back ({'; '.join(left)}): restart the machine before anything else{stay}", 4)
     if not opening.unlocked:
         return NotOpened(f"{opening.code} was not unlocked; nothing was changed", 3)
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{cleanroomsteps.but_for_services(opening.services, opening.stopping)}", 3)

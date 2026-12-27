@@ -28,7 +28,6 @@ def begins(monkeypatch, where, name, machine, *, after=False):
 
 # Point 1: who began while the passphrase was typed is looked for before the drive is mounted
 
-@WAITING
 def test_a_copy_begun_during_the_passphrase_is_found_before_the_drive_is_mounted(ready, capfd, monkeypatch):  # noqa: F811
     begins(monkeypatch, cleanroomsteps, "unlock", ready)
     _, err = opened(capfd, left=3)
@@ -36,7 +35,6 @@ def test_a_copy_begun_during_the_passphrase_is_found_before_the_drive_is_mounted
     assert calls(ready) == ["cryptsetup open /dev/sda c07", "cryptsetup close c07"]
 
 
-@WAITING
 def test_and_before_either_drive_of_a_backup_is_unlocked(pair, capfd, monkeypatch):  # noqa: F811
     begins(monkeypatch, cleanroomchecks, "look_for_backup", pair, after=True)
     capfd.readouterr()
@@ -44,7 +42,6 @@ def test_and_before_either_drive_of_a_backup_is_unlocked(pair, capfd, monkeypatc
     assert capfd.readouterr().err.startswith(f"cleanroom: {COPY}") and calls(pair) == []
 
 
-@WAITING
 @pytest.mark.parametrize("verb", ["open", "backup"])
 def test_the_mark_is_there_when_that_is_looked_at(request, monkeypatch, verb):
     """A copy that asks for the marks after this look must find one."""
@@ -68,7 +65,6 @@ def test_a_service_of_cards_that_stands_there_does_not_stop_it_then(ready, capfd
 
 # A service that card starts between the look at the work disk and the moment when it can be written no more (model-manager-tools, 27 December 2026, 09:50Z)
 
-@WAITING
 @pytest.mark.parametrize("verb", ["open", "backup"])
 def test_who_comes_just_before_the_work_disk_is_read_only_is_found_after_it(request, capfd, monkeypatch, verb):
     machine = request.getfixturevalue("ready" if verb == "open" else "pair")
@@ -89,7 +85,6 @@ def marks(machine):
     return {path.name for path in (machine.root / "run/miao").glob("*")} & {"open", "client", "opened", "backup"}
 
 
-@WAITING
 def test_a_drive_that_cannot_be_locked_keeps_its_marks_and_nothing_starts_over_it(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomopen._Opening, "_no_page", lambda _opening: (_ for _ in ()).throw(cleanroomchecks.Failed("a page runs")))
     cannot(ready, "umount /data/work", f"umount {PLACE}")
@@ -99,14 +94,12 @@ def test_a_drive_that_cannot_be_locked_keeps_its_marks_and_nothing_starts_over_i
                    "(until then the marks of an open drive stay, so that nothing is brought to the Mac beside it, and what was stopped for it stays stopped: in-house-tools/page)\n")
 
 
-@WAITING
 def test_and_so_does_one_whose_opening_failed_early(ready, capfd):  # noqa: F811
     cannot(ready, "systemctl restart systemd-journald", f"umount {PLACE}")
     _, err = opened(capfd, left=4)
     assert marks(ready) == {"opened"} and PAGE not in active(ready) and "c07 is NOT locked" in err
 
 
-@WAITING
 def test_once_it_is_locked_the_marks_go_first_and_then_the_programs_start(ready, capfd):  # noqa: F811
     """A page added with --not-if-exists /run/miao/open would be passed over otherwise."""
     (ready.folder / "fails-once").write_text("mount -t overlay", encoding="utf-8")
@@ -131,7 +124,6 @@ def running(pair):  # noqa: F811
     return pair
 
 
-@WAITING
 def test_a_backup_that_cannot_lock_a_drive_keeps_its_marks_too(running, capfd):
     cannot(running, "systemctl restart systemd-journald", f"umount /{MAIN}")
     assert cleanroom("backup", "c07", "c08") == 4
@@ -140,7 +132,6 @@ def test_a_backup_that_cannot_lock_a_drive_keeps_its_marks_too(running, capfd):
     assert "c07 is NOT locked" in err and err.endswith("restart the machine before anything else (until then the marks of an open drive stay, so that nothing is brought to the Mac beside it, and what was stopped for it stays stopped: in-house-tools/page)\n")
 
 
-@WAITING
 def test_a_backup_that_locks_both_takes_them_away_and_then_starts_what_ran(running, capfd):
     (running.folder / "fails-once").write_text("systemctl restart systemd-journald", encoding="utf-8")
     assert cleanroom("backup", "c07", "c08") == 3

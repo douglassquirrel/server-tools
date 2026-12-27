@@ -13,7 +13,14 @@ from test_cleanroom_checks import (  # noqa: F401
     look,
     refused,
 )
-from test_cleanroom_open import OPENING, calls, cleanroom, not_opened, ready  # noqa: F401
+from test_cleanroom_open import (  # noqa: F401
+    OPENING,
+    calls,
+    cleanroom,
+    locked_last,
+    not_opened,
+    ready,
+)
 
 from servertools import cleanroomsteps
 
@@ -142,4 +149,4 @@ def test_what_came_into_it_after_the_look_is_found_before_the_overlay_and_all_is
         make_work(how)
     monkeypatch.setattr(cleanroomsteps, "make_work", late)
     not_opened(ready_named, capfd, f"a folder that must be empty on the machine's own disk is not: {PRIVATE} holds something")
-    assert not any("overlay" in call for call in calls(ready_named)) and calls(ready_named)[-1] == "cryptsetup close c07"
+    assert not any("overlay" in call for call in calls(ready_named)) and locked_last(ready_named)
