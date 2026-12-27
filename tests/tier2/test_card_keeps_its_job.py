@@ -10,7 +10,7 @@ import time
 
 import pytest
 from conftest import START, card_main, read_state
-from test_card_outlives import CARD, soon, start_run, until_flag
+from test_card_outlives import CARD, soon, until_flag
 
 from servertools import cardbase, cardjobs, cardloaded, cardstate
 
@@ -144,26 +144,35 @@ def test_one_that_an_older_card_loaded_goes_by_the_uptime_as_before(folder, monk
 
 # M5: two keys at the keyboard
 
-def test_ctrl_backslash_stops_the_job_as_ctrl_c_does(folder, tmp_path):
-    caller = start_run(folder, *until_flag(tmp_path / "never", "echo done"))
-    soon(lambda: any(job["state"] == "running" for job in cardstate.Folder(folder).load()["jobs"]))
+@pytest.fixture
+def at_a_terminal(folder, tmp_path):
+    """card run with a job that waits for a flag, once the job runs: (card, the flag). Whatever becomes of the test, neither outlives it. card starts with Ctrl-\\ ignored: one that does not hear it is not ended by it either, which macOS would show the person at the Mac
+    as a crash of Python (bernstein's Request 161, 27 December 2026)."""
+    flag = tmp_path / "go"
+    # a group of its own in our session, as a shell makes it: in a session of its own the kernel passes over Ctrl-Z's signal
+    caller = subprocess.Popen(["sh", "-c", 'trap "" QUIT; exec "$@"', "sh", sys.executable, CARD, "--dir", str(folder), "run", "--name", "take", "--who", "film", "--limit", "1m", "--", *until_flag(flag, "exit 5")],
+                              stderr=subprocess.DEVNULL, preexec_fn=lambda: os.setpgid(0, 0))  # noqa: PLW1509 (no thread is started here)
+    try:
+        soon(lambda: any(job["state"] == "running" for job in cardstate.Folder(folder).load()["jobs"]))
+        yield caller, flag
+    finally:
+        flag.touch()          # the job ends by itself then, also where card has left it
+        caller.kill()
+        caller.wait()
+
+
+def test_ctrl_backslash_stops_the_job_as_ctrl_c_does(at_a_terminal, folder):
+    caller, _ = at_a_terminal
     os.kill(caller.pid, signal.SIGQUIT)
     assert caller.wait(timeout=30) == 124
     assert [one["how"] for one in read_state(folder)["ended"]] == ["card stopped"]
 
 
-def test_ctrl_z_does_nothing_to_card(folder, tmp_path):
-    flag = tmp_path / "go"
-    caller = subprocess.Popen([sys.executable, CARD, "--dir", str(folder), "run", "--name", "take", "--who", "film", "--limit", "1m", "--", *until_flag(flag, "exit 5")], stderr=subprocess.DEVNULL,
-                              preexec_fn=lambda: os.setpgid(0, 0))  # noqa: PLW1509 (no thread is started here)          # a group of its own in our session, as a shell makes it: in a session of its own the kernel passes over the signal
-    soon(lambda: any(job["state"] == "running" for job in cardstate.Folder(folder).load()["jobs"]))
+def test_ctrl_z_does_nothing_to_card(at_a_terminal):
+    caller, flag = at_a_terminal
     os.kill(caller.pid, signal.SIGTSTP)
     time.sleep(0.3)
-    said = subprocess.run(["ps", "-o", "stat=", "-p", str(caller.pid)], capture_output=True, text=True, check=True).stdout
-    if said.startswith("T"):
-        os.killpg(caller.pid, signal.SIGKILL)
-        caller.wait()
-    assert not said.startswith("T")
+    assert not subprocess.run(["ps", "-o", "stat=", "-p", str(caller.pid)], capture_output=True, text=True, check=True).stdout.startswith("T")
     flag.touch()
     assert caller.wait(timeout=30) == 5
 
