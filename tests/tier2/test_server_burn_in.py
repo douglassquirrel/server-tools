@@ -249,8 +249,11 @@ def test_a_disk_only_read_is_never_written(box, capfd):
 # A blank disk is written over only when it is blank, named and confirmed (open question 94)
 
 def blank(box, lsblk="nvme1n1 disk   \n", wipefs=""):
-    box.put("lsblk.1.out", lsblk)
+    box.put("lsblk.-nr.out", lsblk)
     box.put("wipefs.out", wipefs)
+    disk = box.root / "sys/block/nvme1n1"
+    disk.mkdir(parents=True)
+    (disk / "diskseq").write_text("7\n", encoding="utf-8")
 
 
 def test_a_blank_disk_is_written_once_its_name_is_typed(box, capfd):
