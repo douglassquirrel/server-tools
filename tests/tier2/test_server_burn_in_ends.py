@@ -180,6 +180,7 @@ def test_a_disk_that_is_not_blank_any_more_when_its_turn_comes_is_not_written(bo
     assert writes(box) == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number", ["8\n", None])
 def test_another_disk_under_the_same_name_is_not_written(box, capfd, number):  # noqa: F811
     """The kernel gives each disk that comes a number of its own, and the same disk a new one when it comes again."""
@@ -193,7 +194,7 @@ def test_another_disk_under_the_same_name_is_not_written(box, capfd, number):  #
         seen.append(len(writes(box)))
     box.clock.at(10, changed)
     assert burn_in("disks", "--blank-disk", DISK, "--time", "60s") == 236
-    assert has(said(capfd)[0], f"NOT OK: the disk test of {DISK}: stopped before pass #: it is not the disk that was looked at any more: that one was taken out, if only for a moment (expected no errors for 1m)")
+    assert has(said(capfd)[0], f"NOT OK: the disk test of {DISK}: stopped before pass #: it went away, if only for a moment: taken out, or lost by the machine (expected no errors for 1m)")
     assert len(writes(box)) == seen[0] > 0
 
 

@@ -5,7 +5,7 @@ import pwd
 
 import pytest
 from conftest import STUBS
-from test_server_burn_in import box, burn_in, said, scratch  # noqa: F401
+from test_server_burn_in import blank, box, burn_in, said, scratch  # noqa: F401
 
 ME = pwd.getpwuid(os.getuid()).pw_name
 
@@ -50,10 +50,12 @@ def test_a_file_named_from_the_folder_one_stands_in_is_refused_before_the_blank_
     """In `all` it would end in its first second, and the disk be written over for an hour."""
     (tmp_path / "burn.py").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    box.put("lsblk.out", "nvme1n1 disk   \n")
+    blank(box)
     disks = ("--blank-disk", "/dev/nvme1n1") if part == "all" else ()
     assert burn_in(part, "--time", "60s", *disks, "--card-load", "card-load burn.py", "--card-load-as", ME if who == "me" else "root") == 237
-    assert capfd.readouterr().err.endswith("; nothing was started\n") and box.asked == []
+    why = "--card-load: burn.py: name it by its whole path" if who == "me" else "--card-load-as root: "
+    err = capfd.readouterr().err
+    assert err.startswith(f"server-setup: here: accept: {why}") and err.endswith("; nothing was started\n") and box.asked == []
 
 
 @pytest.mark.parametrize("command", ["card-load burn.py", "card-load --file=burn.py", "sh -c 'card-load burn.py'", "true; card-load burn.py"])

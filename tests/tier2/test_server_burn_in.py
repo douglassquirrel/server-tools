@@ -28,7 +28,8 @@ class Box:
     def __init__(self, root, clock, monkeypatch):
         self.programs, self.root, self.clock = root / "programs", root / "root", clock
         self.programs.mkdir()
-        (self.root / "proc").mkdir(parents=True)
+        (self.root / "proc/self").mkdir(parents=True)
+        (self.root / "proc/self/mountinfo").write_text("20 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n", encoding="utf-8")
         self.memory(100000)
         self.typed = []
         self.asked = []
@@ -93,8 +94,9 @@ class Box:
 
 @pytest.fixture
 def box(tmp_path, clock, monkeypatch):
-    from servertools import serverburnin
+    from servertools import leakcheck, serverburnin
     found = Box(tmp_path, clock, monkeypatch)
+    monkeypatch.setattr(leakcheck, "ROOT", str(found.root))          # whose list of the mounts is asked
     monkeypatch.setattr(serverburnin, "ROOT", found.root)
     monkeypatch.setattr(serverburnin, "CLOCK", clock)
     monkeypatch.setattr(serverburnin, "ask", found.answer)
