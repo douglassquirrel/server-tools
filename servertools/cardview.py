@@ -18,7 +18,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from servertools import servers
+from servertools import drivemarks, servers
 from servertools.cardviewpage import page, view_html
 
 MARK = "@@card-view@@"
@@ -198,7 +198,7 @@ class Panel:
         if self.here:
             argv = ["sh", "-c", remote_command(self.server)]
         else:
-            argv = servers.ssh_argv(self.settings, self.server, remote_command(self.server))
+            argv = servers.ssh_argv(self.settings, drivemarks.asking(self.server), remote_command(self.server))
         try:
             done = self.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
                             timeout=LOOK_SECONDS, check=False)
@@ -207,6 +207,8 @@ class Panel:
         if done.returncode == 255 and not self.here:
             said = [line for line in done.stderr.splitlines() if line.strip()]
             return unreachable(said[-1] if said else "ssh failed (exit 255)")
+        if done.returncode == servers.NOT_FIRST and not self.here:
+            return dict(unreachable(drivemarks.refusal(done.stderr) or "the server shows nothing now"), reachable=True)
         return read_answer(done.stdout, done.stderr)
 
     def view(self):

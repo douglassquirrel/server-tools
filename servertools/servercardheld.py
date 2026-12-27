@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 
-from servertools import cardhold, servers
+from servertools import cardhold, drivemarks, servers
 
 
 class CannotReach(Exception):
@@ -40,6 +40,8 @@ def ask(settings, server):
     result = _asked(settings, server, server["card"] + ["status", "--json"])
     if result.returncode == 127:
         return _not_started(settings, server)
+    if result.returncode == servers.NOT_FIRST:
+        return (None, drivemarks.refusal(result.stderr) or "nothing is to be done there now")
     if result.returncode != 0:
         return (None, f"card status there ended with exit {result.returncode}")
     try:

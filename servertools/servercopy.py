@@ -45,7 +45,7 @@ EXIT_CODES = """exit codes:
   161  home: the copy is not complete (rsync exit 23 or 24): run it again to carry on
   162  home: rsync failed in another way (the message gives its words)
   223  get, home and ls: a private drive is open on the server, or was since its last start, or that cannot be told:
-       nothing is brought to the Mac beside one"""
+       nothing is brought to the Mac beside one; put, rm and get --remove too: it would be done on the drive"""
 
 
 def build_parser():
@@ -529,6 +529,8 @@ def main(argv, clock=time.monotonic, first=None, once=False):
         check_arguments(args)
         settings, name, server = server_for(args)
         server["first"], server["once"] = first, once
+        if not first and args.direction in ("put", "rm"):          # what is brought here asks by itself (drivemarks.beside_none)
+            server = drivemarks.asking(server)
         if args.direction == "ls":
             do_ls(args, settings, name, server)
             return 0
@@ -547,7 +549,7 @@ def main(argv, clock=time.monotonic, first=None, once=False):
         copy_files(args, settings, name, server, clock)
 
         if args.direction == "get" and args.remove:
-            remove_there(args, settings, name, server, args.paths[:-1])
+            remove_there(args, settings, name, server if first else drivemarks.asking(server), args.paths[:-1])
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

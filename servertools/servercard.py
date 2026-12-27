@@ -13,6 +13,7 @@ from pathlib import Path
 
 from servertools import (
     cardalthough,
+    drivemarks,
     rootsown,
     servercardbundle,
     servercarddelta,
@@ -36,7 +37,8 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
   142  the server's key cannot be read
   143  the server cannot be reached (it may be stopped), or not for half an hour after run or wait lost it; server-card
        never starts a server
-  144  install, bundle: it could not be done (the message says why)"""
+  144  install, bundle: it could not be done (the message says why)
+  223  a private drive is open on the server, or was since its last start: nothing is shown or done beside one"""
 
 INSTALL_USAGE = ("server-card: install takes only --dry-run, --sudo, --although-held NAME, --commit REF and --who PROJECT "
                  "--checkout FOLDER: server-card install [--who PROJECT --checkout FOLDER] [--commit REF] "
@@ -88,7 +90,7 @@ def server_for(args):
     if server["card"] is None:
         raise Refused(f"server-card: server {name} has no card in {path}: add a line card = "
                       "THE CARD COMMAND ON THE SERVER", 140)
-    return settings, name, server
+    return settings, name, drivemarks.asking(server)
 
 
 def parse_install_args(arguments):

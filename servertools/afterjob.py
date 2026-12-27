@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import copyhome, servers
+from servertools import copyhome, drivemarks, servers
 from servertools.cardbase import CardError, format_duration, parse_duration
 from servertools.cardhold import going_on
 from servertools.cardstate import held_words
@@ -120,9 +120,11 @@ class Run:
     def ask(self, parts):
         """Run a command on the server; (exit code, output), asking again while the link is down."""
         while True:
-            done = subprocess.run(ssh_argv(self.settings, self.server, remote(parts)),
+            done = subprocess.run(ssh_argv(self.settings, drivemarks.asking(self.server), remote(parts)),
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                   check=False)
+            if done.returncode == servers.NOT_FIRST:          # the card that would answer is the session's: another job may have this number there, and a stop would come in the midst
+                raise Finished(f"not stopped: {drivemarks.refusal(done.stderr) or f'nothing is to be done on {self.name} now'}.", 124)
             if done.returncode != 255:
                 self.tried(answered=True)
                 return done.returncode, done.stdout

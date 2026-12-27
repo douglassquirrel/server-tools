@@ -9,7 +9,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from servertools import servers
+from servertools import drivemarks, servers
 from servertools.serverjobscripts import LIST, OUTPUT, START, START_USER, STATUS, STOP
 
 TIME_LIMIT = 60
@@ -69,7 +69,7 @@ def _ask(settings, server, script, args, as_root=False, limit=None, name="", ver
     if as_root and server["user"] != "root":
         command = "sudo -n " + command
 
-    argv = servers.ssh_argv(settings, server, command)
+    argv = servers.ssh_argv(settings, drivemarks.asking(server), command)
 
     try:
         result = subprocess.run(argv, input=script, capture_output=True, text=True, timeout=limit, check=False)
@@ -79,6 +79,8 @@ def _ask(settings, server, script, args, as_root=False, limit=None, name="", ver
     if result.returncode == 255:
         raise JobError(f"server-job: {name} is not answering over ssh: it may be stopped, starting, or unreachable "
                        "from here: see server-job status", 203)
+    if result.returncode == servers.NOT_FIRST:
+        raise JobError(f"server-job: {name}: {drivemarks.refusal(result.stderr) or 'nothing is to be done there now'}", servers.NOT_FIRST)
 
     last_line = "it said nothing"
     if result.stderr:

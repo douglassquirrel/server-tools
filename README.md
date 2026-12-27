@@ -914,7 +914,7 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 121 | the server is refused: not in the settings file, or not in known_hosts |
 | 122 | the server's key cannot be read |
 | 123 | gave up: no connection for the `--give-up` time; nothing stopped |
-| 124 | the job did not end as expected, or card or tmux did not answer; nothing stopped |
+| 124 | the job did not end as expected, or card or tmux did not answer, or a private drive was opened on the server meanwhile; nothing stopped |
 | 125 | a copy failed; nothing stopped |
 | 126 | not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped |
 | 127 | the stop or state command failed or could not start |
@@ -986,6 +986,12 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 142 | the server's key cannot be read |
 | 143 | the server cannot be reached (it may be stopped), or not for half an hour after `run` or `wait` lost it |
 | 144 | `install`, `bundle`: it could not be done (no commit, changes not committed, git failing, or the copy failing on the server: the message says which) |
+| 223 | a private drive is open on the server, or was since its last start, or that cannot be told: nothing is shown or done beside one (see "server-card") |
+
+**Never beside a private drive** (27 December 2026). While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, card's folder, the jobs' logs and the projects' folders may be the drive's. So every command that shows them on the Mac, or works on them from there, asks the server
+for `cleanroom`'s marks first, in the same call, and does nothing where there is one: **`server-card` (every verb), `card-pause`, `card-view`, `server-job`, `server-hours`, `after-job`, `server-copy` and `card-try`** end with 223 and the line `a private drive (/run/miao/open is there, or cannot be looked at): nothing is done beside it`.
+Three say it in their own way: `after-job` ends with 124 and stops no server, `server-card install` with 144, and `vmiao-server` and `ning-server` show it in the place of what card says. While such a command runs, a shell of it stands in `/data/work` on the server, so that `cleanroom open` sees it. **`server-run` does not ask,** as its words
+are your own: type nothing with it beside a private drive whose answer may not come to the Mac. **An older checkout does not ask either, and nothing on the server can stop it:** every checkout of these tools on a Mac, and the release on the server, must be of 27 December 2026 or later.
 
 ### server-card install
 
@@ -1278,6 +1284,7 @@ Not counted: disks, and whatever else the provider bills for. Only its bill says
 | 147 | the server's key cannot be read |
 | 148 | not answering: its record is on it, so it must be up |
 | 149 | it answered, but its record cannot be read: nothing was counted |
+| 223 | a private drive is open on the server, or was since its last start, or that cannot be told: nothing is shown or done beside one (see "server-card") |
 
 ## server-settings
 
@@ -1405,6 +1412,7 @@ $ server-job status --who it-test --name nap --json
 | 240 | `start`: a run of that name is going |
 | 241 | the read or the change failed on the server (systemd-run or systemctl refused, say) |
 | 242 | no run of that name |
+| 223 | a private drive is open on the server, or was since its last start, or that cannot be told: nothing is shown or done beside one (see "server-card") |
 | 243 | `wait`: the server restarted while the run went, so its end is not its own, or nothing recorded its end |
 
 ### server-job --here: on the server itself
@@ -2196,7 +2204,7 @@ server-copy: /…/site/nothing is not here, or is not a file or folder
 | 160 | `home`: there is no rsync on this Mac (`/usr/bin/rsync`) |
 | 161 | `home`: the copy is not complete (rsync exit 23 or 24: a file that cannot be read, or that vanished there): run it again to carry on |
 | 162 | `home`: rsync failed in another way (the message gives its last line) |
-| 223 | `get`, `home`, `ls`: a private drive is open on the server, or was since its last start, or that cannot be told: nothing is brought to the Mac beside one |
+| 223 | `get`, `home`, `ls`: a private drive is open on the server, or was since its last start, or that cannot be told: nothing is brought to the Mac beside one. `put`, `rm` and `get --remove` too: what they did would lie on the drive, or be hidden by it, and be gone or back after the restart |
 
 ## vmiao-server
 
@@ -2600,6 +2608,8 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 10:50Z: **privacy: every command that shows or touches what lies in `/data/work` is refused beside a private drive now (223): `server-card` with every verb, `card-pause`, `card-view`, `server-job`, `server-hours`, `server-copy put` and `rm`; `after-job` stops waiting (124) and stops no server.** Before, `server-card log` brought the words of a private job to the Mac, and `after-job --stop` could stop a server with a drive open. `server-run` alone does not ask. Every checkout on a Mac must be of this version: see "server-card".
+- 27 December 2026, 10:50Z: **privacy: `cleanroom open` looks for a copy that began while the passphrase was typed before it mounts the drive, and where a drive cannot be locked again its marks stay and nothing is started until the restart.** `close` names a program that was started from the drive wherever it stands; typed in a folder of the drive it says `cd /` and the line at once, in place of waiting for itself; an account's message bus gets the line that ends it.
 - 27 December 2026, 08:50Z: **`card-try` has no `--no-card` any more,** before anybody has used it: a command without the card is `server-run`'s. Each of its steps now stands in `/data/work` on the server to its end, so that `cleanroom open` sees it. After a closed window whose stop card confirmed it ends 226, not 227.
 - 27 December 2026, 08:24Z: **privacy: `server-copy home` and `ls`, `get --dry-run` and `after-job --copy` are refused beside a private drive too,** as `get` was (223; `after-job` ends 125 and stops nothing). Each stands in `/data/work` on the server until it has ended, also where it copies from elsewhere, so that `cleanroom open` sees it. **`cleanroom open` and `backup` now refuse somebody who stands in `/data/work` before the passphrase, not after it,** and no longer the shell that they were typed in: `./cleanroom` in the release's own folder works, for `close` too where it is the shell that the drive was opened in. An account's message bus, which stands in `/data/work` where its home is there, stops neither.
 - 27 December 2026, 06:12Z: **safety: `server-setup accept --burn-in disks --blank-disk` (and `all`) looks at the disk again right before it writes,** and before each pass that it is still the same disk: one that was swapped or taken out is not written (`NOT OK`). `--out` is written after a stop by hand or a closed window too. A program that cannot be started, or a `smartctl` that hangs, is a line in the report and no longer a traceback or an endless wait. A card that says all but its temperature is told apart from one that does not answer. A stop that comes in the instant in which a load is being started ends that load too: before, it could run on, the card's unwatched for up to its whole time and a minute.

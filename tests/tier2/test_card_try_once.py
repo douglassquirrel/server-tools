@@ -239,5 +239,5 @@ def test_a_drive_opened_after_a_step_stops_all_that_would_follow(trying, mark, m
 
 def test_every_call_to_the_server_asks_for_the_drive_itself(trying):  # noqa: F811
     assert trying.shell("exit 3") == 3
-    asked = [call[-1] for call in trying.site.ssh_calls()]          # look, send, the command, its end, server-copy's
+    asked = [call[-1] for call in trying.site.ssh_calls() if call[-1] != "true"]          # look, send, the command, its end, server-copy's; `true` asks only whether the server answers
     assert len(asked) >= 7 and all("nothing is done beside it" in words and "marks/backup" in words for words in asked)

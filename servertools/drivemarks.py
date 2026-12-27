@@ -33,6 +33,12 @@ def beside_none(*command):
     return ["sh", "-c", STAND + STAY, "sh", WORK, *MARKS, "--", *command]
 
 
+def asking(server):
+    """This server of the settings, each call to which (servers.ssh_argv) asks first: in a private session card's folder, the logs of the jobs and the projects' folders are the drive's, so that nothing of them is shown on the Mac, and nothing is done to them from there. The command runs from the login's own folder.
+    The one command that does not ask is server-run: its words are the person's own."""
+    return dict(server, first=beside_none())
+
+
 def refusal(stderr):
     """What STAND said where it did not go on, out of all that came on stderr; None if it said nothing."""
     return next((line.strip() for line in stderr.splitlines() if line.rstrip().endswith((BESIDE, ": nothing is done"))), None)

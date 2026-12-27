@@ -8,7 +8,14 @@ import subprocess
 import sys
 import time
 
-from servertools import awsserver, hoursread, hourssum, hourswords, servers
+from servertools import (
+    awsserver,
+    drivemarks,
+    hoursread,
+    hourssum,
+    hourswords,
+    servers,
+)
 
 PROG = "server-hours"
 TIME_LIMIT = 60
@@ -21,7 +28,8 @@ EXIT_CODES = """exit codes:
   146  the server is not in the settings file, or not in known_hosts
   147  the server's key cannot be read
   148  not answering: its record is on it, so it must be up
-  149  it answered, but its record cannot be read"""
+  149  it answered, but its record cannot be read
+  223  a private drive is open on the server, or was since its last start: nothing is shown or done beside one"""
 
 
 class Refused(Exception):
@@ -114,7 +122,7 @@ def hourly_rate(settings, name, server):
 
 def ask(settings, name, server, folder):
     """The server's answer to the one question, as text."""
-    argv = servers.ssh_argv(settings, server, hoursread.question(folder))
+    argv = servers.ssh_argv(settings, drivemarks.asking(server), hoursread.question(folder))
     refused = Refused(f"{PROG}: {name} is not answering over ssh: it may be stopped, and its record is on it: ask "
                       "again when it is up", 148)
     try:
@@ -123,6 +131,8 @@ def ask(settings, name, server, folder):
         raise refused from None
     if done.returncode == 255:
         raise refused from None
+    if done.returncode == servers.NOT_FIRST:
+        raise Refused(f"{PROG}: nothing is read from {name} now, as said above", servers.NOT_FIRST)
     return done.stdout.decode("utf-8", errors="replace")
 
 

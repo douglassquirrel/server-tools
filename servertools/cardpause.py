@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from servertools import cardbase, cardstate, servers
+from servertools import cardbase, cardstate, drivemarks, servers
 
 OWN_CODES = {120: 140, 121: 141, 122: 142}
 EXIT_CODES = """exit codes: card's own (see card --help on the server), and these of card-pause's:
@@ -21,7 +21,8 @@ EXIT_CODES = """exit codes: card's own (see card --help on the server), and thes
        servers and --server names none
   141  the server is refused: not in the settings file, or not in known_hosts
   142  the server's key cannot be read
-  143  the server cannot be reached (it may be stopped); card-pause never starts a server"""
+  143  the server cannot be reached (it may be stopped); card-pause never starts a server
+  223  a private drive is open on the server, or was since its last start: nothing is shown or done beside one"""
 
 
 class Refused(Exception):
@@ -68,7 +69,7 @@ def server_for(args):
     if server["card"] is None:
         raise Refused(f"card-pause: server {name} has no card in {path}: add a line card = "
                       "THE CARD COMMAND ON THE SERVER", 140)
-    return settings, name, server
+    return settings, name, drivemarks.asking(server)
 
 
 def run_card(settings, server, name, words, capture=False):

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from servertools import card, cardstate, copyhome
+from servertools import card, cardstate, copyhome, drivemarks
 
 STUBS = Path(__file__).resolve().parent.parent / "stubs"
 START = 1_800_000_000.0  # 2027-01-15T08:00:00Z
@@ -217,7 +217,14 @@ class Site:
         if not self.ssh_log.exists():
             return []
         calls = self.ssh_log.read_bytes().decode("utf-8").split("\036")[:-1]
-        return [call.split("\0")[:-1] for call in calls]
+        return [[*words[:-1], asked_for(words[-1])] for words in (call.split("\0")[:-1] for call in calls)]
+
+
+def asked_for(command):
+    """A command for the server without the question for a private drive that stands before it in most calls (drivemarks.asking; test_every_call_asks.py holds it)."""
+    words = shlex.split(command) if command.startswith("sh -c ") and drivemarks.STAY.strip() in command else []
+    rest = words[words.index("--") + 1:] if "--" in words else []
+    return rest[2] if words[2:3] == [drivemarks.STAND + drivemarks.STAY] and rest[:2] == ["sh", "-c"] and len(rest) == 3 else command
 
 
 def ended_job(number, who="local-llm-trial", how="ended", code=0):

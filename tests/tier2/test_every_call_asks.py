@@ -20,7 +20,6 @@ from servertools import (
     servers,
 )
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NOW = "nothing is done beside it"
 
 
@@ -40,7 +39,6 @@ def nothing_came(capfd, code, wanted=servers.NOT_FIRST):
     return heard
 
 
-@WAITING
 @pytest.mark.parametrize("words", [["status"], ["status", "--json"], ["log", "3"], ["wait", "3", "--output"], ["run", "--who", "lab", "--", "true"], ["stop", "3"]])
 def test_server_card_does_not_reach_the_card_of_a_session(private, capfd, words):
     before = (private.queue / "state.json").read_bytes()
@@ -48,20 +46,17 @@ def test_server_card_does_not_reach_the_card_of_a_session(private, capfd, words)
     assert (private.queue / "state.json").read_bytes() == before
 
 
-@WAITING
 @pytest.mark.parametrize("words", [[], ["1h"], ["--end"], ["--more", "1h"]])
 def test_card_pause_neither(private, capfd, words):
     nothing_came(capfd, cardpause.main(words))
 
 
-@WAITING
 def test_card_view_shows_that_a_drive_is_open_and_nothing_of_the_session(private):
     settings = servers.read_settings(private.settings, "card-view")
     look = cardview.Panel(settings, "gex", settings["servers"]["gex"], lambda: 0.0).look()
     assert look["status"] is None and look["processes"] == [] and NOW in look["problem"] and look["reachable"]
 
 
-@WAITING
 @pytest.mark.parametrize("words", [["output"], ["status"], ["stop"], ["list"], ["start"]])
 def test_server_job_neither(private, capfd, words):
     more = ["--who", "lab"] + ([] if words == ["list"] else ["--name", "x"]) + (["--limit", "1h", "--", "true"] if words == ["start"] else [])
@@ -69,20 +64,17 @@ def test_server_job_neither(private, capfd, words):
     assert heard.err.startswith("server-job: gex: a private drive (")
 
 
-@WAITING
 def test_after_job_stops_waiting_and_stops_no_server(private, clock, capfd):
     code = afterjob.main(["gex", "--card-job", "3", "--stop"], clock=clock)
     heard = capfd.readouterr()
     assert code == 124 and "not stopped: a private drive (" in heard.out + heard.err and not private.stopped.exists()
 
 
-@WAITING
 def test_server_hours_neither(private, capfd):
     (private.queue / "usage.log").write_text("secret\n", encoding="utf-8")
     nothing_came(capfd, serverhours.main([]), wanted=223)
 
 
-@WAITING
 @pytest.mark.parametrize("replace", [[], ["--replace"]])
 def test_nothing_is_put_on_the_drive_by_mistake(private, tmp_path, capfd, replace):
     """It would be gone from the machine after the restart, and said to be copied."""
@@ -103,13 +95,11 @@ def own(site):
     return folder
 
 
-@WAITING
 def test_nor_is_anything_removed_that_only_the_drive_would_hide(own, private, capfd):
     nothing_came(capfd, servercopy.main(["rm", "--who", "lab", str(own / "old.txt")]))
     assert (own / "old.txt").exists()
 
 
-@WAITING
 def test_a_drive_opened_during_a_get_with_remove_leaves_what_was_to_be_removed(own, site, marks, tmp_path, capfd, monkeypatch):  # noqa: F811
     real = servercopy.report
 
@@ -128,7 +118,6 @@ def test_with_no_drive_card_answers_as_ever_and_from_the_logins_own_folder(site,
     assert "Running: nothing." in capfd.readouterr().out
 
 
-@WAITING
 def test_each_question_is_asked_from_the_work_disk(site, stood, work):  # noqa: F811
     """So that `cleanroom open` sees who asks."""
     servercard.main(["status"])
@@ -155,3 +144,23 @@ def test_server_run_does_not_ask(private, capfd):
     """Its words are the person's own."""
     assert serverrun.main(["gex", "echo hello"]) == 0
     assert "hello" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("words", [["install", "--dry-run"], ["install", "--dry-run", "--although-held", "ana"]])
+def test_no_release_is_installed_on_the_drive(own, private, capfd, monkeypatch, words):
+    """It would be on the drive, not on the machine, and said to be installed."""
+    monkeypatch.setattr(servercard, "check_clean", lambda *_args: None)
+    monkeypatch.setattr(servercard, "get_commit", lambda *_args, **_more: "a" * 40)
+    assert servercard.main(words) == 144
+    heard = capfd.readouterr()
+    assert NOW in heard.err and "Nothing was installed" in heard.err and "would install" not in heard.out
+
+
+def test_what_vmiao_server_shows_of_card_says_that_a_drive_is_open(aws_site, clock, capfd, monkeypatch, marks):  # noqa: F811
+    from test_vmiao_server_card import OLD_ADDRESS, aws_server, with_card
+    (marks / "open").write_text("c07\n", encoding="utf-8")
+    with_card(aws_site, "secret\n", monkeypatch=monkeypatch)
+    aws_site.describe(("running", OLD_ADDRESS))
+    assert aws_server(clock, "state") == 0
+    said = capfd.readouterr().out
+    assert said.endswith(f"card: could not be asked (a private drive ({marks}/open is there, or cannot be looked at): {NOW})\n") and "secret" not in said

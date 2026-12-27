@@ -151,7 +151,7 @@ def test_a_dead_link_is_noticed_in_a_minute(site, calls):
 def card_is(monkeypatch, command):
     """Put this command in the place of card on the server; whatever else is quoted for the server is quoted as it is."""
     real = servercardlink.servers.remote
-    monkeypatch.setattr(servercardlink.servers, "remote", lambda words: real(words) if words[0] == "echo" else command)
+    monkeypatch.setattr(servercardlink.servers, "remote", lambda words: real(words) if words[0] == "echo" or words[:2] == ["sh", "-c"] else command)
 
 
 def test_an_exit_code_255_of_card_s_own_is_marked_by_the_server_for_real(site, capfd, monkeypatch):

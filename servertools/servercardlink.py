@@ -77,7 +77,7 @@ def ask(argv, heard=None):
 
 def answers(settings, server, quiet=False):
     """Whether the server answers over ssh now; it is asked to do nothing."""
-    argv = servers.ssh_argv(settings, server, "true")
+    argv = servers.ssh_argv(settings, dict(server, first=None), "true")          # it only answers: what is asked of it next asks for a private drive
     stderr = subprocess.DEVNULL if quiet else None
     res = subprocess.run(argv, stdin=subprocess.DEVNULL, check=False, stderr=stderr)
     return res.returncode != 255 and res.returncode >= 0          # below 0: a signal ended ssh here

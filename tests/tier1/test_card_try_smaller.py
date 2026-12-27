@@ -1,5 +1,4 @@
-"""Tier 1: card-try's part on the server, made smaller (PLAN.md, Settled 310): what is gathered, with two lists of what is not (what is left there on purpose, and what is missed), a stop that is asked for once, and a command without the card that
-lives no longer than whoever holds its standard input. In this process, on invented folders; the command without the card in a process of its own."""
+"""Tier 1: card-try's part on the server, made smaller (PLAN.md, Settled 310): what is gathered, with two lists of what is not (what is left there on purpose, and what is missed), and a stop that is asked for once. In this process, on invented folders."""
 import os
 from pathlib import Path
 

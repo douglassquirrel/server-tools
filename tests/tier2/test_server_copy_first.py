@@ -29,4 +29,4 @@ def test_where_the_first_words_do_not_agree_nothing_is_done_nor_tried_again(site
 def test_where_they_agree_all_is_as_without_them_and_every_call_carries_them(site, words, tmp_path):
     assert [servercopy.main(words[what], first=YES) for what in ("get", "put", "replace", "ls", "rm")] == [0, 0, 0, 0, 0]
     assert (site.results.parent / "new" / "mine").exists() and len(list((tmp_path / "home" / site.results.name).rglob("*"))) == len(list(site.results.rglob("*")))
-    assert site.ssh_calls() and all("the first words" in call[-1] for call in site.ssh_calls())
+    assert site.ssh_calls() and all("the first words" in call[-1] or call[-1] == "true" for call in site.ssh_calls())          # `true` asks only whether the server answers

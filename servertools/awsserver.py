@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from servertools import servers
+from servertools import drivemarks, servers
 from servertools.cardhold import going_on
 from servertools.cardstate import after_jobs, held_words
 from servertools.cardstopwaits import waits_for
@@ -404,7 +404,7 @@ class Run:
                                "to it"}
         command = servers.remote(self.server["card"] + ["status", "--json"])
         try:
-            done = subprocess.run(servers.ssh_argv(self.settings, self.server, command), capture_output=True,
+            done = subprocess.run(servers.ssh_argv(self.settings, drivemarks.asking(self.server), command), capture_output=True,
                                   text=True, stdin=subprocess.DEVNULL, check=False, timeout=60)
         except subprocess.TimeoutExpired:
             return {"problem": "no answer in 60 s"}
@@ -412,6 +412,8 @@ class Run:
             return {"problem": f"ssh could not be started: {error.strerror or error}"}
         if done.returncode == 255:
             return {"problem": "cannot reach the server: ssh exit 255"}
+        if done.returncode == servers.NOT_FIRST:
+            return {"problem": drivemarks.refusal(done.stderr) or "nothing is shown of it now"}
         if done.returncode != 0:
             return {"problem": f"card status exit {done.returncode}"}
         try:
@@ -833,7 +835,7 @@ def stop_after(run):
              os.path.basename(os.getcwd())] + (["--dry-run"] if run.args.dry_run else [])
     command = servers.remote(run.server["card"] + words)
     try:
-        done = subprocess.run(servers.ssh_argv(run.settings, run.server, command), capture_output=True, text=True,
+        done = subprocess.run(servers.ssh_argv(run.settings, drivemarks.asking(run.server), command), capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, check=False, timeout=120)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
@@ -851,7 +853,7 @@ def stop_after(run):
     if lost:                             # card may have written the plan before its answer was lost
         record.line(f"card did not answer: {lost}")
         raise Refused(f"vmiao-server: card on the server did not answer ({lost}): {not_known}", 180)
-    if done.returncode not in (0, *CARD_REFUSES):          # a fault after the plan was written, a full disk say
+    if done.returncode not in (0, servers.NOT_FIRST, *CARD_REFUSES):          # a fault after the plan was written, a full disk say
         record.line(f"card ended with exit {done.returncode}: not known whether the stop is planned")
         raise Refused(f"vmiao-server: card on the server ended with exit {done.returncode}, which is no refusal of the plan: {not_known}", 180)
     if done.returncode != 0:
