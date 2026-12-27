@@ -3,7 +3,7 @@
 # those tests). It reaches no
 # network and installs nothing. The test's world is the folder $PACKAGES_TEST_DIR. Each call goes to its file calls: the program's name on a line, then
 # each argument on a line of its own after two spaces. With NAME.code there, that step says NAME.err on stderr and exits with that code, having done
-# nothing more (NAME: update, uris, download, dpkg-deb).
+# nothing more (NAME: update, uris, download, dpkg-deb, simulated-upgrade).
 #   apt-get ... update: copies the sources file it was given to sources-seen, and says in status-seen whether its record of what is installed is
 #       empty, not empty or missing, and in language-seen the LC_ALL it was run with.
 #   apt-get ... --print-uris install -- NAMES: prints the file uris, as apt's own list of what it would download.
@@ -76,7 +76,7 @@ case "$verb" in
   uris) fail uris; cat "$d/uris" ;;
   simulate) fail simulate
     if [ "$upgrading" = yes ] && [ -n "$status" ]; then cp "$status" "$d/record-seen"; cat "$d/upgrades-free" 2>/dev/null; exit 0; fi
-    if [ "$upgrading" = yes ]; then cat "$d/upgrades" 2>/dev/null; exit 0; fi
+    if [ "$upgrading" = yes ]; then fail simulated-upgrade; cat "$d/upgrades" 2>/dev/null; exit 0; fi
     for n in $wanted; do ls "$d/pool/${n}_"* >/dev/null 2>&1 || { echo "E: Unable to locate package $n" >&2; exit 100; }; done
     for n in $wanted; do echo "Inst $n (stand-in)"; done ;;
   install) fail download; mkdir -p "$cache/archives/partial"; cp "$d/pool/"* "$cache/archives/"; echo "Download complete and in download only mode" ;;
