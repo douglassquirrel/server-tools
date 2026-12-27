@@ -127,7 +127,7 @@ if data.get("came"):
             print(json.dumps({"error": "not_compared", "path": path, "strerror": e.strerror}), flush=True)
             sys.exit(0)
     if others:
-        print(json.dumps({"error": "not_what_came", "count": len(others), "first": sorted(others)[:10]}), flush=True)
+        print(json.dumps({"error": "not_what_came", "count": len(others), "named": sorted(others)[:10]}), flush=True)
         sys.exit(0)
 
 removed_before = []
@@ -225,7 +225,7 @@ def _raise_refusal(out, name, who):
     if err_type == "not_compared":
         raise Refused(f"server-copy: {out['path']} on {name} could not be looked through again ({out['strerror']}); nothing was removed. What came home is whole", 157)
     if err_type == "not_what_came":
-        more = out["count"] - len(out["first"])
+        more = out["count"] - len(out["named"])
         raise Refused(f"server-copy: not removed, as it is new on {name}, or of another size there than what came home: {', '.join(out['first'])}{f' and {more} more' if more else ''}; nothing was removed. "
                       "What came home is whole; for the rest, get again with --replace --remove", 157)
     if err_type == "remove_failed":
