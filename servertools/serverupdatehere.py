@@ -19,6 +19,7 @@ from servertools import (
     servernetworkoff,
     serverplace,
     serverupdate,
+    stops,
     typed,
 )
 
@@ -249,8 +250,12 @@ class _Update:
         nothing = "nothing to update, and the server runs its newest kernel"
         whole = self.hold_is_whole(hold)
         driver, module = facts["driver_version"], facts["next_module"]
-        if driver and module != driver:
+        wrong = facts["unwhole"] or (driver and module != driver)
+        if wrong:
             state = "is on" if whole else "is NOT complete" if dry_run else "was put back" if self.hold_on(hold) else "is NOT complete"
+        if facts["unwhole"]:
+            return self.fail(f"{serverupdate.unwhole_words(facts['unwhole'])}; the hold {state}", serverupdate.UPGRADE_FAILED)
+        if wrong:
             return self.fail(f"nothing to update, but the kernel booted next, {hold['next']}, has the NVIDIA module {module or 'none'}, not {driver} as the "
                              f"driver: do not restart this machine; the hold {state}", 216)
         if whole:
@@ -284,6 +289,17 @@ class _Update:
                  f"{_setup('accept')} (and {_setup('read-only', 'on')}, if it was on before)")
         return 0
 
+    def to_its_end(self, hold):
+        """The upgrade and all that follows it, which no stop cuts off: half way the hold is off and packages are not set up. The exit code."""
+        self.say(f"this can take up to {serverupdate.UPGRADE_TIME_LIMIT // 60} minutes, and nothing is shown meanwhile. A stop (Ctrl-C, a closed window) is heard once it has ended and the hold is back")
+        with stops.to_its_end() as came:
+            self.place.apart = True
+            failed = self.upgrade(hold)
+            code = self.finish() if failed is None else failed
+            if came:
+                self.fail("a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended", code)
+        return code
+
 
 def update_here(folder, dry_run=False):
     """Update this machine from the folder of packages alone; the exit code."""
@@ -309,5 +325,4 @@ def update_here(folder, dry_run=False):
         return 0
     if not run.confirmed(facts):
         return run.fail("not confirmed: nothing was changed", 213)
-    failed = run.upgrade(hold)
-    return run.finish() if failed is None else failed
+    return run.to_its_end(hold)

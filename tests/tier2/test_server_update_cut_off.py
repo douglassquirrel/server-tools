@@ -13,6 +13,7 @@ from test_server_update_here import (  # noqa: F401
     ALONE,
     DONE,
     HOLD_ON_SCRIPT,
+    LONG,
     here,
     nothing_new,
     said,
@@ -23,7 +24,6 @@ from test_server_update_here import (  # noqa: F401
 
 from servertools import servers, serverupdate
 
-LONG = "update: this can take up to 30 minutes, and nothing is shown meanwhile. A stop (Ctrl-C, a closed window) is heard once it has ended and the hold is back"
 HEARD = "server-setup: here: update: a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended\n"
 
 
@@ -52,7 +52,6 @@ def to_its_end():
 
 # Stopped by hand
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_says_before_it_begins_that_it_takes_long_and_when_a_stop_is_heard(here, capfd):  # noqa: F811
     whole(here)
     assert update() == 0
@@ -61,7 +60,6 @@ def test_it_says_before_it_begins_that_it_takes_long_and_when_a_stop_is_heard(he
 
 
 @pytest.mark.parametrize("number", STOPS)
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_during_the_upgrade_is_heard_once_the_hold_is_back(here, capfd, monkeypatch, number):  # noqa: F811
     before = [signal.getsignal(one) for one in STOPS]
     whole(here)
@@ -73,7 +71,6 @@ def test_a_stop_during_the_upgrade_is_heard_once_the_hold_is_back(here, capfd, m
     assert [signal.getsignal(one) for one in STOPS] == before
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_during_an_upgrade_that_fails_puts_the_hold_back_too(here, capfd, monkeypatch):  # noqa: F811
     whole(here)
     here.answers.call(3, "", err="E: dpkg was interrupted\n", code=100)
@@ -83,7 +80,6 @@ def test_a_stop_during_an_upgrade_that_fails_puts_the_hold_back_too(here, capfd,
     assert "the upgrade failed (exit 100): E: dpkg was interrupted; the hold was put back" in err and err.endswith(HEARD)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_ctrl_c_does_not_reach_apt_nor_what_puts_the_hold_back(here, monkeypatch):  # noqa: F811
     """The terminal sends it to all programs of its session: these have one of their own."""
     whole(here)
@@ -92,7 +88,6 @@ def test_ctrl_c_does_not_reach_apt_nor_what_puts_the_hold_back(here, monkeypatch
     assert how == [{"start_new_session": True}] * 4
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_terminal_that_is_gone_does_not_keep_the_hold_from_coming_back(here, monkeypatch):  # noqa: F811
     gone = []
 
@@ -126,7 +121,6 @@ CUT_OFF = ("update: nothing to update, but 2 packages are not set up whole (nvid
 
 
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nothing_to_update_beside_packages_that_are_not_whole_is_215(here, capfd, more):  # noqa: F811
     here.answers.call(1, nothing_new(driver_version="").replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     assert update(*more) == 215
@@ -134,7 +128,6 @@ def test_nothing_to_update_beside_packages_that_are_not_whole_is_215(here, capfd
     assert len(words_of(here)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_hold_that_the_update_before_it_left_off_is_put_back_beside_them(here, capfd):  # noqa: F811
     here.answers.call(1, nothing_new(held=(), file=None).replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     here.answers.call(2)
@@ -143,7 +136,6 @@ def test_a_hold_that_the_update_before_it_left_off_is_put_back_beside_them(here,
     assert capfd.readouterr().err == f"server-setup: here: {CUT_OFF}; the hold was put back\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_dpkg_says_of_each_package_is_read(tmp_path):
     """Whole is: installed, taken away, or its settings left; and never one that must be installed again."""
     found = tmp_path / "dpkg-query"
@@ -155,7 +147,6 @@ def test_what_dpkg_says_of_each_package_is_read(tmp_path):
     assert serverupdate.read_update(done.stdout)["unwhole"] == ["a", "b", "c", "d", "e", "f"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dpkg_that_does_not_answer_is_not_taken_for_whole(tmp_path):
     (tmp_path / "dpkg-query").write_text("#!/bin/sh\nexit 2\n", encoding="utf-8")
     (tmp_path / "dpkg-query").chmod(0o755)
@@ -165,7 +156,6 @@ def test_a_dpkg_that_does_not_answer_is_not_taken_for_whole(tmp_path):
 
 # Over ssh the same words
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_update_over_ssh_says_so_too(site, answers, dialog, holds, capfd):  # noqa: F811
     answers.call(1, answer_over_ssh(sim=(), kernel_now="7.0.0-1021-aws").replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     assert over_ssh(site) == 215
@@ -173,7 +163,6 @@ def test_an_update_over_ssh_says_so_too(site, answers, dialog, holds, capfd):  #
     assert len(site.ssh_calls()) == 1 and holds.asked == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_many_are_counted_and_the_first_named():
     assert serverupdate.unwhole_words([f"p{number}" for number in range(9)]).startswith("nothing to update, but 9 packages are not set up whole (p0, p1, p2, p3, p4 and 4 more): ")
     assert serverupdate.unwhole_words(["p0"]).startswith("nothing to update, but 1 package is not set up whole (p0): ")

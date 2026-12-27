@@ -38,6 +38,7 @@ class Place:
     def __init__(self, name, settings=None, server=None):
         self.name, self.settings, self.server = name, settings, server
         self.here = server is None
+        self.apart = False          # whether what ask runs has a session of its own, which the terminal's Ctrl-C does not reach (stops.to_its_end)
 
     def ask(self, script, words=(), limit=TIME_LIMIT, keep_ssh_client=False):
         """Run a script as root with these arguments: (exit code, stdout, stderr); the code is None past the limit. sudo drops SSH_CLIENT, the
@@ -52,7 +53,7 @@ class Place:
             keep = 'env "SSH_CLIENT=$SSH_CLIENT" ' if keep_ssh_client else ""
             argv = servers.ssh_argv(self.settings, self.server, command if self.server["user"] == "root" else f"sudo -n {keep}{command}")
         try:
-            done = servers.run_ssh(argv, limit, input=script)
+            done = servers.run_ssh(argv, limit, input=script, **({"start_new_session": True} if self.apart else {}))
         except servers.SshNotStarted as failed:
             if self.here:
                 return 127, "", str(failed)          # as a shell says it: each step here tells of any exit code, and what was done before it

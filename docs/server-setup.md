@@ -95,7 +95,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 212 | `driver install` or `update`: a process is using the card |
 | 213 | `driver install` or `update`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
 | 214 | `driver install`: the install failed on the server, or ran and the driver is not installed |
-| 215 | `update`: the upgrade failed on the server (the message says whether the hold was put back) |
+| 215 | `update`: the upgrade failed on the server (the message says whether the hold was put back); or nothing to update, but packages are not set up whole: an upgrade before failed or was cut off |
 | 216 | `update`: the kernel booted next has not the driver's NVIDIA module (not rebooted; the message says whether the hold was put back) |
 | 217 | `update`: the server did not come back within 10 minutes of the reboot |
 | 218 | `update`: the server is back, but not as expected (another kernel, another driver, or the hold not complete) |
@@ -937,7 +937,8 @@ so that the hold never has to be broken by hand. In order, stopping at the first
 1. It reads the server once: what a full upgrade would change, the packages held that have a newer version offered,
    the kernel booted next and its NVIDIA module, the driver installed and running, and the hold.
 2. It refuses while a process uses the card (212). With nothing to change and the newest kernel running it says so
-   and stops, changing nothing.
+   and stops, changing nothing; but where packages are not set up whole (`dpkg-query`: unpacked, half configured), as an upgrade that failed or was cut off leaves them, it names them, says not to restart, and ends with 215:
+   `sudo dpkg --configure -a` there, then `update` again.
 3. `--dry-run` says how many packages would change (new, upgraded, removed), each held package with a newer version,
    and that the hold would be let go and put back and the server rebooted; it opens no dialog. (It counts from the
    package lists as last fetched; the update itself fetches them first.)
@@ -974,6 +975,8 @@ on a drive plugged into it. It needs no settings file and makes no ssh call. It 
   packages back. The check made after the upgrade (216) stays, for what a simulation cannot foresee. `update` over ssh has only that one.
   Not yet tried on a machine with a card.
 - Your OK is a typed word, `update`, at the keyboard (213 without it), not a dialog.
+- **It takes up to 30 minutes and shows nothing meanwhile, and says so before it begins. No stop cuts it off:** Ctrl-C, a closed window or a kill is heard once the upgrade has ended and the hold is back, and it says then that a
+  stop was asked for (the exit code is the update's own). Never switch the machine off meanwhile.
 - **It does not restart the machine.** When the upgrade is made, the next kernel's NVIDIA module matched (216) and the hold put back (207 if
   it is not complete afterwards), it says to restart, then to run `server-setup accept --here`.
 - **Once the upgrade is made nothing asks for the folder:** its drive may be gone by then. Where the machine cannot be read again all the

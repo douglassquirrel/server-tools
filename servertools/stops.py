@@ -1,6 +1,7 @@
-"""How a command that has a private drive or a backup open hears a stop: Ctrl-C, Ctrl-\\, a closed window or a kill ends it once, so that the drive is locked, and nothing cuts the locking off. For work-backup and cleanroom."""
+"""How a command that has a private drive or a backup open hears a stop: Ctrl-C, Ctrl-\\, a closed window or a kill ends it once, so that the drive is locked, and nothing cuts the locking off. For work-backup, cleanroom, and what else must come to its end."""
 import contextlib
 import signal
+import sys
 
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
@@ -58,6 +59,40 @@ def stopping_once():
     before.update(hear_stops())
     try:
         yield
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
+
+
+class _Screen:
+    """A terminal, or whatever stands in its place, that may be gone: what cannot be written there is passed over."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def write(self, text):
+        with contextlib.suppress(OSError):
+            self.stream.write(text)
+        return len(text)
+
+    def flush(self):
+        with contextlib.suppress(OSError):
+            self.stream.flush()
+
+
+@contextlib.contextmanager
+def to_its_end():
+    """The block runs to its end, whatever signal comes and though its terminal is gone; gives the list of the signals that came. The programs that it starts are to have a session of their own (start_new_session): the terminal sends
+    Ctrl-C to them too, and a signal held back or ignored here would be so for all that they start, which may have to end something with it."""
+    came = []
+    before = {number: signal.signal(number, lambda number, _frame: came.append(number)) for number in STOPS}
+    before[signal.SIGTSTP] = signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+    try:
+        with contextlib.redirect_stdout(_Screen(sys.stdout)), contextlib.redirect_stderr(_Screen(sys.stderr)):
+            yield came
     finally:
         for number, old in before.items():
             signal.signal(number, old)

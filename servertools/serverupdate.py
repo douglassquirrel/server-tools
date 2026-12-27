@@ -12,6 +12,8 @@ from servertools import serverdriver, serverhold, serverplace, servers
 
 TIME_LIMIT = 120
 UPGRADE_TIME_LIMIT = 1800
+UPGRADE_FAILED = 215
+NAMED = 5          # packages that a line names, before it counts them
 POLL = 15
 BACK_WITHIN = 600
 BOOT_READ = "cat /proc/sys/kernel/random/boot_id"
@@ -19,11 +21,16 @@ UPGRADE = ("DEBIAN_FRONTEND=noninteractive apt-get update -q -o APT::Update::Err
            "-o Dpkg::Options::=--force-confold dist-upgrade")
 REBOOT = "nohup sh -c 'sleep 2; systemctl reboot' >/dev/null 2>&1 &\n"
 PKG_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*")
+NO_RECORD = "dpkg's record cannot be read"
+# Each package that is neither installed nor taken away, or must be installed again: what an upgrade that failed or was cut off leaves. apt simulates with these packages there and may name no change.
+UNWHOLE_READ = (f"echo @@unwhole@@; all=$(dpkg-query -W -f='${{db:Status-Abbrev}} ${{Package}}\\n' 2>/dev/null) || all=\"?? {NO_RECORD}\"; "
+                "printf '%s\\n' \"$all\" | grep -v '^.[icn]  '; ")
 
 READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kernel_now@@ $(uname -r)\"; "
         "echo @@sim@@; sim=$(apt-get -s -q dist-upgrade 2>&1) || { printf '%s\\n' \"$sim\" | tail -n 1 >&2; exit 1; }; printf '%s\\n' \"$sim\" | grep -E '^(Inst|Remv) '; "
         "echo @@heldnew@@; for p in $(apt-mark showhold); do echo \"$p $(dpkg-query -W -f='${Version}' \"$p\" "
         "2>/dev/null) $(apt-cache policy \"$p\" 2>/dev/null | sed -n 's/^ *Candidate: //p')\"; done; "
+        + UNWHOLE_READ +
         "k=$(readlink /boot/vmlinuz 2>/dev/null | sed 's|.*vmlinuz-||'); "
         "echo \"@@nextmodule@@ $(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
         "echo \"@@driverversion@@ $(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\\n' 'nvidia-headless-no-dkms-*' "
@@ -33,7 +40,7 @@ READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kern
 
 def read_update(text):
     """Read the server's answer into facts."""
-    parts = {"boot": "", "kernel_now": "", "changes": [], "held_newer": [], "next_module": "", "driver_version": ""}
+    parts = {"boot": "", "kernel_now": "", "changes": [], "held_newer": [], "next_module": "", "driver_version": "", "unwhole": []}
     current = None
     for line in text.splitlines():
         if line.startswith("@@tool@@"):
@@ -48,6 +55,8 @@ def read_update(text):
             current = "sim"
         elif line.startswith("@@heldnew@@"):
             current = "heldnew"
+        elif line.startswith("@@unwhole@@"):
+            current = "unwhole"
         elif line.startswith("@@nextmodule@@"):
             parts["next_module"] = line[len("@@nextmodule@@"):].strip()
             current = None
@@ -58,6 +67,8 @@ def read_update(text):
             _parse_change(parts, line)
         elif current == "heldnew":
             _parse_held_newer(parts, line)
+        elif current == "unwhole" and " " in line:
+            parts["unwhole"].append(line.partition(" ")[2].strip())
     return parts
 
 
@@ -165,12 +176,22 @@ def nothing_to_do(u_facts, h_facts):
     return not u_facts["changes"] and not u_facts["held_newer"] and h_facts["next"] == u_facts["kernel_now"]
 
 
+def unwhole_words(names):
+    """What is said where there is nothing to update and these packages are not set up whole."""
+    more = f" and {len(names) - NAMED} more" if len(names) > NAMED else ""
+    return (f"nothing to update, but {len(names)} {'package is' if len(names) == 1 else 'packages are'} not set up whole ({', '.join(names[:NAMED])}{more}): "
+            "an upgrade before this one failed or was cut off. Do not restart this machine: sudo dpkg --configure -a, then run this update again")
+
+
 def _check_nothing_to_do(name, u_facts, h_facts):
-    if nothing_to_do(u_facts, h_facts):
-        print(f"server-setup: {name}: update: nothing to update, and the server runs its newest kernel: nothing was "
-              "changed")
-        return True
-    return False
+    """The exit code where there is nothing to update, said; else None."""
+    if not nothing_to_do(u_facts, h_facts):
+        return None
+    if u_facts["unwhole"]:
+        print(f"server-setup: {name}: update: {unwhole_words(u_facts['unwhole'])}", file=sys.stderr)
+        return UPGRADE_FAILED
+    print(f"server-setup: {name}: update: nothing to update, and the server runs its newest kernel: nothing was changed")
+    return 0
 
 
 def _say_dry_run(name, u_facts):
@@ -331,8 +352,9 @@ def _check_back(name, u_facts, d_facts, h_facts, next_k, ver):
 def _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run):
     if not _check_card(name, d_facts):
         return 212
-    if _check_nothing_to_do(name, u_facts, h_facts):
-        return 0
+    nothing = _check_nothing_to_do(name, u_facts, h_facts)
+    if nothing is not None:
+        return nothing
     if dry_run:
         _say_dry_run(name, u_facts)
         return 0

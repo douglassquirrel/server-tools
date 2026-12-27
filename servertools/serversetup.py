@@ -45,6 +45,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   213  driver install or update: not approved in the dialog
   214  driver install: the install failed, or did not take
   215  update: the upgrade failed (the message says whether the hold was put back)
+       or nothing to update, but packages are not set up whole: an earlier upgrade failed or was cut off
   216  update: the next kernel's NVIDIA module is not the driver's (not rebooted; the message says whether the hold was put back)
   217  update: the server did not come back within 10 minutes of the reboot
   218  update: back, but not as expected
