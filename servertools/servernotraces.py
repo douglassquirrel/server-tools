@@ -16,7 +16,7 @@ BEGIN = "# server-tools' server-setup no-traces: begin (no-traces off takes thes
 END = "# server-tools' server-setup no-traces: end\n"
 OUR_LINES = re.compile(re.escape(BEGIN) + ".*?" + re.escape(END), re.DOTALL)
 GO_ON = "what was done before it is kept: run it again"
-LAYERED = "the system disk is read-only, so this would be gone at the next start: run read-only off and restart first; nothing was changed"
+LAYERED = f"the system disk is read-only, so this would be gone at the next start: run {typed.line('server-setup', 'read-only', 'off', '--here')} and restart first; nothing was changed"
 GRUB = "GRUB's settings"
 
 # One setting: its file; what it holds; what it is for; and its kind: a file of ours ("file"), a link ("link"), or lines at the end of a file of Ubuntu's ("lines"), which

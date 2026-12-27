@@ -7,9 +7,6 @@ from test_server_read_only import LAYER, PLAIN, REAL, Machine
 
 from servertools import serverbox, servernotraces, serverreadonly, serversetup, typed
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
 GRUB = "etc/default/grub.d/80-server-tools-no-traces.cfg"
 SLEEP = "etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf"
 SYSCTL = "etc/sysctl.d/90-server-tools-no-traces.conf"
@@ -182,7 +179,6 @@ def test_not_root_is_refused(machine, capfd, monkeypatch, verb):
     refused(machine, capfd, verb, "it needs root: run it with sudo in front")
 
 
-@WAITING
 @pytest.mark.parametrize("verb", ["on", "off"])
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])
 def test_under_the_read_only_system_disk_it_is_refused(machine, capfd, verb, flags):
