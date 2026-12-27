@@ -988,10 +988,10 @@ in `card`'s first line, `card: job N (NAME) is queued.`
 | 144 | `install`, `bundle`: it could not be done (no commit, changes not committed, git failing, or the copy failing on the server: the message says which) |
 | 223 | a private drive is open on the server, or was since its last start, or that cannot be told: nothing is shown or done beside one (see "server-card") |
 
-**Never beside a private drive** (27 December 2026). While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, card's folder, the jobs' logs and the projects' folders may be the drive's. So **every call from the Mac to a server asks for `cleanroom`'s marks first,** in the same command, and does nothing where there is one, with the line `a private drive (/run/miao/open is there, or cannot be looked at): nothing is done beside it`. Four need not ask, as they show and change nothing there or
-their words are your own: `server-up`, the plain look whether a server answers, `server-setup block keep` (it only keeps a block that is on, which would else end in the midst of the session), and `server-run`. **`server-card`, `card-pause`, `server-job`, `server-hours`, `server-copy` and `card-try`** end with 223. The others say it in their own way: every verb of `server-setup` that goes to a server as a read or a change that failed, with that verb's own code; `card-view` on its page;
-`after-job` ends with 124 (`--copy`: 125) and stops no server, `server-card install` with 144, and `vmiao-server` and `ning-server` show it in the place of what card says. While such a command runs, a shell of it stands in `/data/work` on the server, so that `cleanroom open` sees it (a `card-view` left running does so at each look: an `open` typed in that moment may refuse and name a `sh`; type it again). **`server-run` does not ask,** as its words
-are your own: type nothing with it beside a private drive whose answer may not come to the Mac, **and end what you began with it before `cleanroom open --network-open`:** `open` does not see it, and what it reads under `/data/work` from then on is the drive's, and comes to the Mac. **An older checkout does not ask either, and nothing on the server can stop it:** every checkout of these tools on a Mac, and the release on the server, must be of 27 December 2026 or later.
+**Never beside a private drive** (27 December 2026). While `cleanroom` has one open, closes one or backs one up, and after that until the server's next start, card's folder, the jobs' logs and the projects' folders may be the drive's. So **every call from the Mac to a server asks for `cleanroom`'s marks first,** in the same command, and does nothing where there is one, with the line `a private drive (/run/miao/open is there, or cannot be looked at): nothing is done beside it`. Three need not ask, as they show nothing and change nothing of it:
+`server-up`, the plain look whether a server answers, and `server-setup block keep` (it only keeps a block that is on, which would else end in the midst of the session). `server-run` leaves the question out only with `--beside-a-drive` (see "server-run"). **`server-run`, `server-card`, `card-pause`, `server-job`, `server-hours`, `server-copy` and `card-try`** end with 223. The others say it in their own way: every verb of `server-setup` that goes to a server as a read or a change that failed, with that verb's own code; `card-view` on its page;
+`after-job` ends with 124 (`--copy`: 125) and stops no server, `server-card install` with 144, and `vmiao-server` and `ning-server` show it in the place of what card says. While such a command runs, a shell of it stands in `/data/work` on the server, so that `cleanroom open` sees it (a `card-view` left running does so at each look: an `open` typed in that moment may refuse and name a `sh`; type it again).
+**An older checkout does not ask, and nothing on the server can stop it:** every checkout of these tools on a Mac, and the release on the server, must be of 27 December 2026 or later.
 
 ### server-card install
 
@@ -1938,9 +1938,9 @@ the page, and read again at the next look.
 ## server-run
 
 ```
-server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) COMMAND
-server-run [--settings FILE] [--dry-run] [--timeout DURATION] (--server NAME | NAME) --script FILE
-server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
+server-run [--settings FILE] [--dry-run] [--beside-a-drive] [--timeout DURATION] (--server NAME | NAME) COMMAND
+server-run [--settings FILE] [--dry-run] [--beside-a-drive] [--timeout DURATION] (--server NAME | NAME) --script FILE
+server-run [--settings FILE] [--dry-run] [--beside-a-drive] [--timeout DURATION] [--stdin] [--server NAME | NAME] --args PROGRAM [ARG...]
 server-run --help
 ```
 
@@ -1977,6 +1977,10 @@ The command's standard output and error come back as they arrive, byte for byte,
 exits with the command's own exit code. Its own standard input is passed on to the command only with
 `--stdin` (for a JSON job, say; not with `--script`), and is not logged; without it the command gets
 none. A dry run with `--stdin` says `would pass on: standard input` and reads nothing.
+
+**It asks for a private drive first, like every other call** (27 December 2026; see "Never beside a private drive"): beside one nothing is run, exit 223, with the line `a private drive (/run/miao/open is there, or cannot be looked at): nothing is done beside it`. While the command runs, a shell of it stands in `/data/work` on the server, so that
+`cleanroom open` sees it and refuses. The command itself runs in the login's own shell and folder, as before; one that is killed there by a signal comes back as 128 + the signal's number. A dry run shows the command as you gave it, and says that it would ask. **`--beside-a-drive` leaves the question out:** for a person to type who knows that a drive is open, never
+for a program or a script, as what the command shows of the drive comes to the Mac and into the log here. Its shell stands in `/data/work` all the same, so `cleanroom close` waits for it or names it; `cleanroom close` itself is typed at a terminal, not through it.
 
 **`--run-as USER`** (21 December 2026; qiang's question of that day, Squirrel: "add --run-as miao to server-run and server-copy, as server-job already has"): the command, the script
 or the `--args` program is run on the server as USER: the one command sent over ssh becomes `sudo -n -u USER -- sh -c COMMAND` (a dry run shows it). For a server whose folders belong to a
@@ -2024,6 +2028,7 @@ To run a job that uses the graphics card, take the card in turn with `server-car
 | 124 | the log cannot be written (before ssh starts; a log that fails later is said once, and the run goes on) |
 | 125 | `ssh` is not on PATH |
 | 126 | the run was stopped at its time limit (`--timeout`); the command may still be running on the server |
+| 223 | a private drive is open on the server, or was since its last start, or that cannot be told: nothing was run |
 | 128 + N | stopped by signal N |
 
 A command can itself exit with 120 to 125; the message on stderr, which always starts
@@ -2608,8 +2613,9 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 17:41Z: **privacy: `server-run` asks for a private drive first, like every other call, and ends with 223 beside one: nothing was run.** A program that runs it: take 223 as a refusal, never as the command's own answer, and never add `--beside-a-drive`, which is for a person to type. A command that is killed by a signal on the server comes back as 128 + N now, where it was 255.
 - 27 December 2026, 17:26Z: **safety: after a private drive was pulled out, every `cleanroom close` until the restart ends with 1 and says that not all may have reached the drive;** the second one said "closed and locked: you can unplug it" with 0. The marks of a session also stay while another private drive is open by hand.
-- 27 December 2026, 17:26Z: **privacy: `cleanroom close` and `leak-check written` name each place that they cannot look at (ZFS, a network folder, one shared by a virtual machine's host), and end with 1 where it can be written;** `cleanroom open` names it before. `open --network-open` reminds you of a `server-run` begun before.
+- 27 December 2026, 17:26Z: **privacy: `cleanroom close` and `leak-check written` name each place that they cannot look at (ZFS, a network folder, one shared by a virtual machine's host), and end with 1 where it can be written;** `cleanroom open` names it before.
 - 27 December 2026, 17:26Z: **safety: `server-boot add` refuses `sh -c LINE` for a program that runs as root (247), and `status` says `NOT SAFE` of one that is there:** put the line in a file in which only root can write, and add that file. An account's own program is asked nothing.
 - 27 December 2026, 17:26Z: **`server-setup block keep` goes on beside a private drive,** where it was refused since 16:25Z. `hold`, `update` and `driver install` no longer say that the server stopped answering where the read after a change was refused or failed there: `hold` and `update` end with 220 then, `driver install` with 210.
 - 27 December 2026, 16:25Z: **privacy: every call from a Mac to a server asks for a private drive first, whichever command makes it;** `server-run`, `server-up` and the plain look whether a server answers alone do not. New among them are all verbs of `server-setup` that go to a server: `freeze` wrote names of the drive's folders and files into files on the Mac, `memlog report`, `network status`, `inspect`, `baseline` and `accept` showed traces of a session, and `log off` ended its command log. `card-view --here` asks at each look too. `log off` is refused under `read-only on` (244).

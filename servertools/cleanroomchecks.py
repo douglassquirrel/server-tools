@@ -27,7 +27,6 @@ from servertools.serverreport import Check
 
 SETTINGS = "/etc/cleanroom.conf"
 NO_CARD = f"no CARD line of {SETTINGS} names card's folder"
-BEGUN_BEFORE = f"What was begun on a Mac with server-run before this goes on beside the drive, and what it reads under {WORK} then comes to the Mac: end it first"          # it asks nothing (servers.unasked) and stands in no place where `open` would see it
 AUDIT = "auditd"
 LOWER = "/run/cleanroom-lower"          # the machine's own /data/work, bound read-only, while a drive's layer lies over it
 CODE = re.compile(r"[a-z][0-9]{2,3}")
@@ -266,7 +265,7 @@ def _network(may_be_open):
         return _check("the network", "closed", "cannot be read", False)
     wrong = _problems(servernetwork.closed_checks(facts))
     if wrong and may_be_open:
-        return Check("the network", "", f"open, as told: {wrong}. {BEGUN_BEFORE}", "to note")
+        return Check("the network", "", f"open, as told: {wrong}", "to note")
     return _check("the network", "closed", wrong or "closed", not wrong)
 
 

@@ -9,7 +9,7 @@ import os
 import shlex
 import shutil
 
-from servertools import servers
+from servertools import drivemarks, servers
 from servertools.serverrunargs import parse_arguments, usage
 from servertools.serverrunbase import (
     EXIT_BY_SIGNAL,
@@ -101,20 +101,28 @@ def prepare(argv):
     check_ssh_on_path()
     return {"given": given, "project": project, "server": server, "command": command,
             "script_path": script_path, "script": script,
-            "ssh_arguments": servers.ssh_argv(settings, servers.unasked(server), command),
+            "ssh_arguments": servers.ssh_argv(settings, dict(server, first=words_before(given)), command),
+            "as_given": servers.as_account(server, command),
             "use_stdin": given["stdin"]}
 
 
+def words_before(given):
+    """What stands before the command there: the question for a private drive, or, where a person said --beside-a-drive, only a shell in the work disk. The command goes to the login's own shell, as another account to sh: a service account's own may let nobody in."""
+    before = drivemarks.standing_there() if given["beside_a_drive"] else drivemarks.beside_none()
+    return before if given["run_as"] else drivemarks.in_own_shell(before)
+
+
 def dry_run_lines(job, clock):
-    """The lines a dry run prints: the ssh command, the script it would send, and the log file."""
-    arguments = list(job["ssh_arguments"])
-    arguments[-1] = mask(arguments[-1])
+    """The lines a dry run prints: the ssh command as it was given, without what is put before it there, the script it would send, the log file, and whether it would ask for a private drive."""
+    arguments = [*job["ssh_arguments"][:-1], mask(job["as_given"])]
     lines = ["would run: " + shlex.join(arguments)]
     if job["script_path"] is not None:
         lines.append(f"would send: {job['script_path']} ({len(job['script'])} bytes)")
     if job["use_stdin"]:
         lines.append("would pass on: standard input")
     lines.append("would log to: " + log_path(job["project"], clock.utc().date()))
+    lines.append("would not ask whether a private drive is open there" if job["given"]["beside_a_drive"] else
+                 f"would first ask there whether a private drive is open, and run nothing beside one (exit {servers.NOT_FIRST})")
     if job["given"]["timeout"] is not None:
         lines.append(f"would stop it after: {job['given']['timeout']['text']}")
     return lines

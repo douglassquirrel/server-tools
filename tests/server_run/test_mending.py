@@ -8,7 +8,6 @@ Each test's world is built with the given suite's helpers, imported from test_se
 never start the real ssh either: the stand-in is on PATH as `ssh`. Each test is named for its fault, and its
 docstring quotes that fault's heading in the change request.
 """
-import pytest  # noqa: I001  (commit-green: for the marks)
 
 import ast
 import io
@@ -321,7 +320,6 @@ def newer_than_python_39(source):
 
 class MendingTests(MendingTest):
 
-    @pytest.mark.xfail(strict=True, reason="waiting for the code")
     def test_K1_the_dry_run_names_the_script_as_it_was_given_on_the_command_line(self):
         """K1. The dry run names the script by its full path."""
         work = self.folder("work")
@@ -393,7 +391,6 @@ class MendingTests(MendingTest):
                 self.fail(f"the log is not valid UTF-8 ({error}): {data!r}")
         self.assert_entry(result, ["$ " + NOT_UTF8_SHOWN], ("exit", 0))
 
-    @pytest.mark.xfail(strict=True, reason="waiting for the code")
     def test_K6_a_server_section_with_card_stop_and_state_is_accepted(self):
         """K6. Three more keys in a server's section.
 

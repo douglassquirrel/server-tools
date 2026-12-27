@@ -37,13 +37,12 @@ def sudo_log(site, monkeypatch, tmp_path):
     return calls
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_command_is_run_as_the_user_and_its_output_comes_back(site, sudo_log, capfd):
     assert server_run(site, "--run-as", "miao", "echo \"it's $((6 * 7))\"") == 0
     assert capfd.readouterr().out == "it's 42\n"
     assert [call[-1].startswith("sudo -n -u miao -- sh -c ") for call in site.ssh_calls()] == [True]
     assert sent(site.ssh_calls()[0]) == [*SUDO, "echo \"it's $((6 * 7))\""]
-    assert [sent(call) for call in sudo_log()] == [["-n", "-u", "miao", "--", "sh", "-c", "echo \"it's $((6 * 7))\""]]
+    assert [[*call[:-1], shlex.split(call[-1])[-1]] for call in sudo_log()] == [["-n", "-u", "miao", "--", "sh", "-c", "echo \"it's $((6 * 7))\""]]
 
 
 def test_a_dry_run_shows_the_wrapped_command_and_runs_nothing(site, sudo_log, capfd):
@@ -78,7 +77,7 @@ def test_the_exit_code_of_the_command_goes_through(site, sudo_log, capfd):
 def test_without_run_as_the_command_goes_as_it_did_and_sudo_is_not_used(site, sudo_log, capfd):
     assert server_run(site, "echo plain") == 0
     assert capfd.readouterr().out == "plain\n"
-    assert [call[-1] for call in site.ssh_calls()] == ["echo plain"] and sudo_log() == []
+    assert [shlex.split(call[-1])[-1] for call in site.ssh_calls()] == ["echo plain"] and sudo_log() == []
 
 
 @pytest.mark.parametrize("name", ["Miao", "1miao", "-x", "mi ao", "miao;id", "$(id)", "a" * 32, "zoë"])

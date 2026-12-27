@@ -150,7 +150,6 @@ def test_an_open_network_is_refused_and_says_what_is_open(box, capfd):
     refused_for(capfd, "the network: the link eth0: up, 192.168.1.5/24 (expected closed)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_open_network_is_noted_where_it_is_told(box, capfd):
     box.write("sys/class/net/eth0/flags", "0x1003\n")
     left, lines = look(capfd, "--network-open")

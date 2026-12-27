@@ -283,16 +283,22 @@ def check_server(settings, name, program, need_all=True):
     return server
 
 
-UNASKED = object()          # a server's `first` for a call that asks nothing: a value of its own, so that no list that came to be empty by a slip means the same
+def as_account(server, command):
+    """This command as it is run by the account that the call names (--run-as), or as it is."""
+    user = server.get("run_as")
+    return f"sudo -n -u {shlex.quote(user)} -- sh -c {shlex.quote(command)}" if user else command
+
+
+UNASKED = object()         # a server's `first` for a call that asks nothing: a value of its own, so that no list that came to be empty by a slip means the same
 
 
 def unasked(server):
-    """This server, for a call that need not ask for a private drive first: one that shows nothing of the work disk and does nothing to it, or whose words are the person's own. Who may say so is named in tests/tier1/test_asking_is_the_rule.py."""
+    """This server, for a call that need not ask for a private drive first: one that shows nothing of the work disk and does nothing to it. Who may say so is named in tests/tier1/test_asking_is_the_rule.py."""
     return dict(server, first=UNASKED)
 
 
 def ssh_argv(settings, server, command):
-    """ssh's arguments for one command on the server, as the server-run task gives them. Whoever calls, the question for a private drive (drivemarks) is run there with the command after it: it goes on to it, or ends with NOT_FIRST. Where the server has `first`, those words stand in its place: card-try's, which ask too, or none (unasked)."""
+    """ssh's arguments for one command on the server, as the server-run task gives them. Whoever calls, the question for a private drive (drivemarks) is run there with the command after it: it goes on to it, or ends with NOT_FIRST. Where the server has `first`, those words stand in its place: card-try's, which ask too, server-run's, or none (unasked)."""
     first = server.get("first")
     if first is None:
         first = drivemarks.beside_none()
@@ -300,9 +306,7 @@ def ssh_argv(settings, server, command):
         raise ValueError("no question for a private drive: servers.unasked is the only way to leave it out")
     if first is not UNASKED:
         command = remote([*first, "sh", "-c", command])
-    if server.get("run_as"):
-        user = server["run_as"]
-        command = f"sudo -n -u {shlex.quote(user)} -- sh -c {shlex.quote(command)}"
+    command = as_account(server, command)
     return ["ssh", "-F", "/dev/null", "-i", str(server["key"]), "-o", "IdentitiesOnly=yes",
             "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
             "-o", f'UserKnownHostsFile="{settings["known_hosts"]}"',

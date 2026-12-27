@@ -151,7 +151,6 @@ def test_and_from_the_top_where_that_folder_may_not_be_entered(marks, tmp_path):
     assert done.stdout.strip() == "/"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_server_run_asks_too(private, capfd):
     """Its words are seldom the person's own: programs of five claws run it. More in test_server_run_asks.py."""
     nothing_came(capfd, serverrun.main(["gex", "echo secret"]))

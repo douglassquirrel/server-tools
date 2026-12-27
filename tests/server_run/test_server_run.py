@@ -5,7 +5,6 @@ The program is $SERVER_RUN, or server-run in this folder. It is started with the
 in a temporary folder of its own, with PATH holding only that test's bin folder: `ssh` there is a copy of
 standin-ssh (which connects to nothing), and `python3` a link to this Python. See NOTES.md.
 """
-import pytest  # noqa: I001  (commit-green: for the marks)
 
 import ast
 import base64
@@ -1638,7 +1637,6 @@ class DryRunTests(ServerRunTest):
         self.assertEqual(words[0], "ssh")
         self.assert_ssh_args(words[1:], expected_args, cwd=cwd)
 
-    @pytest.mark.xfail(strict=True, reason="waiting for the code")
     def test_dry_run_prints_the_command_and_the_log_path_and_starts_nothing(self):
         day = self.today()
         result = self.run_program(self.args("--dry-run", "gex", COMMAND))
@@ -1662,7 +1660,6 @@ class DryRunTests(ServerRunTest):
         args = self.expected_ssh_args("echo it's done", key=key, known_hosts=known_hosts, port=2222)
         self.assertEqual(lines[0], "would run: " + shlex.join(["ssh"] + args))
 
-    @pytest.mark.xfail(strict=True, reason="waiting for the code")
     def test_dry_run_with_a_script_says_what_it_would_send(self):
         day = self.today()
         content = "echo caf\u00e9\n".encode("utf-8")

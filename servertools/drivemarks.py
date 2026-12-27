@@ -14,7 +14,7 @@ BESIDE = "nothing is done beside it"
 STAND = """away() { [ ! -e "$1" ] && [ ! -L "$1" ] && { [ ! -e "${1%/*}" ] || { [ -d "${1%/*}" ] && [ -x "${1%/*}" ]; }; }; }
 from=$PWD
 cd -- "$1" 2> /dev/null || away "$1" || {
-  echo "$1 cannot be entered, so a private drive that is opened meanwhile would not wait for this: nothing is done" >&2; exit """ + str(NOT_FIRST) + """
+  echo "$1 cannot be entered (to see why: server-run --beside-a-drive NAME 'ls -ld $1'), so a private drive that is opened meanwhile would not wait for this: nothing is done" >&2; exit """ + str(NOT_FIRST) + """
 }
 shift
 while [ "$1" != -- ]; do
@@ -35,6 +35,16 @@ def asked_first():
 def beside_none(*command):
     """This command for the server, run only where no private drive is, from the login's own folder, while a shell stands in the work disk until it has ended. In a private session card's folder, the logs of the jobs and the projects' folders are the drive's: nothing of them is shown on the Mac, and nothing is done to them from there."""
     return ["sh", "-c", STAND + STAY, "sh", WORK, *MARKS, "--", *command]
+
+
+def standing_there():
+    """The words that stand before a command which a person wants to be run whether or not a private drive is open (server-run --beside-a-drive): nothing is asked, but a shell stands in the work disk until it has ended, where there is one, so that `cleanroom open` sees it."""
+    return ["sh", "-c", 'from=$PWD\ncd -- "$1" 2> /dev/null || cd -- "$from"\nshift 2\n' + STAY, "sh", WORK, "--"]
+
+
+def in_own_shell(before):
+    """These words, with the login's own shell for a command that servers.ssh_argv would give to sh: what a person or a program gives to server-run went to that shell before anything was asked, and may be written for bash."""
+    return [*before, "sh", "-c", 'shift 2; exec "${SHELL:-/bin/sh}" -c "$1"', "sh"]
 
 
 def refusal(stderr):

@@ -36,6 +36,8 @@ EXIT_CODE_TABLE = (
     (str(EXIT_LOG), "the log cannot be written"),
     (str(EXIT_NO_SSH), "ssh is not on PATH"),
     (str(EXIT_TIMEOUT), "the run was stopped at its time limit"),
+    (str(servers.NOT_FIRST), ("a private drive is open on the server, or was since its last start, or that "
+                              "cannot be told: nothing was run")),
     (f"{EXIT_BY_SIGNAL} + N", "the run was stopped by signal N"),
 )
 
@@ -65,9 +67,9 @@ def code_table():
 
 # The text of --help up to the exit-code table, which code_table() builds and usage() appends.
 HELP_TOP = f"""\
-usage: server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--run-as USER] (--server NAME | NAME) COMMAND
-       server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--run-as USER] (--server NAME | NAME) --script FILE
-       server-run [--settings FILE] [--dry-run] [--timeout DURATION] [--stdin] [--run-as USER] [--server NAME | NAME] --args PROGRAM [ARG...]
+usage: server-run [--settings FILE] [--dry-run] [--beside-a-drive] [--timeout DURATION] [--run-as USER] (--server NAME | NAME) COMMAND
+       server-run [--settings FILE] [--dry-run] [--beside-a-drive] [--timeout DURATION] [--run-as USER] (--server NAME | NAME) --script FILE
+       server-run [--settings FILE] [--dry-run] [--beside-a-drive] [--timeout DURATION] [--stdin] [--run-as USER] [--server NAME | NAME] --args PROGRAM [ARG...]
        server-run --help
 
 Runs COMMAND on the server NAME over ssh, passes the command's output
@@ -112,6 +114,11 @@ flags:
   --timeout DURATION  stop the run if it takes longer than this duration.
                     The duration is a number followed by 's', 'm' or 'h'
                     (e.g., 90s, 45m, 2h). Must be greater than 0.
+  --beside-a-drive  run it though a private drive may be open on the server
+                    (cleanroom): what it shows of the drive comes to this
+                    Mac and into the log. For a person to type, never for
+                    a program or a script. Without it the server is asked
+                    first, and nothing is run beside a drive (exit {servers.NOT_FIRST}).
   --dry-run         make every check a real run makes, then print the ssh
                     command and the log file that would be used, and
                     start nothing, make nothing and write nothing.
@@ -167,7 +174,7 @@ def new_job_values():
     return {"settings": None, "dry_run": False, "help": False,
             "name": None, "command": None, "script": None,
             "args_words": None, "stdin": False, "server": None, "timeout": None,
-            "run_as": None}
+            "run_as": None, "beside_a_drive": False}
 
 
 def read_option(argv, position, given):
@@ -175,6 +182,9 @@ def read_option(argv, position, given):
     word = argv[position]
     if word == "--dry-run":
         given["dry_run"] = True
+        return position + 1
+    if word == "--beside-a-drive":
+        given["beside_a_drive"] = True
         return position + 1
     if word in ("--settings", "--script", "--server"):
         return option_with_file(argv, position, given, word)

@@ -115,7 +115,6 @@ def test_a_drive_that_is_opened_after_the_copy_is_not_read_by_the_check(site, ma
     assert capfd.readouterr().err == beside(marks, "opened") + NOT_NOW
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_work_disk_that_cannot_be_entered_is_no_place_to_stand(site, marks, work, tmp_path, capfd):
     work.chmod(0o600)
     try:

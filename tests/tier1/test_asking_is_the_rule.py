@@ -31,7 +31,6 @@ def test_only_a_call_that_says_so_is_not():
     assert asked_for(servers.unasked(SERVER)) == "echo hello" and "first" not in SERVER
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_those_that_say_so_are_these_alone():
     saying = {path.name for path in CODE.glob("*.py") if re.search(r"\bunasked\(", path.read_text(encoding="utf-8")) and path.name != "servers.py"}
     assert saying == set(NEED_NOT)
@@ -44,7 +43,6 @@ def test_an_empty_question_is_an_error_and_no_way_not_to_ask(empty):
         asked_for(dict(SERVER, first=empty))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_words_of_its_own_are_given_by_card_try_and_server_run_alone():
     """card-try's ask too, and go by way of server-copy; server-run's are the question with the login's own shell after it, or, with --beside-a-drive, only a place to stand (tests/tier2/test_server_run_asks.py)."""
     giving = {path.name for path in CODE.glob("*.py") if re.search(r"""\[["']first["']\]|dict\([^()]*\bfirst=""", path.read_text(encoding="utf-8"))}

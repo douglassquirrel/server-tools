@@ -37,14 +37,12 @@ def as_miao(monkeypatch, tmp_path):
     monkeypatch.setenv("RUNAS_TEST_SUDO_LOG", str(tmp_path / "sudo calls"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", ["command", "script", "args", "run-as"])
 def test_beside_a_private_drive_nothing_is_run(private, marks, script, as_miao, capfd, way):  # noqa: F811
     assert server_run(private, *each_way(script)[way]) == 223
     assert capfd.readouterr() == ("", beside(marks, "open"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("way", ["command", "script", "args", "run-as"])
 def test_a_person_may_say_that_it_is_to_be_run_all_the_same_and_it_stands_in_the_work_disk(private, script, work, as_miao, capfd, monkeypatch, way):  # noqa: F811
     seen = work.parent / "seen"
@@ -53,20 +51,17 @@ def test_a_person_may_say_that_it_is_to_be_run_all_the_same_and_it_stands_in_the
     assert capfd.readouterr() == ("hello\n", "") and seen.read_text(encoding="utf-8") == f"{work.resolve()}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_it_does_where_there_is_no_work_disk(private, work, capfd):  # noqa: F811
     work.rmdir()
     assert server_run(private, "--beside-a-drive", "echo hello") == 0
     assert capfd.readouterr() == ("hello\n", "")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_drive_it_is_asked_from_the_work_disk(site, stood, work):  # noqa: F811
     assert server_run(site, "true") == 0
     assert stood() == [str(work.resolve())]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [[], ["--beside-a-drive"]])
 def test_the_command_runs_in_the_logins_own_shell_and_folder(site, marks, tmp_path, capfd, monkeypatch, more):  # noqa: F811
     """What people type is written for bash, and `sh` on Ubuntu is not that."""
@@ -91,7 +86,6 @@ def test_the_exit_code_is_the_commands(site, marks, command, code):  # noqa: F81
     assert server_run(site, command) == code
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_says_that_it_would_ask_and_shows_the_command_without_the_question(site, capfd):
     assert server_run(site, "--dry-run", "echo it's") == 0
     lines = capfd.readouterr().out.splitlines()
@@ -112,13 +106,11 @@ def test_the_flag_is_typed_whole(site, capfd, flag):
     assert f"unknown flag {flag}" in capfd.readouterr().err and site.ssh_calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_help_names_the_flag_and_the_code():
     words = " ".join(serverrunargs.usage().split())
     assert "--beside-a-drive run it though a private drive may be open on the server" in words and f"{servers.NOT_FIRST} a private drive is open on the server" in words
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_where_the_work_disk_cannot_be_entered_the_way_to_look_is_named(site, marks, work, capfd):  # noqa: F811
     """server-run was that way, and is refused then too."""
     work.chmod(0)
