@@ -297,6 +297,16 @@ def test_the_read_after_the_upgrade_not_answering_is_203(site, answers, dialog, 
                                       "hold status\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_read_after_the_upgrade_that_fails_there_is_no_server_that_stopped_answering(site, answers, dialog, holds, capfd):
+    """As where a private drive was opened meanwhile (gardener's reading of 37e7aa6, 27 December 2026)."""
+    answers.call(1, BEFORE)
+    answers.call(3, err="a private drive (X): nothing is done beside it\n", code=223)
+    assert update(site) == 220
+    assert capfd.readouterr().err == ("server-setup: gex: update: the read failed on the server (exit 223): a private drive (X): nothing is done beside it; what it had read is not used\n"
+                                      "server-setup: gex: update: the upgrade was made, but it could not be read again, as said above; the hold may be off; see server-setup hold status\n")
+
+
 @pytest.mark.parametrize("module, words", [("580.95.05", "580.95.05"), ("", "none")])
 def test_a_next_kernel_without_the_drivers_module_is_216_not_rebooted(site, answers, dialog, holds, capfd, module,
                                                                        words):

@@ -12,6 +12,7 @@ from servertools import (
     cardpause,
     cardview,
     drivemarks,
+    serverblock,
     servercard,
     servercopy,
     serverhours,
@@ -185,7 +186,7 @@ VERBS = [
     (["driver", "list"], 210, READ), (["driver", "install"], 210, READ), (["driver", "install", "--packages", "/mnt/deb"], 210, READ),
     (["update"], 220, READ), (["update", "--dry-run"], 220, READ),
     (["log", "status"], 220, READ), (["log", "on"], 220, READ), (["log", "off"], 220, READ), (["log", "off", "--dry-run"], 220, READ),
-    (["block", "status"], 225, READ), (["block", "on"], 225, READ), (["block", "keep"], 225, CHANGED), (["block", "off"], 225, CHANGED), (["block", "report", "--out", "OUT"], 225, READ),
+    (["block", "status"], 225, READ), (["block", "on"], 225, READ), (["block", "off"], 225, CHANGED), (["block", "report", "--out", "OUT"], 225, READ),
     (["names", "start"], 228, CHANGED), (["names", "stop"], 228, CHANGED), (["names", "report", "--out", "OUT"], 228, READ),
     (["memlog", "start"], 228, CHANGED), (["memlog", "stop"], 228, CHANGED), (["memlog", "report", "--out", "OUT"], 228, READ),
     (["freeze", "--out", "OUT", "--models", "MODELS"], 229, READ), (["freeze", "--out", "OUT", "--models", "MODELS", "--checksums"], 229, READ),
@@ -193,6 +194,7 @@ VERBS = [
     (["network", "status"], 240, "network status: the read failed (exit 223)"), (["network", "open", "--days", "3"], 241, "cannot be written (exit 223)"),
 ]
 AT_THE_MACHINE = {"stick", "packages", "read-only", "folder-links", "log-folders", "no-traces", "service-account"}          # no server is named to them
+NEED_NOT = {"block": {"keep"}}          # why: tests/tier1/test_asking_is_the_rule.py
 
 
 @pytest.mark.parametrize("words, code, why", VERBS, ids=lambda value: "-".join(value[:2]) if isinstance(value, list) else "")
@@ -213,7 +215,15 @@ def test_each_verb_that_goes_to_a_server_is_among_them():
     assert set(verbs) - AT_THE_MACHINE == {words[0] for words, _code, _why in VERBS}
     for name in ("hold", "driver", "log", "block", "names", "memlog"):
         actions = next(action.choices for action in verbs[name]._actions if action.dest == "action")
-        assert set(actions) == {words[1] for words, _code, _why in VERBS if words[0] == name}, name
+        assert set(actions) - NEED_NOT.get(name, set()) == {words[1] for words, _code, _why in VERBS if words[0] == name}, name
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_block_keep_keeps_the_block_beside_a_drive_too(private, capfd, monkeypatch):
+    """Refused, the timer of `block on` would lift the block in the midst of the session (gardener's reading of 37e7aa6, 27 December 2026)."""
+    monkeypatch.setattr(serverblock, "KEEP", "echo @@kept@@\n")
+    assert serversetup.main(["block", "keep"]) == 0
+    assert "kept: it goes only with block off or a reboot" in capfd.readouterr().out
 
 
 def test_whether_a_server_is_up_is_told_beside_a_drive_too(private, capfd):

@@ -6,7 +6,7 @@ import pytest
 from test_server_boot import PROGRAM, RUNNING, machine, page, said
 from test_server_boot_roots_program import refused, runs
 
-from servertools import commandwords, serverboot
+from servertools import commandwords, serverboot, serverbootroots
 
 __all__ = ["machine"]
 FILE = "/srv/lab/run.sh"
@@ -20,13 +20,51 @@ def theirs(machine):
     return machine
 
 
-@pytest.mark.parametrize("line", [f"{FILE} --port 1", f"cd /; {FILE}", f"exec {FILE}>/dev/null 2>&1", f"A=1 {FILE}&", f"echo $({FILE})", f". {FILE}", f"sh -c '{FILE} --port 1'", f"/usr/bin/env -S '{FILE} x'", f"it's {FILE} not a line"])
-def test_a_file_in_the_line_of_a_shell_counts(theirs, capfd, line):
-    assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=["/bin/sh", "-c", line])
+# A line for a shell is refused, whatever it holds: `cd FOLDER && ./run.sh` names no file by a path that can be looked at, nor do $D/run.sh, ~/run.sh and a pattern (gardener's reading of 37e7aa6, 27 December 2026; Settled 327)
+
+LINE = ("it runs a line given to a shell (sh -c), and what such a line runs cannot all be told: another account's file may be run as root at each start. Put the line in a file in which only root can write, with #!/bin/sh as its first line, and add that file; "
+        "or run it as another user")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("argv", [
+    ["/bin/sh", "-c", "cd /srv/lab && ./run.sh"], ["/bin/sh", "-c", FILE], ["/usr/bin/bash", "-lc", "true"], ["/bin/bash", "-o", "pipefail", "-c", "true"], ["/bin/bash", "--norc", "-ec", "true"], ["/bin/bash", "--rcfile", "/root/rc", "-c", "true"],
+    ["/usr/bin/env", "A=1", "sh", "-c", "true"], ["/usr/bin/nice", "-n", "5", "/bin/dash", "-c", "true"], ["/usr/bin/env", "-S", "sh -c 'cd /srv/lab && ./run.sh'"]])
+def test_a_line_for_a_shell_is_refused(theirs, capfd, argv):
+    theirs.write(argv[0].lstrip("/"), "").chmod(0o755)
+    for dry_run in (True, False):
+        assert serverboot.add(page(user="root", argv=argv), dry_run) == 247
+        assert capfd.readouterr() == ("", said("add", f"{LINE}; nothing was changed"))
+    assert not theirs.unit().exists() and theirs.calls() == []
+
+
+@pytest.mark.parametrize("argv", [["/bin/sh", "/root/run.sh", "-c", "x.conf"], ["/bin/sh", "-e", "/root/run.sh"], [PROGRAM, "-c", "x.conf"], [PROGRAM, "sh"], [PROGRAM, "--shell=sh", "-c"], [PROGRAM, "it's one"]])
+def test_a_shell_that_is_given_a_file_is_not_nor_a_program_with_a_c_of_its_own(machine, argv):
+    machine.write("root/run.sh", "")
+    machine.write("bin/sh", "").chmod(0o755)
+    assert serverboot.add(page(user="root", argv=argv), False) == 0
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_status_says_it_of_a_unit_that_an_older_release_added(theirs, capfd, monkeypatch):
+    with monkeypatch.context() as older:
+        older.setattr(serverbootroots, "check", lambda *_args, **_more: None)
+        assert serverboot.add(page(user="root", folder="/opt", argv=["/bin/sh", "-c", "cd /srv/lab && ./run.sh"]), False) == 0
+    theirs.shows(RUNNING)
+    capfd.readouterr()
+    serverboot.status("in-house-tools", "page")
+    assert said("status", f"NOT SAFE: {LINE}. Then remove it here and add it so") in capfd.readouterr().out
+
+
+# Other programs that are given a line of words
+
+@pytest.mark.parametrize("line", [f"{FILE} --port 1", f"A=1 {FILE}", f"/usr/bin/nice '{FILE} x'", f"it's {FILE} not a line"])
+def test_a_file_in_a_line_of_words_counts(theirs, capfd, line):
+    assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=[PROGRAM, "-S", line])
 
 
 def test_one_that_is_named_from_the_folder_that_it_runs_in_counts_there_too(theirs, capfd):
-    assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=["/bin/sh", "-c", "exec ./run.sh --port 1"], folder="/srv/lab")
+    assert refused(theirs, capfd, FILE.lstrip("/"), runs(FILE), argv=[PROGRAM, "-S", "./run.sh --port 1"], folder="/srv/lab")
 
 
 @pytest.mark.parametrize("word", [f"--config={FILE}", f"-Dfile={FILE}", f"--models=a,{FILE}"])
@@ -48,7 +86,7 @@ def test_a_folder_that_a_variable_names_counts_too(theirs, capfd):
 def test_what_is_roots_alone_is_no_hindrance_in_any_of_them(machine):
     machine.write("srv/lab/run.sh", "")
     machine.write("bin/sh", "").chmod(0o755)
-    given = page(user="root", argv=["/bin/sh", "-c", "cd /srv/lab; ./run.sh --config=/srv/lab/run.sh 'not there'"], env=["PYTHONPATH=/srv/lab:/not/there", "WORDS=it's one", "EMPTY="])
+    given = page(user="root", argv=[PROGRAM, "-S", "/srv/lab/run.sh --config=/srv/lab/run.sh 'not there'"], env=["PYTHONPATH=/srv/lab:/not/there", "WORDS=it's one", "EMPTY="])
     assert serverboot.add(given, False) == 0
 
 

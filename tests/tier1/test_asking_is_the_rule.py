@@ -3,13 +3,16 @@ named here, and nowhere else is an ssh line made but in server-copy home, whose 
 import re
 from pathlib import Path
 
+import pytest
+
 from servertools import copyhome, drivemarks, servers
 
 CODE = Path(__file__).resolve().parents[2] / "servertools"
 SETTINGS = {"known_hosts": "/k"}
 SERVER = {"address": "203.0.113.7", "user": "root", "key": "/key", "port": 22}
 # Who may leave the question out, and why
-NEED_NOT = {"serverrun.py": "its words are the person's own", "serverup.py": "it reads /proc/uptime alone", "servercardlink.py": "it runs `true`, to see whether the server answers"}
+NEED_NOT = {"serverrun.py": "its words are the person's own", "serverup.py": "it reads /proc/uptime alone", "servercardlink.py": "it runs `true`, to see whether the server answers",
+            "serverblock.py": "`block keep` only tightens, and says no more than whether the block is on: refused, the block's timer would end it in the midst of a session"}
 
 
 def asked_for(server):
@@ -28,11 +31,26 @@ def test_only_a_call_that_says_so_is_not():
     assert asked_for(servers.unasked(SERVER)) == "echo hello" and "first" not in SERVER
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_those_that_say_so_are_these_alone():
     saying = {path.name for path in CODE.glob("*.py") if re.search(r"\bunasked\(", path.read_text(encoding="utf-8")) and path.name != "servers.py"}
     assert saying == set(NEED_NOT)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("empty", [[], (), "", False])
+def test_an_empty_question_is_an_error_and_no_way_not_to_ask(empty):
+    """One that came to be empty by a slip was "do not ask" (gardener's reading of 37e7aa6, 27 December 2026)."""
+    with pytest.raises(ValueError, match="unasked"):
+        asked_for(dict(SERVER, first=empty))
+
+
+def test_words_of_its_own_are_given_by_card_try_alone():
+    """By way of server-copy, whose calls they are."""
+    giving = {path.name for path in CODE.glob("*.py") if re.search(r"""\[["']first["']\]|dict\([^()]*\bfirst=""", path.read_text(encoding="utf-8"))}
+    assert giving == {"servers.py", "cardtry.py", "servercopy.py"}
+
+
 def test_no_other_module_makes_an_ssh_line_of_its_own():
-    making = {path.name for path in CODE.glob("*.py") if re.search(r"""\[["']ssh["']|["']ssh -""", path.read_text(encoding="utf-8"))}
+    making = {path.name for path in CODE.glob("*.py") if re.search(r"""[\[(]["'](/usr/bin/)?(ssh|scp|sftp)["']\s*,|["'](ssh|scp|sftp) -""", path.read_text(encoding="utf-8"))}
     assert making == {"servers.py", "copyhome.py"} and "/run/miao/open" in copyhome.asking()

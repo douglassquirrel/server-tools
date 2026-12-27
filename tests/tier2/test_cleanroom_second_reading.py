@@ -261,7 +261,14 @@ def test_a_close_after_the_drive_was_locked_by_hand_says_again_that_not_all_reac
         private.write("run/miao/open", "c07\n")
     lines, err = close(capfd, left=1)
     assert lines[0] == EARLIER and err == ""
-    assert ("no private drive is open: nothing to do" in lines) != marks
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_and_with_nothing_else_left_to_do_it_asks_for_the_restart(private, capfd):  # noqa: F811
+    """It said "nothing to do" beside that."""
+    fault(private, PLACE)
+    close(capfd, left=1)
+    assert close(capfd, left=1) == ([EARLIER, "no private drive is open", "Restart the machine before any other work: sudo reboot"], "")
 
 
 def test_an_identity_drives_files_are_brought_back_to_where_it_is_opened():
