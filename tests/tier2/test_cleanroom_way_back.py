@@ -87,12 +87,13 @@ def marks(machine):
     return {path.name for path in (machine.root / "run/miao").glob("*")} & {"open", "client", "opened", "backup"}
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_that_cannot_be_locked_keeps_its_marks_and_nothing_starts_over_it(ready, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroomopen._Opening, "_no_page", lambda _opening: (_ for _ in ()).throw(cleanroomchecks.Failed("a page runs")))
     cannot(ready, "umount /data/work", f"umount {PLACE}")
     _, err = opened(capfd, left=4)
     assert marks(ready) == {"open", "client", "opened"} and PAGE not in active(ready)
-    assert err == ("cleanroom: a page runs; c07 is NOT locked, and not all could be put back (umount: for the test; the drive's layer still lies over /data/work; cryptsetup: Device c07 is still in use.): restart the machine before anything else "
+    assert err == ("cleanroom: a page runs; c07 is NOT locked, and not all could be put back (umount: for the test; cryptsetup: Device c07 is still in use.): restart the machine before anything else "
                    "(until then the marks of an open drive stay, so that nothing is brought to the Mac beside it, the machine's own disk under /data/work stays read-only, and what was stopped for it stays stopped: in-house-tools/page)\n")
 
 
@@ -275,13 +276,14 @@ def test_what_an_earlier_session_left_shut_until_the_restart_stays_shut_after_an
     assert "locked, and all is as it was" in capfd.readouterr().err
 
 
-# Seen on a real machine on 27 December 2026: the kernel lets the drive be unmounted from beneath its layer, and `close` then found nothing to unmount, though whoever stood in the layer had ended
+# Seen on a real machine on 27 December 2026: the kernel lets the drive and the lower mount be unmounted from beneath the layer. `close` then found nothing to unmount, and in the mount namespaces of other programs the layer stayed, so that the drive was in use until the restart, though whoever stood in the layer had ended
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_layer_that_cannot_be_unmounted_keeps_the_drive_mounted_so_that_close_can_end_it(ready, capfd, monkeypatch):  # noqa: F811
     with monkeypatch.context() as late:
         fails_late(late)
         cannot(ready, "umount /data/work")
         _, err = opened(capfd, left=4)
-    assert f"umount {PLACE}" not in calls(ready) and "the drive's layer still lies over /data/work" in err and "c07 is NOT locked" in err
+    assert not {f"umount {PLACE}", f"umount {cleanroomchecks.LOWER}"} & set(calls(ready)) and "c07 is NOT locked" in err
     (ready.folder / "fails").unlink()
-    assert cleanroom("close") in (0, 1) and calls(ready)[-3:] == ["umount /data/work", f"umount {PLACE}", "cryptsetup close c07"]
+    assert cleanroom("close") in (0, 1) and calls(ready)[-4:] == ["umount /data/work", f"umount {cleanroomchecks.LOWER}", f"umount {PLACE}", "cryptsetup close c07"]
