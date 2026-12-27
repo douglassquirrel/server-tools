@@ -17,7 +17,7 @@ from servertools import cardload
 def service(marks, name, health=None):
     up = shlex.quote(str(marks / f"{name}.up"))
     log = shlex.quote(str(marks / "stopped.log"))
-    health = health or f"test -e {up}"
+    health = health or f"sh -c 'test -e \"$0\" || exit 3' {up}"          # 3: down; what any other code means: test_card_silent_service.py
     return (f"START=sh -c 'touch {up}'\nSTOP=sh -c 'echo {name} >> {log}; rm -f {up}'\nHEALTH={health}\n"
             "MAINTAINER=film-director-tools\n")
 
