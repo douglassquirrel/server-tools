@@ -117,12 +117,12 @@ def files_of(name):
 
 if data.get("came"):
     # all of it is compared before any of it is removed, and in the call that removes: a job may have written since the copy was checked
-    came = {path: size for path, size in json.load(sys.stdin)}
+    came = {path: known for path, *known in json.load(sys.stdin)}
     others = []
     for (path, folder), (place, name) in zip(pairs, places):
         try:
             os.fchdir(place)
-            others += [p for p in files_of(name) if came.get(p) != os.path.getsize(p)]
+            others += [p for p in files_of(name) if came.get(p) != [os.stat(p).st_size, os.stat(p).st_mtime_ns]]
         except OSError as e:
             print(json.dumps({"error": "not_compared", "path": path, "strerror": e.strerror}), flush=True)
             sys.exit(0)
@@ -226,7 +226,7 @@ def _raise_refusal(out, name, who):
         raise Refused(f"server-copy: {out['path']} on {name} could not be looked through again ({out['strerror']}); nothing was removed. What came home is whole", 157)
     if err_type == "not_what_came":
         more = out["count"] - len(out["named"])
-        raise Refused(f"server-copy: not removed, as it is new on {name}, or of another size there than what came home: {', '.join(out['named'])}{f' and {more} more' if more else ''}; nothing was removed. "
+        raise Refused(f"server-copy: not removed, as it is new on {name}, or was written again there since it was copied: {', '.join(out['named'])}{f' and {more} more' if more else ''}; nothing was removed. "
                       "What came home is whole; for the rest, get again with --replace --remove", 157)
     if err_type == "remove_failed":
         path = out["path"]
@@ -244,7 +244,7 @@ def _raise_refusal(out, name, who):
 
 
 def remove(settings, server, who, paths, dry_run, came=None):
-    """Remove paths belonging to who on server, checking they are inside allowed folders. came: the files that came home, as (path from the folder that its thing lies in, size): with it nothing is removed while a file there is new, or of another size."""
+    """Remove paths belonging to who on server, checking they are inside allowed folders. came: the files that came home, as (path from the folder that its thing lies in, size, time of its last change in nanoseconds): with it nothing is removed while a file there is new, or was written again."""
     name = server["name"]
     folders = [own_folder(server, who)]
 

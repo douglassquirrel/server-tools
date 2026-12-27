@@ -260,7 +260,10 @@ else:
         top = os.path.join(ask["root"], name)
         tops = [top] if os.path.isfile(top) else [
             os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs]
-        answer += [[os.path.relpath(p, ask["root"]), os.path.getsize(p)] for p in tops if os.path.isfile(p)]
+        for p in tops:
+            if os.path.isfile(p):
+                st = os.stat(p)
+                answer.append([os.path.relpath(p, ask["root"]), st.st_size, *([st.st_mtime_ns] if ask.get("times") else [])])
 print(json.dumps(answer))
 """
 
@@ -409,13 +412,17 @@ def check_complete(sent, arrived, where):
                       f"size: {', '.join(short[:10])}", 157)
 
 
-def get(args, settings, name, server, progress):
-    """Copy each path on the server into the local folder, by tar over ssh."""
+def get(args, settings, name, server, progress, before=None):
+    """Copy each path on the server into the local folder, by tar over ssh. before: a list that gets the files of each path as they were just before its copy began: (path, size, time of the last change)."""
+    if before is not None:
+        before.clear()          # a copy that is made again after a lost connection
     local = Path(args.paths[-1])
     sources = [PurePosixPath(path) for path in args.paths[:-1]]
     local.mkdir(parents=True, exist_ok=True)
     sent = []
     for source in sources:
+        if before is not None:
+            before += ask_server(settings, server, {"op": "files", "root": str(source.parent), "names": [source.name], "times": True})
         command = servers.remote(["tar", "-C", str(source.parent), "-cf", "-", "--", source.name])
         pipe(copyagain.sooner(servers.ssh_argv(settings, server, command)), ["tar", "-C", str(local), "-xf", "-"],
              source, name, "first", progress)
@@ -483,8 +490,9 @@ def bring_home(args, settings, name, server):
 
 
 def copy_files(args, settings, name, server, clock):
-    """Check and copy files with retry logic if connection is lost; the files copied, with their sizes (None: a dry run)."""
+    """Check and copy files with retry logic if connection is lost; for a get that is to remove them: the files, as `get` says them in before."""
     check, copy = (check_put, put) if args.direction == "put" else (check_get, get)
+    to_remove, before = args.direction == "get" and args.remove, []
     if args.dry_run:
         check(args, settings, name, server)
         dry_run(args, settings, name, server)
@@ -503,11 +511,11 @@ def copy_files(args, settings, name, server, clock):
 
     def do_copy():
         progress = ProgressTracker(clock)
-        return copy(args, settings, name, server, progress)
+        return copy(args, settings, name, server, progress, *([before] if to_remove else []))
 
     where, copied = copyagain.again(do_copy, settings, server)
     report(where, copied)
-    return copied
+    return before if to_remove else None
 
 
 def remove_there(args, settings, name, server, paths, came=None):
@@ -547,10 +555,10 @@ def main(argv, clock=time.monotonic, first=None, once=False):
             folders = [copyremove.own_folder(server, args.who)]
             copyremove._check_paths(args.who, sources, folders, name)
 
-        copied = copy_files(args, settings, name, server, clock)
+        came = copy_files(args, settings, name, server, clock)
 
         if args.direction == "get" and args.remove:
-            remove_there(args, settings, name, server, args.paths[:-1], copied)
+            remove_there(args, settings, name, server, args.paths[:-1], came)
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code

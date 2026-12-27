@@ -2141,7 +2141,7 @@ server-copy --json ls /data/clips
   removes it, and only once the copy is checked at both ends. The server paths are checked as `rm`
   checks them on the Mac before anything is copied (158, nothing copied); a copy that fails or comes
   out short (153, 154, 156, 157) removes nothing. Just before it removes, in the same call, the server
-  compares what lies there with what came home: with one file that is new, or of another size (a job that
+  compares what lies there with what came home: with one file that is new, or written again since its copy began (its size or its time; a job that
   still writes), or a folder that cannot be looked through, nothing at all is removed and the copy home stays
   (157, naming them). The server's own check (a link leading outside the
   project's folder) comes at the removal: then the copy home stays and nothing is removed (158). With
@@ -2619,6 +2619,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 27 December 2026, 22:02Z: **safety: `server-copy get --remove` keeps a file that was written again at the same size,** as a training does with its last checkpoint: it goes by the time of the last change too, asked before the copy begins (157).
 - 27 December 2026, 21:59Z: **reports no longer say "none" of a kernel's log that nobody could read:** `server-setup accept` (hardware errors: not ok), `memlog report` (228) and `block report` (225) say that it could not be read. `accept` and `network status` count a password that PAM asks for (`KbdInteractiveAuthentication`) as an ssh login with a password. `work-backup`'s record of a run is on the drive itself before you are told that you can unplug it.
 - 27 December 2026, 21:48Z: **`server-setup update --here` is not cut off by a stop:** it takes up to 30 minutes, says so first, and Ctrl-C, a closed window or a kill is heard once the upgrade has ended and the hold is back. **`update` (over ssh too) no longer says "nothing to update" beside packages that are not set up whole:** it names them and ends with 215.
 - 27 December 2026, 21:43Z: **privacy: five mends before a private drive.** `cleanroom backup`, stopped while it copies or compares, tries for five seconds to unmount, as it did before the copy, and says `both drives are locked`; a closed window and Ctrl-\\ no longer reach `cryptsetup`; where `cryptsetup` fails, `cleanroom` and `work-backup` look whether the drive is unlocked all the same, and lock it; `leak-check search` is *not complete* (3) beside a file with a journal's name that cannot be read as one; and where `auditd` does not run, `cleanroom` names a line that works at the machine itself.
