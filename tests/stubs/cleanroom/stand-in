@@ -53,6 +53,6 @@ case "$name $1" in
   "rsync "*) case "$1" in -aHAXc) if [ -e "$d/rsync-err-copy" ]; then cat "$d/rsync-err-copy" >&2; exit 23; fi ;; -aHAXnci) n=0; if [ -e "$d/rsync-n" ]; then read -r n < "$d/rsync-n"; fi; n=$((n + 1)); echo $n > "$d/rsync-n"; if [ -e "$d/rsync-dry-$n" ]; then cat "$d/rsync-dry-$n"; fi; if [ -e "$d/rsync-err-$n" ]; then cat "$d/rsync-err-$n" >&2; exit 23; fi ;; esac ;;
   "umount "*) if [ "$1" = -l ]; then shift; fi; unmounted "$1" ;;
   "systemctl is-active") word=; if [ -e "$d/unit-says" ]; then read -r unit word < "$d/unit-says"; fi; if [ -e "$d/unit-says" ] && [ "$unit" = "$2" ]; then if [ -n "$word" ]; then echo "$word"; fi; exit 3; elif is_active "$2"; then echo active; elif [ -e "$d/activating" ] && read -r line < "$d/activating" && [ "$line" = "$2" ]; then echo activating; exit 3; else echo inactive; exit 3; fi ;;
-  "systemctl stop") shift; for u; do off "$u"; done ;;
+  "systemctl stop") shift; for u; do off "$u"; if [ -e "$d/activating" ] && read -r line < "$d/activating" && [ "$line" = "$u" ]; then rm "$d/activating"; fi; done ;;
   "systemctl start"|"systemctl restart") shift; for u; do passed_over "$u" && continue; off "$u"; echo "$u" >> "$d/active"; done ;;
 esac

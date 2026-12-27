@@ -396,23 +396,21 @@ def test_whether_a_program_runs_or_will(ready, word, runs):  # noqa: F811
     assert cleanroomsteps.runs_or_will(PAGE) is runs
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_is_being_stopped_runs_still(ready):  # noqa: F811
     says(ready, "deactivating")
     assert cleanroomsteps.runs_or_will(PAGE) is True
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_systemd_that_says_nothing_never_means_that_it_does_not_run(ready):  # noqa: F811
     says(ready, "")
     with pytest.raises(cleanroomsteps.Failed, match=f"systemctl does not say whether {PAGE} runs"):
         cleanroomsteps.runs_or_will(PAGE)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("word, words", [("deactivating", "in-house-tools/page"), ("", "systemctl does not say whether")])
 def test_a_drive_is_not_opened_beside_a_page_that_is_being_stopped(ready, capfd, monkeypatch, word, words):  # noqa: F811
     """Its stop was asked for, and it had not ended: the last look before the drive is there goes by the same words."""
+    ready.write("etc/cleanroom.conf", f"{CONF}PAGE=in-house-tools/page\n")
     monkeypatch.setattr(cleanroomsteps, "stop_programs", lambda _units: says(ready, word))
-    assert cleanroom("open", "c07") == 3
+    assert cleanroom("open", "c07", "--pages-stopped") == 4          # the invented page does not run again either, once the opening is undone
     assert words in capfd.readouterr().err and unlocked(ready) == []

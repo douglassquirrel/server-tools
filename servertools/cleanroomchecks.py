@@ -577,7 +577,7 @@ def _unit_is_wrong(unit, when):
     from servertools import cleanroomsteps  # it imports this module
 
     if when == LAST:
-        return cleanroomsteps.program_name(unit) if is_active(unit) else None
+        return cleanroomsteps.program_name(unit) if cleanroomsteps.runs_or_will(unit) else None
     if when == NONE_STARTED or not at(f"{cleanroomsteps.UNITS}/{unit}").exists() or unit in cleanroomsteps.programs_to_leave():
         return None
     return _would_start(unit)

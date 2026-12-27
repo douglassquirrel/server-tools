@@ -10,13 +10,20 @@ from servertools.serverplace import last_line
 from servertools.serverreport import Check
 
 _MORE = f"""\
+lost() {{ echo "@@notlooked@@ $1 $2"; }}
 echo @@window@@
 cat "$root{servernetwork.WINDOW_FILE}" 2>/dev/null || true
 echo @@connections@@
-ss -Htun state established 2>/dev/null || true
+if said=$(ss -Htun state established 2>&1); then printf '%s\\n' "$said"; else lost connections "$(printf 'ss: %s' "$said" | tail -n 1)"; fi
 echo @@started@@
-journalctl -b -o cat -u systemd-networkd --no-pager 2>/dev/null | grep -m3 'DHCPv[46] address .* acquired' || true
-if nft list table inet server-tools-block >/dev/null 2>&1; then echo "@@block@@ on"; else echo "@@block@@ off"; fi
+if [ -n "$(journalctl -q -b -o cat -n 1 --no-pager 2>/dev/null)" ]; then
+  journalctl -b -o cat -u systemd-networkd -u NetworkManager --no-pager 2>/dev/null | grep -m3 -E 'DHCPv[46] address .* acquired|dhcp[46] \\([^)]*\\).* address=' || true
+else lost started "the journal has no line of this start"; fi
+if nft list table inet server-tools-block >/dev/null 2>&1; then echo "@@block@@ on"; else
+  nft list tables >/dev/null 2>&1 || lost block "nft"
+  echo "@@block@@ off"
+fi
+[ -n "$(journalctl -q -k -b -o cat -n 1 --no-pager 2>/dev/null)" ] || lost blocked "the journal has no line of the kernel's since this start"
 BLOCKED=$(journalctl -k -b -o cat --no-pager 2>/dev/null | grep 'SERVER-TOOLS-BLOCKED ' || true)
 COUNT=$(printf '%s\\n' "$BLOCKED" | grep -c 'SERVER-TOOLS-BLOCKED ' || true)
 echo "@@blocked@@ $COUNT"
@@ -54,14 +61,7 @@ def read_status(text):
     facts = servernetwork.read_facts(text)
     if facts is None:
         return None
-    parts = _sections(text)
-    facts["window"] = _key_values(parts.get("window", []))
-    facts["connections"] = _connections(parts.get("connections", []))
-    facts["started"] = parts.get("started", [])
-    block_lines = parts.get("block", [])
-    facts["block"] = bool(block_lines and block_lines[0].strip() == "on")
-    blocked_lines = parts.get("blocked", [])
-    facts["blocked"], facts["last_blocked"] = _blocked(blocked_lines)
+    facts.update(read_looks(text))
     exposure_facts = serverexposure.read_exposure(text)
     if exposure_facts is not None:
         facts["exposure"] = exposure_facts
@@ -69,6 +69,16 @@ def read_status(text):
     if clock_facts is not None:
         facts["clock"] = clock_facts
     return facts
+
+
+def read_looks(text):
+    """What _MORE found: the window's record, the connections, the addresses taken, what tried to get out; and `lost`, {which of them could not be looked at: why}."""
+    parts = _sections(text)
+    block_lines = parts.get("block", [])
+    count, last = _blocked(parts.get("blocked", []))
+    return {"window": _key_values(parts.get("window", [])), "connections": _connections(parts.get("connections", [])), "started": parts.get("started", []),
+            "block": bool(block_lines and block_lines[0].strip() == "on"), "blocked": count, "last_blocked": last,
+            "lost": {what: why for what, _, why in (line.partition(" ") for line in parts.get("notlooked", []))}}
 
 
 def _key_values(lines):
@@ -120,9 +130,7 @@ def status_checks(facts, now):
     window = facts["window"]
     reopened = "reopened" in window and "closed" not in window
     checks = servernetwork.open_checks(facts) if reopened else servernetwork.closed_checks(facts)
-    checks.append(_connections_check(facts["connections"]))
-    checks.append(_started_check(facts["started"], reopened))
-    checks.append(_outgoing_check(facts["block"], facts["blocked"], facts["last_blocked"]))
+    checks.extend(look_checks(facts, reopened))
     checks.append(_window_check(facts["window"], now))
     if "exposure" in facts:
         checks.extend(serverexposure.exposure_checks(facts["exposure"]))
@@ -131,14 +139,28 @@ def status_checks(facts, now):
     return checks
 
 
-def _connections_check(conns):
+def look_checks(facts, reopened):
+    """What was seen of the connections, the addresses taken and what tried to get out; one that could not be looked at is said to be so, and never none."""
+    lost = facts.get("lost", {})
+    return [_connections_check(facts["connections"], lost.get("connections")), _started_check(facts["started"], reopened, lost.get("started")), _outgoing_check(facts, lost)]
+
+
+def _not_looked(why):
+    return f"could not be looked at ({why})"
+
+
+def _connections_check(conns, lost=None):
+    if lost:
+        return Check("connections with other machines", "none", _not_looked(lost), "not ok")
     if conns:
         found_str = f"{len(conns)}: " + "; ".join(f"{l} with {r}" for l, r in conns)
         return Check("connections with other machines", "none", found_str, "not ok")
     return Check("connections with other machines", "none", "none", "ok")
 
 
-def _started_check(started, reopened=False):
+def _started_check(started, reopened=False, lost=None):
+    if lost:
+        return Check("the network since this start", "an address" if reopened else "no address was taken", _not_looked(lost), "to note" if reopened else "not ok")
     if reopened:
         found_str = "an address was taken: " + "; ".join(started) if started else "no address was taken"
         return Check("the network since this start", "an address", found_str, "ok" if started else "to note")
@@ -148,9 +170,13 @@ def _started_check(started, reopened=False):
     return Check("the network since this start", "no address was taken", "no address was taken", "ok")
 
 
-def _outgoing_check(block, count, last_blocked):
-    looked = "what tried to get out since this start"
-    if not block:
+def _outgoing_check(facts, lost):
+    looked, count, last_blocked = "what tried to get out since this start", facts["blocked"], facts["last_blocked"]
+    if lost.get("block"):
+        return Check(looked, "", f"not known: whether server-setup block is on cannot be asked ({lost['block']})", "to note")
+    if facts["block"] and lost.get("blocked"):
+        return Check(looked, "nothing", _not_looked(lost["blocked"]), "not ok")
+    if not facts["block"]:
         return Check(looked, "", "not known: server-setup block is not on here", "to note")
     if count == 0:
         return Check(looked, "nothing", "nothing", "ok")

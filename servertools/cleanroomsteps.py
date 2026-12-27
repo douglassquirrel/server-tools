@@ -357,12 +357,14 @@ def start_programs(units):
 
 
 def runs_or_will(unit):
-    """Whether a program runs, or systemd is about to start it again: for some seconds after its end it does not run, and then it does."""
+    """Whether a program runs, one that is being stopped too, or systemd is about to start it again: for some seconds after its end it does not run, and then it does. A Failed where systemd says nothing: that is never "it does not run"."""
     try:
         said = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False).stdout.strip()
     except OSError as error:
         raise Failed(f"systemctl: {error.strerror}") from None
-    return said in ("active", "activating", "reloading")
+    if not said:
+        raise Failed(f"systemctl does not say whether {unit} runs")
+    return said in ("active", "activating", "reloading", "deactivating")
 
 
 def running_programs():

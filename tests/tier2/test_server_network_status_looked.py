@@ -32,19 +32,16 @@ def looked(tmp_path, monkeypatch):
     return look
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_closed_machine_that_was_looked_at_is_ok(looked):
     assert looked() == {CONNECTIONS: ("none", "ok"), STARTED: ("no address was taken", "ok"), OUT: ("nothing", "ok")}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ss, why", [(1, "ss: for the test"), (None, "ss")])
 def test_connections_that_cannot_be_listed_are_not_none(looked, ss, why):
     found, verdict = looked(ss=ss)[CONNECTIONS]
     assert found.startswith("could not be looked at (") and why in found and verdict == "not ok"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("journal", [1, None, ""])
 def test_a_journal_that_says_nothing_of_this_start_is_no_word_on_it(looked, journal):
     """It ends with 0 and says nothing where its files are not there or cannot be read."""
@@ -53,13 +50,11 @@ def test_a_journal_that_says_nothing_of_this_start_is_no_word_on_it(looked, jour
     assert found[OUT] == ("could not be looked at (the journal has no line of the kernel's since this start)", "not ok")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("nft", [1, None])
 def test_nor_is_a_block_that_could_not_be_asked_about(looked, nft):
     assert looked(nft=nft)[OUT] == ("not known: whether server-setup block is on cannot be asked (nft)", "to note")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("line", ["eth0: DHCPv4 address 192.168.1.5/24, gateway 192.168.1.1 acquired from 192.168.1.1", "<info>  [1798300000.1] dhcp4 (wlp3s0): state changed new lease, address=192.168.1.5"])
 def test_an_address_that_either_program_took_is_named(looked, line):
     """Ubuntu Server has systemd-networkd, a desktop NetworkManager."""
@@ -67,12 +62,10 @@ def test_an_address_that_either_program_took_is_named(looked, line):
     assert line in found and verdict == "not ok"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_the_network_was_opened_again_it_is_a_note(looked):
     assert looked(reopened=True, journalctl="")[STARTED] == ("could not be looked at (the journal has no line of this start)", "to note")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_was_found_is_said_as_before(looked):
     found = looked(ss="tcp 0 0 192.168.1.5:22 192.168.1.9:50000\n", journalctl="a\nSERVER-TOOLS-BLOCKED IN= OUT=eth0 one\nSERVER-TOOLS-BLOCKED IN= OUT=eth0 two\n")
     assert found[CONNECTIONS] == ("1: 192.168.1.5:22 with 192.168.1.9:50000", "not ok") and found[OUT] == ("2, the last: SERVER-TOOLS-BLOCKED IN= OUT=eth0 two", "not ok")
