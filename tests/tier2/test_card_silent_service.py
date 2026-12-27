@@ -4,12 +4,12 @@ with any other the service stays on the record, marked, counts as not loaded, an
 import json
 
 import pytest
-from conftest import START, card_main, read_state
+from conftest import START, card_main, other_job, read_state, write_state
 from test_card_gone import marks, run, services, write_service  # noqa: F401  (fixtures)
 from test_card_silent_record import record
 from test_card_silent_record import run as run_other
 
-from servertools import cardloaded, cardstate, cardwindow
+from servertools import card, cardload, cardloaded, cardstate, cardwindow
 
 SAYS = "alpha does not answer (HEALTH ended with 1, twice): it may still hold the card, so it stays on card's record, and the next job that does not use it runs its STOP."
 
@@ -102,3 +102,68 @@ def test_and_is_where_it_is_not(clock, folder, services, capsys, used):
     memory(folder, used)
     assert card_main(clock, "--dir", str(folder), "free") == 0
     assert capsys.readouterr().out == "card: nothing is loaded: the card is free.\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("more", [[], ["--dry-run"]])
+def test_whether_a_card_is_free_is_not_known_where_its_memory_cannot_be_read(clock, folder, services, capsys, more):
+    """nvidia-smi fails where the driver is gone (gardener, 27 December 2026)."""
+    with (folder / "card.conf").open("a", encoding="utf-8") as conf:
+        conf.write("MEMORY=false\n")
+    assert card_main(clock, "--dir", str(folder), "free", *more) == 130
+    out, err = capsys.readouterr()
+    assert out == "" and err == "card: nothing is loaded that card knows of, and whether the card is free is not known: MEMORY cannot be read.\n"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_is_it_after_the_stops(clock, folder, hung, marks, capsys):
+    with (folder / "card.conf").open("a", encoding="utf-8") as conf:
+        conf.write("MEMORY=false\n")
+    record(folder, alpha=True)
+    assert card_main(clock, "--dir", str(folder), "free", "--reserve", "1h", "--who", "lab") == 130
+    out, err = capsys.readouterr()
+    assert "the card is free" not in out and err == "card: alpha was stopped, but whether the card is free is not known: MEMORY cannot be read.\n"
+    assert stopped(marks) == ["alpha"] and read_state(folder).get("reservation") is None
+
+
+# A job that uses the silent service itself (gardener, 27 December 2026): it was started beside what still held the card, and refused for want of room, one job after another
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_job_that_uses_it_runs_its_stop_and_then_starts_it(clock, folder, hung, marks, capsys):
+    record(folder, alpha=True)
+    assert run(clock, folder, "true") == 0
+    err = capsys.readouterr().err
+    assert err.index("stopping alpha (it is on card's record and does not answer).") < err.index("starting alpha.")
+    assert stopped(marks) == ["alpha"] and "silent" not in read_state(folder)["loaded"]["alpha"]
+
+
+def test_one_that_is_not_on_the_record_is_started_with_no_stop(clock, folder, hung, marks):
+    assert run(clock, folder, "true") == 0 and stopped(marks) == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_stop_that_fails_then_refuses_the_job_and_says_the_way_on(clock, folder, hung, marks, capsys):
+    hung.touch()
+    record(folder, alpha=True)
+    assert run(clock, folder, "true") == 130
+    assert capsys.readouterr().err.endswith("alpha's STOP failed (exit 1): the card may not be empty, so the job is not run. " + cardload.WAY_ON + "\n")
+    assert not (marks / "alpha.up").exists() and "alpha" in read_state(folder)["loaded"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_one_that_answers_the_second_time_is_not_stopped(clock, folder, services, marks):
+    write_service(services, "alpha", f"START=false\nSTOP=sh -c 'echo alpha >> \"{marks}/stopped.log\"'\nHEALTH=sh -c 'n=$(cat \"{marks}/asked\" 2>/dev/null || echo 0); echo $((n + 1)) > \"{marks}/asked\"; test $n -ne 1'\nMAINTAINER=film-director-tools\n")
+    record(folder, alpha=True)
+    (marks / "asked").write_text("1\n", encoding="ascii")
+    started = cardload.start_used(card.Folder(str(folder)), {"id": 1, "uses": ["alpha"]}, clock)
+    assert started == [] and stopped(marks) == []
+
+
+def test_while_another_job_runs_it_is_not_stopped(clock, folder, hung, marks, stand_in_process):
+    """The other job may share it, and it be too busy to answer."""
+    write_state(folder, [other_job(3, stand_in_process)])
+    state = read_state(folder)
+    state["loaded"] = {"alpha": {"since": START, "job": 3}}
+    (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    cardload.start_used(card.Folder(str(folder)), {"id": 4, "uses": ["alpha"]}, clock)
+    assert stopped(marks) == []
