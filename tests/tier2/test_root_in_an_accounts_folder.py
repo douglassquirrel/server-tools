@@ -414,6 +414,7 @@ def linked(tmp_path, monkeypatch, owners):
     (root / "proc/mounts").write_text("/dev/nvme1n1p1 /data/work ext4 rw 0 0\n", encoding="utf-8")
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(serverfolderlinks, "ROOT", root)
+    monkeypatch.setattr(serverfolderlinks, "OF_PEOPLE", 0, raising=False)          # on a Mac the group of every folder here has a low number
     return root
 
 
@@ -437,3 +438,18 @@ def test_folder_links_looks_at_each_pair_though_one_before_it_has_a_file_on_its_
     (linked / "data/work/open").chmod(0o775)
     assert serverfolderlinks.folder_links(["/data/hf=/data/work/file/hf", "/data/q=/data/work/open/q"], False, False) == 247
     assert "sudo chmod go-w /data/work/open; nothing was changed" in capfd.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_folder_links_takes_no_right_from_a_group_of_the_systems_own(linked, capfd, monkeypatch):
+    """Ubuntu's /var/log may be written in by the group syslog: with that right taken away its log program can make no new file there (gardener's reading of 7be9521, 27 December 2026, D M3; PLAN.md, Settled 334)."""
+    monkeypatch.setattr(serverfolderlinks, "OF_PEOPLE", os.lstat(linked).st_gid + 1, raising=False)
+    (linked / "var/log").mkdir(parents=True)
+    (linked / "var/log").chmod(0o775)
+    assert serverfolderlinks.folder_links(["/var/log/lab=/data/work/lab-log"], False, False) == 247
+    err = capfd.readouterr().err
+    assert "/var/log may be written in by a group or by everybody" in err and "chmod" not in err
+    assert err.endswith(": that group is the system's own, so leave its right as it is, and link another place, or have the program write under /data/work itself; nothing was changed\n")
+    (linked / "var/log").chmod(0o777)
+    assert serverfolderlinks.folder_links(["/var/log/lab=/data/work/lab-log"], False, False) == 247
+    assert "sudo chmod go-w /var/log; nothing was changed" in capfd.readouterr().err
