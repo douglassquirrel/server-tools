@@ -1897,8 +1897,7 @@ a phone's width.
   ```
 
   Each process's command line is then read with `ps` and shown shortened, with secrets masked
-  (values after `--api-key`, `--token` and `--password`, `NAME=` values whose name ends in KEY,
-  TOKEN, PASSWORD or SECRET, and Hugging Face tokens). Without the line the page shows only the
+  (what is masked: "server-run" below, "Each run is logged"). Without the line the page shows only the
   card's memory in use.
 - **What llama-swap is loading**, optional: give the server a `llama_swap` line, a command on the
   server that prints llama-swap's `/running` (read only), such as:
@@ -2008,8 +2007,9 @@ Each run is logged in the `log` folder, one file per UTC day (`YYYY-MM-DD.log`, 
 files mode 600, only appended to): a first line with the time, an id and the server, the command,
 each line of output, and the exit code and seconds taken. What is logged is cleaned as a terminal
 shows it (carriage returns settled, colours dropped) and has secrets masked (Hugging Face tokens,
-`--password` and `--token` values, `NAME=` values whose name ends in PASSWORD, TOKEN or SECRET, the
-password in a URL); what is passed through is not. A run stopped by Ctrl-C or a signal, or whose
+the values of `--api-key`, `--password`, `--passwd` and `--token`, `NAME=` values whose name ends in KEY,
+PASSWORD, PASSWD, TOKEN or SECRET, in capitals or not, what follows `Authorization: Bearer`, and the
+password in a URL); what is passed through is not. A secret in any other form is logged as it stands. A run stopped by Ctrl-C or a signal, or whose
 connection dropped (ssh's 255), is marked unfinished; one killed outright is marked so by the next
 run.
 
@@ -2635,6 +2635,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 07:46Z: **`server-run`'s log masks API keys too** (`...KEY=`, `--api-key`, `Authorization: Bearer`), which stood in it in plain text; `card-view`'s page masks what only the log did (a password in a URL, `--passwd`, names in small letters, a value in quotes). One list for both, `***` in both. Logs written before are as they were. A line of 20 KB without a space held `server-run`'s log up for 12 seconds, a longer one for much more: no more.
 - 28 December 2026, 07:18Z: **`vmiao-server` and `ning-server`: once a start or a stop was asked for, every end says what is not known, and that the server may be costing.** A lost answer was told as "refused", one failed look ended the wait, and Ctrl-C in `vmiao-server` was a traceback (130 now, in words). `stop --unattended` asks again each minute, for ten, under the same OK, where no answer came or AWS or Nebius was asked too often. New exit code 184: the command itself failed after the asking. Two sentences are new: `... did not answer when it was asked to ...` where `refused to` stood for a connection that failed, and `... is still stopping after 10 minutes ...` in `ning-server` too.
 - 28 December 2026, 07:08Z: **`after-job` always ends with its last line, and says when the server may still be running, and costing:** a copy's folder that could not be made (a drive that is out), a full disk under its log, a name or a line that is no UTF-8, or an answer of `card`'s in another form ended it in a traceback, with the server up and nobody told. Each `not stopped: ...` line now ends `The server may still be running, and costing.` New exit code 128: `after-job` itself failed. A question that the server does not answer in five minutes counts as a lost connection.
 - 27 December 2026, 22:41Z: **`server-setup update --here` has no time limit any more** (past 30 minutes only its own shell was ended, and apt went on unsaid): a line every five minutes says that it runs. After an upgrade that failed it says at once not to restart; packages that an earlier upgrade left half set up are said first, by `update` over ssh too (215).

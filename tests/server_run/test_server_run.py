@@ -1337,7 +1337,6 @@ class MaskingTests(ServerRunTest):
         self.assertEqual(result.out, data.encode("utf-8"), "what is passed through must not be masked")
         self.assert_entry(result, ["$ " + COMMAND] + ["| " + masked for _, masked in cases], ("exit", 0))
 
-    @unittest.expectedFailure  # waiting for the code
     def test_api_keys_and_a_bearer_line_are_masked_in_the_command_and_the_output(self):
         command = "OPENAI_API_KEY=sk-1 serve --api-key sk-2\ncurl -H 'Authorization: Bearer sk-3' https://x.example.test/"
         result = self.run_ok(command, steps=[out("AWS_SECRET_ACCESS_KEY=sk-4 HOME=/root\n")])
@@ -1346,7 +1345,6 @@ class MaskingTests(ServerRunTest):
                                    "$ curl -H 'Authorization: Bearer ***' https://x.example.test/",
                                    "| AWS_SECRET_ACCESS_KEY=*** HOME=/root"], ("exit", 0))
 
-    @unittest.expectedFailure  # waiting for the code
     def test_hugging_face_tokens_of_10_or_more_letters_and_digits_are_masked(self):
         self.check_masked([
             ("token hf_AbCdEfGhIjKlMnOpQrSt here", "token hf_*** here"),
@@ -1778,10 +1776,9 @@ class SourceTests(unittest.TestCase):
             with open(source, encoding="utf-8") as handle:
                 self.tree.body += ast.parse(handle.read()).body
 
-    @unittest.expectedFailure  # waiting for the code
     def test_every_module_of_server_run_is_read(self):
         names = [os.path.basename(source) for source in SOURCES]
-        self.assertEqual(names, ["masking.py", "serverrun.py","serverrunargs.py", "serverrunbase.py", "serverrunlog.py", "serverrunssh.py"])
+        self.assertEqual(names, ["masking.py", "serverrun.py", "serverrunargs.py", "serverrunbase.py", "serverrunlog.py", "serverrunssh.py"])
 
     def test_first_line_is_env_python3(self):
         with open(PROGRAM, encoding="utf-8") as handle:

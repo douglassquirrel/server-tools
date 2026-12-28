@@ -6,6 +6,7 @@ import os
 import re
 from datetime import timedelta
 
+from servertools.masking import mask
 from servertools.serverrunbase import EXIT_LOG, explain, refuse, utf8_bytes
 
 LOG_FOLDER_MODE = 0o700
@@ -19,17 +20,6 @@ CONTROL_PATTERN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 OSC_PATTERN = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 CSI_PATTERN = re.compile(r"\x1b\[[0-9:;<=>? -]*[A-Za-z@-~]")
-
-# How secrets are masked, in this order, in the log and in a dry run. A value is either a run of
-# characters that are not spaces, or a string in single or double quotes, which is masked whole.
-MASKS = (
-    (re.compile(r"\bhf_[A-Za-z0-9]{20,}"), "hf_***"),
-    (re.compile(r"(?i)(--(?:password|passwd|token))(=|\s+)"
-                r"(?:'[^']*'|\"[^\"]*\"|[^\s]*)"), r"\1\2***"),
-    (re.compile(r"(?i)([A-Za-z0-9_-]*(?:password|passwd|token|secret)=)"
-                r"(?:'[^']*'|\"[^\"]*\"|[^\s]*)"), r"\1***"),
-    (re.compile(r"(?i)(://[^/\s:@]*:)[^@\s]*@"), r"\1***@"),
-)
 
 
 def clean_line(line):
@@ -48,13 +38,6 @@ def clean_lines(text):
     if lines and lines[-1] == "":
         lines.pop()
     return lines
-
-
-def mask(text):
-    """This text with each secret in MASKS replaced; only the log and a dry run are masked."""
-    for pattern, replacement in MASKS:
-        text = pattern.sub(replacement, text)
-    return text
 
 
 def logged_lines(text):

@@ -1,24 +1,10 @@
 """card-view's page: the HTML for a look at the server, its parts, and the page around it, with secrets masked."""
 import html
-import re
 
 from servertools.cardbase import clock_time, format_duration
 from servertools.cardstate import ending_line, label
 from servertools.cardstatus import job_line
-
-MASKS = (
-    (re.compile(r"(--(?:api[-_]key|token|password)(?:=|\s+))(\S+)", re.IGNORECASE), r"\1****"),
-    (re.compile(r"\b([A-Za-z0-9_]*(?:KEY|TOKEN|PASSWORD|SECRET)=)(\S+)"), r"\1****"),
-    (re.compile(r"\bhf_[A-Za-z0-9]{10,}"), "hf_****"),
-)
-
-
-def masked(text):
-    """A command line with the secrets it may carry masked: values of --api-key, --token and --password, of
-    NAME= whose name ends in KEY, TOKEN, PASSWORD or SECRET, and Hugging Face tokens."""
-    for pattern, replacement in MASKS:
-        text = pattern.sub(replacement, text)
-    return text
+from servertools.masking import mask
 
 
 def shortened(text, length=100):
@@ -32,7 +18,7 @@ def e(text):
 
 def command_html(text, length=100):
     """A command line for the page: masked, shortened, the whole (masked) in its title."""
-    shown = masked(text)
+    shown = mask(text)
     return f'<code title="{e(shown)}">{e(shortened(shown, length))}</code>'
 
 

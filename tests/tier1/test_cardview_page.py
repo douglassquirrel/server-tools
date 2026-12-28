@@ -2,8 +2,6 @@
 import json
 import subprocess
 
-import pytest
-
 from servertools import cardview, cardviewpage
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
@@ -96,7 +94,6 @@ def test_no_up_time_is_left_unknown():
     assert look["problem"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_secrets_in_command_lines_are_masked_in_the_line_shown_and_in_its_title():
     shown = cardviewpage.command_html("db_password=hunter2 run --api-key 'two words' https://u:pw@h.example.test/ on", 20)
     assert "hunter2" not in shown and "words" not in shown and "pw@" not in shown
@@ -129,7 +126,6 @@ def test_the_view_shows_the_server_reservation_running_and_waiting_in_turn_order
     assert "film (30m)" in html
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_view_shows_each_process_using_the_card_masked_and_marks_memory_held_with_no_job_running():
     look = cardview.read_answer(answer(
         status=empty_status(memory="35000 MiB, 97871 MiB"),

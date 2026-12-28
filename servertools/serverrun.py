@@ -10,6 +10,7 @@ import shlex
 import shutil
 
 from servertools import drivemarks, servers
+from servertools.masking import mask
 from servertools.serverrunargs import parse_arguments, usage
 from servertools.serverrunbase import (
     EXIT_BY_SIGNAL,
@@ -28,7 +29,7 @@ from servertools.serverrunbase import (
     utf8_bytes,
     write_our_own,
 )
-from servertools.serverrunlog import Log, log_path, mask, open_log
+from servertools.serverrunlog import Log, log_path, open_log
 from servertools.serverrunssh import install_signal_recorder, run_job
 
 

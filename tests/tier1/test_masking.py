@@ -3,10 +3,7 @@ import time
 
 import pytest
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@waits
 @pytest.mark.parametrize("given, shown", [
     ("vllm serve m --api-key sk-abc123 --port 8000", "vllm serve m --api-key *** --port 8000"),
     ("serve --api_key='two words' next", "serve --api_key=*** next"),
@@ -33,7 +30,6 @@ def test_each_secret_is_masked_and_nothing_else(given, shown):
     assert mask(shown) == shown
 
 
-@waits
 def test_a_long_line_without_a_space_is_masked_in_a_moment():
     from servertools.masking import mask
     before = time.process_time()
@@ -41,7 +37,6 @@ def test_a_long_line_without_a_space_is_masked_in_a_moment():
     assert time.process_time() - before < 2
 
 
-@waits
 def test_server_run_and_card_view_use_this_list_and_have_none_of_their_own():
     from servertools import cardviewpage, masking, serverrun, serverrunlog
     assert cardviewpage.mask is serverrunlog.mask is serverrun.mask is masking.mask
