@@ -14,7 +14,7 @@ HOLD_OFF = ("@@next@@ 7.0.0-1021-aws\n@@packages@@\n@@kernel@@\nlinux-image-7.0.
             "  linux-image-aws\nlinux-image-aws\nReverse Depends:\n@@held@@\n@@file@@ none\n")
 HOLD_ON = HOLD_OFF.replace("@@held@@\n", "@@held@@\nlinux-image-aws\n")
 HOLD_FILE_ONLY = HOLD_OFF.replace("@@file@@ none\n", "@@file@@ there\n// ours\n")
-INSTALLED = ("nvidia-headless-no-dkms-595-server-open hi ",)
+INSTALLED = ("nvidia-headless-no-dkms-595-server-open hi ", "linux-modules-nvidia-595-server-open-aws hi ", "nvidia-utils-595-server hi ")
 FRESH = {"running": "", "installed": ()}
 WORDS = "Install the NVIDIA driver nvidia-driver-620-server-open on gex? The card changes to it at the next reboot."
 SCRIPT = ("ubuntu-drivers install --gpgpu nvidia:620-server-open && DEBIAN_FRONTEND=noninteractive apt-get install -y "
@@ -29,7 +29,7 @@ def read_answer(tool=True, offered=tuple(OFFERED), running="595.112.07", install
     return text + "@@card@@\n" + "".join(f"{c}\n" for c in card) + hold
 
 
-AFTER = read_answer(running="595.112.07", installed=("nvidia-headless-no-dkms-620-server-open ii ",))
+AFTER = read_answer(running="595.112.07", installed=("nvidia-headless-no-dkms-620-server-open ii ", "linux-modules-nvidia-620-server-open-aws ii ", "nvidia-utils-620-server ii "))
 
 
 class Answers:
@@ -240,7 +240,7 @@ def test_install_as_another_user_runs_through_sudo_n(site, answers, dialog, capf
 
 def test_install_of_a_named_driver(site, answers, dialog, capfd):
     answers.call(1, read_answer(**FRESH))
-    answers.call(3, read_answer(installed=("nvidia-driver-620-open ii ",)))
+    answers.call(3, read_answer(installed=("nvidia-driver-620-open ii ", "linux-modules-nvidia-620-open-aws ii ", "nvidia-utils-620 ii ")))
     assert driver(site, "install", "nvidia-driver-620-open") == 0
     assert answers.sent(2) == ("ubuntu-drivers install --gpgpu nvidia:620-open && DEBIAN_FRONTEND=noninteractive "
                                "apt-get install -y nvidia-utils-620\n")
