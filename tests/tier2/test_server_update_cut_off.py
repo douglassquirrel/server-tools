@@ -26,7 +26,7 @@ from test_server_update_here import (  # noqa: F401
     words_of,
 )
 
-from servertools import servers, serverupdate, serverupdatehere
+from servertools import servers, serverunwhole, serverupdate, serverupdatehere
 
 HEARD = "server-setup: here: update: a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended\n"
 
@@ -142,7 +142,7 @@ def test_a_hold_that_the_update_before_it_left_off_is_put_back_beside_them(here,
 
 def unwhole(tmp_path):
     """What this part of the read finds, run by the real sh with the stand-in for dpkg-query."""
-    done = subprocess.run(["sh", "-c", serverupdate.UNWHOLE_READ], capture_output=True, text=True, check=False,
+    done = subprocess.run(["sh", "-c", serverunwhole.READ], capture_output=True, text=True, check=False,
                           env={"PATH": f"{STUBS / 'dpkg'}:/usr/bin:/bin", "DPKG_TEST_SAYS": str(tmp_path / "says")})
     return serverupdate.read_update(done.stdout)["unwhole"]
 
@@ -150,7 +150,7 @@ def unwhole(tmp_path):
 def test_what_dpkg_says_of_each_package_is_read(tmp_path):
     """Whole is: installed, taken away, or its settings left; and never one that must be installed again."""
     (tmp_path / "says").write_text("ii  bash\nhi  linux-aws\nrc  old\nun  never\niU  a\niF  b\niHR c\niiR d\nit  e\niW  f\n", encoding="utf-8")
-    assert serverupdate.UNWHOLE_READ in serverupdate.READ and unwhole(tmp_path) == ["a", "b", "c", "d", "e", "f"]
+    assert serverunwhole.READ in serverupdate.READ and unwhole(tmp_path) == ["a", "b", "c", "d", "e", "f"]
 
 
 def test_a_dpkg_that_does_not_answer_is_not_taken_for_whole(tmp_path):
@@ -167,8 +167,8 @@ def test_an_update_over_ssh_says_so_too(site, answers, dialog, holds, capfd):  #
 
 
 def test_many_are_counted_and_the_first_named():
-    assert serverupdate.unwhole_words({"unwhole": [f"p{number}" for number in range(9)], "anew": []}).startswith("nothing to update, but 9 packages are not set up whole (p0, p1, p2, p3, p4 and 4 more): ")
-    assert serverupdate.unwhole_words({"unwhole": ["p0"], "anew": []}).startswith("nothing to update, but 1 package is not set up whole (p0): ")
+    assert serverunwhole.words({"unwhole": [f"p{number}" for number in range(9)], "anew": []}).startswith("nothing to update, but 9 packages are not set up whole (p0, p1, p2, p3, p4 and 4 more): ")
+    assert serverunwhole.words({"unwhole": ["p0"], "anew": []}).startswith("nothing to update, but 1 package is not set up whole (p0): ")
 
 
 # gardener's three of a791c72 (27 December 2026)
@@ -204,7 +204,7 @@ def test_after_an_upgrade_that_failed_it_says_not_to_restart(here, capfd):  # no
 
 
 def test_the_packages_that_are_not_whole_are_looked_for_before_apt_is_asked_anything():
-    assert serverupdate.READ.index(serverupdate.UNWHOLE_READ) < serverupdate.READ.index("@@sim@@")
+    assert serverupdate.READ.index(serverunwhole.READ) < serverupdate.READ.index("@@sim@@")
 
 
 BROKEN = "server-setup: {}: update: apt cannot say what an update would change (E: Unmet dependencies.), and 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off. "

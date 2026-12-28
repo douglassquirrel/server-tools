@@ -21,6 +21,7 @@ from servertools import (
     serverhold,
     servernetworkoff,
     serverplace,
+    serverunwhole,
     serverupdate,
     stops,
     typed,
@@ -158,8 +159,8 @@ class _Update:
         return 0, err, serverupdate.read_update(out), serverdriver.read_drivers(out), serverhold.read_hold(out), out
 
     def unwhole(self, facts, *begins):
-        """serverupdate.unwhole_words, for this machine and its folder."""
-        return serverupdate.unwhole_words(facts, *begins, source=f" from {self.folder} (sudo dpkg -i its .deb there)")
+        """serverunwhole.words, for this machine and its folder."""
+        return serverunwhole.words(facts, *begins, source=f" from {self.folder} (sudo dpkg -i its .deb there)")
 
     def refused_at_the_read(self, code, err, drivers, out):
         """Why nothing is to be changed, said, and its exit code; None when the update may go on."""
@@ -168,7 +169,7 @@ class _Update:
         if code != 0:
             facts = serverupdate.read_update(out)
             if facts["unwhole"]:
-                return self.fail(self.unwhole(facts, serverupdate.refused_by_apt(err)), serverupdate.UPGRADE_FAILED)
+                return self.fail(self.unwhole(facts, serverunwhole.refused_by_apt(err)), serverupdate.UPGRADE_FAILED)
             return self.place.read_failed("update", code, err, REFUSED, after="; nothing was changed")
         if serverplace.refused_under_layer(self.place.name, "update", out):
             return self.fail(_order(), 244)
@@ -350,7 +351,7 @@ def update_here(folder, dry_run=False):
         run.say_dry_run(facts)
         return 0
     if facts["unwhole"]:
-        run.say(f"{serverupdate.not_whole(facts['unwhole'])}, and this one is to finish it: do not restart this machine before it has")
+        run.say(f"{serverunwhole.not_whole(facts['unwhole'])}, and this one is to finish it: do not restart this machine before it has")
     if not run.confirmed(facts):
         return run.fail("not confirmed: nothing was changed", 213)
     return run.to_its_end(hold)
