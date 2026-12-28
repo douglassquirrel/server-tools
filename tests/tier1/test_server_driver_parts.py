@@ -92,7 +92,8 @@ def test_a_driver_not_installed_is_not_running_whatever_runs():
 # choose
 
 def test_without_a_name_the_installed_open_driver_comes_first():
-    facts = serverdriver.read_drivers(answer())
+    whole = ("nvidia-headless-no-dkms-595-server-open hi ", "linux-modules-nvidia-595-server-open-aws hi ", "nvidia-utils-595-server hi ")
+    facts = serverdriver.read_drivers(answer(installed=whole))
     assert serverdriver.choose(facts, None) == ("nvidia-driver-595-server-open", "installed already")
 
 

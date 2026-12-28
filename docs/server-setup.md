@@ -94,7 +94,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 211 | `driver`: the server has no `ubuntu-drivers` (Ubuntu's package `ubuntu-drivers-common`) |
 | 212 | `driver install` or `update`: a process is using the card |
 | 213 | `driver install` or `update`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
-| 214 | `driver install`: the install failed on the server, or ran and the driver is not installed |
+| 214 | `driver install`: the install failed on the server, or ran and the driver, its modules or its utilities are not installed; or packages are not set up whole |
 | 215 | `update`: the upgrade failed on the server (the message says whether the hold was put back); or nothing to update, but packages are not set up whole: an upgrade before failed or was cut off |
 | 216 | `update`: the kernel booted next has not the driver's NVIDIA module (not rebooted; the message says whether the hold was put back) |
 | 217 | `update`: the server did not come back within 10 minutes of the reboot |
@@ -112,7 +112,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 229 | `freeze`: the read failed on the server, or ended before its end (nothing is written) |
 | 230 | `freeze`: a `--models` path is not on the server (the rest is written) |
 | 231 | `first-boot`: the hold is on (`update` is for later) |
-| 232 | `first-boot`: the read or the change failed on the server, or did not take |
+| 232 | `first-boot`: the read or the change failed on the server, or did not take; or packages are not set up whole |
 | 233 | `first-boot`: not approved in the dialog |
 | 234 | `accept`: a check was not ok, or the read failed |
 | 235 | `accept`: the expected values cannot be read, or the report cannot be written |
@@ -162,6 +162,9 @@ changes it, and reads it again:
 Steps already done are left out, so it can be run again: after a failure it says which step failed and what was done before it, and a second
 run goes on from there. It does not reboot: a `note` says when a reboot is wanted. It is refused once `hold on` has been run (231):
 `update` is for later. `--dry-run` says each step and changes nothing. The change is given an hour.
+
+**Where packages are not set up whole** (an upgrade or an install failed or was cut off: the boot image could not be made, say) it names them first and changes nothing (232), and says not to restart: `sudo dpkg --configure -a` on the server, then `first-boot` again.
+apt may name no change beside them, and a restart would go into a new kernel that has no boot image. `driver install` does the same (214), and `check` has a FAIL line for it.
 
 **With `--packages FOLDER`** (23 December 2026) the upgrade, the packages you name and `ufw` come from a folder of packages on the server
 (a drive plugged into it; `server-setup packages fetch` made the folder) and from nowhere else: no step fetches the package lists from the
@@ -894,6 +897,8 @@ install -y nvidia-utils-BRANCH-server` (or `nvidia-utils-BRANCH`).
 
 - The driver: `--driver NAME`, one that `driver list` shows and an open one (the card needs the open kernel module).
   Without it, the open driver already installed, or else the newest `-server-open` offered.
+- A driver counts as installed already only with its utilities (`nvidia-smi` is one) and the modules package that the list names. One that lacks any of them, as an install whose
+  second half failed leaves it, is shown as `installed, but not NAME`, and is installed again.
 - It refuses, changing nothing: while the hold is on (run `hold off` first, and `hold on` after); while any process
   uses the card; when the server has no `ubuntu-drivers`; and without your OK, given in a dialog on the Mac that names
   the driver and the server (Cancel is the default; nobody answering gives up after 5 minutes).

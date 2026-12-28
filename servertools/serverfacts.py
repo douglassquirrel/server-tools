@@ -5,6 +5,8 @@ judgement. PLAN.md, "server-setup", "Phase 1, read only", says what they do.
 import calendar
 import time
 
+from servertools import serverunwhole
+
 PACKAGES = "dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' '*nvidia*' 2>/dev/null"
 COMMANDS = {
     "inspect": ("echo '== system'; . /etc/os-release; echo \"$PRETTY_NAME\"; uname -r; "
@@ -23,6 +25,7 @@ COMMANDS = {
               "echo \"$(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
               "echo \"$(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null | head -1)\"; "
               "echo @@reboot@@; cat /var/run/reboot-required.pkgs 2>/dev/null; "
+              + serverunwhole.READ +
               "echo @@window@@; cat /etc/server-tools/network-window 2>/dev/null; echo @@end@@"),
     "baseline": ("echo '== system'; cat /etc/os-release; echo '== kernel'; uname -a; echo '== card'; nvidia-smi 2>&1; "
                  "echo '== card, details'; nvidia-smi -q 2>&1 | head -40; "
@@ -113,6 +116,8 @@ def split_answer_parts(text):
         if line.startswith("@@window@@"):
             current = "window"
             continue
+        if line.startswith("@@unwhole@@"):          # serverunwhole's
+            current = None
         if current:
             parts[current].append(line)
     return parts
@@ -159,7 +164,7 @@ def build_facts(parts):
 
 def read_check(text):
     """Read the check command's answer into a dict of facts."""
-    return build_facts(split_answer_parts(text))
+    return {**build_facts(split_answer_parts(text)), **serverunwhole.read(text)}
 
 
 def check_card_answers(facts):
@@ -229,6 +234,11 @@ def check_next_kernel(kernel):
     return ("ok", f"the next kernel, {next_k}, has the NVIDIA module {module}, as running")
 
 
+def check_whole(facts):
+    """A failure where packages are not set up whole; nothing where they are."""
+    return ("FAIL", serverunwhole.words_for("check", facts)) if facts["unwhole"] else None
+
+
 def check_reboot(reboot):
     """Check if a reboot is needed."""
     if reboot:
@@ -259,7 +269,7 @@ def judge(facts, card=None, now=None):
     results = [res]
     for fn, args in [(check_card_name, (card, name, ok)), (check_licence, (facts["licence"],)),
                      (check_packages, (facts["packages"],)), (check_next_kernel, (facts["kernel"],)),
-                     (check_reboot, (facts["reboot"],)), (check_window, (facts["window"], now))]:
+                     (check_whole, (facts,)), (check_reboot, (facts["reboot"],)), (check_window, (facts["window"], now))]:
         out = fn(*args)
         if out:
             results.append(out)

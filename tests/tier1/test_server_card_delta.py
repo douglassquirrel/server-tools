@@ -264,7 +264,7 @@ def test_the_delta_script_unpacks_the_new_files_links_the_listed_ones_and_switch
         assert os.stat(new / name).st_ino == os.stat(old / name).st_ino
         assert os.stat(new / name).st_nlink == 2
     assert not (new / NAME).exists()
-    assert (new / "INSTALLED").read_text(encoding="utf-8") == f"server-tools bbb\n{WHEN}\n"
+    assert (new / "INSTALLED").read_text(encoding="utf-8") == f"server-tools bbb\n{WHEN}\nmade: {WHEN}\n"
     assert os.readlink(base / "current") == "releases/bbb"
     assert not (base / "releases" / "bbb.partial").exists()
 

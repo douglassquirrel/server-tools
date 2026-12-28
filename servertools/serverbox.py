@@ -53,7 +53,7 @@ USAGE = ("server-setup [--settings FILE] [--server NAME] first-boot [--package N
 
 EXIT_CODES = (
     "  231  first-boot: the hold is on (server-setup update is for later)\n"
-    "  232  first-boot: the read or the change failed on the server, or did not take\n"
+    "  232  first-boot: the read or the change failed on the server, or did not take, or packages are not set up whole\n"
     "  233  first-boot: not approved in the dialog\n"
     "  234  accept: a check was not ok, or the read failed\n"
     "  235  accept: the expected values cannot be read, or the report cannot be written\n"

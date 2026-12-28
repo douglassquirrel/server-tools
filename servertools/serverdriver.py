@@ -11,23 +11,32 @@ import shlex
 import subprocess
 import sys
 
-from servertools import rootsown, serverfromfolder, serverhold, serverplace, servers
+from servertools import (
+    rootsown,
+    serverfromfolder,
+    serverhold,
+    serverplace,
+    servers,
+    serverunwhole,
+)
 
 TIME_LIMIT = 120
 INSTALL_TIME_LIMIT = 1800
+INSTALL_FAILED = 214
 DIALOG = ['on run argv',
           ('display dialog (item 1 of argv) buttons {"Cancel", (item 2 of argv)} default button "Cancel" '
            'cancel button "Cancel" with icon caution giving up after 300'),
           'end run']
 LIST = ('{ said=$(ubuntu-drivers list --gpgpu 2>&1 1>&3); listed=$?; } 3>&1; [ "$listed" = 0 ] || echo "@@listfailed@@ $listed $(printf \'%s\\n\' "$said" | tail -1)"; ')
 LISTED = "ubuntu-drivers list --gpgpu 2>&1 1>&3"
-READ = (serverplace.LAYER_READ + "; echo \"@@tool@@ $(command -v ubuntu-drivers >/dev/null 2>&1 && echo yes || echo no)\"; "
+REST = (serverplace.LAYER_READ + "; echo \"@@tool@@ $(command -v ubuntu-drivers >/dev/null 2>&1 && echo yes || echo no)\"; "
         + LIST +
         "echo \"@@running@@ $(grep -o '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version 2>/dev/null "
         "| head -1)\"; echo @@installed@@; dpkg-query -W -f='${Package} ${db:Status-Abbrev}\\n' "
-        "'nvidia-headless-no-dkms-*' 'nvidia-driver-*' 2>/dev/null; "
+        "'nvidia-headless-no-dkms-*' 'nvidia-driver-*' 'nvidia-utils-*' 'nvidia-dkms-*' 'linux-modules-nvidia-*' 2>/dev/null; "
         "echo @@card@@; nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null; "
         + serverhold.READ)
+READ = serverunwhole.READ + REST          # update asks the first part itself, before apt
 
 PKG_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*")
 HINT = ("it offers a driver only when the folder holds the driver's own package (nvidia-driver-NAME: name it to server-setup packages fetch as "
@@ -135,6 +144,16 @@ def driver_state(facts, name):
     return "installed"
 
 
+def lacking(facts, name):
+    """Of what an install of this driver brings beside it, the packages that are not installed: the kernel's modules package that the list names, and the utilities, which come last."""
+    return [package for package in _brought_with(facts, name) if package not in facts["installed"]]
+
+
+def _brought_with(facts, name):
+    modules = dict(facts["offered"]).get(name, "")
+    return [*([modules] if PKG_NAME.fullmatch(modules) else []), driver_facts(name)["utils"]]
+
+
 def choose(facts, wanted):
     """Choose a driver to install."""
     offered_names = [o[0] for o in facts["offered"]]
@@ -149,7 +168,7 @@ def choose(facts, wanted):
     for name in offered_names:
         d_facts = driver_facts(name)
         if d_facts["open"] and driver_state(facts, name):
-            return (name, "installed already")
+            return (name, "installed already, but not whole" if lacking(facts, name) else "installed already")
 
     candidates = []
     for name in offered_names:
@@ -211,7 +230,7 @@ def _read_facts(settings, server, name, action, folder=None):
         return None, None, code
     if action == "install" and serverplace.refused_under_layer(name, "driver install", out):
         return None, None, 244
-    facts = read_drivers(out)
+    facts = {**read_drivers(out), **serverunwhole.read(out)}
     hold_facts = serverhold.read_hold(out)
     if not facts["tool"]:
         print(f"server-setup: {name}: ubuntu-drivers is not on the server (Ubuntu's package ubuntu-drivers-common): "
@@ -238,7 +257,8 @@ def _do_list(name, facts):
         for driver_name, modules in facts["offered"]:
             state = driver_state(facts, driver_name)
             if state:
-                suffix = f": {state}"
+                missing = lacking(facts, driver_name)
+                suffix = f": {state}{', but not ' + ' and '.join(missing) if missing else ''}"
             else:
                 d_facts = driver_facts(driver_name)
                 if not d_facts["open"]:
@@ -296,7 +316,7 @@ def _run_install(settings, server, name, script, folder=None):
             last_line = "it said nothing"
         print(f"server-setup: {name}: driver install: the install failed on the server (exit {done.returncode}): "
               f"{last_line}", file=sys.stderr)
-        return None, 214
+        return None, INSTALL_FAILED
     return done, 0
 
 
@@ -315,7 +335,7 @@ def _read_again(settings, server, name):
     if done.returncode != 0:          # the read itself ends with 0 whatever it finds
         print(f"server-setup: {name}: driver install: the install was made, but the read after it failed on the server (exit {done.returncode}): {serverplace.last_line(done.stderr)}; see server-setup driver list", file=sys.stderr)
         return None, 210
-    return read_drivers(done.stdout), 0
+    return {**read_drivers(done.stdout), **serverunwhole.read(done.stdout)}, 0
 
 
 def _why_from_folder(folder, facts, wanted, why):
@@ -330,19 +350,24 @@ def _why_from_folder(folder, facts, wanted, why):
 def _look_names(facts, chosen, d_facts):
     """The packages the install brings, which the folder must hold: what `ubuntu-drivers install --gpgpu` hands apt-get (the driver without its
     desktop parts, and the kernel's modules package the list names, if it names one) and the utilities."""
-    modules = dict(facts["offered"]).get(chosen, "")
-    return [f"nvidia-headless-no-dkms-{d_facts['suffix']}", *([modules] if PKG_NAME.fullmatch(modules) else []), d_facts["utils"]]
+    return [f"nvidia-headless-no-dkms-{d_facts['suffix']}", *_brought_with(facts, chosen)]
 
 
 def _check_preconditions(name, facts, hold_facts, wanted, folder=None):
-    """Check choice, state, hold and card. Returns (chosen, exit_code)."""
+    """Check that the packages there are whole, choice, state, hold and card. Returns (chosen, exit_code)."""
+    if facts["unwhole"]:
+        print(f"server-setup: {name}: driver install: {serverunwhole.words_for('driver install', facts)}", file=sys.stderr)
+        return None, INSTALL_FAILED
     chosen, why = choose(facts, wanted)
     if not chosen:
         print(f"server-setup: {name}: {_why_from_folder(folder, facts, wanted, why) if folder else why}", file=sys.stderr)
         return None, 210
     if driver_state(facts, chosen):
-        print(f"server-setup: {name}: driver install: {chosen} is installed already: nothing was installed")
-        return None, 0
+        missing = lacking(facts, chosen)
+        if not missing:
+            print(f"server-setup: {name}: driver install: {chosen} is installed already: nothing was installed")
+            return None, 0
+        print(f"server-setup: {name}: driver install: {chosen} is installed, but not {' and '.join(missing)}: it is installed again")
     if hold_facts["file"] is not None or any(n in hold_facts["held"] for n in serverhold.hold_set(hold_facts)):
         print(f"server-setup: {name}: the hold is on: run server-setup hold off first, and hold on after; nothing "
               "was installed", file=sys.stderr)
@@ -374,14 +399,18 @@ def _finish_install(settings, server, name, chosen, utils):
     facts2, code2 = _read_again(settings, server, name)
     if code2 != 0:
         return code2
-    if driver_state(facts2, chosen):
+    missing = [*([] if driver_state(facts2, chosen) else [chosen]), *lacking(facts2, chosen)]
+    if not missing and not facts2["unwhole"]:
         print(f"server-setup: {name}: driver install: installed {chosen} and {utils}")
         print(f"server-setup: {name}: driver install: reboot for the new driver, then server-setup check, then "
               "server-setup hold on")
         return 0
-    print(f"server-setup: {name}: driver install: the install ran, but {chosen} is not installed: see server-setup "
-          "driver list", file=sys.stderr)
-    return 214
+    if facts2["unwhole"]:
+        what = serverunwhole.words_for("driver install", facts2, "the install ran, but")
+    else:
+        what = f"the install ran, but {missing[0]} is not installed: see server-setup driver list"
+    print(f"server-setup: {name}: driver install: {what}", file=sys.stderr)
+    return INSTALL_FAILED
 
 
 def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run, folder=None):

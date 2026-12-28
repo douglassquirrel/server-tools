@@ -61,8 +61,8 @@ def test_the_read_reads_only_and_ends_with_drivers_read():
                  "/proc/sys/kernel/random/boot_id", "apt-get -s", "apt-mark showhold", "apt-cache policy",
                  "modinfo -k"):
         assert part in read
-    assert read.endswith("; " + serverupdate.serverdriver.READ)
-    own = read[:-len(serverupdate.serverdriver.READ)]
+    assert read.endswith("; " + serverupdate.serverdriver.REST) and read.count("@@unwhole@@") == 1
+    own = read[:-len(serverupdate.serverdriver.REST)]
     for change in ("apt-get update", "apt-get -y", "apt-mark hold", "apt-mark unhold", "reboot", "rm ", " > "):
         assert change not in own
 

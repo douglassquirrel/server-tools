@@ -30,7 +30,7 @@ READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kern
         "echo \"@@nextmodule@@ $(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
         "echo \"@@driverversion@@ $(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\\n' 'nvidia-headless-no-dkms-*' "
         "'nvidia-driver-*' 2>/dev/null | grep '^.i' | head -1 | sed 's/^[^ ]* *//; s/-.*//')\"; "
-        + serverdriver.READ)
+        + serverdriver.REST)
 
 
 def read_update(text):

@@ -7,10 +7,18 @@ import re
 import subprocess
 import sys
 
-from servertools import serverdriver, serverfromfolder, serverhold, serverplace, servers
+from servertools import (
+    serverdriver,
+    serverfromfolder,
+    serverhold,
+    serverplace,
+    servers,
+    serverunwhole,
+)
 
 TIME_LIMIT = 120
 CHANGE_TIME_LIMIT = 3600
+FAILED = 232
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9+.-]*")
 BASE_SNAP = re.compile(r"core\d*|snapd|bare")
 UPDATES_FILE = "/etc/apt/apt.conf.d/99server-tools-no-updates"
@@ -39,6 +47,7 @@ for t in {' '.join(TIMERS)}; do
 done
 echo @@wanted@@
 for p in "$@"; do echo "$p $(dpkg-query -W -f='${{db:Status-Abbrev}}' "$p" 2>/dev/null)"; done
+{serverunwhole.READ.rstrip("; ")}
 sim=$(apt-get -s full-upgrade 2>&1) || {{ printf '%s\\n' "$sim" | tail -n 1 >&2; exit 1; }}
 echo "@@upgrades@@ $(printf '%s\\n' "$sim" | grep -c '^Inst')"
 if [ -e /var/run/reboot-required ]; then echo '@@reboot@@ yes'; else echo '@@reboot@@ no'; fi
@@ -75,6 +84,7 @@ STEPS = {"updates": "turning automatic updates off", "fetch": "fetching the pack
 def read_facts(text):
     """The read's answer as facts; None if it was cut short."""
     facts = {"snaps": [], "timers": [], "wanted": []}
+    left = serverunwhole.read(text)
     section = None
     for line in text.splitlines():
         mark = re.fullmatch(r"@@([a-z]+)@@ ?(.*)", line)
@@ -90,7 +100,7 @@ def read_facts(text):
     if "end" not in facts:
         return None
     facts["upgrades"] = int(facts["upgrades"]) if facts["upgrades"].isdigit() else 0
-    return facts
+    return {**facts, **left}
 
 
 def why_snapd_stays(facts):
@@ -298,10 +308,16 @@ class _Run(serverplace.Place):
             return None, 203
         if serverplace.refused_under_layer(self.name, "first-boot", out):
             return None, 244
-        facts = read_facts(out)
+        facts, left = read_facts(out), serverunwhole.read(out)
+        if code != 0 and left["unwhole"]:
+            return None, self.not_whole(left, serverunwhole.refused_by_apt(err, "first-boot"))
         if code != 0 or facts is None:
-            return None, self.fail(f"first-boot: the read failed on the server (exit {code}): {serverplace.last_line(err)}; nothing was changed", 232)
+            return None, self.fail(f"first-boot: the read failed on the server (exit {code}): {serverplace.last_line(err)}; nothing was changed", FAILED)
         return facts, 0
+
+    def not_whole(self, facts, begins=""):
+        """Say that packages there are not set up whole, and the way on; the exit code. apt may name no change beside them: "nothing to do" would send the machine into a restart that it does not come back from."""
+        return self.fail(f"first-boot: {serverunwhole.words_for('first-boot', facts, begins)}", FAILED)
 
     def notes(self, facts):
         why = why_snapd_stays(facts)
@@ -372,6 +388,8 @@ def first_boot(settings, server, name, packages=(), dry_run=False, folder=None):
         return code
     if facts["hold"] == "yes":
         return run.fail("first-boot: the hold is on, so this is no longer a first boot: use server-setup update; nothing was changed", 231)
+    if facts["unwhole"]:
+        return run.not_whole(facts)
     run.say(f"first-boot: {facts['release']}")
     if folder:
         code = _look_at_folder(run, facts)
@@ -402,6 +420,8 @@ def _look_again(run):
                         "server is left", 203)
     if facts is None:
         return code
+    if facts["unwhole"]:
+        return run.not_whole(facts, "the change was made, but")
     wrong = wrong_after(facts)
     if wrong:
         return run.fail(f"first-boot: not as asked afterwards: {'; '.join(wrong)}", 232)

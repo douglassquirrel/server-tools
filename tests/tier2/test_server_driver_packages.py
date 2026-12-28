@@ -121,7 +121,7 @@ def test_as_another_user_the_read_is_as_that_user_and_the_look_and_install_go_th
 
 def test_a_driver_named_is_looked_for_and_installed_from_the_folder(site, answers, dialog):
     names = ("nvidia-headless-no-dkms-620-open", "linux-modules-nvidia-620-open-aws", "nvidia-utils-620")
-    fresh(answers, second=looked(*names), after=read_answer(installed=("nvidia-headless-no-dkms-620-open ii ",)))
+    fresh(answers, second=looked(*names), after=read_answer(installed=[f"{name} ii " for name in names]))
     assert driver(site, "nvidia-driver-620-open") == 0
     assert site.ssh_calls()[1][-1] == command(FOLDER, *names)
     assert answers.sent(3) == install_script("620-open", "nvidia-utils-620")
