@@ -126,6 +126,9 @@ def test_a_screen_that_takes_nothing_does_not_end_the_run(clock, site, monkeypat
         def flush(self):
             raise OSError(errno.ENOSPC, FULL)
 
+        def fileno(self):
+            raise OSError(errno.EBADF, "Bad file descriptor")
+
     site.card_state(ended=[ended_job(7)])
     with monkeypatch.context() as patched:
         patched.setattr(sys, "stdout", Full())

@@ -547,7 +547,17 @@ def main(argv, clock=None):
     except Exception as error:  # noqa: BLE001 (nobody is there, and a traceback would leave a server up that nobody hears of)
         end = cut_short(run, f"after-job itself failed ({type(error).__name__}: {error})", 128)
     run.note(end.last_line)
+    leave_a_gone_screen()
     return end.code
+
+
+def leave_a_gone_screen():
+    """What stdout has not taken by now goes nowhere: Python would try once more as it ends, and end with 120, which is another thing in our list."""
+    try:
+        sys.stdout.flush()
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def cut_short(run, why, code):
