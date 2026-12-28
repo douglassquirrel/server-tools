@@ -30,7 +30,7 @@ cd "$base"
   cat > "$sent"; came=$(($(wc -c < "$sent")))
   if [ "$came" != {size} ]; then echo "server-card: the release did not arrive whole: $came of {size} bytes" >&2; exit 1; fi
   rm -rf "releases/$id.partial"; mkdir "releases/$id.partial"; tar -x -C "releases/$id.partial" -f "$sent"
-{LINK_THE_REST if current else ""}  printf '%s %s\\n%s\\n' "$proj" "$id" "$when" > "releases/$id.partial/INSTALLED"
+{LINK_THE_REST if current else ""}  printf '%s %s\\n%s\\nmade: %s\\n' "$proj" "$id" "$when" "$when" > "releases/$id.partial/INSTALLED"
   chmod -R go-w "releases/$id.partial"
   sync -f "releases/$id.partial"
   mv "releases/$id.partial" "releases/$id"

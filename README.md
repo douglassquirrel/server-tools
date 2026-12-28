@@ -776,7 +776,7 @@ code it started with.** Whether it must be stopped before `current` is switched 
 - **While a private drive is open it is refused** (132; `--back` and `--dry-run` too), and says which drive: the release would land on the drive, not on the machine, and would hide every later one whenever that drive is open. Close the drive first. `--onto-the-open-pretend-drive` installs it all the same: **for a test with a pretend drive only, never on a machine with a client's drive in it.**
 - The same release again: `card: nothing to do: NAME ID is the current release already.`, exit 0, nothing changed. Made by root it is refused (132) if a file of that release could be changed by another account.
 - A release's folders and files have their own rights (755; 644 for a file that is not run), whatever the umask of whoever installs it.
-- **An older release** (its `made` before the current one's) is refused (132), naming `--back`; `--allow-older` installs it all the same.
+- **An older release** (its `made` before the current one's) is refused (132), wherever the current one came from (for one that `server-card install` put there the time of that install stands for `made`), naming `--back`; `--allow-older` installs it all the same.
 - A release already on the box is switched to without being unpacked again.
 - **`--back NAME`** is the way back: it switches `current` to the release installed just before the current one (by the time in
   `INSTALLED`), one step at a time. Two installs in the same second cannot be told apart (it says there is no release before).
@@ -1071,7 +1071,7 @@ not one left out of git), goes into that project's own folder on the server, `PR
 `PROJECTS/PROJECT/current/COMMAND`. FOLDER is the top folder of the checkout; any change not committed there, an
 untracked file too, refuses the install (144). PROJECT is letters, digits, `.`, `_` and `-` (else 2); a server with no
 `projects` line is 140; the folder that is server-tools' own install is refused (144), so no checkout can take the
-card's place. `INSTALLED` holds the project's name, the commit and the time.
+card's place. `INSTALLED` holds the project's name, the commit and the time (again as `made: TIME`, by which `card install-release` knows an older one).
 
 ```
 $ server-card install --who model-bench-tools --checkout ~/code/model-bench-tools

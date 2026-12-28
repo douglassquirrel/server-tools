@@ -169,7 +169,6 @@ def test_a_current_release_that_says_no_time_is_never_a_reason_to_call_another_o
     assert current(projects) == f"releases/{B}"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_made_before_a_current_one_was_installed_from_the_mac_is_older(projects):
     """It has no made line: the time of its install stands for it."""
     without_a_made_line(projects, f"{NAME} {A}\n{NOW1}\n")

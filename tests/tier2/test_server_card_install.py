@@ -40,7 +40,6 @@ def test_the_first_install_makes_a_release_and_points_current_at_it(site, instal
         ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"]]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_release_file_older_than_the_one_installed_from_the_mac_is_refused_at_the_box(site, install):
     """The two ways of an install, on one disk: at the box the release of the T7 comes after the Mac's."""
     assert server_card("install") == 0

@@ -32,18 +32,19 @@ def _check_older(name, id_, made, before, projects, allow_older):
     installed_path = Path(projects) / name / before / INSTALLED
     if not installed_path.exists():
         return
-    lines = installed_path.read_text(encoding="utf-8").splitlines()
-    if len(lines) < 3:
+    _, *times = installed_path.read_text(encoding="utf-8").splitlines() or [""]
+    if not times:
         return
-    cur_made = lines[2].replace("made: ", "")
-    if made >= cur_made:
+    of = times[1] if len(times) > 1 else f"installed {times[0]}"          # a release that server-card install put there before 28 December 2026 has no made line
+    of = of.replace("made: ", "made ")
+    if made >= of.partition(" ")[2]:
         return
     msg = (f"card: install-release: {name} {id_} (made {made}) is older than the current release {cur_id} "
-           f"(made {cur_made}): to go back to the release installed before the current one use {typed.line('card', 'install-release', '--back', name)}; "
+           f"({of}): to go back to the release installed before the current one use {typed.line('card', 'install-release', '--back', name)}; "
            "to install this one all the same, add --allow-older; nothing was changed")
     if not allow_older:
         raise CardError(msg, REFUSED)
-    print(f"card: {name} {id_} (made {made}) is older than the current release {cur_id} (made {cur_made}): installing it all the same, as asked.")
+    print(f"card: {name} {id_} (made {made}) is older than the current release {cur_id} ({of}): installing it all the same, as asked.")
 
 
 def _print_dry_run(name, id_, made, base, before, exists):
