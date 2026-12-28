@@ -70,8 +70,8 @@ def test_an_unlocking_cut_off_that_nobody_can_tell_the_end_of_is_said_to_be_not_
     assert "c07 is NOT locked" in ended(capfd)
 
 
-@pytest.mark.parametrize("call", [step for step in OPENING if not step.startswith("cryptsetup")])
-def test_a_closed_window_at_each_step_of_open_puts_all_back(ready, capfd, monkeypatch, call):  # noqa: F811
+@pytest.mark.parametrize("call", [step for step in OPENING if not step.startswith(("cryptsetup", "systemctl start"))])
+def test_a_closed_window_at_each_step_of_open_before_a_program_is_started_puts_all_back(ready, capfd, monkeypatch, call):  # noqa: F811
     sent = stop_after(monkeypatch, call, signal.SIGHUP)
     assert cleanroom("open", "c07") == 3
     assert sent and unlocked(ready) == [] and PAGE in active(ready) and ended(capfd).endswith("c07 is locked, and all is as it was\n")

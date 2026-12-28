@@ -174,8 +174,8 @@ def test_a_backup_whose_leak_check_cannot_be_made_says_so(pair, capfd, monkeypat
 
 # A private drive opened by hand, under another name than its own
 
-BY_HAND = "c07 is open under another name, old-c07, not by cleanroom: lock it by hand (sudo cryptsetup close old-c07), and do not unplug it before"
-BY_HAND_AT = "c07 is open at /mnt/x under another name, old-c07, not by cleanroom: lock it by hand (sudo umount /mnt/x; sudo cryptsetup close old-c07), and do not unplug it before"
+BY_HAND = "c07 is open under another name, old-c07, not by cleanroom: lock it by hand (sudo cryptsetup close old-c07), do not unplug it before, and restart the machine then: sudo reboot"
+BY_HAND_AT = "c07 is open at /mnt/x under another name, old-c07, not by cleanroom: lock it by hand (sudo umount /mnt/x; sudo cryptsetup close old-c07), do not unplug it before, and restart the machine then: sudo reboot"
 
 
 def opened_by_hand(box, at=None):  # noqa: F811
@@ -184,6 +184,7 @@ def opened_by_hand(box, at=None):  # noqa: F811
         box.write("proc/mounts", box.read("proc/mounts") + f"/dev/mapper/old-c07 {at} ext4 rw 0 0\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("place, words", [(None, BY_HAND), ("/mnt/x", BY_HAND_AT)])
 def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, capfd, place, words):  # noqa: F811
     opened_by_hand(box, place)
@@ -194,12 +195,13 @@ def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, c
     assert capfd.readouterr() == ("", f"cleanroom: {words}; nothing was changed\n") and calls(box) == [] and unlocked(box) == ["old-c07"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_session_beside_it_is_closed_and_unplug_is_not_said(private, capfd):  # noqa: F811
     private.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
     private.write("dev/mapper/luks-c08", "/dev/sdb\n")
     lines, err = close(capfd, left=3)
     assert unlocked(private) == ["luks-c08"] and lines == [*CLOSED[:3], "c07 is closed and locked"]
-    assert err == "cleanroom: c08 is open under another name, luks-c08, not by cleanroom: lock it by hand (sudo cryptsetup close luks-c08), and do not unplug it before. Whether a stop of the machine is planned was not looked at\n"
+    assert err == "cleanroom: c08 is open under another name, luks-c08, not by cleanroom: lock it by hand (sudo cryptsetup close luks-c08), do not unplug it before, and restart the machine then: sudo reboot. Whether a stop of the machine is planned was not looked at\n"
 
 
 def test_the_marks_stay_while_a_drive_is_open_by_hand_and_go_with_the_next_close(private, capfd):  # noqa: F811
@@ -285,6 +287,7 @@ def test_a_second_open_while_the_first_waits_at_its_passphrase_is_refused(ready,
 
 # A page that is started again beside the drive
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_known_only_by_its_file_that_starts_again_beside_the_drive_keeps_it_shut(ready, capfd, monkeypatch):  # noqa: F811
     """Between two tries of systemd the file holds the number of a process that has ended, so the first look finds no page."""
     ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
@@ -300,9 +303,9 @@ def test_a_page_known_only_by_its_file_that_starts_again_beside_the_drive_keeps_
             ready.write(VOICE.lstrip("/"), "812\n")
         return start(units)
     monkeypatch.setattr(cleanroomsteps, "start_programs", started)
-    assert cleanroom("open", "c07") == 3
+    assert cleanroom("open", "c07") == 4
     assert unlocked(ready) == [] and not (ready.root / "run/miao/open").exists()
-    assert capfd.readouterr().err == f"cleanroom: a page that must not run while a private drive is open runs: python3 (812), of {VOICE}: {WOULD_START}; c07 is locked, and all is as it was\n"
+    assert capfd.readouterr().err == f"cleanroom: a page that must not run while a private drive is open runs: python3 (812), of {VOICE}: {WOULD_START}, when programs had been started beside the drive: c07 is closed and locked: you can unplug it. Restart the machine before any other work: sudo reboot\n"
 
 
 def test_a_program_started_again_with_no_condition_is_named_to_be_looked_at(ready, capfd):  # noqa: F811
