@@ -10,6 +10,7 @@ import pytest
 from conftest import START, STUBS, card_main, end, other_job, read_state, write_state
 
 from servertools import cardstate, cardstopafter, typed
+from servertools.cardbase import CardError
 
 REAL_HELPER = cardstopafter.start_helper             # before the stand-in that every test has
 THIS, BEFORE = "11111111-2222-3333-4444-555555555555", "99999999-8888-7777-6666-555555555555"
@@ -242,6 +243,22 @@ def test_a_helper_whose_scope_is_refused_is_started_without_one(folder, monkeypa
     finally:
         with contextlib.suppress(ProcessLookupError):
             os.kill(helper, 9)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_is_one_started_inside_a_run_whose_scope_is_refused(folder, monkeypatch):
+    """The plan had been taken, as a scope was to come; with none the helper ends with the run that the stop waits for."""
+    started = []
+    monkeypatch.setattr(cardstopafter, "own_scope", lambda conf: ["/usr/bin/false"])
+    monkeypatch.setattr(cardstopafter, "ends_with_unit", lambda: "server-job-lab-plans.service")
+    real = cardstopafter._start
+    monkeypatch.setattr(cardstopafter, "_start", lambda words: (started.append(words), real(["/usr/bin/false"]))[1])
+    with pytest.raises(CardError) as refused:
+        REAL_HELPER(folder, 4_000_000_000, 0.05)
+    assert (refused.value.code, refused.value.message) == (121, (
+        "card: no stop is planned from inside a run of server-job (server-job-lab-plans.service): it would wait for the run's end, and the helper that looks for it ends with the run, "
+        "as systemd did not give it a scope of its own. Plan it from outside that run"))
+    assert len(started) == 1
 
 
 def test_status_of_a_failed_stop_whose_helper_is_gone_says_both(folder):
