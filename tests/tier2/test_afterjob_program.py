@@ -46,7 +46,8 @@ def test_ctrl_c_to_the_program_stops_nothing_and_is_exit_130(site, stand_in_proc
     assert not site.stopped.exists()
 
 
-def test_a_screen_that_is_gone_changes_neither_the_stop_nor_the_exit_code(site):
+def test_a_screen_that_is_gone_changes_neither_the_stop_nor_the_exit_code(site, monkeypatch, _no_groups):
+    monkeypatch.setenv("AFTER_TEST_CGROUPS", str(_no_groups))
     site.card_state(ended=[ended_job(7)])
     read_end, write_end = os.pipe()
     os.close(read_end)

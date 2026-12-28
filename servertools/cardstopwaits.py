@@ -10,13 +10,14 @@ def _closing(cut_off):
     return f"cleanroom's closing of a private drive, which was cut off ({end_it})," if cut_off else f"cleanroom's closing of a private drive (if none is at work: {end_it})"
 
 
-def waits_for(until, holds, reservation=None, queue=(), closing=False, cut_off=False):
-    """The words, with a space before them, about these holds, the reservation in force, those that wait to reserve, and a private drive that is being closed (closing), or whose closing is known to be at work no more (cut_off), for a plan whose time
-    is over at `until`; "" if there is none."""
+def waits_for(until, holds, reservation=None, queue=(), closing=False, cut_off=False, runs=()):
+    """The words, with a space before them, about these holds, the reservation in force, those that wait to reserve, a private drive that is being closed (closing), or whose closing is known to be at work no more (cut_off), and the runs of server-job (None: not known),
+    for a plan whose time is over at `until`; "" if there is none."""
     stands = [(f"hold {hold['id']}", f"{hold['who']}, until ", hold["who"], hold["until"]) for hold in holds]
     stands += [(f"{one['who']}'s reservation", "until ", one["who"], one.get("until")) for one in ([reservation] if reservation else [])]
     stands += [(f"{one['who']}'s reservation", "", one["who"], None) for one in queue]          # its time has not begun
     stands += [(_closing(cut_off), "", None, None)] if closing else []
+    stands += [(name, "", None, None) for name in (["server-job's runs, if any goes (that cannot be told here),"] if runs is None else [f"server-job's run {run}" for run in runs])]
     if not stands:
         return ""
     named = [name if end is None else f"{name} ({before}{_moment(end, until)})" for name, before, _who, end in stands]

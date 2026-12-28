@@ -496,7 +496,7 @@ def stop(run):
             return 0
     elif info["state"] == "running":
         now = run.clock.now()
-        card = run.ask_card(info)
+        card = run.ask_before_a_stop(info)
         if card is not None:
             say(record, aws.card_line(card, now))
         if run.args.dry_run:

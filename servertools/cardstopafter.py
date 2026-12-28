@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from servertools import cardstate, typed
+from servertools import cardstate, serverjobruns, typed
 from servertools.cardbase import (
     CardError,
     clock_time,
@@ -159,7 +159,7 @@ def command_stop_after(folder, args, clock):
 
 def _what_stands(state, now, until):
     """A line about what the stop waits for besides the jobs, "" if there is nothing."""
-    words = waits_for(until, standing(state, now), active_reservation(state, now), state["reserve_queue"], drive_is_closing(), closing_was_cut_off())
+    words = waits_for(until, standing(state, now), active_reservation(state, now), state["reserve_queue"], drive_is_closing(), closing_was_cut_off(), serverjobruns.going())
     return f"\ncard:{words}" if words else ""
 
 

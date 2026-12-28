@@ -8,7 +8,7 @@ import os
 import shlex
 from pathlib import Path
 
-from servertools import cardowner, cardshare, plainfile, typed
+from servertools import cardowner, cardshare, plainfile, serverjobruns, typed
 from servertools.cardbase import (
     KEEP_ENDED,
     RUN_CODES,
@@ -361,10 +361,10 @@ def settle_plan(state, now):
 
 
 def stop_is_due(state, now):
-    """Whether a planned stop has yet to be asked for and may come now: its job has ended, nothing runs or waits, there is no reservation, none waits to reserve, no hold stands, and no private drive is being closed."""
+    """Whether a planned stop has yet to be asked for and may come now: its job has ended, nothing runs or waits, there is no reservation, none waits to reserve, no hold stands, no private drive is being closed, and it is known that no run of server-job goes."""
     plan = state.get("stop_after")
     return bool(plan) and plan["shutdown_at"] is None and not being_asked(plan, now) and not (
-        state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now) or drive_is_closing())
+        state["jobs"] or active_reservation(state, now) or state["reserve_queue"] or standing(state, now) or drive_is_closing()) and serverjobruns.going() == []
 
 
 def drive_is_closing():

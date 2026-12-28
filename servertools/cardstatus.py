@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardowner, cardshare
+from servertools import cardowner, cardshare, serverjobruns
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardhold import hold_line, standing
 from servertools.cardservices import services_part
@@ -110,7 +110,7 @@ def loaded_line(record):
 def _stop_line(folder, state, holds, held):
     """The line about a planned server stop, or one that is over with nobody told; None if there is nothing to tell."""
     if state.get("stop_after"):
-        return plan_line(folder, state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"], drive_is_closing(), closing_was_cut_off()))
+        return plan_line(folder, state["stop_after"], waits_for(state["stop_after"]["until"], holds, held, state["reserve_queue"], drive_is_closing(), closing_was_cut_off(), serverjobruns.going()))
     return over_line(state["stop_over"]) if state.get("stop_over") else None
 
 

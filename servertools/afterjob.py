@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import copyhome, drivemarks, servers
+from servertools import copyhome, drivemarks, serverjobruns, servers
 from servertools.cardbase import CardError, format_duration, parse_duration
 from servertools.cardhold import going_on
 from servertools.cardstate import held_words
@@ -28,6 +28,7 @@ check_server = functools.partial(servers.check_server, program="after-job")
 
 
 POLL = 60.0
+RUN_MAY_END = 600.0  # how long a run of server-job that alone keeps the server up is waited for: the program that queued the job is often one, and ends soon after it
 ASK_LIMIT = 300.0  # a question that the server does not answer in this time counts as a lost connection
 MARKER_LINES = 5
 GAP_CAP = 2 * POLL  # the most one gap between tries counts towards --give-up (not time asleep)
@@ -299,26 +300,42 @@ def carry_out(run):
         raise Finished(f"not stopped: {problem}.", 124)
     if not args.stop:
         raise Finished(f"done: {what} ended as expected; nothing stopped (no --stop).", 0)
-    unsafe = why_unsafe(run)
-    if unsafe:
-        raise Finished(f"not stopped: {unsafe}.", 126)
+    wait_until_safe(run)
     run.note("safe to stop: card is idle and nobody is logged in.")
     stop_server(run)
     raise Finished(f"stopped {run.name} after {what}.", 0)
 
 
-def why_unsafe(run, status=None, leave_out=None):
-    """Why stopping the server now would not be safe, in words; None if it would be.
+def wait_until_safe(run):
+    """Return when stopping the server is safe; Finished if it is not, or not within RUN_MAY_END where only a run of server-job is in the way."""
+    end = None
+    while True:
+        unsafe, only_a_run = why_unsafe(run)
+        if not unsafe:
+            return
+        now = run.clock.now()
+        if not only_a_run or (end is not None and now >= end):
+            raise Finished(f"not stopped: {unsafe}.", 126)
+        if end is None:
+            end = now + RUN_MAY_END
+            run.note(f"{unsafe}: looking again each minute, for {format_duration(RUN_MAY_END)}.")
+        run.clock.sleep(POLL)
 
-    Card is asked last, as its answer changes soonest, and both again when that answer was long in coming (the connection was down). status is an answer that a dry run has already; leave_out is a card job not to count
+
+def why_unsafe(run, status=None, leave_out=None):
+    """Why stopping the server now would not be safe, in words, None if it would be; and whether only a run of server-job is in the way.
+
+    Card is asked last, as its answer changes soonest, and all again when that answer was long in coming (the connection was down). status is an answer that a dry run has already; leave_out is a card job not to count
     (the one a dry run would wait for).
     """
     while True:
         asked = run.clock.now()
         somebody = _why_logged_in(run)
+        goes = serverjobruns.in_words(serverjobruns.told(*run.ask(serverjobruns.question())), f" on {run.name}")
         answer = status or run.card_status()
         if status or run.clock.now() - asked < POLL:
-            return _why_card_is_used(run.name, answer, leave_out) or somebody
+            why = _why_card_is_used(run.name, answer, leave_out) or somebody
+            return why or goes or None, bool(goes and not why)
 
 
 def _why_card_is_used(name, status, leave_out):
@@ -375,7 +392,7 @@ def dry_run(run):
             leaving = f", leaving out {', '.join(args.exclude)}" if args.exclude else ""
             print(f"dry run: would copy {server_path} to {local}{leaving}.")
         if args.stop:
-            unsafe = why_unsafe(run, status, leave_out=args.card_job)
+            unsafe, _only_a_run = why_unsafe(run, status, leave_out=args.card_job)
             now = f"it would not: {unsafe}" if unsafe else (
                 "it would: card is otherwise idle and nobody is logged in")
             ends = (f"job {args.card_job} ends with exit {args.expect_exit}"
@@ -436,7 +453,7 @@ EXIT_CODES = """exit codes:
   123  gave up: no connection for the --give-up time; nothing stopped
   124  the job did not end as expected, or card or tmux did not answer; nothing stopped
   125  a copy failed; nothing stopped
-  126  not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped
+  126  not safe to stop (a card job, a reservation, a card hold, someone logged in, a run of server-job); nothing stopped
   127  the stop or state command failed or could not start
   128  after-job itself failed; the last line says whether the stop had been begun
   130  interrupted (Ctrl-C); nothing stopped, unless the last line says that the stop had been begun"""

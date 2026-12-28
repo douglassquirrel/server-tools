@@ -471,8 +471,8 @@ card [--dir DIR] cancel-stop [--who NAME]
 ```
 
 `stop-after JOB` plans that the server stops itself once that job has ended **and the card is
-empty**: nothing running or waiting, no reservation, none waiting to reserve, and no `card hold` that stands (`status`
-names the hold that the stop waits for; at most until the plan's own time). A job anyone queues
+empty**: nothing running or waiting, no reservation, none waiting to reserve, no `card hold` that stands, and no run of
+`server-job` that goes (`status` names what the stop waits for; at most until the plan's own time). A job anyone queues
 meanwhile keeps the card busy, so nobody's work is cut off. `card` looks at every change of its
 state, and, while the stop is planned, once a minute by itself (a small helper that `stop-after` starts, so that the stop comes
 too when a reservation runs out and nobody uses `card` any more; `status` says if it is gone), and runs `SHUTDOWN` from `card.conf` once (the delay is the command's own: `shutdown -h
@@ -875,8 +875,8 @@ commands are split into words as a shell would, and run without one.
 3. **Checks the outcome:** a card job must have ended by itself with exit `--expect-exit` (default
    0); a tmux job must have `--marker` in the last five lines of `--log`.
 4. **Stops**, only with `--stop`, only if the outcome is right, every copy worked, card has nothing
-   running or waiting, no reservation and no `card hold`, and nobody is logged in (`who`) but `--ignore-user`
-   names. Then it runs `stop`, then `state`, and prints their output.
+   running or waiting, no reservation and no `card hold`, no run of `server-job` goes, and nobody is logged in (`who`) but
+   `--ignore-user` names. Then it runs `stop`, then `state`, and prints their output.
 
 Every step goes to stdout with its UTC time, and to `after-job-YYYY-MM-DD.log` in the project's
 log folder. **The last line always says how it ended,** and unless the server was stopped, or was not to be, it ends
@@ -923,7 +923,7 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 123 | gave up: no connection for the `--give-up` time; nothing stopped |
 | 124 | the job did not end as expected, or card or tmux did not answer, or a private drive was opened on the server meanwhile; nothing stopped |
 | 125 | a copy failed; nothing stopped |
-| 126 | not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped |
+| 126 | not safe to stop (a card job, a reservation, a card hold, someone logged in, a run of `server-job`); nothing stopped |
 | 127 | the stop or state command failed or could not start |
 | 128 | `after-job` itself failed; the last line says whether the stop had been begun |
 | 130 | interrupted (Ctrl-C); nothing stopped, unless the last line says that the stop had been begun |
@@ -1382,6 +1382,11 @@ goes in the folder that this one would be given. Every read through root (`statu
   Run it in the background on the Mac.
 - WHO and NAME are 1 to 40 of `a-z`, `0-9` and `-`, beginning with a letter or digit. On the server, the log and the
   end record are plain files, and `systemctl status server-job-WHO-NAME` shows a running one.
+- **A stop of the server waits for a run, or refuses, or names it.** `after-job --stop` does not stop while one goes, of any project's (126, with its
+  name; one that alone is in the way is waited for ten minutes, as the program that queued the job may itself be a run that ends just after it);
+  `stop --unattended` of `vmiao-server` and `ning-server` refuses (181); a `stop` by hand names it in its dialog; `card stop-after` waits for its end,
+  and `card status` says so. Where it cannot be told whether one goes, the first two do not stop and the planned stop does not come. So
+  give a run a `--limit` that is near the truth: one that hangs keeps the server up, and costing, until then. `sudo shutdown` by hand sees none of this.
 
 On the throwaway Ubuntu machine, 13 December 2026 (its settings file named with `--settings`):
 
@@ -2411,7 +2416,7 @@ number and `m` or `h`, at most `24h`. A new one replaces one not used.
 `vmiao-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
 for this server, not past its time, and uses it up first, so one OK never covers two stops. It
 refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, while a `card hold`
-stands (it names it), or when `card` cannot be asked. **As nobody is there, it asks AWS again each minute, for ten, under the same OK,** where no answer came or the refusal is one that passes (asked too often), unless work has begun on the card meanwhile (181: the OK is used then). (`stop` by hand names the hold in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
+stands (it names it), while a run of `server-job` goes, or when `card` or the runs cannot be asked. **As nobody is there, it asks AWS again each minute, for ten, under the same OK,** where no answer came or the refusal is one that passes (asked too often), unless work has begun on the card meanwhile (181: the OK is used then). (`stop` by hand names the hold, or the run, in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
 checks the OK without using it.
 
 ### stop-after: the server stops itself after a job
@@ -2639,6 +2644,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 07:59Z: **a stop of a server sees a run of `server-job`,** which holds no card and was cut off by all but a careful person: `after-job --stop` does not stop while one goes (126; one that alone is in the way is waited for ten minutes), `stop --unattended` refuses (181), `stop` by hand names it in its dialog, and `card stop-after` waits for its end (that last on a server from its next release on; the others at once). **If you keep a program running with `server-job` for days, the server now stays up as long, and costs:** give it a `--limit` near the truth.
 - 28 December 2026, 07:47Z: **`stop` of a rented server (`vmiao-server`, `ning-server`) goes on where the server has no line in known_hosts, or its ssh key cannot be read,** and says so on stderr: it was refused (171), with the server up and costing. Nothing connects to the server then, so what is on its card is not known: the dialog says that, and `stop --unattended` still refuses (181). Every other verb is refused as before.
 - 28 December 2026, 07:46Z: **`server-run`'s log masks API keys too** (`...KEY=`, `--api-key`, `Authorization: Bearer`), which stood in it in plain text; `card-view`'s page masks what only the log did (a password in a URL, `--passwd`, names in small letters, a value in quotes). One list for both, `***` in both. Logs written before are as they were. A line of 20 KB without a space held `server-run`'s log up for 12 seconds, a longer one for much more: no more.
 - 28 December 2026, 07:18Z: **`vmiao-server` and `ning-server`: once a start or a stop was asked for, every end says what is not known, and that the server may be costing.** A lost answer was told as "refused", one failed look ended the wait, and Ctrl-C in `vmiao-server` was a traceback (130 now, in words). `stop --unattended` asks again each minute, for ten, under the same OK, where no answer came or AWS or Nebius was asked too often. New exit code 184: the command itself failed after the asking. Two sentences are new: `... did not answer when it was asked to ...` where `refused to` stood for a connection that failed, and `... is still stopping after 10 minutes ...` in `ning-server` too.

@@ -3,7 +3,6 @@ import subprocess
 
 import pytest
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 BOTH_KINDS = ["system.slice/server-job-film-night1.service", "user.slice/user-999.slice/user@999.service/app.slice/server-job-lab-look.service"]
 
 
@@ -31,37 +30,31 @@ def asked_both_ways():
     return here
 
 
-@waits
 def test_a_run_is_seen_in_the_machines_own_systemd_and_in_an_accounts(groups):
     groups[1](*BOTH_KINDS)
     assert asked_both_ways() == ["film-night1", "lab-look"]
 
 
-@waits
 def test_a_machine_with_no_run_has_none(groups):
     assert asked_both_ways() == []
 
 
-@waits
 def test_a_file_of_such_a_name_is_no_run(groups):
     (groups[0] / "system.slice" / "server-job-film-x.service").write_text("", encoding="utf-8")
     assert asked_both_ways() == []
 
 
-@waits
 def test_a_machine_whose_control_groups_are_not_there_is_not_known_to_have_none(groups, monkeypatch, tmp_path):
     from servertools import serverjobruns
     monkeypatch.setattr(serverjobruns, "CGROUPS", str(tmp_path / "nothing"))
     assert asked_both_ways() is None
 
 
-@waits
 def test_an_answer_that_failed_is_not_known(groups):
     from servertools import serverjobruns
     assert serverjobruns.told(1, "server-job-film-night1.service\n") is None
 
 
-@waits
 @pytest.mark.parametrize("runs, words", [
     ([], ""),
     (["film-night1"], "a run of server-job goes on gex: film-night1"),

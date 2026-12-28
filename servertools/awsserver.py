@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from servertools import drivemarks, serverpower, servers
+from servertools import drivemarks, serverjobruns, serverpower, servers
 from servertools.cardhold import going_on
 from servertools.cardstate import after_jobs, held_words
 from servertools.cardstopwaits import waits_for
@@ -402,8 +402,19 @@ class Run:
 
     def would_cut_off(self, info):
         """Whether what is on the card can be told, and what a stop would cut off there, in words."""
-        card = self.ask_card(info) or no_card(self)
-        return "problem" not in card, cut_off(card)
+        card = self.ask_before_a_stop(info) or no_card(self)
+        return not cannot_tell(card), cut_off(card)
+
+    def ask_before_a_stop(self, info):
+        """ask_card's answer, with the runs of server-job that go ("runs", None if that is not known) where card answered: card knows nothing of them."""
+        card = self.ask_card(info)
+        if card is not None and "problem" not in card:
+            try:
+                done = servers.run_ssh(servers.ssh_argv(self.settings, self.server, servers.remote(serverjobruns.question())), 60, stdin=subprocess.DEVNULL)
+            except servers.SshNotStarted:
+                done = None
+            card["runs"] = serverjobruns.told(done.returncode, done.stdout) if done else None
+        return card
 
     def let_go(self):
         """What a run holds and must not leave behind: nothing here."""
@@ -708,23 +719,30 @@ def no_card(run):
     return {"problem": f"the settings have no card line for {run.name}"}
 
 
+def cannot_tell(card):
+    """What ask_before_a_stop could not learn, in words; empty if it learned all."""
+    if "problem" in card:
+        return f"what is on the card ({card['problem']})"
+    return "whether a run of server-job goes" if card["runs"] is None else ""
+
+
 def cut_off(card):
-    """What a stop now would cut off, by card's answer, in words; empty if nothing that card knows of."""
+    """What a stop now would cut off, by ask_before_a_stop's answer, in words; empty if nothing that is known."""
     if "problem" in card:
         return ""
     return " and ".join(([] if card_is_idle(card) else [f"work on the card ({card_parts(card)})"])
-                        + ([f"work that is going on ({going_on(card['holds'])})"] if card.get("holds") else []))
+                        + ([f"work that is going on ({going_on(card['holds'])})"] if card.get("holds") else [])
+                        + ([f"{'a run' if len(card['runs']) == 1 else 'runs'} of server-job ({', '.join(card['runs'])})"] if card["runs"] else []))
 
 
 def unattended(run, record, info, key):
     """The OK for an unattended stop: one given ahead, and nothing on the card it would cut off; used up unless a
     dry run."""
     allowance = ok_given_ahead(run, record, key)
-    card = run.ask_card(info) or no_card(run)
+    card = run.ask_before_a_stop(info) or no_card(run)
     say(record, card_line(card, run.clock.now()))
-    if "problem" in card or cut_off(card):
-        what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
-                else f"would cut off {cut_off(card)}")
+    if cannot_tell(card) or cut_off(card):
+        what = f"would cut off {cut_off(card)}" if cut_off(card) else f"cannot tell {cannot_tell(card)}"
         record.line(f"refused: the stop {what}; the OK given ahead is kept")
         raise Refused(f"{run.prog}: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
     if run.args.dry_run:
@@ -759,7 +777,7 @@ def stop(run):
     elif info["state"] == "running":
         now = run.clock.now()
         minutes, cost = running_time(info, now, run.aws["rate"])
-        card = run.ask_card(info)
+        card = run.ask_before_a_stop(info)
         if card is not None:
             say(record, card_line(card, now))
             if card.get("stop_line"):
@@ -788,7 +806,8 @@ def _before_the_plan(card, until):
         return f" What it may have to wait for is not known: {card['problem']}."
     older = "" if card.get("tells_of_stops") else (
         " The card there is of an older release: it does not try a stop again that fails, nor tell of it: look afterwards that the server has stopped.")
-    return waits_for(until, card.get("holds", []), card["reserved"]) + older
+    runs = run_sentence(card) + (" The planned stop waits for its end, but a card older than 28 December 2026 does not." if card["runs"] else "")
+    return waits_for(until, card.get("holds", []), card["reserved"]) + runs + older
 
 
 def stop_after(run):
@@ -807,7 +826,7 @@ def stop_after(run):
         raise Refused("vmiao-server: the settings do not have the server's address yet: vmiao-server start brings them "
                       "up to it", 176)
     until = run.clock.now() + run.args.within
-    known = "" if run.args.dry_run else _before_the_plan(run.ask_card(info), until)          # a dry run has card itself say it
+    known = "" if run.args.dry_run else _before_the_plan(run.ask_before_a_stop(info), until)         # a dry run has card itself say it
     if known:
         record.line(f"said with the question:{known}")
     approve(run, record, f"Let virtual Miao {run.name} stop itself after job {run.args.job} ends and the card is "
@@ -1151,6 +1170,8 @@ def card_line(card, now):
     if "problem" in card:
         return f"card: could not be asked ({card['problem']})"
     holds = f"; work going on: {going_on(card['holds'])}" if card.get("holds") else ""
+    runs = serverjobruns.in_words(card.get("runs", []))
+    holds += f"; {runs}" if runs else ""
     if card["idle_since"] is not None:
         idle = span(max(0, int(now - card["idle_since"]) // 60))
         return f"card: idle since {utc(card['idle_since'], '%Y-%m-%dT%H:%MZ')} ({idle}){holds}"
@@ -1164,7 +1185,14 @@ def card_sentence(card, now):
     words = _on_the_card(card, now)
     if card.get("holds"):
         words += f" {'But work is going on' if card_is_idle(card) else 'Work is going on too'}: {going_on(card['holds'])}."
+    words += run_sentence(card) + (f" A stop cuts {'it' if len(card['runs']) == 1 else 'them'} off." if card.get("runs") else "")
     return f"{words} {card['stop_line']}" if card.get("stop_line") else words
+
+
+def run_sentence(card):
+    """A dialog's sentence about the runs of server-job, with a space before it; "" if none goes, or nobody asked."""
+    words = serverjobruns.in_words(card.get("runs", []))
+    return f" {words[0].upper()}{words[1:]}." if words else ""
 
 
 def _on_the_card(card, now):

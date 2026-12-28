@@ -26,7 +26,7 @@ def test_a_dry_run_looks_once_and_says_what_it_would_do(clock, site, stand_in_pr
     assert not site.home.exists()
     assert not site.stopped.exists()
     assert not (site.project / "server log").exists()
-    assert len(site.ssh_calls()) == 2
+    assert len(site.ssh_calls()) == 3
 
 
 def test_a_dry_run_says_why_it_would_not_stop_as_things_are(clock, site, capsys):

@@ -18,7 +18,6 @@ from conftest import (
 
 from servertools import afterjob, awsserver, nebiusserver
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 IDLE = json.dumps({"reservation": None, "running": None, "waiting": [], "ended": [], "reservations_waiting": [], "memory": None})
 GOES = "a run of server-job goes on {}: film-night1"
 
@@ -53,7 +52,6 @@ def after(clock, *args):
     return afterjob.main(["gex", "--card-job", "7", "--stop", *args], clock=clock)
 
 
-@waits
 def test_after_job_does_not_stop_a_server_on_which_a_run_goes_on(clock, site, groups, capsys):
     site.card_state(ended=[ended_job(7)])
     groups.begin()
@@ -65,7 +63,6 @@ def test_after_job_does_not_stop_a_server_on_which_a_run_goes_on(clock, site, gr
     assert clock.now() - began == 600 and not site.stopped.exists()
 
 
-@waits
 def test_after_job_stops_once_the_run_that_the_job_came_from_has_ended_too(clock, site, groups):
     """A program that queues its jobs is often a run of server-job itself, and ends a moment after its last job."""
     site.card_state(ended=[ended_job(7)])
@@ -75,7 +72,6 @@ def test_after_job_stops_once_the_run_that_the_job_came_from_has_ended_too(clock
     assert site.stopped.exists()
 
 
-@waits
 def test_after_job_waits_for_no_run_where_a_card_job_keeps_the_server_up_anyway(clock, site, groups, capsys, stand_in_process):
     site.card_state(jobs=[other_job(8, stand_in_process, state="waiting")], ended=[ended_job(7)])
     groups.begin()
@@ -84,7 +80,6 @@ def test_after_job_waits_for_no_run_where_a_card_job_keeps_the_server_up_anyway(
     assert clock.now() < 1_800_000_060
 
 
-@waits
 def test_after_job_does_not_stop_a_server_that_cannot_tell_of_its_runs(clock, site, groups, capsys):
     site.card_state(ended=[ended_job(7)])
     groups.hide()
@@ -93,7 +88,6 @@ def test_after_job_does_not_stop_a_server_that_cannot_tell_of_its_runs(clock, si
     assert not site.stopped.exists()
 
 
-@waits
 def test_a_dry_run_of_after_job_names_the_run_and_does_not_wait(clock, site, groups, capsys):
     site.card_state(ended=[ended_job(7)])
     groups.begin()
@@ -123,7 +117,6 @@ def allowed(site, command):
     assert command("allow-stop") == 0
 
 
-@waits
 def test_an_unattended_stop_refuses_while_a_run_goes_and_keeps_the_ok(rented, groups, capfd):
     site, command, prog, asked = rented
     groups.begin()
@@ -133,7 +126,6 @@ def test_an_unattended_stop_refuses_while_a_run_goes_and_keeps_the_ok(rented, gr
     assert not asked() and next(path.name for path in site.log.iterdir() if "allowed" in path.name).endswith(".json")
 
 
-@waits
 def test_an_unattended_stop_refuses_where_it_cannot_tell_of_the_runs(rented, groups, capfd):
     site, command, prog, asked = rented
     groups.hide()
@@ -158,7 +150,6 @@ def rented_without_groups(aws_site, clock, monkeypatch):
     return aws_site, lambda *words: awsserver.main(list(words), clock=clock), "vmiao-server", lambda: "stop-instances" in aws_site.aws_verbs()
 
 
-@waits
 @pytest.mark.parametrize("so, words, shown", [
     ("begin", " A run of server-job goes: film-night1. A stop cuts it off.", "; a run of server-job goes: film-night1\n"),
     ("hide", " Whether a run of server-job goes cannot be told.", "; whether a run of server-job goes cannot be told\n")])
@@ -172,7 +163,6 @@ def test_the_dialog_of_a_stop_by_hand_names_the_run_and_the_answer_decides(rente
     assert shown in capfd.readouterr().out and asked()
 
 
-@waits
 def test_a_server_whose_card_does_not_answer_is_not_asked_about_its_runs(rented, groups, monkeypatch):
     site, command, _prog, asked = rented
     with_card(site, "", exit=1, monkeypatch=monkeypatch)
@@ -181,7 +171,6 @@ def test_a_server_whose_card_does_not_answer_is_not_asked_about_its_runs(rented,
     assert site.ssh_log.read_bytes().count(b"\036") == 1 and asked()
 
 
-@waits
 def test_the_question_of_stop_after_names_a_run_that_goes(aws_site, groups, clock, monkeypatch):
     with_card(aws_site, IDLE, monkeypatch=monkeypatch)
     aws_site.describe(("running", OLD_ADDRESS))
@@ -208,7 +197,6 @@ def look(clock, folder):
     card_main(clock, "--dir", str(folder), "release")          # any change of card's looks whether the stop is due
 
 
-@waits
 def test_a_planned_stop_waits_for_a_run_and_comes_once_it_has_ended(clock, folder, stopped, stand_in_process, groups, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     groups.begin()
@@ -225,7 +213,6 @@ def test_a_planned_stop_waits_for_a_run_and_comes_once_it_has_ended(clock, folde
     assert stopped.read_text() == "stop shutdown -h +10\n"
 
 
-@waits
 def test_a_planned_stop_does_not_come_where_the_runs_cannot_be_told_and_status_says_why(clock, folder, stopped, stand_in_process, groups, capsys):
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     assert card_main(clock, "--dir", str(folder), "stop-after", "5", "--who", "lab") == 0

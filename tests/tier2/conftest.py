@@ -1,5 +1,4 @@
 """Tier 2 helpers: a state folder of the test's own, a fake clock, and card's main called in-process."""
-import contextlib
 import errno
 import json
 import os
@@ -656,6 +655,5 @@ def _no_groups(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _no_run_of_server_job_goes(monkeypatch, _no_groups):
     """A Mac has no control groups, and a stop does not come where it cannot be told whether a run of server-job goes: a server on which none goes, unless a test says otherwise."""
-    with contextlib.suppress(ImportError):          # waiting for the code
-        from servertools import serverjobruns
-        monkeypatch.setattr(serverjobruns, "CGROUPS", str(_no_groups))
+    from servertools import serverjobruns
+    monkeypatch.setattr(serverjobruns, "CGROUPS", str(_no_groups))
