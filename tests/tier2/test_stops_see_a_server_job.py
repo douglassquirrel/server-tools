@@ -164,7 +164,6 @@ def test_the_dialog_of_a_stop_by_hand_names_the_run_and_the_answer_decides(rente
     assert shown in capfd.readouterr().out and asked()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("why", ["card fails", "no card line"])
 def test_the_dialog_names_the_run_where_card_gives_no_answer_too(rented, groups, monkeypatch, why):
     site, command, _prog, asked = rented
@@ -179,7 +178,6 @@ def test_the_dialog_names_the_run_where_card_gives_no_answer_too(rented, groups,
     assert call[call.index("--") + 1].endswith(" What is on the card could not be asked. A run of server-job goes: film-night1. A stop cuts it off.") and asked()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_that_does_not_answer_is_asked_once_and_the_dialog_says_what_is_not_known(rented, groups, monkeypatch, tmp_path):
     site, command, _prog, asked = rented
     fails = tmp_path / "ssh fails"

@@ -182,10 +182,12 @@ def ends_with_unit(cgroup=Path("/proc/self/cgroup")):
 
 
 def _how_long_it_looks(folder):
-    """A line where the helper will end before its plan; "" otherwise."""
+    """A line where the helper will end before its plan; "" otherwise. A refusal where the stop would wait for the very unit that the helper ends with."""
     unit = None if own_scope(folder.conf) else ends_with_unit()
     if unit is None:
         return ""
+    if unit.startswith(serverjobruns.PREFIX):
+        raise CardError(f"card: no stop is planned from inside a run of server-job ({unit}): it would wait for the run's end, and the helper that looks for it ends with the run. Plan it from outside that run, or put SCOPE=user in card.conf", 121)
     return (f"\ncard: The helper that looks for the stop ends with {unit}, from which this was typed: after that the stop comes only when somebody uses card. Plan it from outside that job, "
             "or put SCOPE=user in card.conf.")
 

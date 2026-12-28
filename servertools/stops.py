@@ -35,10 +35,11 @@ def holding_stops():
 
 
 @contextlib.contextmanager
-def putting_off_stops():
-    """A signal that comes while the block starts a program is heard after it: before that nobody knows the program's number, and it would run on. Not by blocking the signal, which the program would inherit and then not hear when we ask it to end."""
+def putting_off_stops(unheard_too=True):
+    """A signal that comes while the block starts a program is heard after it: before that nobody knows the program's number, and it would run on. Not by blocking the signal, which the program would inherit and then not hear when we ask it to end.
+    With unheard_too=False a signal that is ignored here stays so for the program: a closed window under nohup."""
     came = []
-    before = {number: signal.signal(number, lambda number, _frame: came.append(number)) for number in STOPS}
+    before = {number: signal.signal(number, lambda number, _frame: came.append(number)) for number in STOPS if unheard_too or signal.getsignal(number) is not signal.SIG_IGN}
     try:
         yield
     finally:

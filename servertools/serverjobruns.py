@@ -5,7 +5,8 @@ import glob
 import os
 
 CGROUPS = "/sys/fs/cgroup"
-UNITS = ("system.slice/server-job-*.service", "user.slice/user-*.slice/user@*.service/app.slice/server-job-*.service")
+PREFIX = "server-job-"          # of each run's unit
+UNITS = (f"system.slice/{PREFIX}*.service", f"user.slice/user-*.slice/user@*.service/app.slice/{PREFIX}*.service")
 ALWAYS_THERE = "system.slice"          # without it there are no control groups in the form that UNITS go by, and nothing is known
 
 
@@ -28,7 +29,7 @@ def going():
 
 
 def _names(units):
-    return sorted(os.path.basename(unit)[len("server-job-"):-len(".service")] for unit in units)
+    return sorted(os.path.basename(unit)[len(PREFIX):-len(".service")] for unit in units)
 
 
 def in_words(runs, where=""):

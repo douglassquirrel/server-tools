@@ -406,7 +406,7 @@ class Run:
         since, logins = self.at_first
         if info["since"] != since:
             return True, "a new start of the server"
-        card, now = self.ask_before_a_stop(info) or no_card(self), self.ask_logins()
+        card, now = self.ask_before_a_stop(info), self.ask_logins()
         new = sorted((now or set()) - (logins or set()))
         who = f"{'a login' if len(new) == 1 else 'logins'} ({', '.join(' '.join(line.split()[:2]) for line in new)})" if new else ""
         return not cannot_tell(card) and now is not None, " and ".join(filter(None, [cut_off(card), who]))
@@ -424,11 +424,11 @@ class Run:
         return set(filter(str.strip, done.stdout.splitlines())) if done and done.returncode == 0 else None
 
     def ask_before_a_stop(self, info):
-        """ask_card's answer, with the runs of server-job that go ("runs", None if that is not known) where card answered: card knows nothing of them."""
-        card = self.ask_card(info)
-        if card is not None and "problem" not in card:
-            done = self.ask_there(serverjobruns.question())
-            card["runs"] = serverjobruns.told(done.returncode, done.stdout) if done else None
+        """ask_card's answer (a "problem" where the server has no card line), with the runs of server-job that go ("runs", None if that is not known): card knows nothing of them. A server that has just not answered is not asked again."""
+        card = self.ask_card(info) or no_card(self)
+        reached = not self.unreached and info["address"] == self.server["address"] and not card.get("silent")
+        done = self.ask_there(serverjobruns.question()) if reached else None
+        card["runs"] = serverjobruns.told(done.returncode, done.stdout) if done else None
         return card
 
     def let_go(self):
@@ -474,11 +474,11 @@ class Run:
             done = subprocess.run(servers.ssh_argv(self.settings, self.server, command), capture_output=True,
                                   encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, check=False, timeout=60)
         except subprocess.TimeoutExpired:
-            return {"problem": "no answer in 60 s"}
+            return {"problem": "no answer in 60 s", "silent": True}
         except OSError as error:
-            return {"problem": f"ssh could not be started: {error.strerror or error}"}
+            return {"problem": f"ssh could not be started: {error.strerror or error}", "silent": True}
         if done.returncode == 255:
-            return {"problem": "cannot reach the server: ssh exit 255"}
+            return {"problem": "cannot reach the server: ssh exit 255", "silent": True}
         if done.returncode == servers.NOT_FIRST:
             return {"problem": drivemarks.refusal(done.stderr) or "nothing is shown of it now"}
         if done.returncode != 0:
@@ -754,7 +754,7 @@ def unattended(run, record, info, key):
     """The OK for an unattended stop: one given ahead, and nothing on the card it would cut off; used up unless a
     dry run."""
     allowance = ok_given_ahead(run, record, key)
-    card = run.ask_before_a_stop(info) or no_card(run)
+    card = run.ask_before_a_stop(info)
     say(record, card_line(card, run.clock.now()))
     if cannot_tell(card) or cut_off(card):
         what = f"would cut off {cut_off(card)}" if cut_off(card) else f"cannot tell {cannot_tell(card)}"
@@ -819,7 +819,7 @@ CARD_REFUSES = (2, 121, 125, 126, 131, 134)          # the exits by which card s
 def _before_the_plan(card, until):
     """What is known of the plan before its OK is asked, with a space before it: what the stop will have to wait for, and whether the card there would tell of a stop that fails."""
     if "problem" in card:
-        return f" What it may have to wait for is not known: {card['problem']}."
+        return f" What it may have to wait for is not known: {card['problem']}.{run_sentence(card) if card['runs'] else ''}"
     older = "" if card.get("tells_of_stops") else (
         " The card there is of an older release: it does not try a stop again that fails, nor tell of it: look afterwards that the server has stopped.")
     runs = run_sentence(card) + (" The planned stop waits for its end, but a card older than 28 December 2026 does not." if card["runs"] else "")
@@ -1183,11 +1183,11 @@ def card_parts(card):
 
 def card_line(card, now):
     """The line `state` and `stop` print about the card, and the work that goes on (`card hold`)."""
-    if "problem" in card:
-        return f"card: could not be asked ({card['problem']})"
-    holds = f"; work going on: {going_on(card['holds'])}" if card.get("holds") else ""
     runs = serverjobruns.in_words(card.get("runs", []))
-    holds += f"; {runs}" if runs else ""
+    runs = f"; {runs}" if runs else ""
+    if "problem" in card:
+        return f"card: could not be asked ({card['problem']}){runs}"
+    holds = (f"; work going on: {going_on(card['holds'])}" if card.get("holds") else "") + runs
     if card["idle_since"] is not None:
         idle = span(max(0, int(now - card["idle_since"]) // 60))
         return f"card: idle since {utc(card['idle_since'], '%Y-%m-%dT%H:%MZ')} ({idle}){holds}"

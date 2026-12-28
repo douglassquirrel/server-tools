@@ -117,7 +117,6 @@ def test_describe_says_each_state(text, state, words):
 
 # ---- start ----
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_start_sends_the_program_and_its_arguments_each_as_given_and_says_it_started(site, answers, capfd):
     answers.call(1, f"@@started@@ {T0}\n")
     assert start(site) == 0

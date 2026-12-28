@@ -99,10 +99,11 @@ def test_a_link_lost_just_before_the_stop_is_asked_again_before_stopping(clock, 
     site.ssh_fails.write_text("2\n", encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7", "--stop") == 0
     out = lines(capsys)
-    assert out[-7:] == [
+    assert out[-8:] == [
         "08:00:00Z gex: no connection (ssh exit 255); asking again in 1m.",
         "08:01:00Z gex: no connection (ssh exit 255); asking again in 1m.",
         "08:02:00Z gex: connected after 2m without a connection.",
+        "08:02:00Z gex: the answers of gex took 2m: asking again, for 10m.",
         "08:02:00Z gex: safe to stop: card is idle and nobody is logged in.",
         "08:02:00Z gex: stop: stopping the server",
         "08:02:00Z gex: state: stopped",

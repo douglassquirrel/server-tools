@@ -43,7 +43,6 @@ def test_server_run_and_card_view_use_this_list_and_have_none_of_their_own():
     assert not hasattr(cardviewpage, "MASKS") and not hasattr(serverrunlog, "MASKS")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("given, shown", [
     ("curl -H 'x-api-key: abc-def' https://example.test/", "curl -H 'x-api-key: ***' https://example.test/"),
     ("> X-Api-Key: abc", "> X-Api-Key: ***"),

@@ -496,7 +496,7 @@ if there is nothing to tell.
 
 **Once `SHUTDOWN` is begun,** `run` refuses new jobs (121), as they would be cut off some minutes later, and `reserve` and `hold` say `the server is being stopped, asked at ...: sudo /data/work/server-tools/releases/ID/card --dir FOLDER cancel-stop calls it off`.
 
-The helper has a systemd scope of its own on a queue of root's, or with `SCOPE=user`; so a stop that is planned from inside a `server-job` outlives that job. Elsewhere it ends with the job's unit: `stop-after` says so when it is typed there, and `status` says it once it is gone.
+The helper has a systemd scope of its own on a queue of root's, or with `SCOPE=user`; so a stop that is planned from inside a `server-job` outlives that job. Elsewhere it ends with the job's unit, for whose end the stop waits: from inside a `server-job` `stop-after` is refused there (121). In another service's unit it says so when it is typed, and `status` says it once the helper is gone.
 
 **Whom `card` works as when root calls it.** On a queue whose folder is an account's (`miao`'s), `card` becomes that account before it reads anything of it, and stays it: root would otherwise run what the account's `card.conf` names, and delete what its `state.json` names. So `status`, `reserve`, `stop-after`
 and the rest do for root what they do for that account. Only `run` refuses (134): start a job as the account yourself. `install-release` is root's own work, and stays so; only its look for a `card hold` is made by a process of the queue's account. Root stays root only on a queue that is its own alone, with the files that `card` keeps there and each folder above it; else `card` refuses (134) and says why. As root, `card` works out once which folder a link leads to, and uses that one.
@@ -882,7 +882,9 @@ Every step goes to stdout with its UTC time, and to `after-job-YYYY-MM-DD.log` i
 log folder. **The last line always says how it ended,** and unless the server was stopped, or was not to be, it ends
 `The server may still be running, and costing.` A log that cannot be written (a full disk) is said once, and the run
 goes on without it; so it does with a screen that is gone. Once the stop command was begun, an end that was not
-expected says that it is not known whether the server stops. From a test run against an invented server (its long
+expected says that it is not known whether the server stops; a Ctrl-C or a kill is handed on to that command, whose
+own end is waited for (a minute at most, and it is not killed). A server whose answers take a minute or more together
+is asked again for ten minutes, then not stopped (126). From a test run against an invented server (its long
 temporary paths shortened here):
 
 ```
@@ -1386,7 +1388,7 @@ goes in the folder that this one would be given. Every read through root (`statu
   name; one that alone is in the way is waited for ten minutes, as the program that queued the job may itself be a run that ends just after it);
   `stop --unattended` of `vmiao-server` and `ning-server` refuses (181); a `stop` by hand names it in its dialog; `card stop-after` waits for its end,
   and `card status` says so. Where it cannot be told whether one goes, the first two do not stop and the planned stop does not come. So
-  give a run a `--limit` that is near the truth: one that hangs keeps the server up, and costing, until then. `sudo shutdown` by hand sees none of this.
+  give a run a `--limit` that is near the truth: one that hangs keeps the server up, and costing, until then (`start` says so on stderr). `sudo shutdown` by hand sees none of this.
 
 On the throwaway Ubuntu machine, 13 December 2026 (its settings file named with `--settings`):
 
@@ -2012,7 +2014,7 @@ files mode 600, only appended to): a first line with the time, an id and the ser
 each line of output, and the exit code and seconds taken. What is logged is cleaned as a terminal
 shows it (carriage returns settled, colours dropped) and has secrets masked (Hugging Face tokens,
 the values of `--api-key`, `--password`, `--passwd` and `--token`, `NAME=` values whose name ends in KEY,
-PASSWORD, PASSWD, TOKEN or SECRET, in capitals or not, what follows `Authorization: Bearer`, and the
+PASSWORD, PASSWD, TOKEN or SECRET, in capitals or not, what follows `Authorization: Bearer`, `x-api-key:` or `"api_key":`, Anthropic's keys (`sk-ant-...`), and the
 password in a URL); what is passed through is not. A secret in any other form is logged as it stands. A run stopped by Ctrl-C or a signal, or whose
 connection dropped (ssh's 255), is marked unfinished; one killed outright is marked so by the next
 run.
@@ -2643,6 +2645,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 08:44Z: **a kill of `after-job` no longer cuts its stop command off half way:** it is handed on, and that command's own end waited for (since 08:11Z `ning-server` could be killed in the midst, and leave its key in a temporary folder). `after-job` does not ask a slow server for ever (126 after ten minutes). **`card stop-after` typed inside a run of `server-job` is refused (121)** where its helper would end with the run. `server-job start` says on stderr what its limit holds back. The dialog of `stop` names a run where `card` gives no answer too. The log masks `x-api-key:`, `"api_key":` and `sk-ant-...`.
 - 28 December 2026, 08:11Z: **`after-job` ended by a kill or a closed window says so as Ctrl-C does** (130, on the screen and in its log); it ended with nothing said, and the server up. Under `nohup` a closed window is not heard, by `vmiao-server` and `ning-server` too. **An unattended stop that is asked again** looks who has logged in meanwhile, and on AWS whether the server was started anew: 181. `vmiao-server`: an HTTP fault of AWS (502, 503, 504) is no refusal. A server that runs with no public address is said to cost; a first look that still shows the old state does not end the wait; `--give-up` counts the five minutes of a question that is never answered.
 - 28 December 2026, 07:59Z: **a stop of a server sees a run of `server-job`,** which holds no card and was cut off by all but a careful person: `after-job --stop` does not stop while one goes (126; one that alone is in the way is waited for ten minutes), `stop --unattended` refuses (181), `stop` by hand names it in its dialog, and `card stop-after` waits for its end (that last on a server from its next release on; the others at once). **If you keep a program running with `server-job` for days, the server now stays up as long, and costs:** give it a `--limit` near the truth.
 - 28 December 2026, 07:47Z: **`stop` of a rented server (`vmiao-server`, `ning-server`) goes on where the server has no line in known_hosts, or its ssh key cannot be read,** and says so on stderr: it was refused (171), with the server up and costing. Nothing connects to the server then, so what is on its card is not known: the dialog says that, and `stop --unattended` still refuses (181). Every other verb is refused as before.

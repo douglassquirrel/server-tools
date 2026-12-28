@@ -226,7 +226,6 @@ def test_questions_that_are_never_answered_count_whole_towards_the_give_up_time(
     assert 3600 <= clock.now() - begun <= 3600 + 360
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_server_whose_answers_always_take_too_long_is_not_asked_for_ever(clock, site, monkeypatch, capsys):
     """An answer is stale after a minute, and all is asked again: with no end, and nothing said, where each takes half a minute."""
     site.card_state(ended=[ended_job(7)])

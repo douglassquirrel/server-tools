@@ -69,7 +69,6 @@ def said(line):
     return f"server-job: this server: in-house-tools/direct-t: {line}\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_start_by_a_lingering_account_is_a_user_unit_with_no_sudo(site, lingering, capfd):
     lingering.answers.call(1, out=f"@@started@@ {T0}\n")
     assert job("--here", "start", *WHO, "--limit", "1m", "--", "sleep", "30") == 0

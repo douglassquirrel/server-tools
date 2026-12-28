@@ -219,6 +219,7 @@ def start(settings, server, name, who, job, limit, grace, argv, dry_run=False, r
         return 240
     if kind == "started":
         print(prefix + f"started {val}, limit {limit:g}s: {program}")
+        print("server-job: a planned or an unattended stop of this server does not come before this run has ended, at the latest at its limit", file=sys.stderr)
         return 0
     print(prefix + "start failed unexpectedly", file=sys.stderr)
     return 241

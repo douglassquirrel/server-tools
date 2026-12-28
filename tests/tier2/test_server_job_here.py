@@ -80,7 +80,6 @@ def test_a_read_gives_the_scripts_own_text_to_a_local_sh_with_no_sudo_and_no_ssh
     assert site.ssh_calls() == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_start_as_another_account_goes_through_sudo_and_the_run_uses_that_account(site, here, capfd):
     here.answers.call(1, out=f"@@started@@ {T0}\n")
     assert job("--here", "start", *WHO, "--limit", "1m", "--", "sleep", "30") == 0

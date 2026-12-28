@@ -212,15 +212,15 @@ def test_an_error_that_nobody_expected_ends_with_the_last_line_too(clock, site, 
     (KeyboardInterrupt(), 130, "interrupted"),
 ])
 def test_once_the_stop_was_asked_for_no_end_says_not_stopped(clock, site, capsys, monkeypatch, error, code, why):
-    real = subprocess.run
+    real = subprocess.Popen.communicate
 
-    def run(argv, *args, **more):
-        done = real(argv, *args, **more)
-        if argv[0].endswith("stop-server"):
+    def communicate(program, *given, **more):
+        said = real(program, *given, **more)
+        if program.args[0].endswith("stop-server") and not more:
             raise error
-        return done
+        return said
 
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(subprocess.Popen, "communicate", communicate)
     site.card_state(ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == code
     assert said(capsys)[-1] == f"08:00:00Z gex: the stop command was begun, and it is not known whether gex stops: {why}.{COSTING}"

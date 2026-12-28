@@ -358,7 +358,6 @@ UNREACHED = {
 }
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("missing", list(UNREACHED))
 def test_a_stop_goes_on_without_what_only_ssh_needs_and_connects_to_nothing(rented, missing):
     take_away, why, problem = UNREACHED[missing]

@@ -6,6 +6,7 @@ PLAN.md, "after-job", says what it does.
 import argparse
 import contextlib
 import functools
+import itertools
 import json
 import os
 import shutil
@@ -29,6 +30,8 @@ check_server = functools.partial(servers.check_server, program="after-job")
 
 POLL = 60.0
 RUN_MAY_END = 600.0  # how long a run of server-job that alone keeps the server up is waited for: the program that queued the job is often one, and ends soon after it
+STALE_FOR = 600.0  # how long all is asked again where the answers of the server take a minute or more together
+STOP_MAY_END = 60.0  # how long the stop command is waited for once it was asked to end
 ASK_LIMIT = 300.0  # a question that the server does not answer in this time counts as a lost connection
 MARKER_LINES = 5
 GAP_CAP = 2 * POLL  # the most one gap between tries counts towards --give-up (not time asleep), but for the time that a question was waited for
@@ -326,16 +329,24 @@ def why_unsafe(run, status=None, leave_out=None):
     """Why stopping the server now would not be safe, in words, None if it would be; and whether only a run of server-job is in the way.
 
     Card is asked last, as its answer changes soonest, and all again when that answer was long in coming (the connection was down). status is an answer that a dry run has already; leave_out is a card job not to count
-    (the one a dry run would wait for).
+    (the one a dry run would wait for). Finished where the answers are always long in coming, three times and for STALE_FOR.
     """
-    while True:
+    end = None
+    for turn in itertools.count(1):
         asked = run.clock.now()
         somebody = _why_logged_in(run)
         goes = serverjobruns.in_words(serverjobruns.told(*run.ask(serverjobruns.question())), f" on {run.name}")
         answer = status or run.card_status()
-        if status or run.clock.now() - asked < POLL:
+        now = run.clock.now()
+        if status or now - asked < POLL:
             why = _why_card_is_used(run.name, answer, leave_out) or somebody
             return why or goes or None, bool(goes and not why)
+        if end is None:
+            end = now + STALE_FOR
+            if not run.dry:
+                run.note(f"the answers of {run.name} took {format_duration(now - asked)}: asking again, for {format_duration(STALE_FOR)}.")
+        elif now >= end and turn > 2:
+            raise Finished(f"not stopped: {run.name} takes so long to answer that who uses it cannot be told of one moment.", 126)
 
 
 def _why_card_is_used(name, status, leave_out):
@@ -421,15 +432,34 @@ def card_job_now(status, number, name):
 
 
 def run_here(run, key):
-    """Run the stop or state command from the settings, here, with no shell; (exit code, output)."""
+    """Run the stop or state command from the settings, here, with no shell; its exit code. What ends this run is handed on to it, and its own end waited for: cut off in the midst it would leave behind what it holds, a key say."""
+    program = None
     try:
-        done = subprocess.run(run.server[key], stdin=subprocess.DEVNULL, capture_output=True,
-                              encoding="utf-8", errors="replace", check=False)
+        with stops.putting_off_stops(unheard_too=False):
+            program = subprocess.Popen(run.server[key], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        said = program.communicate()
     except OSError as error:
         raise Finished(f"the {key} command could not start ({error.strerror}).", 127) from None
-    for line in (done.stdout + done.stderr).splitlines():
+    except KeyboardInterrupt:
+        if program is not None:
+            let_it_end(run, key, program)
+        raise
+    note_all(run, key, said)
+    return program.returncode
+
+
+def let_it_end(run, key, program):
+    """Ask this command to end, and wait for it; one that does not is not killed."""
+    program.terminate()
+    try:
+        note_all(run, key, program.communicate(timeout=STOP_MAY_END))
+    except subprocess.TimeoutExpired:
+        run.note(f"{key}: it was asked to end, and has not yet: it goes on by itself.")
+
+
+def note_all(run, key, said):
+    for line in "".join(said).splitlines():
         run.note(f"{key}: {line}")
-    return done.returncode
 
 
 def stop_server(run):

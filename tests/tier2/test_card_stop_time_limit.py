@@ -90,7 +90,6 @@ def test_a_stop_planned_from_inside_a_service_says_that_its_helper_ends_with_it(
         "that job, or put SCOPE=user in card.conf.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 def test_a_stop_planned_from_inside_a_run_of_server_job_is_refused_as_it_might_never_come(clock, folder, shutdown, stand_in_process, capsys, monkeypatch, more):  # noqa: F811
     """The stop waits for the run's end, and the run takes the helper that looks for the stop with it."""

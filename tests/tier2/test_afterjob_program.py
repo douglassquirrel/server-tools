@@ -103,7 +103,6 @@ def test_under_nohup_a_closed_window_is_not_heard_and_a_kill_is(site, stand_in_p
     assert program.returncode == 130
 
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def in_the_stop_command(site, monkeypatch, tmp_path, no_groups, command, *under):
@@ -121,7 +120,6 @@ def in_the_stop_command(site, monkeypatch, tmp_path, no_groups, command, *under)
     return program, tmp_path / "told"
 
 
-@waits
 def test_a_kill_of_after_job_alone_is_handed_on_to_the_stop_command_whose_end_is_waited_for(site, monkeypatch, tmp_path, _no_groups):
     """It was killed a quarter of a second after, in the midst of its own end: ning-server's key stayed in the temporary folder."""
     program, told = in_the_stop_command(site, monkeypatch, tmp_path, _no_groups,
@@ -139,7 +137,6 @@ def test_the_stop_command_too_does_not_hear_a_closed_window_under_nohup(site, mo
     assert program.returncode == 0 and (told / "lived").exists()
 
 
-@waits
 def test_a_stop_command_that_does_not_end_when_asked_is_left_to_itself_after_a_while(site, monkeypatch, tmp_path, clock, capsys):
     monkeypatch.setattr(afterjob, "STOP_MAY_END", 0.3)
     monkeypatch.setenv("T", str(tmp_path))
