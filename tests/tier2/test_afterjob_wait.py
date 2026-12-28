@@ -2,9 +2,10 @@
 import os
 import stat
 
+import pytest
 from conftest import COSTING, START, end, ended_job, no_line, other_job
 
-from servertools import afterjob, copyhome
+from servertools import afterjob, copyhome, servers
 
 
 def after(clock, *args):
@@ -214,3 +215,13 @@ def test_waits_for_a_job_that_runs_beside_another_copies_and_leaves_the_server_t
     assert out[:2] == ["08:00:00Z gex: waiting for card job 5.", "08:03:00Z gex: job 5 ended with exit 0."]
     assert out[-1] == "08:03:00Z gex: not stopped: card on gex has job 4 (film) running." + COSTING
     assert code == 126 and (site.home / "results it's").is_dir() and not site.stopped.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_questions_that_are_never_answered_count_whole_towards_the_give_up_time(clock, site, monkeypatch, capsys):
+    """Each takes its five minutes and one of waiting: two of the six counted, and an hour was three."""
+    site.card_state(ended=[ended_job(7)])
+    monkeypatch.setattr(servers, "run_ssh", lambda *_args, **_more: clock.sleep(afterjob.ASK_LIMIT))
+    begun = clock.now()
+    assert after(clock, "gex", "--card-job", "7", "--give-up", "1h", "--stop") == 123
+    assert 3600 <= clock.now() - begun <= 3600 + 360

@@ -4,6 +4,7 @@ import signal
 import subprocess
 import time
 
+import pytest
 from conftest import COSTING, STUBS, ended_job, other_job
 
 AFTER_JOB = str(STUBS.parent.parent / "after-job")
@@ -60,3 +61,42 @@ def test_a_screen_that_is_gone_changes_neither_the_stop_nor_the_exit_code(site, 
     assert (done.returncode, done.stderr) == (0, "")
     log = next((site.project / "server log").glob("*.log")).read_text(encoding="utf-8")
     assert log.splitlines()[-1].endswith("gex: stopped gex after job 7.")
+
+
+waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+def waiting(site, job, *under):
+    """after-job as a program, once it waits for this job."""
+    site.card_state([job])
+    program = subprocess.Popen([*under, AFTER_JOB, "gex", "--card-job", "7", "--stop"], cwd=site.project, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    log_folder = site.project / "server log"
+    for _ in range(1000):
+        if log_folder.exists() and any(log_folder.glob("*.log")) and site.ssh_calls():
+            break
+        time.sleep(0.01)
+    time.sleep(0.2)
+    return program
+
+
+@waits
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+def test_a_kill_or_a_closed_window_is_said_as_ctrl_c_is_on_the_screen_and_in_the_log(site, stand_in_process, number):
+    program = waiting(site, other_job(7, stand_in_process))
+    program.send_signal(number)
+    out, err = program.communicate(timeout=30)
+    assert (program.returncode, err) == (130, "")
+    assert out.splitlines()[-1].endswith("gex: not stopped: interrupted." + COSTING)
+    assert next((site.project / "server log").glob("*.log")).read_text(encoding="utf-8").splitlines()[-1].endswith("gex: not stopped: interrupted." + COSTING)
+    assert not site.stopped.exists()
+
+
+@waits
+def test_under_nohup_a_closed_window_is_not_heard_and_a_kill_is(site, stand_in_process):
+    program = waiting(site, other_job(7, stand_in_process), "sh", "-c", 'trap "" HUP; exec "$@"', "sh")
+    program.send_signal(signal.SIGHUP)
+    time.sleep(0.3)
+    assert program.poll() is None
+    program.send_signal(signal.SIGTERM)
+    program.communicate(timeout=30)
+    assert program.returncode == 130

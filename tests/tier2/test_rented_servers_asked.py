@@ -155,7 +155,7 @@ def test_a_code_of_nebius_that_does_not_say_whether_it_was_taken_is_no_refusal(n
                                       f"{code}: rpc error: code = Odd desc = an odd thing)\n" + not_known(Ning, "start"))
 
 
-@pytest.mark.parametrize("code", [2, 3, 7, 13, 15, 17, 21, 22, 24])
+@pytest.mark.parametrize("code", [2, 13, 15, 17, 21, 22, 24])
 def test_a_code_of_nebius_that_says_no_is_a_refusal(ning_site, clock, capfd, code):
     ning_site.instance("STOPPED")
     ning_site.dialog()
@@ -387,3 +387,142 @@ def test_every_other_verb_is_still_refused_without_them(rented, missing, verb):
     UNREACHED[missing][0](rented.site)
     assert rented.go(verb) == 171
     assert UNREACHED[missing][1] in rented.err and rented.asked == []
+
+
+# --- what a reader of the first form found
+
+waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
+FRONT = "\nAn error occurred ({}) when calling the StopInstances operation (reached max retries: 2): Service Unavailable\n"
+
+
+@waits
+@pytest.mark.parametrize("code", ["500", "502", "503", "504", "ServerInternal"])
+@pytest.mark.parametrize("rented", [Vmiao], indirect=True)
+def test_a_fault_of_awss_front_that_comes_with_no_code_of_its_own_is_no_refusal(rented, code):
+    rented.answers["front"] = (254, FRONT.format(code))
+    allowed(rented)
+    rented.answer(("front",), ("done", "stopping", "off"))
+    assert rented.go("stop", "--unattended") == 0
+    assert len(rented.asked) == 2 and "refused" not in rented.site.log_text()
+
+
+@waits
+@pytest.mark.parametrize("code", [3, 7])
+def test_a_code_of_nebius_that_a_further_call_may_have_is_looked_at_before_it_is_believed(ning_site, clock, capfd, code):
+    ning_site.instance("STOPPED", "STOPPED", "STARTING", "RUNNING")
+    ning_site.dialog()
+    ning_site.fails("compute-instance-start", 1, code, "Odd desc = an odd thing")
+    assert nebiusserver.main(["start"], clock=clock) == 0
+    ning_site.instance("STOPPED")
+    ning_site.fails("compute-instance-start", 2, code, "Odd desc = an odd thing")
+    capfd.readouterr()
+    assert nebiusserver.main(["start"], clock=clock) == 174
+    err = capfd.readouterr().err
+    assert err.startswith("ning-server: Nebius refused ") and err.endswith(not_known(Ning, "start"))
+
+
+@pytest.fixture
+def logins(tmp_path, monkeypatch):
+    """Who is logged in on the server: `logins(line, ...)`, or None where it cannot be told."""
+    path = tmp_path / "logged in"
+    monkeypatch.setenv("AFTER_TEST_WHO", str(path))
+    path.write_text("squirrel pts/0 2027-01-15 07:00 (203.0.113.99)\n", encoding="utf-8")
+
+    def more(*lines):
+        path.write_text(path.read_text(encoding="utf-8") + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return more
+
+
+@waits
+def test_an_unattended_stop_is_not_asked_again_once_somebody_has_logged_in(rented, logins):
+    """The login of before, which whoever gave the order knew of, is none; a second one of the same account is."""
+    allowed(rented)
+    rented.answer(("busy",), ("busy", lambda: logins("squirrel pts/1 2027-01-15 08:01 (203.0.113.98)")), ("done", "stopping", "off"))
+    assert rented.go("stop", "--unattended") == 181
+    assert len(rented.asked) == 2
+    assert rented.err.splitlines()[0] == (f"{rented.prog}: an unattended stop would cut off a login (squirrel pts/1), which began while it was asked: "
+                                          "not asked again; the OK given ahead is used")
+
+
+@waits
+@pytest.mark.parametrize("rented", [Vmiao], indirect=True)
+def test_an_unattended_stop_is_not_asked_again_of_a_server_that_was_started_anew(rented):
+    def anew():
+        rented.site.answer("describe-instances", 1, out=json.dumps({"State": "running", "PublicIpAddress": OLD_ADDRESS, "LaunchTime": "2027-01-15T08:00:30+00:00"}) + "\n")
+        for number in range(2, 9):
+            rented.site.answer("describe-instances", number, out=json.dumps({"State": "running", "PublicIpAddress": OLD_ADDRESS, "LaunchTime": "2027-01-15T08:00:30+00:00"}) + "\n")
+
+    allowed(rented)
+    rented.answer(("busy", lambda: (rented.set("on"), anew())), ("done", "stopping", "off"))
+    assert rented.go("stop", "--unattended") == 181
+    assert len(rented.asked) == 1 and "would cut off a new start of the server, which began while it was asked" in rented.err
+
+
+@waits
+def test_a_closed_window_is_not_heard_under_nohup(rented, clock):
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        rented.set("off")
+        rented.answer(("done", "starting", "starting", "starting", "on"))
+        clock.at(12, lambda: signal.raise_signal(signal.SIGHUP))
+        assert rented.go("start") == 0
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, before)
+
+
+@waits
+@pytest.mark.parametrize("rented", [Vmiao, Ning], indirect=True)
+def test_a_server_that_runs_without_an_address_is_said_to_cost(rented):
+    rented.states = {**rented.states, "bare": (rented.states["on"][0], None)}
+    rented.set("off")
+    rented.answer(("done", "starting", "bare"))
+    assert rented.go("start") == 176
+    assert rented.err == f"{rented.prog}: {rented.name} runs, and costs, but had no public address after 10 minutes: look with  {rented.prog} state\n"
+
+
+@waits
+@pytest.mark.parametrize(("verb", "before", "passing", "after"), [("start", "off", "starting", "on"), ("stop", "on", "stopping", "off")])
+def test_a_first_look_that_still_shows_the_old_state_does_not_end_the_wait(rented, verb, before, passing, after):
+    rented.set(before)
+    rented.answer(("done", before, before, passing, after))
+    assert rented.go(verb) == 0
+    assert rented.err == ""
+
+
+@waits
+@pytest.mark.parametrize(("verb", "before"), [("start", "off"), ("stop", "on")])
+def test_a_server_that_stays_as_it_was_ends_the_wait_after_half_a_minute(rented, clock, verb, before):
+    rented.set(before)
+    rented.answer(("done", before))
+    begun = clock.now()
+    assert rented.go(verb) == 176
+    assert "which was not expected" in rented.err and 30 <= clock.now() - begun <= 40
+
+
+@waits
+def test_a_second_signal_while_it_ends_takes_no_word_of_the_end(rented, clock, monkeypatch):
+    """A window that closes may say so twice: the second one came before the record's line, or before the key's folder was gone."""
+    let_go = rented.module.Run.let_go
+    monkeypatch.setattr(rented.module.Run, "let_go", lambda run: (signal.raise_signal(signal.SIGHUP), let_go(run)))
+    rented.set("on")
+    rented.answer(("done", "stopping"))
+    clock.at(12, lambda: signal.raise_signal(signal.SIGHUP))
+    assert rented.go("stop") == 130
+    assert "ended (130): " in rented.site.log_text().splitlines()[-1]
+
+
+@waits
+def test_a_screen_that_is_gone_ends_neither_the_asking_nor_the_wait(rented, monkeypatch, capfd):
+    class Gone:
+        def write(self, _text):
+            raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        def flush(self):
+            self.write("")
+
+    allowed(rented)
+    rented.answer(("busy",), ("done", "stopping", "off"))
+    monkeypatch.setattr("sys.stdout", Gone())
+    assert rented.go("stop", "--unattended") == 0
+    assert len(rented.asked) == 2 and rented.site.log_text().splitlines()[-1].endswith("stop: stopped")

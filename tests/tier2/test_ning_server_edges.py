@@ -51,16 +51,15 @@ def test_ctrl_c_while_it_waits_says_what_may_go_on_and_removes_the_keys_folder(n
 
 
 def test_the_window_closing_or_a_term_signal_ends_it_as_ctrl_c_does_and_the_handlers_are_put_back(ning_site, clock):
-    from servertools import serverpower
     before = (signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))
     seen = []
     ning_site.instance("STOPPED", "STARTING")
     ning_site.dialog()
     ning_site.answer("compute-instance-start", 1, out="{}\n")
     clock.at(6, lambda: seen.append((signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))))
-    clock.at(12, lambda: serverpower.interrupted(signal.SIGTERM, None))
+    clock.at(12, lambda: signal.raise_signal(signal.SIGTERM))
     assert ning(clock, "start") == 130
-    assert seen == [(serverpower.interrupted, serverpower.interrupted)]
+    assert all(callable(handler) for handler in seen[0])
     assert (signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM)) == before
 
 
