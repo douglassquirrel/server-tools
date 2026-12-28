@@ -5,10 +5,11 @@ From the asking on nobody may be told less than is known. A lost answer is no re
 A run (awsserver.Run, nebiusserver.Run) gives: prog, provider, name, args, clock, no_room; describe(), ask_power(verb), would_cut_off(info), let_go().
 """
 import contextlib
-import signal
 import sys
 from datetime import datetime, timezone
 from typing import NamedTuple
+
+from servertools import stops
 
 LOOK_EVERY = 6          # seconds between two looks at a server that starts or stops
 WAIT = 600              # and for how long
@@ -19,6 +20,7 @@ ROOM_AFTER = 180        # a start for which there was no room is asked again aft
 ITSELF_FAILED = 184
 
 WANTED = {"start": "running", "stop": "stopped"}
+BEFORE = {"start": "stopped", "stop": "running"}
 PASSING = {"start": ("pending", "starting"), "stop": ("stopping",)}
 
 
@@ -197,6 +199,8 @@ def wait_for(run, record, verb):
             if verb == "stop":
                 run.taken = SEEN
             return info
+        if state == BEFORE[verb] and run.clock.now() < end - WAIT + LOOKS_FOR_LOST * LOOK_EVERY:
+            continue          # a look may lag behind the asking
         if info and state != WANTED[verb] and state not in PASSING[verb]:
             record.line(f"the server went {state}")
             raise Refused(f"{run.prog}: {run.name} is {state}, which was not expected: tell Squirrel", 176)
@@ -205,41 +209,39 @@ def wait_for(run, record, verb):
     if info is None:
         record.line(f"not known how it is after 10 minutes ({why})")
         raise Refused(f"{run.prog}: {run.provider} could not be asked how {run.name} is, 10 minutes after it was asked to {verb} it: {why}", 176)
+    if state == WANTED["start"] == WANTED[verb]:
+        record.line("runs, with no public address after 10 minutes")
+        raise Refused(f"{run.prog}: {run.name} runs, and costs, but had no public address after 10 minutes: look with  {run.prog} state", 176, told=True)
     words = "pending (starting)" if state == "pending" else state
     cost = "it may cost money once it runs" if verb == "start" else "it costs money until it has stopped"
     record.line(f"still {words} after 10 minutes")
     raise Refused(f"{run.prog}: {run.name} is still {words} after 10 minutes: look with  {run.prog} state; {cost}", 176, told=True)
 
 
-def interrupted(_signal, _frame):
-    raise KeyboardInterrupt
-
-
 def carry_out(prog, provider, verbs, args, new_run):
     """Run the verb of these arguments; its exit code. However it ends, refused, by Ctrl-C, by a closed window (SIGHUP), told to end (SIGTERM) or by an error of its own, what was asked for and not seen is said, and the run lets go of what it holds."""
     run, told = None, False
-    before = {number: signal.signal(number, interrupted) for number in (signal.SIGHUP, signal.SIGTERM)}
-    try:
-        run = new_run()
-        return verbs[args.verb](run)
-    except Refused as refused:
-        words, code, told = refused.message, refused.code, refused.told
-    except KeyboardInterrupt:
-        words, code = f"{prog}: stopped before the end: what was asked of {provider} may still go on: look with  {prog} state", 130
-    except Exception as error:
-        if run is None or run.asked is None:
-            raise
-        words, code = f"{prog}: it failed itself ({type(error).__name__}: {error})", ITSELF_FAILED
-    finally:
-        if run is not None:
-            run.let_go()
-        for number, handler in before.items():
-            signal.signal(number, handler)
-    left_open = None if run is None or told else what_is_open(run)
-    with contextlib.suppress(OSError):          # a window that is gone hears nothing; the record does
-        print(words, file=sys.stderr, flush=True)
+    with stops.ending_in_words(), stops.screen_may_go() if args.verb in WANTED else contextlib.nullcontext():
+        try:
+            run = new_run()
+            return verbs[args.verb](run)
+        except Refused as refused:
+            words, code, told = refused.message, refused.code, refused.told
+        except KeyboardInterrupt:
+            words, code = f"{prog}: stopped before the end: what was asked of {provider} may still go on: look with  {prog} state", 130
+        except Exception as error:
+            if run is None or run.asked is None:
+                raise
+            words, code = f"{prog}: it failed itself ({type(error).__name__}: {error})", ITSELF_FAILED
+        finally:
+            stops.hear_no_more()
+            if run is not None:
+                run.let_go()
+        left_open = None if run is None or told else what_is_open(run)
+        with contextlib.suppress(OSError):          # a window that is gone hears nothing; the record does
+            print(words, file=sys.stderr, flush=True)
+            if left_open:
+                print(f"{prog}: {left_open}", file=sys.stderr, flush=True)
         if left_open:
-            print(f"{prog}: {left_open}", file=sys.stderr, flush=True)
-    if left_open:
-        run.record.line(f"ended ({code}): {left_open}")
+            run.record.line(f"ended ({code}): {left_open}")
     return code

@@ -2,7 +2,6 @@
 import os
 import stat
 
-import pytest
 from conftest import COSTING, START, end, ended_job, no_line, other_job
 
 from servertools import afterjob, copyhome, servers
@@ -217,7 +216,6 @@ def test_waits_for_a_job_that_runs_beside_another_copies_and_leaves_the_server_t
     assert code == 126 and (site.home / "results it's").is_dir() and not site.stopped.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_questions_that_are_never_answered_count_whole_towards_the_give_up_time(clock, site, monkeypatch, capsys):
     """Each takes its five minutes and one of waiting: two of the six counted, and an hour was three."""
     site.card_state(ended=[ended_job(7)])

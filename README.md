@@ -926,7 +926,7 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 126 | not safe to stop (a card job, a reservation, a card hold, someone logged in, a run of `server-job`); nothing stopped |
 | 127 | the stop or state command failed or could not start |
 | 128 | `after-job` itself failed; the last line says whether the stop had been begun |
-| 130 | interrupted (Ctrl-C); nothing stopped, unless the last line says that the stop had been begun |
+| 130 | interrupted (Ctrl-C, a kill, a closed window, but not under `nohup`); nothing stopped, unless the last line says that the stop had been begun |
 
 ## server-card
 
@@ -2394,7 +2394,7 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 178 | the started server does not answer on its ssh port | `vmiao-server start` again in a few minutes |
 | 179 | the settings file, known_hosts, the record or the code file cannot be written or read | the message names the file |
 | 180 | `stop-after`: card on the server refused it (its words are shown), or could not be asked, or its answer was lost (then the stop may be planned) | `server-card status`, if it says "not known" |
-| 181 | `stop --unattended`: card has work on the server, or a `card hold` stands, or card cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept | try later; put the line in |
+| 181 | `stop --unattended`: card has work on the server, or a `card hold` stands, or a run of `server-job` goes, or card or the runs cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept, but used if this began while the stop was asked again | try later; put the line in |
 | 182 | `firewall`: the server's firewall keeps this Mac out | `vmiao-server let-me-in`, or add the address it names in AWS's console |
 | 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
 | 184 | the command itself failed after a start or a stop was asked for | what the last line says |
@@ -2416,7 +2416,7 @@ number and `m` or `h`, at most `24h`. A new one replaces one not used.
 `vmiao-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
 for this server, not past its time, and uses it up first, so one OK never covers two stops. It
 refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, while a `card hold`
-stands (it names it), while a run of `server-job` goes, or when `card` or the runs cannot be asked. **As nobody is there, it asks AWS again each minute, for ten, under the same OK,** where no answer came or the refusal is one that passes (asked too often), unless work has begun on the card meanwhile (181: the OK is used then). (`stop` by hand names the hold, or the run, in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
+stands (it names it), while a run of `server-job` goes, or when `card` or the runs cannot be asked. **As nobody is there, it asks AWS again each minute, for ten, under the same OK,** where no answer came or the refusal is one that passes (asked too often), unless work has begun meanwhile (on the card, or a run of `server-job`), somebody has logged in, or the server was started anew (181: the OK is used then; Nebius does not say when a server was started, so `ning-server` cannot see that last). (`stop` by hand names the hold, or the run, in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
 checks the OK without using it.
 
 ### stop-after: the server stops itself after a job
@@ -2644,6 +2644,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 08:11Z: **`after-job` ended by a kill or a closed window says so as Ctrl-C does** (130, on the screen and in its log); it ended with nothing said, and the server up. Under `nohup` a closed window is not heard, by `vmiao-server` and `ning-server` too. **An unattended stop that is asked again** looks who has logged in meanwhile, and on AWS whether the server was started anew: 181. `vmiao-server`: an HTTP fault of AWS (502, 503, 504) is no refusal. A server that runs with no public address is said to cost; a first look that still shows the old state does not end the wait; `--give-up` counts the five minutes of a question that is never answered.
 - 28 December 2026, 07:59Z: **a stop of a server sees a run of `server-job`,** which holds no card and was cut off by all but a careful person: `after-job --stop` does not stop while one goes (126; one that alone is in the way is waited for ten minutes), `stop --unattended` refuses (181), `stop` by hand names it in its dialog, and `card stop-after` waits for its end (that last on a server from its next release on; the others at once). **If you keep a program running with `server-job` for days, the server now stays up as long, and costs:** give it a `--limit` near the truth.
 - 28 December 2026, 07:47Z: **`stop` of a rented server (`vmiao-server`, `ning-server`) goes on where the server has no line in known_hosts, or its ssh key cannot be read,** and says so on stderr: it was refused (171), with the server up and costing. Nothing connects to the server then, so what is on its card is not known: the dialog says that, and `stop --unattended` still refuses (181). Every other verb is refused as before.
 - 28 December 2026, 07:46Z: **`server-run`'s log masks API keys too** (`...KEY=`, `--api-key`, `Authorization: Bearer`), which stood in it in plain text; `card-view`'s page masks what only the log did (a password in a URL, `--passwd`, names in small letters, a value in quotes). One list for both, `***` in both. Logs written before are as they were. A line of 20 KB without a space held `server-run`'s log up for 12 seconds, a longer one for much more: no more.

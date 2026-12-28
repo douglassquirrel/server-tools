@@ -63,7 +63,6 @@ def test_a_screen_that_is_gone_changes_neither_the_stop_nor_the_exit_code(site, 
     assert log.splitlines()[-1].endswith("gex: stopped gex after job 7.")
 
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def waiting(site, job, *under):
@@ -79,7 +78,6 @@ def waiting(site, job, *under):
     return program
 
 
-@waits
 @pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
 def test_a_kill_or_a_closed_window_is_said_as_ctrl_c_is_on_the_screen_and_in_the_log(site, stand_in_process, number):
     program = waiting(site, other_job(7, stand_in_process))
@@ -91,7 +89,6 @@ def test_a_kill_or_a_closed_window_is_said_as_ctrl_c_is_on_the_screen_and_in_the
     assert not site.stopped.exists()
 
 
-@waits
 def test_under_nohup_a_closed_window_is_not_heard_and_a_kill_is(site, stand_in_process):
     program = waiting(site, other_job(7, stand_in_process), "sh", "-c", 'trap "" HUP; exec "$@"', "sh")
     program.send_signal(signal.SIGHUP)

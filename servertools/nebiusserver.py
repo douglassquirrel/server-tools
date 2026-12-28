@@ -42,7 +42,7 @@ EXIT_CODES = """exit codes:
   177  THE SERVER'S HOST KEY IS NOT THE ONE KNOWN: nothing was written; do not connect
   178  the started server does not answer on its ssh port
   179  the settings file, known_hosts, the record or the code file cannot be written
-  181  stop --unattended: card has work on the server, or cannot be asked; the OK is kept
+  181  stop --unattended: card has work on the server or a run of server-job goes, or that cannot be told; the OK is kept, but used if it began while the stop was asked again
   182  firewall: the server's firewall keeps this Mac out
   183  let-me-in: the Mac's address is not one public IPv4 address
   184  the command itself failed after a start or a stop was asked for: the last line says what is not known"""
@@ -64,11 +64,12 @@ PROFILE = "ning-server"
 ENDPOINT = "api.nebius.cloud"
 # The command-line tool's exit codes (docs.nebius.com/cli/exit-codes) that ning-server says in its own words.
 SIGN_IN, PERMISSION, NO_RESOURCES = 7, 15, 25
-# The codes that say no: 2 to 4 (nothing was sent), 7, and the answers of the call itself that are a "no" (13 to 17, 19, 21 to 25; 18 is
+# The codes that say no: 2 and 4 (nothing was sent), 3 and 7, and the answers of the call itself that are a "no" (13 to 17, 19, 21 to 25; 18 is
 # "aborted", for a clash). All others (1 and 5: a fault of theirs; 6, 11, 12, 20: cancelled, too late, not reached; 51 and up: a further call's,
 # after the one asked for) leave it open whether what was asked was taken.
 REFUSALS = (2, 3, 4, SIGN_IN, 13, 14, PERMISSION, 16, 17, 18, 19, 21, 22, 23, 24, NO_RESOURCES)
-PASSING = (16, 18, 22, 23)          # too much asked at once, or a clash with another change: not taken, and may be asked again
+OR_A_FURTHER_CALLS = (3, SIGN_IN)          # a bad argument or the sign-in, of the call or of a further one, with no number of its own: a start or a stop may have been taken, and is looked for first
+PASSING = (16, 18, 22, 23)         # too much asked at once, or a clash with another change: not taken, and may be asked again
 POWER_ROLE = "the key's service account needs the role compute.instance-power-operator on the machine"
 RULES_ROLE = ("the firewall needs a key whose service account may see and change that group's rules (Nebius's editor "
               "role on it)")
@@ -323,8 +324,8 @@ class Run(aws.Run):
                 f"{PROG}: Nebius has not enough resources to start {self.name} now: try again later, or with --retry-minutes N", 175))
         if done.returncode not in REFUSALS:
             return Answer(serverpower.LOST, f"exit {done.returncode}: {words}")
-        return Answer(serverpower.PASSES if done.returncode in PASSING else serverpower.REFUSED, f"(exit {done.returncode}): {words}",
-                      nebius_refusal(self, f"{verb} {self.name}", done, POWER_ROLE))
+        kind = serverpower.LOST if done.returncode in OR_A_FURTHER_CALLS else serverpower.PASSES if done.returncode in PASSING else serverpower.REFUSED
+        return Answer(kind, f"(exit {done.returncode}): {words}", nebius_refusal(self, f"{verb} {self.name}", done, POWER_ROLE))
 
     def let_go(self):
         """The key's private folder deleted, whatever happened."""

@@ -47,13 +47,13 @@ EXIT_CODES = """exit codes:
   178  the started server does not answer on its ssh port
   179  the settings file, known_hosts, the record or the code file cannot be written
   180  stop-after: card on the server refused it, or could not be asked
-  181  stop --unattended: card has work on the server, or cannot be asked; the OK is kept
+  181  stop --unattended: card has work on the server or a run of server-job goes, or that cannot be told; the OK is kept, but used if it began while the stop was asked again
   182  firewall: the server's firewall keeps this Mac out
   183  let-me-in: the Mac's address is not one public IPv4 address
   184  the command itself failed after a start or a stop was asked for: the last line says what is not known"""
 
 NO_ROOM_CODE = "InsufficientInstanceCapacity"
-FAULTS = ("InternalError", "InternalFailure", "ServiceUnavailable", "Unavailable", "RequestTimeout")          # AWS's own trouble: it does not say whether what was asked was taken
+FAULTS = ("InternalError", "InternalFailure", "ServerInternal", "ServiceUnavailable", "Unavailable", "RequestTimeout")          # AWS's own trouble (EC2's list of server errors): it does not say whether what was asked was taken. So too a code of digits alone, the HTTP status of a front that answered with none
 PASSING = ("RequestLimitExceeded", "Throttling", "ThrottlingException", "RequestThrottled", "RequestThrottledException", "EC2ThrottledException")          # asked too often: not taken, and may be asked again
 CODE = re.compile(r"[0-9]{6}")
 INSTANCE = re.compile(r"i-[0-9a-f]{8,32}")
@@ -316,6 +316,7 @@ class Run:
     provider = "AWS"           # whom the command asks
     no_room = "no capacity"    # and what it says when it cannot start the server now
     unreached = None           # for stop: why nothing may connect to the server, in words, if so
+    at_first = None, None      # an unattended stop's first look: since when the server ran, and who was logged in
     asked = taken = record = None          # what was asked for (start, stop), whether it was taken, and the day's record: serverpower's
 
     @property
@@ -395,24 +396,38 @@ class Run:
             return Answer(serverpower.NO_ROOM, words, Refused(
                 f"vmiao-server: AWS has no capacity for {self.name} now ({words}): try again later, or give "
                 "--retry-minutes N to keep asking every 3 minutes", 175))
-        if code is None or code in FAULTS:
+        if code is None or code in FAULTS or code.isdigit():
             return Answer(serverpower.LOST, words if code is None else f"{code}: {words}")
         return Answer(serverpower.PASSES if code in PASSING else serverpower.REFUSED, f"({code}): {words}",
                       aws_refusal(f"{verb} the server", done.stderr))
 
     def would_cut_off(self, info):
-        """Whether what is on the card can be told, and what a stop would cut off there, in words."""
-        card = self.ask_before_a_stop(info) or no_card(self)
-        return not cannot_tell(card), cut_off(card)
+        """For an unattended stop that is asked again: whether it can be told what runs there, and what a stop would cut off, in words: a start of the server or a login that was not there at the first asking too."""
+        since, logins = self.at_first
+        if info["since"] != since:
+            return True, "a new start of the server"
+        card, now = self.ask_before_a_stop(info) or no_card(self), self.ask_logins()
+        new = sorted((now or set()) - (logins or set()))
+        who = f"{'a login' if len(new) == 1 else 'logins'} ({', '.join(' '.join(line.split()[:2]) for line in new)})" if new else ""
+        return not cannot_tell(card) and now is not None, " and ".join(filter(None, [cut_off(card), who]))
+
+    def ask_there(self, words):
+        """A question to the server itself, over the checked ssh, after card's answer; its finished process, None if there is no answer."""
+        try:
+            return servers.run_ssh(servers.ssh_argv(self.settings, self.server, servers.remote(words)), 60, stdin=subprocess.DEVNULL)
+        except servers.SshNotStarted:
+            return None
+
+    def ask_logins(self):
+        """The lines of `who` on the server, None if they cannot be told. The whole line, as each login of one account counts."""
+        done = self.ask_there(["who"])
+        return set(filter(str.strip, done.stdout.splitlines())) if done and done.returncode == 0 else None
 
     def ask_before_a_stop(self, info):
         """ask_card's answer, with the runs of server-job that go ("runs", None if that is not known) where card answered: card knows nothing of them."""
         card = self.ask_card(info)
         if card is not None and "problem" not in card:
-            try:
-                done = servers.run_ssh(servers.ssh_argv(self.settings, self.server, servers.remote(serverjobruns.question())), 60, stdin=subprocess.DEVNULL)
-            except servers.SshNotStarted:
-                done = None
+            done = self.ask_there(serverjobruns.question())
             card["runs"] = serverjobruns.told(done.returncode, done.stdout) if done else None
         return card
 
@@ -457,7 +472,7 @@ class Run:
         command = servers.remote(self.server["card"] + ["status", "--json"])
         try:
             done = subprocess.run(servers.ssh_argv(self.settings, self.server, command), capture_output=True,
-                                  text=True, stdin=subprocess.DEVNULL, check=False, timeout=60)
+                                  encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, check=False, timeout=60)
         except subprocess.TimeoutExpired:
             return {"problem": "no answer in 60 s"}
         except OSError as error:
@@ -748,6 +763,7 @@ def unattended(run, record, info, key):
     if run.args.dry_run:
         print(f"dry run: the OK given ahead would be used ({ok_ahead_words(allowance, reason=False)})")
         return
+    run.at_first = info["since"], run.ask_logins()
     path = run.settings["log"] / f"{run.files}-stop-allowed.json"
     try:
         os.replace(path, path.with_name(path.name + ".used"))

@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import copyhome, drivemarks, serverjobruns, servers
+from servertools import copyhome, drivemarks, serverjobruns, servers, stops
 from servertools.cardbase import CardError, format_duration, parse_duration
 from servertools.cardhold import going_on
 from servertools.cardstate import held_words
@@ -31,7 +31,7 @@ POLL = 60.0
 RUN_MAY_END = 600.0  # how long a run of server-job that alone keeps the server up is waited for: the program that queued the job is often one, and ends soon after it
 ASK_LIMIT = 300.0  # a question that the server does not answer in this time counts as a lost connection
 MARKER_LINES = 5
-GAP_CAP = 2 * POLL  # the most one gap between tries counts towards --give-up (not time asleep)
+GAP_CAP = 2 * POLL  # the most one gap between tries counts towards --give-up (not time asleep), but for the time that a question was waited for
 HEARTBEAT = 3600.0  # how often a wait says it is still waiting
 CARD_NEEDED = "3959c15"  # the first server-tools commit whose card has status --json
 KEEP_AWAKE = "caffeinate"  # macOS: keeps the Mac from idle sleep while after-job runs
@@ -120,11 +120,11 @@ class Run:
         finally:
             os.close(descriptor)
 
-    def tried(self, answered):
-        """Count a try at the server. Time between tries counts at most GAP_CAP, so that time
+    def tried(self, answered, waited=0.0):
+        """Count a try at the server. Time between tries counts at most GAP_CAP, and what the question itself was waited for, so that time
         the Mac spent asleep does not count towards giving up; say when the link is back."""
         now = self.clock.now()
-        gap = min(now - self.last_try, GAP_CAP)
+        gap = min(now - self.last_try, GAP_CAP + waited)
         self.last_try = now
         if not answered:
             self.down_for = (self.down_for or 0) + gap
@@ -133,9 +133,9 @@ class Run:
                       "connection.")
             self.down_for = None
 
-    def connection_lost(self, why="ssh exit 255"):
+    def connection_lost(self, why="ssh exit 255", waited=0.0):
         """Note a lost connection and wait a minute, or give up after the give-up time."""
-        self.tried(answered=False)
+        self.tried(answered=False, waited=waited)
         if self.down_for >= self.args.give_up:
             raise Finished(f"not stopped: no connection for {format_duration(self.args.give_up)}, "
                            "so after-job gave up.", 123, then=": stop it by hand")
@@ -145,14 +145,14 @@ class Run:
     def ask(self, parts):
         """Run a command on the server; (exit code, output), asking again while the link is down."""
         while True:
-            why = "ssh exit 255"
+            why, waited = "ssh exit 255", 0.0
             try:
                 done = servers.run_ssh(ssh_argv(self.settings, self.server, remote(parts)), ASK_LIMIT, stdin=subprocess.DEVNULL)
             except servers.SshNotStarted as error:
                 done, why = None, str(error)
             else:
                 if done is None:
-                    why = f"no answer in {format_duration(ASK_LIMIT)}"
+                    why, waited = f"no answer in {format_duration(ASK_LIMIT)}", ASK_LIMIT
             if done and done.returncode == servers.NOT_FIRST:          # the card that would answer is the session's: another job may have this number there, and a stop would come in the midst
                 raise Finished(f"not stopped: {drivemarks.refusal(done.stderr) or f'nothing is to be done on {self.name} now'}.", 124)
             if done and done.returncode != 255:
@@ -160,7 +160,7 @@ class Run:
                 return done.returncode, done.stdout
             if self.dry:
                 raise Finished(f"no connection to {self.name} ({why}).", 123)
-            self.connection_lost(why)
+            self.connection_lost(why, waited)
 
     def card_status(self):
         """card's status on the server, as JSON, in the form that this module reads."""
@@ -456,7 +456,7 @@ EXIT_CODES = """exit codes:
   126  not safe to stop (a card job, a reservation, a card hold, someone logged in, a run of server-job); nothing stopped
   127  the stop or state command failed or could not start
   128  after-job itself failed; the last line says whether the stop had been begun
-  130  interrupted (Ctrl-C); nothing stopped, unless the last line says that the stop had been begun"""
+  130  interrupted (Ctrl-C, a kill, a closed window but under nohup); nothing stopped, unless the last line says that the stop had been begun"""
 
 
 def build_parser():
@@ -552,29 +552,22 @@ def main(argv, clock=None):
             print(error.message, file=sys.stderr)
         return error.code
     run = Run(settings, args.name, server, args, clock)
-    try:
-        if args.dry_run:
-            return dry_run(run)
-        keep_awake()
-        carry_out(run)  # always ends by raising Finished
-    except Finished as finished:
-        end = finished
-    except KeyboardInterrupt:
-        end = cut_short(run, "interrupted", 130)
-    except Exception as error:  # noqa: BLE001 (nobody is there, and a traceback would leave a server up that nobody hears of)
-        end = cut_short(run, f"after-job itself failed ({type(error).__name__}: {error})", 128)
-    run.note(end.last_line)
-    leave_a_gone_screen()
+    with stops.ending_in_words():
+        try:
+            if args.dry_run:
+                return dry_run(run)
+            keep_awake()
+            carry_out(run)  # always ends by raising Finished
+        except Finished as finished:
+            end = finished
+        except KeyboardInterrupt:
+            end = cut_short(run, "interrupted", 130)
+        except Exception as error:  # noqa: BLE001 (nobody is there, and a traceback would leave a server up that nobody hears of)
+            end = cut_short(run, f"after-job itself failed ({type(error).__name__}: {error})", 128)
+        stops.hear_no_more()
+        run.note(end.last_line)
+    stops.leave_a_gone_screen()
     return end.code
-
-
-def leave_a_gone_screen():
-    """What stdout has not taken by now goes nowhere: Python would try once more as it ends, and end with 120, which is another thing in our list."""
-    try:
-        sys.stdout.flush()
-    except OSError:
-        with contextlib.suppress(OSError):
-            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def cut_short(run, why, code):

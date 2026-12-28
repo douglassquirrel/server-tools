@@ -391,11 +391,9 @@ def test_every_other_verb_is_still_refused_without_them(rented, missing, verb):
 
 # --- what a reader of the first form found
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 FRONT = "\nAn error occurred ({}) when calling the StopInstances operation (reached max retries: 2): Service Unavailable\n"
 
 
-@waits
 @pytest.mark.parametrize("code", ["500", "502", "503", "504", "ServerInternal"])
 @pytest.mark.parametrize("rented", [Vmiao], indirect=True)
 def test_a_fault_of_awss_front_that_comes_with_no_code_of_its_own_is_no_refusal(rented, code):
@@ -406,7 +404,6 @@ def test_a_fault_of_awss_front_that_comes_with_no_code_of_its_own_is_no_refusal(
     assert len(rented.asked) == 2 and "refused" not in rented.site.log_text()
 
 
-@waits
 @pytest.mark.parametrize("code", [3, 7])
 def test_a_code_of_nebius_that_a_further_call_may_have_is_looked_at_before_it_is_believed(ning_site, clock, capfd, code):
     ning_site.instance("STOPPED", "STOPPED", "STARTING", "RUNNING")
@@ -433,7 +430,6 @@ def logins(tmp_path, monkeypatch):
     return more
 
 
-@waits
 def test_an_unattended_stop_is_not_asked_again_once_somebody_has_logged_in(rented, logins):
     """The login of before, which whoever gave the order knew of, is none; a second one of the same account is."""
     allowed(rented)
@@ -444,7 +440,6 @@ def test_an_unattended_stop_is_not_asked_again_once_somebody_has_logged_in(rente
                                           "not asked again; the OK given ahead is used")
 
 
-@waits
 @pytest.mark.parametrize("rented", [Vmiao], indirect=True)
 def test_an_unattended_stop_is_not_asked_again_of_a_server_that_was_started_anew(rented):
     def anew():
@@ -458,7 +453,6 @@ def test_an_unattended_stop_is_not_asked_again_of_a_server_that_was_started_anew
     assert len(rented.asked) == 1 and "would cut off a new start of the server, which began while it was asked" in rented.err
 
 
-@waits
 def test_a_closed_window_is_not_heard_under_nohup(rented, clock):
     before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
     try:
@@ -471,7 +465,6 @@ def test_a_closed_window_is_not_heard_under_nohup(rented, clock):
         signal.signal(signal.SIGHUP, before)
 
 
-@waits
 @pytest.mark.parametrize("rented", [Vmiao, Ning], indirect=True)
 def test_a_server_that_runs_without_an_address_is_said_to_cost(rented):
     rented.states = {**rented.states, "bare": (rented.states["on"][0], None)}
@@ -481,7 +474,6 @@ def test_a_server_that_runs_without_an_address_is_said_to_cost(rented):
     assert rented.err == f"{rented.prog}: {rented.name} runs, and costs, but had no public address after 10 minutes: look with  {rented.prog} state\n"
 
 
-@waits
 @pytest.mark.parametrize(("verb", "before", "passing", "after"), [("start", "off", "starting", "on"), ("stop", "on", "stopping", "off")])
 def test_a_first_look_that_still_shows_the_old_state_does_not_end_the_wait(rented, verb, before, passing, after):
     rented.set(before)
@@ -490,7 +482,6 @@ def test_a_first_look_that_still_shows_the_old_state_does_not_end_the_wait(rente
     assert rented.err == ""
 
 
-@waits
 @pytest.mark.parametrize(("verb", "before"), [("start", "off"), ("stop", "on")])
 def test_a_server_that_stays_as_it_was_ends_the_wait_after_half_a_minute(rented, clock, verb, before):
     rented.set(before)
@@ -500,7 +491,6 @@ def test_a_server_that_stays_as_it_was_ends_the_wait_after_half_a_minute(rented,
     assert "which was not expected" in rented.err and 30 <= clock.now() - begun <= 40
 
 
-@waits
 def test_a_second_signal_while_it_ends_takes_no_word_of_the_end(rented, clock, monkeypatch):
     """A window that closes may say so twice: the second one came before the record's line, or before the key's folder was gone."""
     let_go = rented.module.Run.let_go
@@ -512,11 +502,13 @@ def test_a_second_signal_while_it_ends_takes_no_word_of_the_end(rented, clock, m
     assert "ended (130): " in rented.site.log_text().splitlines()[-1]
 
 
-@waits
 def test_a_screen_that_is_gone_ends_neither_the_asking_nor_the_wait(rented, monkeypatch, capfd):
     class Gone:
         def write(self, _text):
             raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        def fileno(self):
+            raise OSError(errno.EBADF, "Bad file descriptor")
 
         def flush(self):
             self.write("")

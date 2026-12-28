@@ -1,5 +1,6 @@
 """How a command that has a private drive or a backup open hears a stop: Ctrl-C, Ctrl-\\, a closed window or a kill ends it once, so that the drive is locked, and nothing cuts the locking off. For work-backup, cleanroom, and what else must come to its end."""
 import contextlib
+import os
 import signal
 import sys
 
@@ -62,6 +63,44 @@ def stopping_once():
     finally:
         for number, old in before.items():
             signal.signal(number, old)
+
+
+@contextlib.contextmanager
+def ending_in_words():
+    """For a run that may leave a server up, and costing: Ctrl-C, Ctrl-\\, a kill and a closed window are each heard as Ctrl-C, the first alone, so that nothing cuts off what is said at the end. Not one that whoever started us had us not hear, as nohup does.
+    The run calls hear_no_more once it ends by itself."""
+    before = {number: signal.getsignal(number) for number in STOPS}
+    for number, old in before.items():
+        if old is not signal.SIG_IGN:
+            signal.signal(number, _stop)
+    try:
+        yield
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
+
+
+def hear_no_more():
+    """The run is at its end: a signal that comes now is passed over."""
+    for number in STOPS:
+        signal.signal(number, _pass_over)
+
+
+@contextlib.contextmanager
+def screen_may_go():
+    """What cannot be written on the screen while the block runs is passed over, and does not end it."""
+    with contextlib.redirect_stdout(_Screen(sys.stdout)), contextlib.redirect_stderr(_Screen(sys.stderr)):
+        yield
+    leave_a_gone_screen()
+
+
+def leave_a_gone_screen():
+    """What stdout has not taken by now goes nowhere: Python would try once more as it ends, and end with 120, which is no code of ours."""
+    try:
+        sys.stdout.flush()
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 class _Screen:
