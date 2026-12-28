@@ -12,7 +12,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -20,8 +19,9 @@ from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from servertools import awsserver as aws
-from servertools import servers
-from servertools.awsserver import Refused, say, span, utc
+from servertools import serverpower, servers
+from servertools.awsserver import span
+from servertools.serverpower import Answer, NoAnswer, Record, Refused, say, utc
 
 PROG = "ning-server"
 OWN_CODES = {120: 170, 121: 171, 122: 171}
@@ -36,7 +36,8 @@ EXIT_CODES = """exit codes:
   172  NEBIUS_SERVICE_ACCOUNT_ID, NEBIUS_PUBLIC_KEY_ID, NEBIUS_PRIVATE_KEY or TOTP_SEED missing or wrong in the
        environment
   173  not approved: cancelled, the dialog gave up or could not be shown, a wrong or used code
-  174  Nebius refused or did not answer, or nebius is not installed
+  174  Nebius refused or did not answer, or nebius is not installed; after a start or a stop the last line
+       says what is not known
   175  Nebius has not enough resources to start the server now
   176  the server is in a state this cannot act on, or did not reach the state in time
   177  THE SERVER'S HOST KEY IS NOT THE ONE KNOWN: nothing was written; do not connect
@@ -44,7 +45,8 @@ EXIT_CODES = """exit codes:
   179  the settings file, known_hosts, the record or the code file cannot be written
   181  stop --unattended: card has work on the server, or cannot be asked; the OK is kept
   182  firewall: the server's firewall keeps this Mac out
-  183  let-me-in: the Mac's address is not one public IPv4 address"""
+  183  let-me-in: the Mac's address is not one public IPv4 address
+  184  the command itself failed after a start or a stop was asked for: the last line says what is not known"""
 
 INSTANCE = re.compile(r"computeinstance-[a-z0-9]+")
 PROJECT = re.compile(r"project-[a-z0-9]+")
@@ -63,6 +65,11 @@ PROFILE = "ning-server"
 ENDPOINT = "api.nebius.cloud"
 # The command-line tool's exit codes (docs.nebius.com/cli/exit-codes) that ning-server says in its own words.
 SIGN_IN, PERMISSION, NO_RESOURCES = 7, 15, 25
+# The codes that say no: 2 to 4 (nothing was sent), 7, and the answers of the call itself that are a "no" (13 to 17, 19, 21 to 25; 18 is
+# "aborted", for a clash). All others (1 and 5: a fault of theirs; 6, 11, 12, 20: cancelled, too late, not reached; 51 and up: a further call's,
+# after the one asked for) leave it open whether what was asked was taken.
+REFUSALS = (2, 3, 4, SIGN_IN, 13, 14, PERMISSION, 16, 17, 18, 19, 21, 22, 23, 24, NO_RESOURCES)
+PASSING = (16, 18, 22, 23)          # too much asked at once, or a clash with another change: not taken, and may be asked again
 POWER_ROLE = "the key's service account needs the role compute.instance-power-operator on the machine"
 RULES_ROLE = ("the firewall needs a key whose service account may see and change that group's rules (Nebius's editor "
               "role on it)")
@@ -147,7 +154,10 @@ def nebius_words(err):
 
 
 def nebius_refusal(run, what, done, role):
-    """Nebius's refusal, in ning-server's words: a sign-in refused, a permission refused, or nebius's own line."""
+    """Nebius's refusal, in ning-server's words: a sign-in refused, a permission refused, or nebius's own line; where the exit code is no refusal's, that it gave no answer."""
+    if done.returncode not in REFUSALS:
+        why = f"exit {done.returncode}: {nebius_words(done.stderr)}"
+        return NoAnswer(f"{PROG}: Nebius did not answer when it was asked to {what} ({why})", 174, why)
     if done.returncode == SIGN_IN:
         return Refused(f"{PROG}: Nebius refused the sign-in with the key from the secret set {run.secret}: check its "
                        "NEBIUS_SERVICE_ACCOUNT_ID, NEBIUS_PUBLIC_KEY_ID and NEBIUS_PRIVATE_KEY", 174)
@@ -239,6 +249,8 @@ class Run(aws.Run):
     prog = PROG
     files = "ning-server"
     machine = "Ning"
+    provider = "Nebius"
+    no_room = "not enough resources"
 
     @property
     def secret(self):
@@ -263,6 +275,7 @@ class Run(aws.Run):
         self.key_text = private_key(os.environ["NEBIUS_PRIVATE_KEY"], self.secret)
         self.folder = None      # the key's private folder, made at the first call to nebius
         self.since = None       # when ning-server's own last start was asked for, from the state file
+        self.start_asked = None  # when this run asked for one that was taken, or may have been
         self.since_read = False
 
     def need(self, variable):
@@ -296,7 +309,33 @@ class Run(aws.Run):
                           f"{nebius_words(done.stderr)}", 174)
         return config
 
-    def remove_folder(self):
+    def ask_power(self, verb):
+        """What came of asking Nebius to start or to stop the server: serverpower's Answer."""
+        asked = datetime.fromtimestamp(self.clock.now(), timezone.utc)
+        try:
+            done = self.call(["compute", "instance", verb, "--id", self.nebius["instance"], "--async"], f"{verb} {self.name}")
+        except NoAnswer as lost:
+            answer = Answer(serverpower.LOST, lost.reason)
+        else:
+            answer = self.power_answer(verb, done)
+        if verb == "start" and answer.kind in (serverpower.TAKEN, serverpower.LOST):
+            self.start_asked = asked
+        return answer
+
+    def power_answer(self, verb, done):
+        """The Answer that nebius's exit code and words stand for."""
+        if done.returncode == 0:
+            return Answer(serverpower.TAKEN)
+        words = nebius_words(done.stderr)
+        if verb == "start" and done.returncode == NO_RESOURCES:
+            return Answer(serverpower.NO_ROOM, words, Refused(
+                f"{PROG}: Nebius has not enough resources to start {self.name} now: try again later, or with --retry-minutes N", 175))
+        if done.returncode not in REFUSALS:
+            return Answer(serverpower.LOST, f"exit {done.returncode}: {words}")
+        return Answer(serverpower.PASSES if done.returncode in PASSING else serverpower.REFUSED, f"(exit {done.returncode}): {words}",
+                      nebius_refusal(self, f"{verb} {self.name}", done, POWER_ROLE))
+
+    def let_go(self):
         """The key's private folder deleted, whatever happened."""
         if self.folder is not None:
             shutil.rmtree(self.folder, ignore_errors=True)
@@ -309,14 +348,14 @@ class Run(aws.Run):
         if self.folder is not None:
             env["HOME"] = self.folder
         try:
-            return subprocess.run(["nebius", *argv], capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                                  check=False, timeout=300, env=env)
+            return subprocess.run(["nebius", *argv], capture_output=True, encoding="utf-8", errors="replace",
+                                  stdin=subprocess.DEVNULL, check=False, timeout=300, env=env)
         except FileNotFoundError:
             raise Refused(f"{PROG}: Nebius's command-line tool, nebius, is not installed: install it with  brew install "
                           "--cask nebius", 174) from None
         except subprocess.TimeoutExpired:
-            raise Refused(f"{PROG}: Nebius did not answer in 5 minutes when asked to {what}: try again later",
-                          174) from None
+            raise NoAnswer(f"{PROG}: Nebius did not answer in 5 minutes when asked to {what}: try again later",
+                           174, "no answer in 5 minutes") from None
 
     def call(self, words, what):
         """nebius WORDS --format json with this run's settings and profile; its finished process."""
@@ -335,8 +374,7 @@ class Run(aws.Run):
                                       f"look at {self.name}", POWER_ROLE))
         if not self.since_read:
             self.since, self.since_read = self.kept_since(), True
-        if info["state"] not in ("running", "starting"):
-            self.since = None
+        self.since = (self.start_asked or self.since) if info["state"] in ("running", "starting") else None
         info["since"] = self.since
         self.keep(info)
         return info
@@ -388,24 +426,6 @@ def state(run):
     return 0
 
 
-def wait_for(run, record, want, passing, verb):
-    """Ask Nebius every 6 s, for up to 10 minutes, until the server is `want` (with an address, if running)."""
-    end = run.clock.now() + 600
-    while True:
-        run.clock.sleep(6)
-        info = run.describe()
-        if info["state"] == want and (want != "running" or info["address"]):
-            return info
-        if info["state"] not in (want, passing):
-            record.line(f"the server went {info['state']}")
-            raise Refused(f"{PROG}: {run.name} is {info['state']}, which was not expected: nothing further was done; "
-                          "tell Squirrel", 176)
-        if run.clock.now() >= end:
-            record.line(f"still {info['state']} after 10 minutes")
-            raise Refused(f"{PROG}: {run.name} is not {want} 10 minutes after the {verb} was asked for (it is "
-                          f"{info['state']}): look with  {PROG} state", 176)
-
-
 def dry_words(run, verb, ok=True):
     """What a dry run says it would do: Nebius has no dry run, so it was asked nothing but a look."""
     asked = "ask for the OK, then ask" if ok else "ask"
@@ -419,30 +439,6 @@ def dry_ok(run, record):
         aws.approve(run, record, "")
 
 
-def ask_start(run, record):
-    """Ask Nebius to start the server; while it has not enough resources, again every 3 minutes until
-    --retry-minutes."""
-    end = run.clock.now() + 60 * run.args.retry_minutes
-    while True:
-        asked = run.clock.now()
-        done = run.call(["compute", "instance", "start", "--id", run.nebius["instance"], "--async"],
-                        f"start {run.name}")
-        if done.returncode == 0:
-            run.since = datetime.fromtimestamp(asked, timezone.utc)
-            say(record, "asked Nebius to start it: done", f"asked Nebius to start {run.name}")
-            return
-        if done.returncode != NO_RESOURCES:
-            record.line(f"asked Nebius to start it: refused (exit {done.returncode}): {nebius_words(done.stderr)}")
-            raise nebius_refusal(run, f"start {run.name}", done, POWER_ROLE)
-        record.line(f"asked Nebius to start it: not enough resources ({nebius_words(done.stderr)})")
-        if run.clock.now() + 180 > end:
-            raise Refused(f"{PROG}: Nebius has not enough resources to start {run.name} now: try again later, or with "
-                          "--retry-minutes N", 175)
-        print(f"{utc(run.clock.now(), '%H:%MZ')} Nebius has not enough resources for {run.name} yet: asking again in "
-              "3 minutes", flush=True)
-        run.clock.sleep(180)
-
-
 def running_at(run, record, info, words):
     """A running server: it must have a public address for ssh; then the settings are brought up to it."""
     if not info["address"]:
@@ -454,7 +450,7 @@ def running_at(run, record, info, words):
 
 
 def start(run):
-    record = aws.Record(run)
+    record = Record(run)
     record.line(f"run from {os.getcwd()}")
     info = run.describe()
     record.line(f"the server is {info['state']}")
@@ -468,7 +464,7 @@ def start(run):
             return 0
         aws.approve(run, record, f"Start Ning {run.name}? It costs about {run.nebius['rate']} {run.nebius['currency']} "
                                  "an hour while it runs.")
-        ask_start(run, record)
+        serverpower.ask_start(run, record)
     elif info["state"] == "starting":
         if run.args.dry_run:
             say(record, f"dry run: {run.name} is starting; {PROG} would wait for it to run")
@@ -476,7 +472,7 @@ def start(run):
     else:
         raise Refused(f"{PROG}: {run.name} is {info['state']}: it cannot be started now"
                       + (": start it once it has stopped" if info["state"] == "stopping" else "; tell Squirrel"), 176)
-    info = wait_for(run, record, "running", "starting", "start")
+    info = serverpower.wait_for(run, record, "start")
     running_at(run, record, info, f"{run.name} is running at {info['address']}")
     if not run.args.dry_run:
         print(state_line(run.name, info, run.clock.now(), run.nebius["rate"], run.nebius["currency"]))
@@ -494,7 +490,7 @@ def stop_question(run, info, card, now):
 def stop(run):
     """Stop the server by asking Nebius: never by shutting it down from inside, which would leave it billed (PLAN.md
     "ning-server", item 6)."""
-    record = aws.Record(run)
+    record = Record(run)
     record.line(f"run from {os.getcwd()}")
     key = aws.read_seed(run.need("TOTP_SEED"), run.secret, PROG) if run.args.unattended else None
     info = run.describe()
@@ -518,18 +514,14 @@ def stop(run):
             return 0
         aws.approve(run, record, stop_question(run, info, card, now))
     if info["state"] == "running":
-        done = run.call(["compute", "instance", "stop", "--id", run.nebius["instance"], "--async"], f"stop {run.name}")
-        if done.returncode != 0:
-            record.line(f"asked Nebius to stop it: refused (exit {done.returncode}): {nebius_words(done.stderr)}")
-            raise nebius_refusal(run, f"stop {run.name}", done, POWER_ROLE)
-        say(record, "asked Nebius to stop it: done", f"asked Nebius to stop {run.name}")
+        serverpower.ask_stop(run, record)
     elif info["state"] != "stopping":
         raise Refused(f"{PROG}: {run.name} is {info['state']}: it cannot be stopped now"
                       + (": stop it once it runs" if info["state"] == "starting" else "; tell Squirrel"), 176)
     elif run.args.dry_run:
         say(record, f"dry run: {run.name} is stopping; {PROG} would wait for it to stop")
         return 0
-    wait_for(run, record, "stopped", "stopping", "stop")
+    serverpower.wait_for(run, record, "stop")
     say(record, "stopped", f"{run.name}: stopped")
     return 0
 
@@ -697,7 +689,7 @@ def let_me_in(run):
     if not add and not old:
         print(f"{run.name}: this Mac ({mac}) is let in on ssh (port {port}), by {by[0]}: nothing to do")
         return 0
-    record = aws.Record(run)
+    record = Record(run)
     if add:
         say(record, f"to add {add[1]} to {add[0]}", f"to add: {add[1]} to {add[0]}, for ssh (port {port})")
     for rule in old:
@@ -736,10 +728,6 @@ VERBS = {"state": state, "start": start, "stop": stop, "allow-stop": allow_stop,
          "let-me-in": let_me_in}
 
 
-def interrupted(_signal, _frame):
-    raise KeyboardInterrupt
-
-
 def main(argv, clock=None):
     """Run ning-server with these arguments; returns the exit code. The key's private folder is deleted however the
     run ends: done, refused, Ctrl-C, or the Terminal window closed (SIGHUP) or the process told to end (SIGTERM)."""
@@ -747,20 +735,4 @@ def main(argv, clock=None):
         args = build_parser().parse_args(argv)
     except SystemExit as stop_here:
         return 0 if stop_here.code == 0 else 2
-    run = None
-    before = {number: signal.signal(number, interrupted) for number in (signal.SIGHUP, signal.SIGTERM)}
-    try:
-        run = Run(args, clock or aws.Clock())
-        return VERBS[args.verb](run)
-    except Refused as refused:
-        print(refused.message, file=sys.stderr)
-        return refused.code
-    except KeyboardInterrupt:
-        print(f"{PROG}: stopped before the end: what was asked of Nebius may still go on: look with  {PROG} state",
-              file=sys.stderr)
-        return 130
-    finally:
-        if run is not None:
-            run.remove_folder()
-        for number, handler in before.items():
-            signal.signal(number, handler)
+    return serverpower.carry_out(PROG, "Nebius", VERBS, args, lambda: Run(args, clock or aws.Clock()))

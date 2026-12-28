@@ -111,8 +111,7 @@ def test_says_when_it_has_not_stopped_in_ten_minutes(ning_site, clock, capfd):
     ning_site.dialog(out="button returned:Stop, gave up:false\n")
     assert ning(clock, "stop") == 176
     assert capfd.readouterr().err == (
-        "ning-server: ning is not stopped 10 minutes after the stop was asked for (it is stopping): look with  "
-        "ning-server state\n")
+        "ning-server: ning is still stopping after 10 minutes: look with  ning-server state; it costs money until it has stopped\n")
 
 
 def test_a_refused_stop_is_reported(ning_site, clock, capfd):
@@ -122,7 +121,7 @@ def test_a_refused_stop_is_reported(ning_site, clock, capfd):
     assert ning(clock, "stop") == 174
     assert capfd.readouterr().err.endswith(
         "ning-server: Nebius refused to stop ning: permission denied; the key's service account needs the role "
-        "compute.instance-power-operator on the machine\n")
+        "compute.instance-power-operator on the machine\nning-server: ning was not stopped: it runs on, and costs\n")
 
 
 # allow-stop and stop --unattended

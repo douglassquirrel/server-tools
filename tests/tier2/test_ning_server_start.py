@@ -155,8 +155,7 @@ def test_says_when_it_is_not_running_after_ten_minutes(ning_site, clock, capfd):
     ning_site.answer("compute-instance-start", 1, out='{"id": "computeoperation-e00start"}\n')
     assert ning(clock, "start") == 176
     assert capfd.readouterr().err == (
-        "ning-server: ning is not running 10 minutes after the start was asked for (it is starting): look with  "
-        "ning-server state\n")
+        "ning-server: ning is still starting after 10 minutes: look with  ning-server state; it may cost money once it runs\n")
 
 
 def test_a_new_address_with_the_known_host_key_is_written_into_the_settings(ning_site, clock, capfd):

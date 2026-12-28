@@ -89,8 +89,8 @@ def test_says_when_aws_cannot_reach_aws(aws_site, clock, capfd):
                                                            "\"https://ec2.eu-north-1.amazonaws.com/\"\n")
     assert aws_server(clock, "state") == 174
     assert capfd.readouterr().err == (
-        "vmiao-server: AWS refused to describe the server: Could not connect to the endpoint URL: "
-        "\"https://ec2.eu-north-1.amazonaws.com/\"\n")
+        "vmiao-server: AWS did not answer when it was asked to describe the server (Could not connect to the endpoint URL: "
+        "\"https://ec2.eu-north-1.amazonaws.com/\")\n")
 
 
 def test_refuses_an_answer_it_cannot_read(aws_site, clock, capfd):

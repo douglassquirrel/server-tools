@@ -2344,6 +2344,13 @@ settings up to its address.
 What `stop` does: asks AWS to stop the server (never to terminate it) and waits for it to stop, up
 to 10 minutes. A server already stopped is left as it is.
 
+**Once the start or the stop was asked for, nothing is told as less than it is,** as the server costs money. "Refused" is said only
+where AWS refused. An answer that is lost, or that does not say whether it was taken, is no refusal: the server is looked at for half
+a minute, and if it is seen to start or stop, the command goes on; else it ends (174). A look that fails while it waits is
+said once and passed over. However the command ends then (refused, after 10 minutes, Ctrl-C, a closed window, a fault of
+its own), its last line says what is not known: `vmiao-server: it is not known whether vmiao starts: it may be running, and costing:
+look with  vmiao-server state`.
+
 `--dry-run` opens no dialog, but checks a `--code` if one is given (and takes it), then asks AWS's
 own dry run, which checks the key may start or stop the server and changes nothing:
 
@@ -2359,18 +2366,19 @@ start vmiao; nothing was started`.)
 Every start and stop is recorded in the settings' log folder, in `aws-server-YYYY-MM-DD.log`: the
 folder it was run from, each asking and its answer, each request to AWS and what came back, the
 host key check, and what was written, each line with its UTC time. No code, seed or key is ever
-written there. If the record cannot be written, nothing is asked or done. The last code taken is
+written there. If the record cannot be written, nothing is asked or done; if it fails after the asking, that is said and the command goes on. The last code taken is
 kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | done, or nothing to do | |
 | 2 | bad arguments | see `--help` |
+| 130 | stopped by Ctrl-C or the window closing: what was asked of AWS may go on | what the last line says |
 | 170 | the settings file is missing or wrong, the server lacks one of the four aws lines, or several servers and no `--server` | the message names the line |
 | 171 | the server is not in the settings file or not in known_hosts | |
 | 172 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `TOTP_SEED` missing, or the seed not base32 | run it through `secrets run SET --` |
 | 173 | not approved: cancelled, the dialog gave up or could not be shown, a wrong or used code | ask again; away from the Mac, `--code` |
-| 174 | AWS refused (its words are shown), did not answer, or `aws` is not installed | |
+| 174 | AWS refused (its words are shown), did not answer, or `aws` is not installed | after a start or a stop, what the last line says |
 | 175 | AWS has no capacity for the server now | try later, or `--retry-minutes N` |
 | 176 | the server is in a state this cannot act on (stopping, starting, gone), or did not get there in 10 minutes | `vmiao-server state` |
 | 177 | **the server's host key is not the one known**: nothing was written | do not connect; tell the server's owner |
@@ -2380,6 +2388,7 @@ kept, as a number of 30-second steps, in `aws-server-last-code` beside it.
 | 181 | `stop --unattended`: card has work on the server, or a `card hold` stands, or card cannot be asked, or the settings have no `card` line for it; the OK given ahead is kept | try later; put the line in |
 | 182 | `firewall`: the server's firewall keeps this Mac out | `vmiao-server let-me-in`, or add the address it names in AWS's console |
 | 183 | `let-me-in`: the Mac's address is not one public IPv4 address (a private, carrier-shared or IPv6 address) | try from another network, or add a rule in AWS's console |
+| 184 | the command itself failed after a start or a stop was asked for | what the last line says |
 
 ### An OK given ahead: allow-stop and stop --unattended
 
@@ -2398,7 +2407,7 @@ number and `m` or `h`, at most `24h`. A new one replaces one not used.
 `vmiao-server stop --unattended` then stops the server with no dialog and no code, only on such an OK
 for this server, not past its time, and uses it up first, so one OK never covers two stops. It
 refuses (181), keeping the OK, while `card` says a job runs or waits or the card is reserved, while a `card hold`
-stands (it names it), or when `card` cannot be asked. (`stop` by hand names the hold in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
+stands (it names it), or when `card` cannot be asked. **As nobody is there, it asks AWS again each minute, for ten, under the same OK,** where no answer came or the refusal is one that passes (asked too often), unless work has begun on the card meanwhile (181: the OK is used then). (`stop` by hand names the hold in its dialog, and the answer decides.) It needs `TOTP_SEED` in the environment too, to check the signature. `--dry-run`
 checks the OK without using it.
 
 ### stop-after: the server stops itself after a job
@@ -2515,6 +2524,8 @@ differs:
 - **Nebius's refusals:** not enough resources (the CLI's exit 25) is 175, and with `--retry-minutes N` it asks again
   every 3 minutes; a refused sign-in (7) names the secret set's three values; a refused permission (15) names what the
   service account needs; any other is 174 with `nebius`'s own `Error:` line, never its trace or request ids.
+  An exit that does not say whether it was taken (1, 5, 6, 11, 12, 20, and 51 and up) is no refusal, and is treated as
+  vmiao-server treats a lost answer (see there).
 - **The firewall:** `firewall` reads the security groups on the machine's network card (`vpc security-group get`) and
   their rules (`vpc security-rule list --parent-id GROUP --all`). The network's default group lets everything in and is
   said to. Otherwise it lists the rules that allow TCP on the ssh port, or any port or protocol, by range and name, and
@@ -2624,6 +2635,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 07:18Z: **`vmiao-server` and `ning-server`: once a start or a stop was asked for, every end says what is not known, and that the server may be costing.** A lost answer was told as "refused", one failed look ended the wait, and Ctrl-C in `vmiao-server` was a traceback (130 now, in words). `stop --unattended` asks again each minute, for ten, under the same OK, where no answer came or AWS or Nebius was asked too often. New exit code 184: the command itself failed after the asking. Two sentences are new: `... did not answer when it was asked to ...` where `refused to` stood for a connection that failed, and `... is still stopping after 10 minutes ...` in `ning-server` too.
 - 28 December 2026, 07:08Z: **`after-job` always ends with its last line, and says when the server may still be running, and costing:** a copy's folder that could not be made (a drive that is out), a full disk under its log, a name or a line that is no UTF-8, or an answer of `card`'s in another form ended it in a traceback, with the server up and nobody told. Each `not stopped: ...` line now ends `The server may still be running, and costing.` New exit code 128: `after-job` itself failed. A question that the server does not answer in five minutes counts as a lost connection.
 - 27 December 2026, 22:41Z: **`server-setup update --here` has no time limit any more** (past 30 minutes only its own shell was ended, and apt went on unsaid): a line every five minutes says that it runs. After an upgrade that failed it says at once not to restart; packages that an earlier upgrade left half set up are said first, by `update` over ssh too (215).
 - 27 December 2026, 22:11Z: **`server-boot mount remove` of a memory disk that is in use** puts its start at boot back on, and says who to ask: systemd had turned it off before it refused, and "nothing was taken away" was not so (248). `cleanroom` starts the command log also where systemd says that it was restarted too often.

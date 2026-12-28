@@ -45,21 +45,22 @@ def test_ctrl_c_while_it_waits_says_what_may_go_on_and_removes_the_keys_folder(n
     clock.at(12, interrupt)
     assert ning(clock, "start") == 130
     assert capfd.readouterr().err == (
-        "ning-server: stopped before the end: what was asked of Nebius may still go on: look with  ning-server state\n")
+        "ning-server: stopped before the end: what was asked of Nebius may still go on: look with  ning-server state\n"
+        "ning-server: ning was asked to start: it may be running, and costing: look with  ning-server state\n")
     assert list(ning_site.temporary.iterdir()) == []
 
 
 def test_the_window_closing_or_a_term_signal_ends_it_as_ctrl_c_does_and_the_handlers_are_put_back(ning_site, clock):
-    from servertools import nebiusserver
+    from servertools import serverpower
     before = (signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))
     seen = []
     ning_site.instance("STOPPED", "STARTING")
     ning_site.dialog()
     ning_site.answer("compute-instance-start", 1, out="{}\n")
     clock.at(6, lambda: seen.append((signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))))
-    clock.at(12, lambda: nebiusserver.interrupted(signal.SIGTERM, None))
+    clock.at(12, lambda: serverpower.interrupted(signal.SIGTERM, None))
     assert ning(clock, "start") == 130
-    assert seen == [(nebiusserver.interrupted, nebiusserver.interrupted)]
+    assert seen == [(serverpower.interrupted, serverpower.interrupted)]
     assert (signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM)) == before
 
 
@@ -86,7 +87,7 @@ def test_nebius_is_given_neither_the_key_nor_the_seed_and_its_home_is_the_privat
 def test_an_error_with_no_error_line_gives_nebiuss_last_line(ning_site, clock, capfd):
     ning_site.answer("compute-instance-get", 1, exit=1, err="something odd\nconnection reset by peer\n")
     assert ning(clock, "state") == 174
-    assert capfd.readouterr().err == "ning-server: Nebius refused to look at ning: connection reset by peer\n"
+    assert capfd.readouterr().err == "ning-server: Nebius did not answer when it was asked to look at ning (exit 1: connection reset by peer)\n"
 
 
 # states it cannot act on
@@ -122,7 +123,8 @@ def test_a_server_that_goes_into_error_while_starting_is_said_so(ning_site, cloc
     ning_site.answer("compute-instance-start", 1, out="{}\n")
     assert ning(clock, "start") == 176
     assert capfd.readouterr().err == (
-        "ning-server: ning is error, which was not expected: nothing further was done; tell Squirrel\n")
+        "ning-server: ning is error, which was not expected: tell Squirrel\n"
+        "ning-server: ning was asked to start: it may be running, and costing: look with  ning-server state\n")
 
 
 def test_the_stop_dialog_of_a_server_started_outside_says_its_running_time_is_not_known(ning_site, clock):

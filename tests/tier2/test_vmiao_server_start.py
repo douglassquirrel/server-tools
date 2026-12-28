@@ -278,7 +278,8 @@ def test_a_server_that_goes_to_terminated_while_waiting_is_reported(aws_site, cl
     aws_site.dialog()
     assert aws_server(clock, "start") == 176
     assert capfd.readouterr().err == (
-        "vmiao-server: aws is shutting-down, which was not expected: nothing further was done; tell Squirrel\n")
+        "vmiao-server: aws is shutting-down, which was not expected: tell Squirrel\n"
+        "vmiao-server: aws was asked to start: it may be running, and costing: look with  vmiao-server state\n")
 
 
 def test_a_refused_start_is_reported_in_aws_s_words(aws_site, clock, capfd):

@@ -10,7 +10,6 @@ from conftest import NING_ADDRESS, OLD_ADDRESS
 
 from servertools import awsserver, nebiusserver
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 LOST = 'Could not connect to the endpoint URL: "https://example.invalid/"'
 IDLE = {"reservation": None, "running": None, "waiting": [], "reservations_waiting": [], "memory": None, "ended": []}
 
@@ -25,9 +24,9 @@ class Vmiao:
         self.answers = {
             "done": (0, ""),
             "lost": (255, f"\n{LOST}\n"),
-            "server fault": (254, "\nAn error occurred (InternalError) when calling the operation: An internal error has occurred\n"),
-            "busy": (254, "\nAn error occurred (RequestLimitExceeded) when calling the operation: Request limit exceeded.\n"),
-            "refused": (254, "\nAn error occurred (UnauthorizedOperation) when calling the operation: You are not authorized.\n")}
+            "server fault": (254, "\nAn error occurred (InternalError) when calling the StopInstances operation: An internal error has occurred\n"),
+            "busy": (254, "\nAn error occurred (RequestLimitExceeded) when calling the StopInstances operation: Request limit exceeded.\n"),
+            "refused": (254, "\nAn error occurred (UnauthorizedOperation) when calling the StartInstances operation: You are not authorized.\n")}
 
     def set(self, *states):
         self.site.describe(*(self.states[state] for state in states))
@@ -117,7 +116,6 @@ def look_fails(server, *numbers):
 
 # --- the answer to the asking is lost
 
-@waiting
 @pytest.mark.parametrize("how", ["lost", "server fault", "timeout"])
 @pytest.mark.parametrize(("verb", "before"), [("start", "off"), ("stop", "on")])
 def test_a_lost_answer_is_no_refusal_and_what_is_not_known_is_said(rented, verb, before, how):
@@ -131,7 +129,6 @@ def test_a_lost_answer_is_no_refusal_and_what_is_not_known_is_said(rented, verb,
     assert "refused" not in rented.err + rented.site.log_text() and len(rented.asked) == 1
 
 
-@waiting
 @pytest.mark.parametrize(("verb", "before", "after", "last"), [("start", "off", ("off", "starting", "on"), "running at"), ("stop", "on", ("on", "stopping", "off"), "stopped")])
 def test_a_start_or_stop_that_was_taken_though_its_answer_was_lost_goes_on(rented, verb, before, after, last):
     rented.set(before)
@@ -148,7 +145,6 @@ def test_a_refusal_is_said_as_one_and_nothing_is_left_open(rented):
     assert f"{rented.provider} refused to start" in rented.err and "not known" not in rented.err and rented.err.count("\n") == 1
 
 
-@waiting
 @pytest.mark.parametrize("code", [1, 5, 6, 11, 12, 20, 51, 55, 60])
 def test_a_code_of_nebius_that_does_not_say_whether_it_was_taken_is_no_refusal(ning_site, clock, capfd, code):
     ning_site.instance("STOPPED")
@@ -171,7 +167,6 @@ def test_a_code_of_nebius_that_says_no_is_a_refusal(ning_site, clock, capfd, cod
 
 # --- while it waits
 
-@waiting
 @pytest.mark.parametrize(("verb", "before", "passing", "after"), [("start", "off", "starting", "on"), ("stop", "on", "stopping", "off")])
 def test_a_look_that_fails_is_passed_over_and_said_once(rented, verb, before, passing, after):
     rented.set(before)
@@ -183,7 +178,6 @@ def test_a_look_that_fails_is_passed_over_and_said_once(rented, verb, before, pa
     assert rented.out.count("asking again") == 1
 
 
-@waiting
 @pytest.mark.parametrize(("verb", "before", "passing"), [("start", "off", "starting"), ("stop", "on", "stopping")])
 def test_looks_that_fail_to_the_end_say_what_is_not_known(rented, clock, verb, before, passing):
     rented.set(before)
@@ -196,7 +190,6 @@ def test_looks_that_fail_to_the_end_say_what_is_not_known(rented, clock, verb, b
     assert 600 <= clock.now() - begun < 620
 
 
-@waiting
 @pytest.mark.parametrize(("verb", "before", "passing", "cost"), [("start", "off", "starting", "it may cost money once it runs"), ("stop", "on", "stopping", "it costs money until it has stopped")])
 @pytest.mark.parametrize("rented", [Ning], indirect=True)          # vmiao-server says it since long: test_vmiao_server_start.py and _stop.py
 def test_after_ten_minutes_ning_server_says_what_it_costs_too(rented, verb, before, passing, cost):
@@ -206,7 +199,6 @@ def test_after_ten_minutes_ning_server_says_what_it_costs_too(rented, verb, befo
     assert rented.err == f"{rented.prog}: {rented.name} is still {passing} after 10 minutes: look with  {rented.prog} state; {cost}\n"
 
 
-@waiting
 @pytest.mark.parametrize("how", ["ctrl-c", "the window closes"])
 @pytest.mark.parametrize(("verb", "before", "passing"), [("start", "off", "starting"), ("stop", "on", "stopping")])
 def test_ended_by_hand_while_it_waits_it_says_that_the_server_may_cost(rented, clock, verb, before, passing, how):
@@ -228,7 +220,7 @@ def test_ended_by_hand_while_it_waits_it_says_that_the_server_may_cost(rented, c
     assert [signal.getsignal(number) for number in (signal.SIGHUP, signal.SIGTERM)] == handlers
 
 
-@pytest.mark.parametrize("rented", [pytest.param(Vmiao, marks=waiting), Ning], indirect=True)
+@pytest.mark.parametrize("rented", [Vmiao, Ning], indirect=True)
 def test_ended_by_hand_before_anything_was_asked_it_says_nothing_of_a_cost(rented, monkeypatch):
     def ends(_run):
         raise KeyboardInterrupt
@@ -238,7 +230,6 @@ def test_ended_by_hand_before_anything_was_asked_it_says_nothing_of_a_cost(rente
     assert "costing" not in rented.err and rented.err.count("\n") == 1
 
 
-@waiting
 @pytest.mark.parametrize(("verb", "before", "after"), [("start", "off", ("starting", "on")), ("stop", "on", ("stopping", "off"))])
 def test_a_record_that_takes_nothing_once_it_was_asked_is_said_and_gone_on_without(rented, verb, before, after):
     def full():
@@ -252,7 +243,6 @@ def test_a_record_that_takes_nothing_once_it_was_asked_is_said_and_gone_on_witho
     assert rented.err.endswith("cannot be written (Permission denied): going on without it\n") and rented.err.count("\n") == 1
 
 
-@waiting
 def test_an_error_that_nobody_expected_once_it_was_asked_is_said_with_what_is_not_known(rented, monkeypatch):
     def odd(*_args, **_more):
         raise OSError(errno.EIO, "Input/output error")
@@ -265,7 +255,6 @@ def test_an_error_that_nobody_expected_once_it_was_asked_is_said_with_what_is_no
     assert rented.err == f"{rented.prog}: it failed itself (OSError: [Errno 5] Input/output error)\n" + asked_and_not_seen(rented, "start")
 
 
-@waiting
 def test_a_server_that_goes_another_way_after_the_start_may_cost_too(rented):
     odd = {"AWS": "shutting-down", "Nebius": "ERROR"}[rented.provider]
     rented.states = {**rented.states, "odd": odd}
@@ -286,7 +275,6 @@ def ok_files(server):
     return sorted(path.name.partition("-stop-allowed.json")[2] for path in server.site.log.iterdir() if "stop-allowed" in path.name)
 
 
-@waiting
 @pytest.mark.parametrize("how", ["lost", "timeout", "server fault", "busy"])
 def test_an_unattended_stop_asks_again_under_the_same_ok(rented, clock, how):
     allowed(rented)
@@ -297,7 +285,6 @@ def test_an_unattended_stop_asks_again_under_the_same_ok(rented, clock, how):
     assert ok_files(rented) == [".used"]
 
 
-@waiting
 def test_an_unattended_stop_whose_answer_was_lost_is_not_asked_again_once_the_server_is_seen_to_stop(rented):
     allowed(rented)
     rented.answer(("lost", "on", "stopping", "off"), ("refused",))
@@ -305,7 +292,6 @@ def test_an_unattended_stop_whose_answer_was_lost_is_not_asked_again_once_the_se
     assert len(rented.asked) == 1 and rented.err == ""
 
 
-@waiting
 def test_an_unattended_stop_that_is_refused_is_asked_once(rented):
     allowed(rented)
     rented.answer(("refused",))
@@ -315,7 +301,6 @@ def test_an_unattended_stop_that_is_refused_is_asked_once(rented):
     assert "".join(rest) == f"{rented.prog}: {rented.name} was not stopped: it runs on, and costs\n"
 
 
-@waiting
 def test_an_unattended_stop_gives_up_after_ten_minutes_and_says_what_is_not_known(rented, clock):
     allowed(rented)
     rented.answer(("lost",))
@@ -327,7 +312,6 @@ def test_an_unattended_stop_gives_up_after_ten_minutes_and_says_what_is_not_know
     assert "".join(rest) == not_known(rented, "stop")
 
 
-@waiting
 def test_a_refusal_that_passes_and_does_not_is_said_as_the_refusal_that_it_is(rented):
     allowed(rented)
     rented.answer(("busy",))
@@ -337,7 +321,6 @@ def test_a_refusal_that_passes_and_does_not_is_said_as_the_refusal_that_it_is(re
     assert f"{rented.provider} refused to stop" in first and "".join(rest) == f"{rented.prog}: {rented.name} was not stopped: it runs on, and costs\n"
 
 
-@waiting
 def test_work_that_began_between_two_askings_is_not_cut_off(rented):
     def work():
         (rented.site.test_dir / "answers" / "card.out").write_text(json.dumps(dict(IDLE, running={"id": 7, "who": "film"})), encoding="utf-8")
@@ -350,7 +333,6 @@ def test_work_that_began_between_two_askings_is_not_cut_off(rented):
     assert len(rented.asked) == 1
 
 
-@waiting
 @pytest.mark.parametrize("how", ["busy", "refused"])
 def test_a_stop_by_hand_is_asked_once(rented, how):
     rented.set("on")

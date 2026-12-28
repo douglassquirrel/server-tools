@@ -105,7 +105,7 @@ def test_a_refused_stop_is_reported(aws_site, clock, capfd):
     aws_site.dialog(out="button returned:Stop, gave up:false\n")
     assert aws_server(clock, "stop") == 174
     assert capfd.readouterr().err == (
-        "vmiao-server: AWS refused to stop the server (UnauthorizedOperation): You are not authorized.\n")
+        "vmiao-server: AWS refused to stop the server (UnauthorizedOperation): You are not authorized.\nvmiao-server: aws was not stopped: it runs on, and costs\n")
 
 
 def test_a_dry_run_asks_aws_whether_it_would_and_stops_nothing(aws_site, clock, capfd):

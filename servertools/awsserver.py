@@ -20,10 +20,11 @@ from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from servertools import drivemarks, servers
+from servertools import drivemarks, serverpower, servers
 from servertools.cardhold import going_on
 from servertools.cardstate import after_jobs, held_words
 from servertools.cardstopwaits import waits_for
+from servertools.serverpower import Answer, NoAnswer, Record, Refused, say, utc
 
 QUERY = ("Reservations[0].Instances[0].{State:State.Name,PublicIpAddress:PublicIpAddress,"
          "LaunchTime:LaunchTime}")
@@ -31,12 +32,14 @@ OWN_CODES = {120: 170, 121: 171, 122: 171}
 EXIT_CODES = """exit codes:
   0    done, or nothing to do
   2    bad arguments
+  130  stopped by Ctrl-C or the window closing: what was asked of AWS may go on
   170  the settings file is missing or wrong, or the server has no aws_instance, aws_region,
        aws_secret and hourly_cost, or names several servers and --server names none
   171  the server is refused: not in the settings file, or not in known_hosts
   172  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY or TOTP_SEED missing or wrong in the environment
   173  not approved: cancelled, the dialog gave up or could not be shown, a wrong or used code
-  174  AWS refused or did not answer, or aws is not installed
+  174  AWS refused or did not answer, or aws is not installed; after a start or a stop the last line says
+       what is not known
   175  AWS has no capacity for the server now
   176  the server is in a state this cannot act on, or did not reach the state in time
   177  THE SERVER'S HOST KEY IS NOT THE ONE KNOWN: nothing was written; do not connect
@@ -45,8 +48,12 @@ EXIT_CODES = """exit codes:
   180  stop-after: card on the server refused it, or could not be asked
   181  stop --unattended: card has work on the server, or cannot be asked; the OK is kept
   182  firewall: the server's firewall keeps this Mac out
-  183  let-me-in: the Mac's address is not one public IPv4 address"""
+  183  let-me-in: the Mac's address is not one public IPv4 address
+  184  the command itself failed after a start or a stop was asked for: the last line says what is not known"""
 
+NO_ROOM_CODE = "InsufficientInstanceCapacity"
+FAULTS = ("InternalError", "InternalFailure", "ServiceUnavailable", "Unavailable", "RequestTimeout")          # AWS's own trouble: it does not say whether what was asked was taken
+PASSING = ("RequestLimitExceeded", "Throttling", "ThrottlingException", "RequestThrottled", "RequestThrottledException", "EC2ThrottledException")          # asked too often: not taken, and may be asked again
 CODE = re.compile(r"[0-9]{6}")
 INSTANCE = re.compile(r"i-[0-9a-f]{8,32}")
 REGION = re.compile(r"[a-z]{2}(-[a-z0-9]+)+")
@@ -66,16 +73,6 @@ AWS_FORMS = {
 STEP = 30           # seconds a phone code lasts
 CODE_BACK = 60      # a code this old is still taken: one sent in chat takes time to arrive
 CODE_AHEAD = 30     # and one this far ahead, for a phone whose clock is a little fast
-
-
-class Refused(Exception):
-    """A failure of vmiao-server's own: its message for stderr and its exit code."""
-
-    def __init__(self, message, code, reason=None):
-        super().__init__(message)
-        self.message = message
-        self.code = code
-        self.reason = reason   # a few words for the record, where the message is too long
 
 
 def aws_settings(server, name, path):
@@ -315,6 +312,9 @@ class Run:
     prog = "vmiao-server"      # the command, at the head of each message
     files = "aws-server"       # the start of its files' names: the record, the code file, the OK given ahead
     machine = "virtual Miao"   # what a dialog calls the server
+    provider = "AWS"           # whom the command asks
+    no_room = "no capacity"    # and what it says when it cannot start the server now
+    asked = taken = record = None          # what was asked for (start, stop), whether it was taken, and the day's record: serverpower's
 
     @property
     def secret(self):
@@ -361,13 +361,39 @@ class Run:
         """aws ec2 VERB in the server's region, with these words; its finished process."""
         argv = ["aws", "ec2", verb, "--region", self.aws["region"], *words]
         try:
-            return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
-                                  timeout=300, env=dict(os.environ, AWS_PAGER=""))
+            return subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                                  check=False, timeout=300, env=dict(os.environ, AWS_PAGER=""))
         except FileNotFoundError:
             raise Refused("vmiao-server: the AWS command-line tool, aws, is not installed: install it with  "
                           "brew install awscli", 174) from None
         except subprocess.TimeoutExpired:
-            raise Refused(f"vmiao-server: AWS did not answer {verb} in 5 minutes: try again later", 174) from None
+            raise NoAnswer(f"vmiao-server: AWS did not answer {verb} in 5 minutes: try again later", 174, "no answer in 5 minutes") from None
+
+    def ask_power(self, verb):
+        """What came of asking AWS to start or to stop the server: serverpower's Answer."""
+        try:
+            done = self.aws_call(f"{verb}-instances")
+        except NoAnswer as lost:
+            return Answer(serverpower.LOST, lost.reason)
+        if done.returncode == 0:
+            return Answer(serverpower.TAKEN)
+        code, words = aws_error(done.stderr)
+        if verb == "start" and code == NO_ROOM_CODE:
+            return Answer(serverpower.NO_ROOM, words, Refused(
+                f"vmiao-server: AWS has no capacity for {self.name} now ({words}): try again later, or give "
+                "--retry-minutes N to keep asking every 3 minutes", 175))
+        if code is None or code in FAULTS:
+            return Answer(serverpower.LOST, words if code is None else f"{code}: {words}")
+        return Answer(serverpower.PASSES if code in PASSING else serverpower.REFUSED, f"({code}): {words}",
+                      aws_refusal(f"{verb} the server", done.stderr))
+
+    def would_cut_off(self, info):
+        """Whether what is on the card can be told, and what a stop would cut off there, in words."""
+        card = self.ask_card(info) or no_card(self)
+        return "problem" not in card, cut_off(card)
+
+    def let_go(self):
+        """What a run holds and must not leave behind: nothing here."""
 
     def describe(self):
         done = self.aws_call("describe-instances", "--query", QUERY)
@@ -423,8 +449,11 @@ class Run:
 
 
 def aws_refusal(what, err):
+    """AWS's refusal in its own words; where it gave no code of its own, it was not AWS that refused."""
     code, words = aws_error(err)
-    return Refused(f"vmiao-server: AWS refused to {what}" + (f" ({code})" if code else "") + f": {words}", 174)
+    if code is None:
+        return NoAnswer(f"vmiao-server: AWS did not answer when it was asked to {what} ({words})", 174, words)
+    return Refused(f"vmiao-server: AWS refused to {what} ({code}): {words}", 174, f"{code}: {words}")
 
 
 def state(run):
@@ -441,34 +470,6 @@ def state(run):
         if card.get("stop_line"):
             print(card["stop_line"])
     return 0
-
-
-class Record:
-    """The day's record of what vmiao-server asked and did: appended only, a UTC time on each line."""
-
-    def __init__(self, run):
-        self.run = run
-        self.path = run.settings["log"] / f"{run.files}-{utc(run.clock.now(), '%Y-%m-%d')}.log"
-
-    def line(self, words):
-        stamp = utc(self.run.clock.now(), "%Y-%m-%dT%H:%M:%SZ")
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "a", encoding="utf-8") as record:
-                record.write(f"{stamp} {self.run.name} {self.run.args.verb}: {words}\n")
-        except OSError as error:
-            raise Refused(f"{self.run.prog}: the record {self.path} cannot be written ({error.strerror or error}): "
-                          "check the log folder in the settings; nothing further was done", 179) from None
-
-
-def utc(seconds, form):
-    return datetime.fromtimestamp(seconds, timezone.utc).strftime(form)
-
-
-def say(record, words, shown=None):
-    """A step: printed (as `shown`, if given) and recorded."""
-    print(shown if shown is not None else words, flush=True)
-    record.line(words)
 
 
 DIALOG = ['on run argv',
@@ -548,26 +549,6 @@ def write_whole(path, text, what, prog="vmiao-server"):
         raise Refused(f"{prog}: {what} {path} cannot be written ({error.strerror or error})", 179) from None
 
 
-def wait_for(run, record, want, passing):
-    """Ask AWS every 6 s, for up to 10 minutes, until the server is `want` (with an address, if running)."""
-    end = run.clock.now() + 600
-    while True:
-        run.clock.sleep(6)
-        info = run.describe()
-        if info["state"] == want and (want != "running" or info["address"]):
-            return info
-        if info["state"] not in (want, passing):
-            record.line(f"the server went {info['state']}")
-            raise Refused(f"vmiao-server: {run.name} is {info['state']}, which was not expected: nothing further was "
-                          "done; tell Squirrel", 176)
-        if run.clock.now() >= end:
-            words = "pending (starting)" if info["state"] == "pending" else info["state"]
-            cost = "it may cost money once it runs" if want == "running" else "it costs money until it has stopped"
-            record.line(f"still {words} after 10 minutes")
-            raise Refused(f"vmiao-server: {run.name} is still {words} after 10 minutes: look with  vmiao-server state; "
-                          f"{cost}", 176)
-
-
 def dry_ask(run, record, verb):
     """AWS's own dry run of starting or stopping: it checks the permission and changes nothing."""
     done = run.aws_call(f"{verb}-instances", "--dry-run")
@@ -576,29 +557,8 @@ def dry_ask(run, record, verb):
         say(record, f"dry run: AWS says it would {verb} it",
             f"dry run: AWS says it would {verb} {run.name}; nothing was {verb}{'ped' if verb == 'stop' else 'ed'}")
         return 0
-    record.line(f"dry run: AWS refused ({code}): {words}")
+    record.line(f"dry run: AWS refused ({code}): {words}" if code else f"dry run: no answer from AWS ({words})")
     raise aws_refusal(f"{verb} the server", done.stderr if done.returncode != 0 else "(no DryRunOperation)")
-
-
-def ask_start(run, record):
-    """Ask AWS to start the virtual Miao; while it has no capacity, again every 3 minutes until --retry-minutes."""
-    end = run.clock.now() + 60 * run.args.retry_minutes
-    while True:
-        done = run.aws_call("start-instances")
-        if done.returncode == 0:
-            say(record, "asked AWS to start it: done", f"asked AWS to start {run.name}")
-            return
-        code, words = aws_error(done.stderr)
-        if code != "InsufficientInstanceCapacity":
-            record.line("asked AWS to start it: refused" + (f" ({code})" if code else "") + f": {words}")
-            raise aws_refusal("start the server", done.stderr)
-        record.line(f"asked AWS to start it: no capacity ({words})")
-        if run.clock.now() + 180 > end:
-            raise Refused(f"vmiao-server: AWS has no capacity for {run.name} now ({words}): try again later, or give "
-                          "--retry-minutes N to keep asking every 3 minutes", 175)
-        print(f"{utc(run.clock.now(), '%H:%MZ')} AWS has no capacity for {run.name} yet: asking again in 3 minutes",
-              flush=True)
-        run.clock.sleep(180)
 
 
 def catch_up(run, record, address):
@@ -631,12 +591,12 @@ def catch_up(run, record, address):
         record.line(f"no answer on the ssh port at {address} after 20 tries")
         raise Refused(f"{run.prog}: {run.name} is running at {address} but does not answer on its ssh port after 20 "
                       f"tries: try {run.prog} start again in a few minutes (it asks no OK for a running server). It "
-                      "costs money while it runs; nothing was written.", 178)
+                      "costs money while it runs; nothing was written.", 178, told=True)
     good = [key for key in keys if key in known]
     if not good:
         record.line(f"THE HOST KEY AT {address} IS NOT THE ONE KNOWN")
         raise Refused(f"{run.prog}: THE HOST KEY AT {address} IS NOT THE ONE KNOWN FOR {run.name}: do not connect to "
-                      "it, and tell Squirrel. The server is running (it costs money); nothing was written.", 177)
+                      "it, and tell Squirrel. The server is running (it costs money); nothing was written.", 177, told=True)
     say(record, f"the host key at {address} is the one known", f"the host key at {address} is the one known for "
                                                                 f"{run.name}")
     host = address if port == 22 else f"[{address}]:{port}"
@@ -663,10 +623,10 @@ def start(run):
                              f"{run.aws['currency']} an hour while it runs.")
         if run.args.dry_run:
             return dry_ask(run, record, "start")
-        ask_start(run, record)
-        info = wait_for(run, record, "running", "pending")
+        serverpower.ask_start(run, record)
+        info = serverpower.wait_for(run, record, "start")
     elif info["state"] == "pending":
-        info = wait_for(run, record, "running", "pending")
+        info = serverpower.wait_for(run, record, "start")
     elif info["state"] != "running":
         raise Refused(f"vmiao-server: {run.name} is {info['state']}: it cannot be started now"
                       + (": start it once it has stopped" if info["state"] == "stopping" else "; tell Squirrel"), 176)
@@ -728,17 +688,28 @@ def ok_given_ahead(run, record, key):
                       "done", 173) from None
 
 
+def no_card(run):
+    """In place of card's answer, of a server without a card line."""
+    return {"problem": f"the settings have no card line for {run.name}"}
+
+
+def cut_off(card):
+    """What a stop now would cut off, by card's answer, in words; empty if nothing that card knows of."""
+    if "problem" in card:
+        return ""
+    return " and ".join(([] if card_is_idle(card) else [f"work on the card ({card_parts(card)})"])
+                        + ([f"work that is going on ({going_on(card['holds'])})"] if card.get("holds") else []))
+
+
 def unattended(run, record, info, key):
     """The OK for an unattended stop: one given ahead, and nothing on the card it would cut off; used up unless a
     dry run."""
     allowance = ok_given_ahead(run, record, key)
-    card = run.ask_card(info) or {"problem": f"the settings have no card line for {run.name}"}
+    card = run.ask_card(info) or no_card(run)
     say(record, card_line(card, run.clock.now()))
-    if "problem" in card or card.get("holds") or not card_is_idle(card):
-        cut_off = ([] if "problem" in card or card_is_idle(card) else [f"work on the card ({card_parts(card)})"]) + (
-            [f"work that is going on ({going_on(card['holds'])})"] if card.get("holds") else [])
+    if "problem" in card or cut_off(card):
         what = (f"cannot tell what is on the card ({card['problem']})" if "problem" in card
-                else f"would cut off {' and '.join(cut_off)}")
+                else f"would cut off {cut_off(card)}")
         record.line(f"refused: the stop {what}; the OK given ahead is kept")
         raise Refused(f"{run.prog}: an unattended stop {what}: not stopped; the OK given ahead is kept", 181)
     if run.args.dry_run:
@@ -783,17 +754,12 @@ def stop(run):
         if run.args.dry_run:
             return dry_ask(run, record, "stop")
     if info["state"] == "running":
-        done = run.aws_call("stop-instances")
-        if done.returncode != 0:
-            code, words = aws_error(done.stderr)
-            record.line("asked AWS to stop it: refused" + (f" ({code})" if code else "") + f": {words}")
-            raise aws_refusal("stop the server", done.stderr)
-        say(record, "asked AWS to stop it: done", f"asked AWS to stop {run.name}")
+        serverpower.ask_stop(run, record)
     elif info["state"] != "stopping":
         words = "pending (starting)" if info["state"] == "pending" else info["state"]
         raise Refused(f"vmiao-server: {run.name} is {words}: it cannot be stopped now"
                       + (": stop it once it runs" if info["state"] == "pending" else "; tell Squirrel"), 176)
-    info = wait_for(run, record, "stopped", "stopping")
+    serverpower.wait_for(run, record, "stop")
     say(record, "stopped", f"{run.name}: stopped")
     return 0
 
@@ -1109,11 +1075,7 @@ def main(argv, clock=None):
         args = build_parser().parse_args(argv)
     except SystemExit as stop_here:
         return 0 if stop_here.code == 0 else 2
-    try:
-        return VERBS[args.verb](Run(args, clock or Clock()))
-    except Refused as refused:
-        print(refused.message, file=sys.stderr)
-        return refused.code
+    return serverpower.carry_out("vmiao-server", "AWS", VERBS, args, lambda: Run(args, clock or Clock()))
 
 
 def read_card(text, started, prog="vmiao-server"):
