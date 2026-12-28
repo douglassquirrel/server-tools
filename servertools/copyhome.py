@@ -175,7 +175,7 @@ def bring(settings, server, name, source, local_folder, excludes=(), check=False
 
         ssh_str = ssh_command(temp_dir, server)
         argv = rsync_argv(ssh_str, server, source, local_folder, excludes, check, dry_run)
-        proc = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        proc = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False)
         _judge(proc, name, source)
         return read_output(proc.stdout)
     finally:

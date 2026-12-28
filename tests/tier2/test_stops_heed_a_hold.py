@@ -5,6 +5,7 @@ import shlex
 
 import pytest
 from conftest import (
+    COSTING,
     OLD_ADDRESS,
     START,
     STUBS,
@@ -48,7 +49,7 @@ def test_after_job_does_not_stop_a_server_with_a_hold_and_names_it(clock, site, 
     site.card_state(ended=[ended_job(7)])
     with_holds(site.queue, HOLD)
     assert after(clock, "--stop") == 126
-    assert last_line(capsys) == f"08:00:00Z gex: not stopped: work is going on on gex: {WORDS}."
+    assert last_line(capsys) == f"08:00:00Z gex: not stopped: work is going on on gex: {WORDS}." + COSTING
     assert not site.stopped.exists()
 
 

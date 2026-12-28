@@ -2,7 +2,7 @@
 import os
 import time
 
-from conftest import START, end, ended_job, other_job
+from conftest import COSTING, START, end, ended_job, other_job
 
 from servertools import afterjob
 
@@ -167,7 +167,7 @@ def test_a_card_too_old_for_status_json_says_so(clock, site, capsys):
     assert after(clock, "gex", "--card-job", "7") == 124
     assert lines(capsys)[-1] == (
         "08:00:00Z gex: not stopped: card on gex is too old for after-job (it has no status "
-        "--json): bring it up to date on the server (server-tools 3959c15 or later).")
+        "--json): bring it up to date on the server (server-tools 3959c15 or later)." + COSTING)
 
 
 assert START

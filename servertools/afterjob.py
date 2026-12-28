@@ -4,6 +4,7 @@ Runs on the Mac; connects by ssh only to a server in the project's settings file
 PLAN.md, "after-job", says what it does.
 """
 import argparse
+import contextlib
 import functools
 import json
 import os
@@ -18,6 +19,7 @@ from servertools.cardbase import CardError, format_duration, parse_duration
 from servertools.cardhold import going_on
 from servertools.cardstate import held_words
 from servertools.copybase import SAME_NAME, Refused, of_one_name
+from servertools.serverrunlog import write_lines
 from servertools.servers import ServerError as AfterJobError
 from servertools.servers import remote, ssh_argv
 
@@ -26,6 +28,7 @@ check_server = functools.partial(servers.check_server, program="after-job")
 
 
 POLL = 60.0
+ASK_LIMIT = 300.0  # a question that the server does not answer in this time counts as a lost connection
 MARKER_LINES = 5
 GAP_CAP = 2 * POLL  # the most one gap between tries counts towards --give-up (not time asleep)
 HEARTBEAT = 3600.0  # how often a wait says it is still waiting
@@ -43,13 +46,17 @@ class Clock:
         time.sleep(seconds)
 
 
-class Finished(Exception):
-    """The run is over: the last line to say, and the exit code."""
+COSTING = " The server may still be running, and costing"
 
-    def __init__(self, line, code):
+
+class Finished(Exception):
+    """The run is over: the last line to say, and the exit code. Any code but 0 is an end without a stop that is known, and its last line says what that costs; `then` is what the person is to do about it."""
+
+    def __init__(self, line, code, then=""):
         super().__init__(line)
         self.line = line
         self.code = code
+        self.last_line = f"{line}{COSTING}{then}." if code else line
 
 
 class Waiting:
@@ -79,20 +86,38 @@ class Run:
         self.last_try = clock.now()
         self.down_for = None  # seconds of failed tries since the last answer; None while connected
         self.log_path = None
+        self.log_failed = False
+        self.stop_begun = False  # from here on nobody may say "not stopped"
         self.dry = args.dry_run
 
     def note(self, text):
-        """Say one step, with its UTC time, on stdout and in the log."""
+        """Say one step, with its UTC time, on stdout and in the log. Neither ends the run by failing: hours of waiting and the stop hang on it."""
         now = self.clock.now()
-        print(f"{time.strftime('%H:%M:%SZ', time.gmtime(now))} {self.name}: {text}", flush=True)
+        self.say(now, text)
+        if self.log_failed:
+            return
+        try:
+            self.log(now, text)
+        except OSError as error:
+            self.log_failed = True  # and is left alone from here on, as server-run leaves its own
+            self.say(now, f"the log in {self.settings['log']} cannot be written ({error.strerror}): this run goes on without it.")
+
+    def say(self, now, text):
+        """One line on stdout; a screen or a file that takes nothing gets it with a later one, if it can by then."""
+        with contextlib.suppress(OSError):
+            print(f"{time.strftime('%H:%M:%SZ', time.gmtime(now))} {self.name}: {text}", flush=True)
+
+    def log(self, now, text):
+        """One line in the day's log; an OSError if it takes none."""
         if self.log_path is None:
             folder = self.settings["log"]
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.log_path = folder / f"after-job-{time.strftime('%Y-%m-%d', time.gmtime(now))}.log"
-        line = f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))} {self.name}: {text}\n"
         descriptor = os.open(self.log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        with os.fdopen(descriptor, "a", encoding="utf-8") as log:
-            log.write(line)
+        try:
+            write_lines(descriptor, [f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))} {self.name}: {text}"])
+        finally:
+            os.close(descriptor)
 
     def tried(self, answered):
         """Count a try at the server. Time between tries counts at most GAP_CAP, so that time
@@ -107,37 +132,45 @@ class Run:
                       "connection.")
             self.down_for = None
 
-    def connection_lost(self):
+    def connection_lost(self, why="ssh exit 255"):
         """Note a lost connection and wait a minute, or give up after the give-up time."""
         self.tried(answered=False)
         if self.down_for >= self.args.give_up:
             raise Finished(f"not stopped: no connection for {format_duration(self.args.give_up)}, "
-                           "so after-job gave up. The server may still be running, and costing: "
-                           "stop it by hand.", 123)
-        self.note(f"no connection (ssh exit 255); asking again in {format_duration(POLL)}.")
+                           "so after-job gave up.", 123, then=": stop it by hand")
+        self.note(f"no connection ({why}); asking again in {format_duration(POLL)}.")
         self.clock.sleep(POLL)
 
     def ask(self, parts):
         """Run a command on the server; (exit code, output), asking again while the link is down."""
         while True:
-            done = subprocess.run(ssh_argv(self.settings, self.server, remote(parts)),
-                                  stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                  check=False)
-            if done.returncode == servers.NOT_FIRST:          # the card that would answer is the session's: another job may have this number there, and a stop would come in the midst
+            why = "ssh exit 255"
+            try:
+                done = servers.run_ssh(ssh_argv(self.settings, self.server, remote(parts)), ASK_LIMIT, stdin=subprocess.DEVNULL)
+            except servers.SshNotStarted as error:
+                done, why = None, str(error)
+            else:
+                if done is None:
+                    why = f"no answer in {format_duration(ASK_LIMIT)}"
+            if done and done.returncode == servers.NOT_FIRST:          # the card that would answer is the session's: another job may have this number there, and a stop would come in the midst
                 raise Finished(f"not stopped: {drivemarks.refusal(done.stderr) or f'nothing is to be done on {self.name} now'}.", 124)
-            if done.returncode != 255:
+            if done and done.returncode != 255:
                 self.tried(answered=True)
                 return done.returncode, done.stdout
             if self.dry:
-                raise Finished(f"no connection to {self.name} (ssh exit 255).", 123)
-            self.connection_lost()
+                raise Finished(f"no connection to {self.name} ({why}).", 123)
+            self.connection_lost(why)
 
     def card_status(self):
-        """card's status on the server, as JSON."""
+        """card's status on the server, as JSON, in the form that this module reads."""
         code, output = self.ask(self.server["card"] + ["status", "--json"])
         try:
             if code == 0:
-                return json.loads(output)
+                status = json.loads(output)
+                if in_cards_form(status):
+                    return status
+                raise Finished(f"not stopped: card on {self.name} answered in a form that after-job does not know: bring server-tools "
+                               "up to date there and on this Mac.", 124)
         except ValueError:
             pass
         if code == 2:
@@ -199,11 +232,17 @@ class Run:
     def copy(self, server_path, local):
         """Copy a folder or file from the server into the local folder, by rsync."""
         while True:
-            Path(local).mkdir(parents=True, exist_ok=True)
+            try:
+                Path(local).mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                raise Finished(f"not stopped: the folder {local} cannot be made on this Mac ({error.strerror}): if it is on a drive, "
+                               "is the drive in?", 125) from None
             try:
                 found = copyhome.bring(self.settings, self.server, self.name, server_path,
                                        str(local), self.args.exclude)
                 break
+            except OSError as error:
+                raise Finished(f"not stopped: {server_path} could not be copied to {local} ({error.strerror}).", 125) from None
             except Refused as refused:
                 if refused.code == 153:
                     self.connection_lost()
@@ -218,6 +257,20 @@ class Run:
 def jobs_running(status):
     """Every job that has the card now: the first, and those that share a service with it (an older card names no others)."""
     return [status["running"], *status.get("running_beside", [])] if status["running"] else []
+
+
+def in_cards_form(status):
+    """Whether everything that this module reads in card's status is there, in card's form: looked at once, as an answer comes, so that no other place has to."""
+    try:
+        for job in [*jobs_running(status), *status["waiting"]]:
+            _ = job["id"], job["who"], job["state"]
+        for entry in status["ended"]:
+            _ = entry["id"], entry["who"], entry["how"] != "ended" or entry["exit"]
+        _ = status["reservation"] and held_words(status["reservation"])
+        _ = going_on(status.get("holds") or [])
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError):
+        return False
+    return True
 
 
 def outcome_problem(args, ending):
@@ -354,10 +407,9 @@ def run_here(run, key):
     """Run the stop or state command from the settings, here, with no shell; (exit code, output)."""
     try:
         done = subprocess.run(run.server[key], stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, check=False)
+                              encoding="utf-8", errors="replace", check=False)
     except OSError as error:
-        raise Finished(f"the {key} command could not start ({error.strerror}): the server may "
-                       "still be running.", 127) from None
+        raise Finished(f"the {key} command could not start ({error.strerror}).", 127) from None
     for line in (done.stdout + done.stderr).splitlines():
         run.note(f"{key}: {line}")
     return done.returncode
@@ -365,10 +417,10 @@ def run_here(run, key):
 
 def stop_server(run):
     """Run the stop command, then the state command."""
+    run.stop_begun = True
     code = run_here(run, "stop")
     if code:
-        raise Finished(f"the stop command failed (exit {code}): the server may still be running.",
-                       127)
+        raise Finished(f"the stop command failed (exit {code}).", 127)
     code = run_here(run, "state")
     if code:
         raise Finished(f"the stop command ran, but the state command failed (exit {code}): look "
@@ -386,7 +438,8 @@ EXIT_CODES = """exit codes:
   125  a copy failed; nothing stopped
   126  not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped
   127  the stop or state command failed or could not start
-  130  interrupted (Ctrl-C); nothing stopped"""
+  128  after-job itself failed; the last line says whether the stop had been begun
+  130  interrupted (Ctrl-C); nothing stopped, unless the last line says that the stop had been begun"""
 
 
 def build_parser():
@@ -488,16 +541,26 @@ def main(argv, clock=None):
         keep_awake()
         carry_out(run)  # always ends by raising Finished
     except Finished as finished:
-        run.note(finished.line)
-        return finished.code
+        end = finished
     except KeyboardInterrupt:
-        run.note("not stopped: interrupted.")
-        return 130
+        end = cut_short(run, "interrupted", 130)
+    except Exception as error:  # noqa: BLE001 (nobody is there, and a traceback would leave a server up that nobody hears of)
+        end = cut_short(run, f"after-job itself failed ({type(error).__name__}: {error})", 128)
+    run.note(end.last_line)
+    return end.code
+
+
+def cut_short(run, why, code):
+    """The end of a run that was not brought to its own: once the stop command was begun, whether the server stops is not known."""
+    if run.stop_begun:
+        return Finished(f"the stop command was begun, and it is not known whether {run.name} stops: {why}.", code)
+    return Finished(f"not stopped: {why}.", code)
 
 
 def keep_awake():
-    """Keep the Mac from idle sleep for as long as this process lives, where caffeinate exists."""
+    """Keep the Mac from idle sleep for as long as this process lives, where caffeinate exists and can be started."""
     program = shutil.which(KEEP_AWAKE)
     if program:
-        subprocess.Popen([program, "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with contextlib.suppress(OSError):
+            subprocess.Popen([program, "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -2,7 +2,7 @@
 import os
 import stat
 
-from conftest import START, end, ended_job, no_line, other_job
+from conftest import COSTING, START, end, ended_job, no_line, other_job
 
 from servertools import afterjob, copyhome
 
@@ -93,7 +93,7 @@ def test_a_job_that_did_not_end_as_expected_is_still_copied_but_is_exit_124(cloc
     code = after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home))
     assert code == 124
     assert (site.home / "results it's" / "a.txt").exists()
-    assert last_line(capsys) == "08:00:00Z gex: not stopped: job 7 ended with exit 1, not 0."
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: job 7 ended with exit 1, not 0." + COSTING
 
 
 def test_expect_exit_names_the_exit_code_that_counts_as_ended_well(clock, site):
@@ -105,13 +105,13 @@ def test_a_job_stopped_at_its_limit_did_not_end_as_expected(clock, site, capsys)
     site.card_state(ended=[ended_job(7, how="stopped at limit", code=143)])
     assert after(clock, "gex", "--card-job", "7") == 124
     assert last_line(capsys) == (
-        "08:00:00Z gex: not stopped: job 7 did not end by itself: stopped at limit.")
+        "08:00:00Z gex: not stopped: job 7 did not end by itself: stopped at limit." + COSTING)
 
 
 def test_a_job_card_does_not_know_is_exit_124(clock, site, capsys):
     site.card_state(ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "99") == 124
-    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex does not know job 99."
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex does not know job 99." + COSTING
 
 
 def test_a_copy_that_fails_is_exit_125(clock, site, capsys):
@@ -121,7 +121,7 @@ def test_a_copy_that_fails_is_exit_125(clock, site, capsys):
     line = last_line(capsys)
     assert line.startswith(f"08:00:00Z gex: not stopped: the copy of {missing} from gex is not complete (rsync exit "
                            "23): ")
-    assert line.endswith("; run it again to carry on.")
+    assert line.endswith("; run it again to carry on." + COSTING)
 
 
 def test_keeps_a_log_of_every_step_in_the_project_log_folder(clock, site, capsys):
@@ -212,5 +212,5 @@ def test_waits_for_a_job_that_runs_beside_another_copies_and_leaves_the_server_t
     code = after(clock, "gex", "--card-job", "5", "--copy", str(site.results), str(site.home), "--stop")
     out = capsys.readouterr().out.splitlines()
     assert out[:2] == ["08:00:00Z gex: waiting for card job 5.", "08:03:00Z gex: job 5 ended with exit 0."]
-    assert out[-1] == "08:03:00Z gex: not stopped: card on gex has job 4 (film) running."
+    assert out[-1] == "08:03:00Z gex: not stopped: card on gex has job 4 (film) running." + COSTING
     assert code == 126 and (site.home / "results it's").is_dir() and not site.stopped.exists()

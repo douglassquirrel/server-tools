@@ -3,7 +3,7 @@ import signal
 import subprocess
 import time
 
-from conftest import STUBS, ended_job, other_job
+from conftest import COSTING, STUBS, ended_job, other_job
 
 AFTER_JOB = str(STUBS.parent.parent / "after-job")
 
@@ -41,5 +41,5 @@ def test_ctrl_c_to_the_program_stops_nothing_and_is_exit_130(site, stand_in_proc
     program.send_signal(signal.SIGINT)
     out, _err = program.communicate(timeout=30)
     assert program.returncode == 130
-    assert out.splitlines()[-1].endswith("gex: not stopped: interrupted.")
+    assert out.splitlines()[-1].endswith("gex: not stopped: interrupted." + COSTING)
     assert not site.stopped.exists()

@@ -1,5 +1,5 @@
 """Tier 2: after-job --tmux waits for a tmux session to go, then looks for the marker in the log."""
-from conftest import START
+from conftest import COSTING, START
 
 from servertools import afterjob
 
@@ -44,7 +44,7 @@ def test_a_session_gone_without_the_marker_did_not_end_as_expected(clock, site, 
     assert after(clock, *tmux_args(site, "--stop")) == 124
     assert capsys.readouterr().out.splitlines()[-1] == (
         f"08:00:00Z gex: not stopped: tmux session night run has gone, but \"{MARKER}\" is not in "
-        f"the last lines of {log_path(site)}.")
+        f"the last lines of {log_path(site)}." + COSTING)
     assert not site.stopped.exists()
 
 
@@ -64,7 +64,7 @@ def test_a_log_that_cannot_be_read_is_exit_124(clock, site, capsys):
     assert after(clock, *tmux_args(site)) == 124
     assert capsys.readouterr().out.splitlines()[-1] == (
         f"08:00:00Z gex: not stopped: the log {log_path(site)} on gex cannot be "
-        "read (tail: exit 1).")
+        "read (tail: exit 1)." + COSTING)
 
 
 def test_a_tmux_that_fails_is_exit_124(clock, site, capsys, monkeypatch):
@@ -72,4 +72,4 @@ def test_a_tmux_that_fails_is_exit_124(clock, site, capsys, monkeypatch):
     write_log(site, MARKER)
     assert after(clock, *tmux_args(site)) == 124
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "08:00:00Z gex: not stopped: tmux on gex did not answer as expected (exit 127).")
+        "08:00:00Z gex: not stopped: tmux on gex did not answer as expected (exit 127)." + COSTING)

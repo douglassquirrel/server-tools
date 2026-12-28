@@ -6,11 +6,10 @@ import subprocess
 import sys
 
 import pytest
-from conftest import ended_job, other_job, set_setting
+from conftest import COSTING, ended_job, other_job, set_setting
 
 from servertools import afterjob, copyhome
 
-COSTING = " The server may still be running, and costing."
 FULL = "No space left on device"
 
 
@@ -31,10 +30,6 @@ def raises(error):
 
 # --- every end that is not a stop
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
-
-@waiting
 @pytest.mark.parametrize("stop", [[], ["--stop"]])
 def test_a_job_that_failed_leaves_the_server_running_and_the_last_line_says_so(clock, site, capsys, stop):
     site.card_state(ended=[ended_job(7, code=1)])
@@ -42,14 +37,12 @@ def test_a_job_that_failed_leaves_the_server_running_and_the_last_line_says_so(c
     assert said(capsys)[-1] == f"08:00:00Z gex: not stopped: job 7 ended with exit 1, not 0.{COSTING}"
 
 
-@waiting
 def test_a_stop_that_would_not_be_safe_says_that_the_server_costs(clock, site, capsys, stand_in_process):
     site.card_state([other_job(8, stand_in_process, who="film")], ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
     assert said(capsys)[-1] == f"08:00:00Z gex: not stopped: card on gex has job 8 (film) running.{COSTING}"
 
 
-@waiting
 def test_a_stop_command_that_failed_says_that_the_server_costs(clock, site, capsys, monkeypatch):
     monkeypatch.setenv("AFTER_TEST_STOP_EXIT", "3")
     site.card_state(ended=[ended_job(7)])
@@ -65,7 +58,6 @@ def test_a_run_that_was_not_to_stop_the_server_and_went_well_ends_as_before(cloc
 
 # --- the copy's folder
 
-@waiting
 def test_a_folder_for_the_copy_that_cannot_be_made_is_said(clock, site, capsys, tmp_path):
     volumes = tmp_path / "Volumes"
     volumes.mkdir(mode=0o555)
@@ -77,7 +69,6 @@ def test_a_folder_for_the_copy_that_cannot_be_made_is_said(clock, site, capsys, 
     assert not site.stopped.exists()
 
 
-@waiting
 def test_a_copy_that_cannot_be_begun_is_said(clock, site, capsys, monkeypatch):
     monkeypatch.setattr(copyhome, "bring", raises(OSError(errno.ENOSPC, FULL)))
     site.card_state(ended=[ended_job(7)])
@@ -85,7 +76,6 @@ def test_a_copy_that_cannot_be_begun_is_said(clock, site, capsys, monkeypatch):
     assert said(capsys)[-1] == f"08:00:00Z gex: not stopped: {site.results} could not be copied to {site.home} ({FULL}).{COSTING}"
 
 
-@waiting
 def test_a_file_name_that_is_not_utf_8_does_not_end_the_run(clock, site, capsys, monkeypatch, tmp_path):
     rsync = tmp_path / "rsync"
     rsync.write_text("#!/bin/sh\nprintf '>f+++++++ film \\377.mp4\\nNumber of files: 1\\nTotal transferred file size: 5 B\\n'\n", encoding="utf-8")
@@ -99,7 +89,6 @@ def test_a_file_name_that_is_not_utf_8_does_not_end_the_run(clock, site, capsys,
 
 # --- the log
 
-@waiting
 def test_a_log_that_cannot_be_opened_is_said_once_and_the_run_goes_on_to_the_stop(clock, site, capsys):
     (site.project / "server log").write_text("a file stands where the log folder should be\n", encoding="utf-8")
     site.card_state(ended=[ended_job(7)])
@@ -111,7 +100,6 @@ def test_a_log_that_cannot_be_opened_is_said_once_and_the_run_goes_on_to_the_sto
     assert lines[-1] == "08:00:00Z gex: stopped gex after job 7." and site.stopped.exists()
 
 
-@waiting
 def test_a_disk_that_is_full_at_the_logs_second_line_does_not_end_the_run(clock, site, capsys, monkeypatch):
     real, written = afterjob.write_lines, []
 
@@ -130,7 +118,6 @@ def test_a_disk_that_is_full_at_the_logs_second_line_does_not_end_the_run(clock,
     assert len(written) == 2, "a log that failed is left alone"
 
 
-@waiting
 def test_a_screen_that_takes_nothing_does_not_end_the_run(clock, site, monkeypatch):
     class Full:
         def write(self, _text):
@@ -148,7 +135,6 @@ def test_a_screen_that_takes_nothing_does_not_end_the_run(clock, site, monkeypat
 
 # --- answers
 
-@waiting
 def test_bytes_that_are_no_utf_8_at_the_end_of_the_jobs_log_do_not_end_the_run(clock, site, capsys):
     log = site.server / "night.log"
     log.write_bytes(b"film \xff\xfe\nDONE\n")
@@ -156,7 +142,6 @@ def test_bytes_that_are_no_utf_8_at_the_end_of_the_jobs_log_do_not_end_the_run(c
     assert said(capsys)[-1] == "08:00:00Z gex: stopped gex after tmux session night."
 
 
-@waiting
 def test_bytes_that_are_no_utf_8_from_the_stop_command_do_not_end_the_run(clock, site, capsys):
     set_setting(site.settings, "stop", "sh -c 'printf \"stopping \\377\\n\"'")
     site.card_state(ended=[ended_job(7)])
@@ -167,7 +152,6 @@ def test_bytes_that_are_no_utf_8_from_the_stop_command_do_not_end_the_run(clock,
 WELL = {"running": None, "waiting": [], "reservation": None, "ended": [ended_job(7)]}
 
 
-@waiting
 @pytest.mark.parametrize("answer", [
     [],
     {},
@@ -190,7 +174,6 @@ def test_an_answer_of_cards_in_another_form_is_said(clock, site, capsys, answer)
     assert not site.stopped.exists()
 
 
-@waiting
 def test_an_ssh_that_cannot_be_started_is_tried_again(clock, site, capsys, ssh_starts):
     ssh_starts(0, fails=2)
     site.card_state(ended=[ended_job(7)])
@@ -202,7 +185,6 @@ def test_an_ssh_that_cannot_be_started_is_tried_again(clock, site, capsys, ssh_s
     assert lines[-1] == "08:02:00Z gex: stopped gex after job 7."
 
 
-@waiting
 def test_a_question_that_is_never_answered_counts_as_no_connection(clock, site, capsys, monkeypatch):
     monkeypatch.setattr(afterjob, "ASK_LIMIT", 0.2)
     monkeypatch.setenv("AFTER_TEST_SSH_HANG", "yes")
@@ -215,7 +197,6 @@ def test_a_question_that_is_never_answered_counts_as_no_connection(clock, site, 
 
 # --- what nobody expected
 
-@waiting
 def test_an_error_that_nobody_expected_ends_with_the_last_line_too(clock, site, capsys, monkeypatch):
     monkeypatch.setattr(afterjob, "why_unsafe", raises(RuntimeError("an odd thing")))
     site.card_state(ended=[ended_job(7)])
@@ -223,7 +204,6 @@ def test_an_error_that_nobody_expected_ends_with_the_last_line_too(clock, site, 
     assert said(capsys)[-1] == f"08:00:00Z gex: not stopped: after-job itself failed (RuntimeError: an odd thing).{COSTING}"
 
 
-@waiting
 @pytest.mark.parametrize(("error", "code", "why"), [
     (RuntimeError("an odd thing"), 128, "after-job itself failed (RuntimeError: an odd thing)"),
     (KeyboardInterrupt(), 130, "interrupted"),
@@ -243,7 +223,6 @@ def test_once_the_stop_was_asked_for_no_end_says_not_stopped(clock, site, capsys
     assert said(capsys)[-1] == f"08:00:00Z gex: the stop command was begun, and it is not known whether gex stops: {why}.{COSTING}"
 
 
-@waiting
 def test_a_mac_that_cannot_be_kept_awake_is_no_reason_to_end(clock, site, capsys, monkeypatch, tmp_path):
     broken = tmp_path / "caffeinate"
     broken.write_text("no program\n", encoding="utf-8")

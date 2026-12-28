@@ -860,7 +860,8 @@ commands are split into words as a shell would, and run without one.
 1. **Waits** for the job to end, asking the server every minute on a new connection: with
    `--card-job N`, until `card status --json` shows job N ended; with `--tmux SESSION`, until the
    tmux session has gone. It says when it starts waiting (once the server has answered), and each
-   hour that it is still waiting. A lost connection (ssh timing out or refused) is asked again each
+   hour that it is still waiting. A lost connection (ssh timing out or refused, one that cannot be
+   started, or no answer in five minutes) is asked again each
    minute, and it says when the connection is back. After `--give-up` (default 1h) of failed tries
    it gives up, stops nothing, and says the server may still be running and costing. Time the Mac
    spends asleep does not count towards `--give-up`.
@@ -878,7 +879,10 @@ commands are split into words as a shell would, and run without one.
    names. Then it runs `stop`, then `state`, and prints their output.
 
 Every step goes to stdout with its UTC time, and to `after-job-YYYY-MM-DD.log` in the project's
-log folder. The last line says how it ended. From a test run against an invented server (its long
+log folder. **The last line always says how it ended,** and unless the server was stopped, or was not to be, it ends
+`The server may still be running, and costing.` A log that cannot be written (a full disk) is said once, and the run
+goes on without it; so it does with a screen that is gone. Once the stop command was begun, an end that was not
+expected says that it is not known whether the server stops. From a test run against an invented server (its long
 temporary paths shortened here):
 
 ```
@@ -921,7 +925,8 @@ after-job: there is no server 'gpu' in the settings file: it has gex
 | 125 | a copy failed; nothing stopped |
 | 126 | not safe to stop (a card job, a reservation, a card hold, someone logged in); nothing stopped |
 | 127 | the stop or state command failed or could not start |
-| 130 | interrupted (Ctrl-C); nothing stopped |
+| 128 | `after-job` itself failed; the last line says whether the stop had been begun |
+| 130 | interrupted (Ctrl-C); nothing stopped, unless the last line says that the stop had been begun |
 
 ## server-card
 
@@ -2619,6 +2624,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 07:08Z: **`after-job` always ends with its last line, and says when the server may still be running, and costing:** a copy's folder that could not be made (a drive that is out), a full disk under its log, a name or a line that is no UTF-8, or an answer of `card`'s in another form ended it in a traceback, with the server up and nobody told. Each `not stopped: ...` line now ends `The server may still be running, and costing.` New exit code 128: `after-job` itself failed. A question that the server does not answer in five minutes counts as a lost connection.
 - 27 December 2026, 22:41Z: **`server-setup update --here` has no time limit any more** (past 30 minutes only its own shell was ended, and apt went on unsaid): a line every five minutes says that it runs. After an upgrade that failed it says at once not to restart; packages that an earlier upgrade left half set up are said first, by `update` over ssh too (215).
 - 27 December 2026, 22:11Z: **`server-boot mount remove` of a memory disk that is in use** puts its start at boot back on, and says who to ask: systemd had turned it off before it refused, and "nothing was taken away" was not so (248). `cleanroom` starts the command log also where systemd says that it was restarted too often.
 - 27 December 2026, 22:06Z: **`card`: a job that uses a service that hangs runs its STOP before it starts it anew;** before, it was started beside what still held the card, and each such job was refused for want of room (130). A STOP that fails names the way on. **`card free` no longer says "the card is free" where `MEMORY` cannot be read** (130).

@@ -1,5 +1,5 @@
 """Tier 2: after-job's less common paths: Ctrl-C, a garbled card, one file, a copy cut off."""
-from conftest import ended_job, other_job
+from conftest import COSTING, ended_job, other_job
 
 from servertools import afterjob
 
@@ -16,7 +16,7 @@ def test_ctrl_c_while_waiting_stops_nothing_and_is_exit_130(clock, site, stand_i
     site.card_state([other_job(7, stand_in_process, who="local-llm-trial")])
     clock.at(120, interrupt)
     assert after(clock, "gex", "--card-job", "7", "--stop") == 130
-    assert capsys.readouterr().out.splitlines()[-1] == "08:02:00Z gex: not stopped: interrupted."
+    assert capsys.readouterr().out.splitlines()[-1] == "08:02:00Z gex: not stopped: interrupted." + COSTING
     assert not site.stopped.exists()
 
 
@@ -25,7 +25,7 @@ def test_a_card_that_does_not_answer_with_json_is_exit_124(clock, site, capsys):
         "card = ", "card = echo "), encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7") == 124
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "08:00:00Z gex: not stopped: card on gex did not answer as expected (exit 0).")
+        "08:00:00Z gex: not stopped: card on gex did not answer as expected (exit 0)." + COSTING)
 
 
 def test_copies_a_single_file_and_counts_it_as_one(clock, site, capsys):
@@ -61,7 +61,7 @@ def test_a_card_that_fails_is_exit_124(clock, site, capsys):
         "card = ", "card = false "), encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7") == 124
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "08:00:00Z gex: not stopped: card on gex did not answer as expected (exit 1).")
+        "08:00:00Z gex: not stopped: card on gex did not answer as expected (exit 1)." + COSTING)
 
 
 def test_help_is_exit_0(clock, capsys):

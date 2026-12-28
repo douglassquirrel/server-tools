@@ -4,7 +4,7 @@ the stand-in ssh to the Mac's own rsync, the server's disk being a folder here."
 import os
 
 import pytest
-from conftest import ended_job
+from conftest import COSTING, ended_job
 
 from servertools import afterjob, copyhome
 
@@ -68,7 +68,7 @@ def test_no_rsync_here_is_125_and_nothing_stopped(clock, site, monkeypatch, tmp_
     assert after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home), "--stop") == 125
     assert capsys.readouterr().out.splitlines()[-1] == (
         f"08:00:00Z gex: not stopped: there is no rsync at {tmp_path / 'no-rsync'} on this Mac: it comes with macOS; "
-        "nothing was copied.")
+        "nothing was copied." + COSTING)
     assert not site.stopped.exists()
 
 
@@ -81,7 +81,7 @@ def test_beside_a_private_drive_nothing_comes_and_nothing_is_stopped(clock, site
     monkeypatch.setattr(afterjob.Run, "copy", lambda *args: ((tmp_path / "open").write_text("c07\n", encoding="utf-8"), real(*args)))          # opened just after the job's end was seen
     assert after(clock, "gex", "--card-job", "7", "--copy", str(site.results), str(site.home), "--stop") == 125
     assert capsys.readouterr().out.splitlines()[-1] == (f"08:00:00Z gex: not stopped: nothing of {site.results} is copied from gex now: a private drive ({tmp_path / 'open'} is there, or cannot be looked at): "
-                                                        "nothing is done beside it.")
+                                                        "nothing is done beside it." + COSTING)
     assert not site.stopped.exists() and not (site.home / site.results.name).exists()
 
 

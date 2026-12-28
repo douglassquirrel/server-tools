@@ -1,5 +1,5 @@
 """Tier 2: after-job --stop stops the server only when every check passes."""
-from conftest import START, ended_job, other_job
+from conftest import COSTING, START, ended_job, other_job
 
 from servertools import afterjob
 
@@ -32,14 +32,14 @@ def test_does_not_stop_while_another_job_waits(clock, site, stand_in_process, ca
                     ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
     assert last_line(capsys) == (
-        "08:00:00Z gex: not stopped: card on gex has job 8 (film-director) waiting.")
+        "08:00:00Z gex: not stopped: card on gex has job 8 (film-director) waiting." + COSTING)
     assert not site.stopped.exists()
 
 
 def test_does_not_stop_while_a_job_runs(clock, site, stand_in_process, capsys):
     site.card_state([other_job(8, stand_in_process, who="squirrel")], ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
-    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex has job 8 (squirrel) running."
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex has job 8 (squirrel) running." + COSTING
     assert not site.stopped.exists()
 
 
@@ -47,7 +47,7 @@ def test_does_not_stop_while_the_card_is_reserved(clock, site, capsys):
     site.card_state(reservation={"who": "squirrel", "until": START + 3600}, ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
     assert last_line(capsys) == (
-        "08:00:00Z gex: not stopped: card on gex is reserved for squirrel until 09:00Z.")
+        "08:00:00Z gex: not stopped: card on gex is reserved for squirrel until 09:00Z." + COSTING)
     assert not site.stopped.exists()
 
 
@@ -56,7 +56,7 @@ def test_does_not_stop_while_someone_is_logged_in(clock, site, capsys):
     site.who.write_text("squirrel pts/0 2027-01-15 07:40 (198.51.100.4)\n"
                         "squirrel pts/1 2027-01-15 07:41 (198.51.100.4)\n", encoding="utf-8")
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
-    assert last_line(capsys) == "08:00:00Z gex: not stopped: squirrel is logged in on gex."
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: squirrel is logged in on gex." + COSTING
     assert not site.stopped.exists()
 
 
@@ -87,7 +87,7 @@ def test_a_failed_stop_command_is_exit_127_and_its_state_is_not_asked(clock, sit
     assert after(clock, "gex", "--card-job", "7", "--stop") == 127
     out = capsys.readouterr().out.splitlines()
     assert "state: stopped" not in "\n".join(out)
-    assert out[-1] == "08:00:00Z gex: the stop command failed (exit 3): the server may still be running."
+    assert out[-1] == "08:00:00Z gex: the stop command failed (exit 3)." + COSTING
 
 
 def test_a_failed_state_command_is_exit_127(clock, site, capsys, monkeypatch):
@@ -96,7 +96,7 @@ def test_a_failed_state_command_is_exit_127(clock, site, capsys, monkeypatch):
     assert after(clock, "gex", "--card-job", "7", "--stop") == 127
     assert last_line(capsys) == (
         "08:00:00Z gex: the stop command ran, but the state command failed (exit 4): look at the "
-        "server's state yourself.")
+        "server's state yourself." + COSTING)
 
 
 def test_a_stop_command_that_cannot_start_is_exit_127(clock, site, capsys):
@@ -121,11 +121,11 @@ def test_does_not_stop_when_who_fails(clock, site, capsys, monkeypatch, tmp_path
     ask = afterjob.Run.ask
     monkeypatch.setattr(afterjob.Run, "ask", lambda self, words, **more: (127, "sh: who: not found\n") if words == ["who"] else ask(self, words, **more))
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
-    assert last_line(capsys) == "08:00:00Z gex: not stopped: cannot tell whether anybody is logged in on gex (who ended with exit 127)."
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: cannot tell whether anybody is logged in on gex (who ended with exit 127)." + COSTING
     assert not site.stopped.exists()
 
 
 def test_a_reservation_that_waits_for_a_job_is_said_without_a_time(clock, site, capsys):
     site.card_state(reservation={"who": "ana", "until": None, "duration": 3600, "after_job": 9}, ended=[ended_job(7)])
     assert after(clock, "gex", "--card-job", "7", "--stop") == 126
-    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex is reserved for ana once job 9 ends."
+    assert last_line(capsys) == "08:00:00Z gex: not stopped: card on gex is reserved for ana once job 9 ends." + COSTING

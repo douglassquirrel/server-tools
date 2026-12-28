@@ -232,6 +232,9 @@ def ended_job(number, who="local-llm-trial", how="ended", code=0):
             "started": START - 600, "ended": START - 60}
 
 
+COSTING = " The server may still be running, and costing."          # how after-job's last line ends, whenever it did not stop the server
+
+
 @pytest.fixture
 def site(tmp_path, monkeypatch):
     return Site(tmp_path, monkeypatch)
