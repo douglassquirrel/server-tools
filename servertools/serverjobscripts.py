@@ -147,13 +147,21 @@ flock -w 30 9 || {{ echo "another start of that name is at work: look at its sta
 """
 
 
+# Before anything is made: a run that is started once the machine was asked to shut down is cut off within minutes. systemd takes the file away when the shutdown is called off. One that only warns (`shutdown -k`) looks the same there, and is over by itself.
+NOT_WHILE_STOPPING = r"""
+if [ -e /run/systemd/shutdown/scheduled ]; then
+  case $(cat /run/systemd/shutdown/scheduled) in *MODE=reboot*|*MODE=kexec*|*MODE=soft-reboot*) will=restart ;; *) will=stop ;; esac
+  echo "this server is to $will soon, as was asked of it (shutdown): a run would be cut off, so nothing was started. See when: cat /run/systemd/shutdown/scheduled; to call it off, as root: shutdown -c" >&2; exit 3
+fi
+"""
+
 START = r"""set -u
 who=$1 name=$2 limit=$3 grace=$4 user=$5
 shift 5
 top=/data/work/$who
 dir=$top/jobs
 unit=server-job-$who-$name
-""" + _one_at_a_time("/run", "sudo ") + AS_ITS_OWNER + UNIT_STATE + r"""
+""" + NOT_WHILE_STOPPING + _one_at_a_time("/run", "sudo ") + AS_ITS_OWNER + UNIT_STATE + r"""
 state=$(unit_state "$name" "$unit")
 if is_going "$state"; then
   echo "@@already@@ $(show "$dir/$name.started")"
@@ -211,7 +219,7 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 top=/data/work/$who
 dir=$top/jobs
 unit=server-job-$who-$name
-""" + _one_at_a_time("$XDG_RUNTIME_DIR") + AS_ITS_OWNER + UNIT_STATE + r"""
+""" + NOT_WHILE_STOPPING + _one_at_a_time("$XDG_RUNTIME_DIR") + AS_ITS_OWNER + UNIT_STATE + r"""
 state=$(unit_state "$name" "$unit")
 if is_going "$state" || systemctl --user is-active --quiet "$unit"; then
   echo "@@already@@ $(show "$dir/$name.started")"

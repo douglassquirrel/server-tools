@@ -245,7 +245,6 @@ def test_a_helper_whose_scope_is_refused_is_started_without_one(folder, monkeypa
             os.kill(helper, 9)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_is_one_started_inside_a_run_whose_scope_is_refused(folder, monkeypatch):
     """The plan had been taken, as a scope was to come; with none the helper ends with the run that the stop waits for."""
     started = []
