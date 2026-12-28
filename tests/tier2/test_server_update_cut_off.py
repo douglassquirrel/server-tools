@@ -8,6 +8,8 @@ import time
 import pytest
 from conftest import STUBS
 from test_cleanroom_stops import STOPS, stop
+from test_server_update import AFTER_UPGRADE as AFTER_OVER_SSH
+from test_server_update import BEFORE as BEFORE_OVER_SSH
 from test_server_update import answers, dialog, holds  # noqa: F401
 from test_server_update import read_answer as answer_over_ssh
 from test_server_update import update as over_ssh
@@ -120,11 +122,15 @@ def test_a_terminal_that_is_gone_does_not_keep_the_hold_from_coming_back(here, m
 # After an upgrade that was cut off or failed
 
 UNWHOLE = "@@unwhole@@\niU  nvidia-headless-no-dkms-595-server-open\niF  linux-image-7.0.0-1024-aws\n"
-CUT_OFF = ("update: nothing to update, but 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off. "
-           "Do not restart this machine: sudo dpkg --configure -a, then run this update again")
+CONFIGURE = "sudo dpkg --configure -a (if it says that a package is missing: {}, then the same again)"
+FROM_FOLDER, FROM_NETWORK = CONFIGURE.format(f"sudo dpkg -i its .deb from {FOLDER}"), CONFIGURE.format("sudo apt-get -f install")
+CUT_OFF_WORDS = ("update: nothing to update, but 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off. "
+                 "Do not restart this machine: {}, then run this update again")
+CUT_OFF = CUT_OFF_WORDS.format(FROM_FOLDER)
 
 
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nothing_to_update_beside_packages_that_are_not_whole_is_215(here, capfd, more):  # noqa: F811
     here.answers.call(1, nothing_new(driver_version="").replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     assert update(*more) == 215
@@ -132,6 +138,7 @@ def test_nothing_to_update_beside_packages_that_are_not_whole_is_215(here, capfd
     assert len(words_of(here)) == 1
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_hold_that_the_update_before_it_left_off_is_put_back_beside_them(here, capfd):  # noqa: F811
     here.answers.call(1, nothing_new(held=(), file=None).replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     here.answers.call(2)
@@ -159,11 +166,44 @@ def test_a_dpkg_that_does_not_answer_is_not_taken_for_whole(tmp_path):
 
 # Over ssh the same words
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_update_over_ssh_says_so_too(site, answers, dialog, holds, capfd):  # noqa: F811
     answers.call(1, answer_over_ssh(sim=(), kernel_now="7.0.0-1021-aws").replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     assert over_ssh(site) == 215
-    assert capfd.readouterr() == ("", f"server-setup: gex: {CUT_OFF}; the hold is on\n")
+    assert capfd.readouterr() == ("", f"server-setup: gex: {CUT_OFF_WORDS.format(FROM_NETWORK)}; the hold is on\n")
     assert len(site.ssh_calls()) == 1 and holds.asked == []
+
+
+BESIDE = "update: 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off, and this one is to finish it: do not restart gex before it has"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_over_ssh_they_are_said_too_where_there_is_something_to_change(site, answers, dialog, holds, capfd, dry_run):  # noqa: F811
+    answers.happy()
+    answers.call(1, BEFORE_OVER_SSH.replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
+    assert over_ssh(site, dry_run) == 0
+    assert capfd.readouterr().out.startswith(f"server-setup: gex: {BESIDE}\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_no_restart_follows_an_upgrade_that_leaves_them(site, answers, dialog, holds, capfd):  # noqa: F811
+    answers.happy()
+    answers.call(3, AFTER_OVER_SSH.replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
+    assert over_ssh(site) == 215
+    assert capfd.readouterr().err == f"server-setup: gex: {LEFT_BY_IT.format(FROM_NETWORK)}; the hold was put back\n"
+    assert len(site.ssh_calls()) == 3 and holds.asked == ["on"]
+
+
+LEFT_BY_IT = ("update: upgraded, but 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws). "
+              "Do not restart this machine: {}, then run this update again")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_is_one_at_the_machine_called_done(here, capfd):  # noqa: F811
+    whole(here, after=AFTER_OVER_SSH.replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
+    assert update() == 215
+    assert capfd.readouterr().err == f"server-setup: here: {LEFT_BY_IT.format(FROM_FOLDER)}; the hold was put back\n"
 
 
 def test_many_are_counted_and_the_first_named():
@@ -210,25 +250,28 @@ def test_the_packages_that_are_not_whole_are_looked_for_before_apt_is_asked_anyt
 BROKEN = "server-setup: {}: update: apt cannot say what an update would change (E: Unmet dependencies.), and 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off. "
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_apt_that_refuses_beside_them_is_said_with_them_and_not_with_its_own_advice(here, capfd):  # noqa: F811
     here.answers.call(1, UNWHOLE, err="You might want to run 'apt --fix-broken install'\nE: Unmet dependencies.\n", code=1)
     assert update() == 215
-    assert capfd.readouterr() == ("", BROKEN.format("here") + "Do not restart this machine: sudo dpkg --configure -a, then run this update again\n")
+    assert capfd.readouterr() == ("", BROKEN.format("here") + f"Do not restart this machine: {FROM_FOLDER}, then run this update again\n")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_so_it_is_over_ssh(site, answers, dialog, holds, capfd):  # noqa: F811
     answers.call(1, UNWHOLE, "E: Unmet dependencies.\n", 1)
     assert over_ssh(site) == 215
-    assert capfd.readouterr() == ("", BROKEN.format("gex") + "Do not restart this machine: sudo dpkg --configure -a, then run this update again\n")
+    assert capfd.readouterr() == ("", BROKEN.format("gex") + f"Do not restart this machine: {FROM_NETWORK}, then run this update again\n")
 
 
 @pytest.mark.parametrize("state", ["iH ", "iHR", "iiR"])
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_dpkg_cannot_set_up_is_to_be_installed_anew(here, capfd, state):  # noqa: F811
     here.answers.call(1, nothing_new().replace("@@nextmodule@@", f"@@unwhole@@\n{state} libc6\n@@nextmodule@@"))
     assert update() == 215
     assert capfd.readouterr().err == (
         "server-setup: here: update: nothing to update, but 1 package is not set up whole (libc6): an upgrade before this one failed or was cut off. Do not restart this machine: first install libc6 anew "
-        f"from {FOLDER} (sudo dpkg -i its .deb there), then sudo dpkg --configure -a, then run this update again; the hold is on\n")
+        f"from {FOLDER} (sudo dpkg -i its .deb there), then {FROM_FOLDER}, then run this update again; the hold is on\n")
 
 
 def test_an_update_that_can_go_on_beside_them_says_so_first(here, capfd):  # noqa: F811

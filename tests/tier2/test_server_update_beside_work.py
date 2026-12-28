@@ -24,7 +24,7 @@ WAIT = "wait for its end, or ask whose it is"
 
 def card(running=None, waiting=(), reservation=None, holds=()):
     """What `card status --json` says."""
-    return json.dumps({"running": running, "waiting": list(waiting), "reservation": reservation, "ended": [], "holds": list(holds)})
+    return json.dumps({"running": running, "waiting": list(waiting), "reservation": reservation, "ended": [], "holds": list(holds), "stop_after": None, "stop_over": None, "stop_line": None})
 
 
 IDLE = card()
@@ -104,6 +104,26 @@ def test_what_cannot_be_told_is_said_in_the_dialog(site, server, dialog, capfd, 
         server.call(number + 1, code=runs_code)
     assert update(site) == 0          # the OK was given with those words, and nothing more is unknown at the restart
     assert dialog_calls(dialog)[0][-2] == f"Update gex? 4 packages change, the hold is let go and put back, and the server reboots. It cannot be told {words}: a restart would cut it off."
+
+
+CARD_WORDS = "what is on the card (card status there ended with exit 1)"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_two_things_that_cannot_be_told_are_both_named(site, server, dialog, capfd):  # noqa: F811
+    server.call(2, "", code=1)
+    server.call(3, code=3)
+    assert update(site) == 0          # less is unknown at the restart
+    assert dialog_calls(dialog)[0][-2].endswith(f" It cannot be told {CARD_WORDS} and whether a run of server-job goes: a restart would cut it off.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_does_one_hide_that_the_other_can_no_longer_be_told(site, server, capfd):
+    for number in (2, 6):
+        server.call(number, "", code=1)
+    server.call(7, code=3)
+    assert update(site) == 212
+    assert "the server was not restarted: it cannot be told whether a run of server-job goes: " in capfd.readouterr().err
 
 
 def test_a_dry_run_says_what_cannot_be_told(site, server, dialog, capfd):  # noqa: F811

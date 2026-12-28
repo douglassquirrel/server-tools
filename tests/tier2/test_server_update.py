@@ -179,12 +179,31 @@ def test_waiting_polls_every_15_seconds_until_the_boot_id_changes(site, answers,
 
 
 def test_not_back_within_10_minutes_is_217(site, answers, dialog, holds, capfd):
-    answers.happy(polls=[OLD] * 40 + [NEW])
+    answers.happy(polls=[OLD] * 20 + [None] * 20 + [NEW])
     assert update(site) == 217
     _out, err = capfd.readouterr()
     assert err == ("server-setup: gex: update: gex did not come back within 10 minutes of the reboot: see vmiao-server "
                    "state, or the server's console\n")
     assert len(site.ssh_calls()) == 4 + 40
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_restart_that_was_asked_for_and_not_made_is_not_told_as_a_server_that_did_not_come_back(site, answers, dialog, holds, capfd):
+    answers.happy(polls=[OLD] * 41)
+    answers.call(4, "", "sudo: a password is required\n", 1)
+    assert update(site) == 217
+    assert capfd.readouterr().err == ("server-setup: gex: update: gex was not restarted: 10 minutes after that was asked for (exit 1: sudo: a password is required) it answers, and still runs as it was started before: "
+                                      "it is upgraded, and the hold is on: restart it yourself, then run server-setup check\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_upgrade_that_took_the_driver_away_is_not_followed_by_a_restart(site, answers, dialog, holds, capfd):
+    answers.happy()
+    answers.call(3, read_answer(sim=(), next_kernel="7.0.0-1024-aws", held=(), file=None, driver_version="", next_module="", running="595.112.07"))
+    assert update(site) == 216
+    assert capfd.readouterr().err == ("server-setup: gex: update: the upgrade took the NVIDIA driver (595.112.07) away, and put none in its place: not rebooted, and do not restart it; the hold was put back; "
+                                      "see server-setup driver list\n")
+    assert len(site.ssh_calls()) == 3 and holds.asked == ["on"]
 
 
 def test_without_a_driver_there_is_no_module_to_match(site, answers, dialog, holds, capfd):

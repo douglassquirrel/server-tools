@@ -134,8 +134,7 @@ def test_a_block_whose_proof_cannot_be_started_says_why_and_goes_by_itself(site,
 
 # update makes one change after another: each may be the one whose ssh does not start
 
-LEFT = ("the update is not finished; put the hold back with server-setup hold on, then run server-setup update again if the server has not "
-        "restarted since")
+LEFT = "the update is not finished, and the hold may be off: do not restart it: run this update again"
 
 
 def update(site):
@@ -164,6 +163,7 @@ def test_the_update_itself_goes_well(site, update_answers, capfd):
     assert len(site.ssh_calls()) == 10
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("begun", [2, 3, 4, 6, 9])          # not 5: that is the hold's own read again, which tells of itself
 def test_an_update_whose_ssh_cannot_be_started_after_the_upgrade_says_what_is_left(site, update_answers, capfd, ssh_starts, begun):
     ssh_starts(begun)
