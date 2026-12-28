@@ -168,7 +168,7 @@ def wait_to_ask_again(run, end):
         try:
             info = run.describe()
         except Refused:
-            return True          # the asking itself goes the same way, and may be answered
+            continue          # what runs there cannot be told: nothing is asked before it can
         if info["state"] == WANTED["stop"] or info["state"] in PASSING["stop"]:
             run.taken = True
             return True

@@ -342,7 +342,6 @@ def test_a_stop_by_hand_is_asked_once(rented, how):
     assert rented.err.splitlines()[-1] == f"{rented.prog}: {rented.name} was not stopped: it runs on, and costs"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unattended_stop_is_not_asked_again_before_it_is_known_what_runs_there(rented, clock):
     """The look at the server fails for two minutes, and nobody can say what is on the card: asked again only once it can be told."""
     allowed(rented)
