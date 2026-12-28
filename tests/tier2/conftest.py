@@ -1,4 +1,5 @@
 """Tier 2 helpers: a state folder of the test's own, a fake clock, and card's main called in-process."""
+import contextlib
 import errno
 import json
 import os
@@ -643,3 +644,18 @@ def _card_is_root_in_the_tests(monkeypatch):
     """The tests start services as a test user; card, which refuses some things to a user who is not root (a SANDBOX= or a SCOPE=yes service), is asked as root unless a test says otherwise."""
     from servertools import cardload
     monkeypatch.setattr(cardload, "running_user", lambda: (0, "root"), raising=False)
+
+
+@pytest.fixture(scope="session")
+def _no_groups(tmp_path_factory):
+    root = tmp_path_factory.mktemp("cgroup")
+    (root / "system.slice").mkdir()
+    return root
+
+
+@pytest.fixture(autouse=True)
+def _no_run_of_server_job_goes(monkeypatch, _no_groups):
+    """A Mac has no control groups, and a stop does not come where it cannot be told whether a run of server-job goes: a server on which none goes, unless a test says otherwise."""
+    with contextlib.suppress(ImportError):          # waiting for the code
+        from servertools import serverjobruns
+        monkeypatch.setattr(serverjobruns, "CGROUPS", str(_no_groups))

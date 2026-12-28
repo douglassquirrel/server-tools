@@ -74,25 +74,27 @@ def asked(monkeypatch, late=0):
     def recorded(run, words, **more):
         if questions and questions[-1] == "who" and questions.count("who") == 1:
             run.clock.sleep(late)
-        questions.append("who" if words == ["who"] else "card")
+        questions.append("who" if words == ["who"] else "card" if "status" in words else "runs")
         return ask(run, words, **more)
 
     monkeypatch.setattr(afterjob.Run, "ask", recorded)
     return questions
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_job_asks_card_last_so_that_its_answer_is_fresh_when_the_server_is_stopped(clock, site, monkeypatch):
     site.card_state(ended=[ended_job(7)])
     questions = asked(monkeypatch)
     assert after(clock, "--stop") == 0
-    assert questions == ["card", "who", "card"]
+    assert questions == ["card", "who", "runs", "card"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_job_asks_both_again_when_the_second_answer_was_long_in_coming(clock, site, monkeypatch):
     site.card_state(ended=[ended_job(7)])
     questions = asked(monkeypatch, late=1800)
     assert after(clock, "--stop") == 0
-    assert questions == ["card", "who", "card", "who", "card"]
+    assert questions == ["card", "who", "runs", "card", "who", "runs", "card"]
 
 
 # vmiao-server and ning-server
