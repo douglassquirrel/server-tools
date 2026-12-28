@@ -377,7 +377,7 @@ def test_an_unattended_stop_that_cannot_ask_the_card_for_want_of_them_keeps_the_
     allowed(rented)
     UNREACHED[missing][0](rented.site)
     assert rented.go("stop", "--unattended") == 181
-    assert f"cannot tell what is on the card ({UNREACHED[missing][2]}): not stopped; the OK given ahead is kept" in rented.err
+    assert f"cannot tell what is on the card ({UNREACHED[missing][2]}) and whether a run of server-job goes: not stopped; the OK given ahead is kept" in rented.err
     assert rented.asked == [] and ok_files(rented) == [""] and rented.site.calls("ssh") == []
 
 
