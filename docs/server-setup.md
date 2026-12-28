@@ -92,7 +92,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 209 | `driver install`: the hold is on (run `hold off` first) |
 | 210 | `driver install`: no driver to choose, or the one named is not offered or not open; `driver`: which are offered could not be read on the server |
 | 211 | `driver`: the server has no `ubuntu-drivers` (Ubuntu's package `ubuntu-drivers-common`) |
-| 212 | `driver install` or `update`: a process is using the card |
+| 212 | `driver install` or `update`: a process is using the card; or `update`: its restart would cut off a job, a `card hold`, a reservation or a run of `server-job` (the message says whether the upgrade was made) |
 | 213 | `driver install` or `update`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
 | 214 | `driver install`: the install failed on the server, or ran and the driver, its modules or its utilities are not installed; or packages are not set up whole |
 | 215 | `update`: the upgrade failed on the server (the message says whether the hold was put back); or nothing to update, but packages are not set up whole: an upgrade before failed or was cut off |
@@ -942,17 +942,21 @@ so that the hold never has to be broken by hand. In order, stopping at the first
 1. It reads the server once: what a full upgrade would change, the packages held that have a newer version offered,
    the kernel booted next and its NVIDIA module, the driver installed and running, and the hold.
 2. It refuses while a process uses the card (212). With nothing to change and the newest kernel running it says so
-   and stops, changing nothing; but where packages are not set up whole (`dpkg-query`: unpacked, half configured), as an upgrade that failed or was cut off leaves them, it names them, says not to restart, and ends with 215:
+   and stops. It looks then at what an update before it may have left: a hold that is off is put back (207 if that fails), and a next kernel without the driver's NVIDIA module is said (216: do not restart). Where packages are not set up whole (`dpkg-query`: unpacked, half configured), as an upgrade that failed or was cut off leaves them, it names them, says not to restart, and ends with 215:
    `sudo dpkg --configure -a` there, then `update` again. The same where apt refuses beside them (its own advice, to fetch from the network, is not given), and for one that is only half installed it says to install it anew first.
 3. `--dry-run` says how many packages would change (new, upgraded, removed), each held package with a newer version,
    and that the hold would be let go and put back and the server rebooted; it opens no dialog. (It counts from the
    package lists as last fetched; the update itself fetches them first.)
-4. It asks your OK in a dialog on the Mac, naming the server and how many packages change (213 without it).
+4. **As it restarts the server, it asks whose work that would cut off** (28 December 2026): a job that runs or waits, a `card hold` (your own too: end it first), a reservation, a run of `server-job`. With any of them it is
+   refused (212) before anything is changed, in a dry run too. What cannot be told is said in the dialog.
+   Then it asks your OK in a dialog on the Mac, naming the server and how many packages change (213 without it).
 5. It lets the hold go, fetches the package lists and makes the full upgrade (`apt-get update`, then `apt-get -y
-   dist-upgrade`, keeping your own config files), within 30 minutes. If that fails, it puts the hold back (215).
+   dist-upgrade`, keeping your own config files). It has no limit of its own, and says every five minutes that the upgrade still runs. If it fails, the hold is put back (215).
+   Ctrl-C or a closed window ends it here only: apt may go on there with the hold off, and it says so (130). **After any ending but "done": do not restart the server, run `update` again;** the message says it too.
 6. It checks that the kernel booted next has the NVIDIA module of the installed driver; if not, it puts the hold back
    and does not reboot (216).
-7. It puts the hold back (`hold on`), reboots the server over ssh, and waits for it to come back with a new boot id,
+7. It puts the hold back (`hold on`), and asks about work there once more: what has begun meanwhile is not cut off, nor is the server restarted where that can no longer be told. It says then (212) that the upgrade is
+   made, the hold on, and the restart yours to make once that work has ended. Else it reboots the server over ssh, and waits for it to come back with a new boot id,
    for at most 10 minutes (217).
 8. It reads the server again: the kernel running must be the one it expected, the driver running the one installed,
    and the hold complete (218 if not). Then it says to run `server-setup check`.

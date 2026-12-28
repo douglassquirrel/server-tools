@@ -3,16 +3,29 @@ upgrade made, the next kernel's NVIDIA module matched to the driver, the hold pu
 again. Only with the card idle and Squirrel's OK in a dialog. PLAN.md, "server-setup", "Phase 2", 2c, says what it
 does.
 """
+import contextlib
 import re
 import subprocess
 import sys
+import threading
 import time
 
-from servertools import serverdriver, serverhold, serverplace, servers, serverunwhole
+from servertools import (
+    serverdriver,
+    serverhold,
+    serverplace,
+    servers,
+    serverunwhole,
+    serverwork,
+)
 
 TIME_LIMIT = 120
-UPGRADE_TIME_LIMIT = 1800
+SAY_AGAIN = 300          # seconds between two lines that say that the upgrade still runs
+WORK_GOES_ON = 212
 UPGRADE_FAILED = 215
+NOT_AS_ASKED = 207
+NOT_THE_DRIVERS = 216
+AGAIN = "run this update again"
 POLL = 15
 BACK_WITHIN = 600
 BOOT_READ = "cat /proc/sys/kernel/random/boot_id"
@@ -173,15 +186,72 @@ def nothing_to_do(u_facts, h_facts):
     return not u_facts["changes"] and not u_facts["held_newer"] and h_facts["next"] == u_facts["kernel_now"]
 
 
-def _check_nothing_to_do(name, u_facts, h_facts):
-    """The exit code where there is nothing to update, said; else None."""
-    if not nothing_to_do(u_facts, h_facts):
-        return None
-    if u_facts["unwhole"]:
-        print(f"server-setup: {name}: update: {serverunwhole.words(u_facts)}", file=sys.stderr)
-        return UPGRADE_FAILED
-    print(f"server-setup: {name}: update: nothing to update, and the server runs its newest kernel: nothing was changed")
-    return 0
+class Telling:
+    """What both updates, the one over ssh and the one at the machine (serverupdatehere), say and do alike. Each brings `unwhole` and `hold_on`."""
+
+    def __init__(self, place):
+        self.place = place
+
+    def say(self, line):
+        self.place.say(f"update: {line}")
+
+    def fail(self, line, code):
+        return self.place.fail(f"update: {line}", code)
+
+    @contextlib.contextmanager
+    def saying_that_it_runs(self, every, ask):
+        """While the block runs, a line every so many seconds: nobody sees what apt does. ask: what whoever reads it is not to do."""
+        ended, began = threading.Event(), time.monotonic()
+
+        def say():
+            while not ended.wait(every):
+                self.say(f"the upgrade still runs, {(time.monotonic() - began) // 60:.0f} minutes by now: {ask}")
+        teller = threading.Thread(target=say, daemon=True)
+        teller.start()
+        try:
+            yield
+        finally:
+            ended.set()
+            teller.join()
+
+    def nothing_new(self, facts, hold, dry_run):
+        """With nothing to change: what an update before this one may have left, a module that is not the driver's or a hold that is off, said, and the hold put back; the exit code."""
+        nothing = "nothing to update, and the server runs its newest kernel"
+        whole = serverhold.is_whole(hold)
+        driver, module = facts["driver_version"], facts["next_module"]
+        wrong = facts["unwhole"] or (driver and module != driver)
+        if wrong:
+            state = "is on" if whole else "is NOT complete" if dry_run else "was put back" if self.hold_on(hold) else "is NOT complete"
+        if facts["unwhole"]:
+            return self.fail(f"{self.unwhole(facts)}; the hold {state}", UPGRADE_FAILED)
+        if wrong:
+            return self.fail(f"nothing to update, but the kernel booted next, {hold['next']}, has the NVIDIA module {module or 'none'}, not {driver} as the "
+                             f"driver: do not restart this machine; the hold {state}", NOT_THE_DRIVERS)
+        if whole:
+            self.say(f"{nothing}: nothing was changed")
+            return 0
+        if dry_run:
+            self.say(f"{nothing}; the hold is not complete, and would be put back")
+            self.place.say("--dry-run: nothing was changed")
+            return 0
+        self.say(f"{nothing}; the hold was not complete, and is put back")
+        return 0 if self.hold_on(hold) else self.fail(f"the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
+
+
+class _OverSsh(Telling):
+    """An update from the Mac."""
+
+    def __init__(self, settings, server, name):
+        super().__init__(serverplace.Place(name, settings, server))
+
+    unwhole = staticmethod(serverunwhole.words)
+
+    def hold_on(self, _hold):
+        return serverhold.hold(self.place.settings, self.place.server, self.place.name, "on") == 0
+
+
+def _cannot_be_told(unknown):
+    return f"it cannot be told {unknown}: a restart would cut it off"
 
 
 def _say_dry_run(name, u_facts):
@@ -198,9 +268,10 @@ def _say_dry_run(name, u_facts):
     print(f"server-setup: {name}: --dry-run: nothing was changed")
 
 
-def _ask_ok(name, u_facts):
+def _ask_ok(name, u_facts, unknown):
     c_count = len(u_facts["changes"]) + len(u_facts["held_newer"])
     words = f"Update {name}? {c_count} packages change, the hold is let go and put back, and the server reboots."
+    words += f" I{_cannot_be_told(unknown)[1:]}." if unknown else ""
     try:
         done = subprocess.run(["osascript", "-e", serverdriver.DIALOG[0], "-e", serverdriver.DIALOG[1], "-e",
                                serverdriver.DIALOG[2], "--", words, "Update"], capture_output=True, text=True,
@@ -248,10 +319,11 @@ def _put_back(settings, server, name):
 def _run_upgrade(settings, server, name, script):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
-    done = servers.run_ssh(argv, UPGRADE_TIME_LIMIT, input=script)
-    if done is None or done.returncode == 255:
-        print(f"server-setup: {name}: update: the server stopped answering during the update: the hold may be off; "
-              "see server-setup hold status", file=sys.stderr)
+    with _OverSsh(settings, server, name).saying_that_it_runs(SAY_AGAIN, f"do not restart {name}"):
+        done = servers.run_ssh(argv, None, input=script)          # past a limit only ssh would be ended here, and apt go on there
+    if done.returncode == 255:
+        print(f"server-setup: {name}: update: the server stopped answering during the update: apt may still be at work there, and the hold may be off: "
+              f"do not restart it: {AGAIN} in a few minutes", file=sys.stderr)
         return None, 203
     if done.returncode != 0:
         words = _put_back(settings, server, name)
@@ -263,8 +335,8 @@ def _run_upgrade(settings, server, name, script):
             last_line = "it said nothing"
         tail = "the hold was put back as said above" if words == "the hold was put back" else words
         print(f"server-setup: {name}: update: the upgrade failed on the server (exit {done.returncode}): {last_line}; "
-              f"{tail}", file=sys.stderr)
-        return None, 215
+              f"{tail}. Do not restart it: {AGAIN}", file=sys.stderr)
+        return None, UPGRADE_FAILED
     return done, 0
 
 
@@ -285,7 +357,7 @@ def _check_next_kernel(name, u_facts, h_facts, settings, server):
     words = _put_back(settings, server, name)
     m_str = mod if mod else "none"
     print(f"server-setup: {name}: update: the kernel booted next, {next_k}, has the NVIDIA module {m_str}, not {ver} "
-          f"as the driver: not rebooted; {words}", file=sys.stderr)
+          f"as the driver: not rebooted, and do not restart it; {words}", file=sys.stderr)
     return False
 
 
@@ -340,19 +412,25 @@ def _check_back(name, u_facts, d_facts, h_facts, next_k, ver):
 
 
 def _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run):
+    """(None, what of the work there cannot be told) where the update may begin; else (the exit code, "")."""
+    run = _OverSsh(settings, server, name)
     if not _check_card(name, d_facts):
-        return 212
-    nothing = _check_nothing_to_do(name, u_facts, h_facts)
-    if nothing is not None:
-        return nothing
+        return WORK_GOES_ON, ""
+    if nothing_to_do(u_facts, h_facts):
+        return run.nothing_new(u_facts, h_facts, dry_run), ""
+    work, unknown = serverwork.look(settings, server)
+    if work:
+        return run.fail(f"the server restarts at its end, which would cut off {work}: nothing was changed; wait for its end, or ask whose it is", WORK_GOES_ON), ""
     if dry_run:
+        if unknown:
+            run.say(_cannot_be_told(unknown))
         _say_dry_run(name, u_facts)
-        return 0
-    ok, reason = _ask_ok(name, u_facts)
+        return 0, ""
+    ok, reason = _ask_ok(name, u_facts, unknown)
     if not ok:
         print(f"server-setup: {name}: not approved: {reason}; nothing was changed", file=sys.stderr)
-        return 213
-    return None
+        return 213, ""
+    return None, unknown
 
 
 def _step_upgrade(settings, server, name, h_facts):
@@ -366,25 +444,31 @@ def _step_upgrade(settings, server, name, h_facts):
 def _step_read_again(settings, server, name):
     u_facts2, _d_facts2, h_facts2, code2 = _get_facts(settings, server, name, quiet=True)
     if code2 not in (0, 203):          # 203: no answer; else _get_facts has said what failed there
-        print(f"server-setup: {name}: update: the upgrade was made, but it could not be read again, as said above; the hold may be off; see server-setup hold status", file=sys.stderr)
+        print(f"server-setup: {name}: update: the upgrade was made, but it could not be read again, as said above; the hold may be off: do not restart it: {AGAIN}", file=sys.stderr)
         return None, None, code2
     if code2 != 0:
         print(f"server-setup: {name}: update: the upgrade was made, but the server stopped answering before it could "
-              "be read again; the hold may be off; see server-setup hold status", file=sys.stderr)
+              f"be read again; the hold may be off: do not restart it: {AGAIN}", file=sys.stderr)
         return None, None, 203
     return u_facts2, h_facts2, 0
 
 
 def _step_match(settings, server, name, u_facts2, h_facts2):
     if not _check_next_kernel(name, u_facts2, h_facts2, settings, server):
-        return 216
+        return NOT_THE_DRIVERS
     code_hold = serverhold.hold(settings, server, name, "on")
     if code_hold != 0:
-        return code_hold
+        return _OverSsh(settings, server, name).fail(f"upgraded, but the hold is not complete, as said above, and the server was not restarted: {AGAIN}", code_hold)
     return None
 
 
-def _step_reboot(settings, server, name, u_facts, clock, sleep):
+def _step_reboot(settings, server, name, u_facts, unknown, clock, sleep):
+    """Restart the server, unless that would cut off work that has begun since the OK, or of which the OK did not say that it cannot be told (unknown: what it said)."""
+    work, unknown_now = serverwork.look(settings, server)
+    if work or unknown_now not in ("", unknown):
+        why = f"that would cut off {work}" if work else f"it cannot be told {unknown_now}"
+        return _OverSsh(settings, server, name).fail(f"upgraded, and the hold is on, but the server was not restarted: {why}: restart it yourself once that has ended, then run "
+                                                     "server-setup check", WORK_GOES_ON)
     boot_id = u_facts["boot"]
     if not _reboot_and_wait(settings, server, name, boot_id, clock, sleep):
         return 217
@@ -413,21 +497,21 @@ def update(settings, server, name, dry_run=False, clock=time.monotonic, sleep=ti
     u_facts, d_facts, h_facts, code = _get_facts(settings, server, name)
     if code != 0:
         return code
-    res = _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run)
+    res, unknown = _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run)
     if res is not None:
         return res
     code = _step_upgrade(settings, server, name, h_facts)
     if code != 0:
         return code
     try:
-        return _after_upgrade(settings, server, name, u_facts, clock, sleep)
+        return _after_upgrade(settings, server, name, u_facts, unknown, clock, sleep)
     except servers.SshNotStarted as failed:
         print(f"server-setup: {name}: update: the upgrade was made, but {failed}: the update is not finished; put the hold back with server-setup "
               "hold on, then run server-setup update again if the server has not restarted since", file=sys.stderr)
         return 203
 
 
-def _after_upgrade(settings, server, name, u_facts, clock, sleep):
+def _after_upgrade(settings, server, name, u_facts, unknown, clock, sleep):
     """The steps after the upgrade, each only once the one before it went well; the exit code."""
     u_facts2, h_facts2, code = _step_read_again(settings, server, name)
     if code != 0:
@@ -435,7 +519,7 @@ def _after_upgrade(settings, server, name, u_facts, clock, sleep):
     res = _step_match(settings, server, name, u_facts2, h_facts2)
     if res is not None:
         return res
-    res = _step_reboot(settings, server, name, u_facts, clock, sleep)
+    res = _step_reboot(settings, server, name, u_facts, unknown, clock, sleep)
     if res is not None:
         return res
     return _step_back(settings, server, name, h_facts2["next"], u_facts2["driver_version"])

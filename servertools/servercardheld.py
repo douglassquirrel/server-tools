@@ -5,22 +5,27 @@ import sys
 
 from servertools import cardhold, drivemarks, servers
 
+TIME_LIMIT = 60
+
 
 class CannotReach(Exception):
-    """ssh itself failed at the question (exit 255): nothing is known of the server."""
+    """ssh itself failed at the question (exit 255, or it cannot be started), or no answer came in time: nothing is known of the server."""
 
 
 def _asked(settings, server, words):
-    """What the server answered to this command. A CannotReach if ssh itself failed."""
+    """What the server answered to this command. A CannotReach if ssh itself failed, or gave no answer in time."""
     argv = servers.ssh_argv(settings, server, servers.remote(words))
-    result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-    if result.returncode == 255:
+    try:
+        result = servers.run_ssh(argv, TIME_LIMIT, stdin=subprocess.DEVNULL)
+    except servers.SshNotStarted:
+        result = None
+    if result is None or result.returncode == 255:
         raise CannotReach()
     return result
 
 
 def _not_started(settings, server):
-    """ask's answer where card's command was not found (exit 127). Card's own python3 or the path in the settings may be what is missing, so no hold can stand only where no card has ever kept its state."""
+    """status's answer where card's command was not found (exit 127). Card's own python3 or the path in the settings may be what is missing, so no hold can stand only where no card has ever kept its state."""
     cannot = "card there cannot be started (exit 127), "
     folder = servers.card_folder(server["card"])
     if folder is None:
@@ -31,12 +36,12 @@ def _not_started(settings, server):
         return (None, f"{cannot}but one has worked there: {state} is there")
     said = (result.stderr.strip().splitlines() or [f"ls ended with exit {result.returncode}"])[-1]
     if said.startswith("ls: ") and said.endswith(": No such file or directory"):
-        return ([], "there is no card there yet")
+        return ({}, "there is no card there yet")
     return (None, f"{cannot}and whether one has worked there cannot be told: {said}")
 
 
-def ask(settings, server):
-    """(the holds that stand, None); ([], why) where there can be none, as no card there knows of them; (None, why) where it cannot be told. A CannotReach if ssh itself failed."""
+def status(settings, server):
+    """(what `card status --json` says there, None); ({}, why) where no card has ever worked; (None, why) where it cannot be told. A CannotReach if ssh itself failed."""
     result = _asked(settings, server, server["card"] + ["status", "--json"])
     if result.returncode == 127:
         return _not_started(settings, server)
@@ -48,8 +53,14 @@ def ask(settings, server):
         data = json.loads(result.stdout)
     except ValueError:
         return (None, BAD_ANSWER)
-    if not isinstance(data, dict):
-        return (None, BAD_ANSWER)
+    return (data, None) if isinstance(data, dict) else (None, BAD_ANSWER)
+
+
+def ask(settings, server):
+    """(the holds that stand, None); ([], why) where there can be none, as no card there knows of them; (None, why) where it cannot be told. A CannotReach if ssh itself failed."""
+    data, why = status(settings, server)
+    if why is not None:
+        return (None if data is None else [], why)
     if "holds" not in data:
         return ([], "its card is older than holds")
     holds = data["holds"]

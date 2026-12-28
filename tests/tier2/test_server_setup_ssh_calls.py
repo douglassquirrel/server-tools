@@ -144,10 +144,11 @@ def update(site):
 
 
 @pytest.fixture
-def update_answers(answers, approve):
+def update_answers(answers, approve, monkeypatch):
     """An update that goes well, the hold's own three calls after the read again: 1 read, 2 upgrade, 3 read, 4 to 6 the hold, 7 restart, 8 and 9
-    the polls, 10 the read when back."""
+    the polls, 10 the read when back. The two looks for work there are not among them."""
     approve("Update")
+    monkeypatch.setattr(serverupdate.serverwork, "look", lambda settings, server: ("", ""))
     there = test_server_update
     unheld, held = there.hold_part("7.0.0-1024-aws", (), None), there.hold_part("7.0.0-1024-aws")
     for number, text in ((1, there.BEFORE), (3, there.AFTER_UPGRADE), (4, unheld), (6, held), (8, f"{there.OLD}\n"), (9, f"{there.NEW}\n"),
@@ -178,7 +179,7 @@ def test_a_failed_upgrade_is_told_although_the_hold_cannot_be_put_back(site, upd
     assert update(site) == 215
     assert capfd.readouterr().err == said(
         f"update: the upgrade failed on the server (exit 100): E: dpkg was interrupted; the hold may be off ({SSH_CANNOT}): look with server-setup "
-        "hold status, and put it back with server-setup hold on")
+        "hold status, and put it back with server-setup hold on. Do not restart it: run this update again")
 
 
 def test_one_look_whose_ssh_cannot_be_started_does_not_end_the_wait_for_the_restart(site, update_answers, capfd, ssh_starts):

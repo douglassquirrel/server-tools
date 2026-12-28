@@ -743,11 +743,9 @@ def cannot_tell(card):
 
 def cut_off(card):
     """What a stop now would cut off, by ask_before_a_stop's answer, in words; empty if nothing that is known."""
-    if "problem" in card:
-        return ""
-    return " and ".join(([] if card_is_idle(card) else [f"work on the card ({card_parts(card)})"])
+    return " and ".join(([] if "problem" in card or card_is_idle(card) else [f"work on the card ({card_parts(card)})"])
                         + ([f"work that is going on ({going_on(card['holds'])})"] if card.get("holds") else [])
-                        + ([f"{'a run' if len(card['runs']) == 1 else 'runs'} of server-job ({', '.join(card['runs'])})"] if card["runs"] else []))
+                        +([f"{'a run' if len(card['runs']) == 1 else 'runs'} of server-job ({', '.join(card['runs'])})"] if card["runs"] else []))
 
 
 def unattended(run, record, info, key):

@@ -11,7 +11,7 @@ from servertools import serversetup, serverupdate
 SERVER_SETUP = str(STUBS.parent.parent / "server-setup")
 NOTHING = ("@@boot@@ 8f0b40c2\n@@kernel_now@@ 7.0.0-1021-aws\n@@sim@@\n@@heldnew@@\n@@nextmodule@@ \n"
            "@@driverversion@@ \n@@tool@@ yes\n@@running@@ \n@@installed@@\n@@card@@\n@@next@@ 7.0.0-1021-aws\n"
-           "@@packages@@\n@@kernel@@\nlinux-image-aws\n@@held@@\n@@file@@ none\n")
+           "@@packages@@\n@@kernel@@\n@@held@@\n@@file@@ none\n")          # nothing there to hold
 
 
 @pytest.fixture

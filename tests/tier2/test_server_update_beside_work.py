@@ -17,7 +17,6 @@ from test_server_update import (  # noqa: F401
 
 from servertools import serverhold, servers, serverupdate
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 JOB = {"id": 7, "who": "film"}
 HOLD = {"id": 2, "who": "film", "what": "a film", "since": 1.0, "until": 4e9}
 WAIT = "wait for its end, or ask whose it is"

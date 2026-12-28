@@ -8,11 +8,8 @@ Before anything is changed it works out what the upgrade would leave (Settled 22
 against a copy of dpkg's record in which `hold` is made `install` (apt 3.2 does not show held packages to `--ignore-hold`), and asks the folder what
 each kernel's NVIDIA modules package it would install needs; `foretell` reads from that the driver's version afterwards, the kernel booted next,
 and that kernel's NVIDIA module. An upgrade that would leave that kernel without the driver's module is refused."""
-import contextlib
 import os
 import re
-import threading
-import time
 
 from servertools import (
     rootsown,
@@ -26,13 +23,13 @@ from servertools import (
     stops,
     typed,
 )
+from servertools.serverupdate import AGAIN, NOT_AS_ASKED
 
-REFUSED, NOT_AS_ASKED, LEFT = 185, 207, 184
+REFUSED, LEFT = 185, 184
 WORD = "update"
-SAY_AGAIN = 300          # seconds between two lines that say that the upgrade still runs
+SAY_AGAIN = serverupdate.SAY_AGAIN
 UPGRADE = "DEBIAN_FRONTEND=noninteractive apt-get $from -y -q -o Dpkg::Options::=--force-confold dist-upgrade"
 SIMULATED, CANDIDATE = "apt-get -s -q dist-upgrade", "apt-cache policy"
-AGAIN = "run this update again"
 # The read's part on the machine as the upgrade would leave it. Nothing of it is said when dpkg's record cannot be copied or apt cannot simulate.
 AFTER = (
     'eval "$(apt-config shell record Dir::State::status/f 2>/dev/null)"',
@@ -138,18 +135,12 @@ def upgrade_script(hold_off):
     return "\n".join(["packages=$1", *serverfromfolder.SOURCE, f"{hold_off} && {chain}" if hold_off else chain]) + "\n"
 
 
-class _Update:
+class _Update(serverupdate.Telling):
     """One run on this machine."""
 
     def __init__(self, place, folder):
-        self.place, self.folder = place, folder
-        self.alone = f"from {folder} on the server alone"
-
-    def say(self, line):
-        self.place.say(f"update: {line}")
-
-    def fail(self, line, code):
-        return self.place.fail(f"update: {line}", code)
+        super().__init__(place)
+        self.folder, self.alone = folder, f"from {folder} on the server alone"
 
     def read(self):
         """(exit code, stderr, the update's facts, the driver's, the hold's, the answer itself)."""
@@ -219,12 +210,6 @@ class _Update:
             return False
         return typed.strip() == WORD
 
-    def hold_is_whole(self, hold):
-        """Whether the hold is on as `hold on` would leave it; so it is, too, where there is nothing to hold."""
-        names = serverhold.hold_set(hold)
-        to_hold, _, write, snap = serverhold._plan_on(self.place.name, hold, names)
-        return not names or not (to_hold or write or snap)
-
     def hold_on(self, hold=None):
         """Put the hold back, from the hold's facts just read or read now; whether it is complete afterwards (its own lines say how it is)."""
         if hold is None:
@@ -248,52 +233,13 @@ class _Update:
         names = serverhold.hold_set(hold)
         held = hold["file"] is not None or any(name in hold["held"] for name in names)
         off = serverhold.change_script("off", names, hold["file"] is not None, serverhold.HOLD_FILE).rstrip("\n") if held else None
-        with self.saying_that_it_runs():
+        with self.saying_that_it_runs(SAY_AGAIN, "do not restart this machine, and do not switch it off or pull the drive out"):
             code, _, err = self.place.ask(upgrade_script(off), [self.folder], limit=None)
         if code == 0:
             self.say(f"upgraded {self.alone}")
             return None
         back = "was put back" if self.hold_on() else "is NOT complete"
         return self.fail(f"the upgrade failed (exit {code}): {serverplace.last_line(err)}; the hold {back}. Do not restart this machine: {AGAIN}", serverupdate.UPGRADE_FAILED)
-
-    @contextlib.contextmanager
-    def saying_that_it_runs(self):
-        """While the block runs, a line every SAY_AGAIN seconds: nobody sees what apt does."""
-        ended, began = threading.Event(), time.monotonic()
-
-        def say():
-            while not ended.wait(SAY_AGAIN):
-                self.say(f"the upgrade still runs, {(time.monotonic() - began) // 60:.0f} minutes by now: do not restart this machine, and do not switch it off or pull the drive out")
-        teller = threading.Thread(target=say, daemon=True)
-        teller.start()
-        try:
-            yield
-        finally:
-            ended.set()
-            teller.join()
-
-    def nothing_new(self, facts, hold, dry_run):
-        """With nothing to change: what an update before this one may have left, a module that is not the driver's or a hold that is off, said, and the hold put back; the exit code."""
-        nothing = "nothing to update, and the server runs its newest kernel"
-        whole = self.hold_is_whole(hold)
-        driver, module = facts["driver_version"], facts["next_module"]
-        wrong = facts["unwhole"] or (driver and module != driver)
-        if wrong:
-            state = "is on" if whole else "is NOT complete" if dry_run else "was put back" if self.hold_on(hold) else "is NOT complete"
-        if facts["unwhole"]:
-            return self.fail(f"{self.unwhole(facts)}; the hold {state}", serverupdate.UPGRADE_FAILED)
-        if wrong:
-            return self.fail(f"nothing to update, but the kernel booted next, {hold['next']}, has the NVIDIA module {module or 'none'}, not {driver} as the "
-                             f"driver: do not restart this machine; the hold {state}", 216)
-        if whole:
-            self.say(f"{nothing}: nothing was changed")
-            return 0
-        if dry_run:
-            self.say(f"{nothing}; the hold is not complete, and would be put back")
-            self.place.say("--dry-run: nothing was changed")
-            return 0
-        self.say(f"{nothing}; the hold was not complete, and is put back")
-        return 0 if self.hold_on(hold) else self.fail(f"the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
 
     def finish(self):
         """After the upgrade: the machine read again, the next kernel's module matched to the driver, the hold put back; the exit code. Nothing here asks for the folder: its drive may be gone once apt has read all it needs."""

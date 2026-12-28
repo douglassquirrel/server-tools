@@ -22,6 +22,8 @@ from servertools import (
     servers,
     serverupdate,
     serverupdatehere,
+    serververbs,
+    stops,
 )
 
 TIME_LIMIT = 120
@@ -29,6 +31,7 @@ OWN_CODES = {120: 200, 121: 201, 122: 202}
 EXIT_CODES = """exit codes: server-setup's own:
   0    done (for check, every check passed)
   2    bad arguments
+  130  stopped by Ctrl-C or the window closing: what was begun on the server may go on there
   200  the settings file missing or wrong, or several servers and --server names none
   201  the server not in the settings file or not in known_hosts
   202  its key cannot be read
@@ -42,6 +45,7 @@ EXIT_CODES = """exit codes: server-setup's own:
   210  driver: ubuntu-drivers could not list the drivers; driver install: no driver to choose, or the one named is not offered or not open
   211  driver: ubuntu-drivers is not on the server
   212  driver install or update: the card is in use
+       or update: its restart would cut off a job, a card hold, a reservation or a run of server-job (the message says whether the upgrade was made)
   213  driver install or update: not approved in the dialog
   214  driver install: the install failed, or did not take
        or packages are not set up whole: an earlier upgrade or install failed or was cut off
@@ -331,6 +335,19 @@ def run_command(args, now):
     except Refused as refused:
         print(refused.message, file=sys.stderr)
         return refused.code
+    with stops.screen_may_go():
+        try:
+            with stops.ending_in_words():
+                return _run_over_ssh(args, settings, server, name, now)
+        except KeyboardInterrupt:
+            more = "" if serververbs.only_reads(args) else (f": what was begun on the server may go on there: do not restart it before you have run {serververbs.called(args)} "
+                                                            "again and it has ended well")
+            print(f"server-setup: stopped by hand{more}", file=sys.stderr)
+            return 130
+
+
+def _run_over_ssh(args, settings, server, name, now):
+    """Hand the verb to its module; the exit code."""
     try:
         if args.verb in serveroffline.VERBS:
             return serveroffline.run(args, settings, server, name)
@@ -341,8 +358,7 @@ def run_command(args, now):
         print(refused.message, file=sys.stderr)
         return refused.code
     except servers.SshNotStarted as failed:          # a call that comes after a change tells of it where it is made: here nothing was changed yet
-        called = " ".join(filter(None, (args.verb, getattr(args, "action", None))))
-        print(f"server-setup: {name}: {called}: {failed}: nothing was changed on the server", file=sys.stderr)
+        print(f"server-setup: {name}: {serververbs.called(args)}: {failed}: nothing was changed on the server", file=sys.stderr)
         return 203
 
 

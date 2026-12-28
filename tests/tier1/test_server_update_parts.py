@@ -69,7 +69,7 @@ def test_the_read_reads_only_and_ends_with_drivers_read():
 
 def test_the_constants():
     assert serverupdate.BOOT_READ == "cat /proc/sys/kernel/random/boot_id"
-    assert (serverupdate.TIME_LIMIT, serverupdate.UPGRADE_TIME_LIMIT) == (120, 1800)
+    assert (serverupdate.TIME_LIMIT, serverupdate.SAY_AGAIN) == (120, 300)
     assert (serverupdate.POLL, serverupdate.BACK_WITHIN) == (15, 600)
     assert serverupdate.UPGRADE == ("DEBIAN_FRONTEND=noninteractive apt-get update -q -o APT::Update::Error-Mode=any && DEBIAN_FRONTEND=noninteractive "
                                     "apt-get -y -q -o Dpkg::Options::=--force-confold dist-upgrade")

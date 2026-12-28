@@ -264,6 +264,13 @@ def _plan_on(name, facts, target_set):
     return to_hold, expected_file, file_to_write, snap_to_hold
 
 
+def is_whole(facts):
+    """Whether the hold is on as `hold on` would leave it; so it is, too, where there is nothing to hold."""
+    names = hold_set(facts)
+    to_hold, _, write, snap = _plan_on("", facts, names)
+    return not names or not (to_hold or write or snap)
+
+
 def _say_dry_run_on(name, to_hold, target_set, file_to_write, snap_to_hold):
     if to_hold:
         print(f"server-setup: {name}: hold on: would hold {len(to_hold)}: {', '.join(to_hold)}")

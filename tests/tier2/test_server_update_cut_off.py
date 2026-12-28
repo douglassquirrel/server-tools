@@ -162,7 +162,7 @@ def test_a_dpkg_that_does_not_answer_is_not_taken_for_whole(tmp_path):
 def test_an_update_over_ssh_says_so_too(site, answers, dialog, holds, capfd):  # noqa: F811
     answers.call(1, answer_over_ssh(sim=(), kernel_now="7.0.0-1021-aws").replace("@@nextmodule@@", UNWHOLE + "@@nextmodule@@"))
     assert over_ssh(site) == 215
-    assert capfd.readouterr() == ("", f"server-setup: gex: {CUT_OFF}\n")
+    assert capfd.readouterr() == ("", f"server-setup: gex: {CUT_OFF}; the hold is on\n")
     assert len(site.ssh_calls()) == 1 and holds.asked == []
 
 

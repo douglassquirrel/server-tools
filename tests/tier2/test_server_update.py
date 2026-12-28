@@ -107,6 +107,7 @@ def holds(monkeypatch):
         print(f"server-setup: {name}: (hold {action})")
         return result["code"]
     monkeypatch.setattr(serverupdate.serverhold, "hold", fake_hold)
+    monkeypatch.setattr(serverupdate.serverwork, "look", lambda settings, server: ("", ""))          # nothing goes on there: test_server_update_beside_work.py
     fake_hold.asked = asked
     fake_hold.result = result
     return fake_hold
@@ -273,28 +274,11 @@ def test_an_upgrade_that_fails_puts_the_hold_back_and_is_215(site, answers, dial
     out, err = capfd.readouterr()
     assert out == said("(hold on)")
     assert err == ("server-setup: gex: update: the upgrade failed on the server (exit 100): E: Sub-process "
-                   "/usr/bin/dpkg returned an error code (1); the hold was put back as said above\n")
+                   "/usr/bin/dpkg returned an error code (1); the hold was put back as said above. Do not restart it: run this update again\n")
     assert holds.asked == ["on"] and len(site.ssh_calls()) == 2
 
 
-@pytest.mark.parametrize("how", ["lost", "hangs"])
-def test_an_upgrade_not_answering_is_203(site, answers, dialog, holds, capfd, monkeypatch, how):
-    monkeypatch.setattr(serverupdate, "UPGRADE_TIME_LIMIT", 0.3)
-    answers.call(1, BEFORE)
-    answers.call(2, code=255, hang=how == "hangs")
-    assert update(site) == 203
-    assert capfd.readouterr().err == ("server-setup: gex: update: the server stopped answering during the update: the "
-                                      "hold may be off; see server-setup hold status\n")
-    assert holds.asked == [] and len(site.ssh_calls()) == 2
-
-
-def test_the_read_after_the_upgrade_not_answering_is_203(site, answers, dialog, holds, capfd):
-    answers.call(1, BEFORE)
-    answers.call(3, code=255)
-    assert update(site) == 203
-    assert capfd.readouterr().err == ("server-setup: gex: update: the upgrade was made, but the server stopped "
-                                      "answering before it could be read again; the hold may be off; see server-setup "
-                                      "hold status\n")
+# an upgrade or a read after it that is not answered: test_server_update_left.py
 
 
 def test_a_read_after_the_upgrade_that_fails_there_is_no_server_that_stopped_answering(site, answers, dialog, holds, capfd):
@@ -303,7 +287,7 @@ def test_a_read_after_the_upgrade_that_fails_there_is_no_server_that_stopped_ans
     answers.call(3, err="a private drive (X): nothing is done beside it\n", code=223)
     assert update(site) == 220
     assert capfd.readouterr().err == ("server-setup: gex: update: the read failed on the server (exit 223): a private drive (X): nothing is done beside it; what it had read is not used\n"
-                                      "server-setup: gex: update: the upgrade was made, but it could not be read again, as said above; the hold may be off; see server-setup hold status\n")
+                                      "server-setup: gex: update: the upgrade was made, but it could not be read again, as said above; the hold may be off: do not restart it: run this update again\n")
 
 
 @pytest.mark.parametrize("module, words", [("580.95.05", "580.95.05"), ("", "none")])
@@ -315,7 +299,7 @@ def test_a_next_kernel_without_the_drivers_module_is_216_not_rebooted(site, answ
     out, err = capfd.readouterr()
     assert out == said("update: upgraded", "(hold on)")
     assert err == (f"server-setup: gex: update: the kernel booted next, 7.0.0-1024-aws, has the NVIDIA module {words}, "
-                   "not 595.112.07 as the driver: not rebooted; the hold was put back\n")
+                   "not 595.112.07 as the driver: not rebooted, and do not restart it; the hold was put back\n")
     assert holds.asked == ["on"] and len(site.ssh_calls()) == 3
 
 
@@ -358,7 +342,7 @@ def test_the_first_read_not_answering_is_203(site, answers, dialog, holds, capfd
 
 # the hold said to be put back only when it was (gardener's Request 02)
 
-MAY_BE_OFF = "the hold may be off: look with server-setup hold status, and put it back with server-setup hold on\n"
+MAY_BE_OFF = "the hold may be off: look with server-setup hold status, and put it back with server-setup hold on"
 
 
 def test_an_upgrade_that_fails_and_a_hold_that_cannot_be_put_back_says_it_may_be_off(site, answers, dialog, holds, capfd):
@@ -367,7 +351,7 @@ def test_an_upgrade_that_fails_and_a_hold_that_cannot_be_put_back_says_it_may_be
     holds.result["code"] = 207
     assert update(site) == 215
     assert capfd.readouterr().err == ("server-setup: gex: update: the upgrade failed on the server (exit 100): E: Sub-process "
-                                      f"/usr/bin/dpkg returned an error code (1); {MAY_BE_OFF}")
+                                      f"/usr/bin/dpkg returned an error code (1); {MAY_BE_OFF}. Do not restart it: run this update again\n")
     assert holds.asked == ["on"] and len(site.ssh_calls()) == 2
 
 
@@ -377,11 +361,11 @@ def test_a_next_kernel_without_the_module_and_a_hold_that_cannot_be_put_back_say
     holds.result["code"] = 203
     assert update(site) == 216
     assert capfd.readouterr().err == ("server-setup: gex: update: the kernel booted next, 7.0.0-1024-aws, has the NVIDIA module 580.95.05, "
-                                      f"not 595.112.07 as the driver: not rebooted; {MAY_BE_OFF}")
+                                      f"not 595.112.07 as the driver: not rebooted, and do not restart it; {MAY_BE_OFF}\n")
     assert holds.asked == ["on"] and len(site.ssh_calls()) == 3
 
 
-def test_after_a_failed_upgrade_nothing_is_said_of_the_hold_before_it_was_put_back(site, answers, dialog, monkeypatch, capfd):
+def test_after_a_failed_upgrade_nothing_is_said_of_the_hold_before_it_was_put_back(site, answers, dialog, holds, monkeypatch, capfd):
     said_before = []
 
     def hold(settings, server, name, action, dry_run=False):

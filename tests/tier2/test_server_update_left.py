@@ -17,7 +17,6 @@ from test_server_update import (  # noqa: F401
 
 from servertools import servers, serversetup, serverupdate
 
-pytestmark = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NEWEST = "7.0.0-1021-aws"
 NOTHING = "update: nothing to update, and the server runs its newest kernel"
 AGAIN = "do not restart it: run this update again"
