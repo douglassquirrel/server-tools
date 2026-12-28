@@ -7,9 +7,12 @@ the server's disk; its name has a space and an apostrophe in it."""
 import os
 import re
 
+import pytest
 from conftest import FIRST, SECOND, STUBS, git_calls
+from test_card_install_release import make_tar
 
-from servertools import servercard
+from servertools import releaseinstall, servercard, serverrelease
+from servertools.cardbase import CardError
 
 
 def server_card(*args):
@@ -24,7 +27,7 @@ def test_the_first_install_makes_a_release_and_points_current_at_it(site, instal
     assert (release / "servertools" / "card.py").read_text(encoding="utf-8") == "VERSION = 1\n"
     assert (release / "server-job").read_text(encoding="utf-8") == "#!/bin/sh\necho the job\n"
     assert (release / "server-boot").read_text(encoding="utf-8") == "#!/bin/sh\necho the boot\n"
-    first, when = (release / "INSTALLED").read_text(encoding="utf-8").splitlines()
+    first, when = (release / "INSTALLED").read_text(encoding="utf-8").splitlines()[:2]
     assert first == f"server-tools {FIRST[:12]}"
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", when)
     assert capfd.readouterr().out == (
@@ -35,6 +38,19 @@ def test_the_first_install_makes_a_release_and_points_current_at_it(site, instal
         ["-C", checkout, "rev-parse", "--verify", "HEAD^{commit}"],
         ["-C", checkout, "status", "--porcelain", "--", "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"],
         ["-C", checkout, "archive", "--format=tar", FIRST, "card", "server-job", "server-boot", "server-setup", "leak-check", "cleanroom", "work-backup", "which-drive", "servertools"]]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_release_file_older_than_the_one_installed_from_the_mac_is_refused_at_the_box(site, install):
+    """The two ways of an install, on one disk: at the box the release of the T7 comes after the Mac's."""
+    assert server_card("install") == 0
+    _, when, made = (install / "releases" / FIRST[:12] / "INSTALLED").read_text(encoding="utf-8").splitlines()
+    assert made == f"made: {when}"
+    older = serverrelease.make_release("server-tools", SECOND[:12], SECOND, "2026-12-01T00:00:00Z", make_tar())
+    with pytest.raises(CardError) as refused:
+        releaseinstall.install_release(older, install.parent, "2027-01-02T08:00:00Z")
+    assert refused.value.code == 132 and f"is older than the current release {FIRST[:12]} (made {when})" in refused.value.message
+    assert os.readlink(install / "current") == f"releases/{FIRST[:12]}"
 
 
 def test_a_second_install_keeps_the_first_release_and_switches_to_the_new_one(site, install, capfd, monkeypatch):

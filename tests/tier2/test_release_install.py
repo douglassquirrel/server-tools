@@ -155,12 +155,32 @@ def test_a_release_made_at_the_same_time_but_with_another_id_is_not_older(projec
     assert current(projects) == f"releases/{B}"
 
 
-def test_a_current_release_with_no_made_line_is_never_a_reason_to_call_another_older(projects):
+def without_a_made_line(projects, installed):
+    """The current release A as server-card install of before 28 December 2026 left it, or one that says nothing of its time."""
     folder = projects / NAME / "releases" / A
     folder.mkdir(parents=True)
-    (folder / "INSTALLED").write_text(f"{NAME} {A}\n{NOW1}\n", encoding="utf-8")
+    (folder / "INSTALLED").write_text(installed, encoding="utf-8")
     os.symlink(f"releases/{A}", projects / NAME / "current")
+
+
+def test_a_current_release_that_says_no_time_is_never_a_reason_to_call_another_older(projects):
+    without_a_made_line(projects, f"{NAME} {A}\n")
     assert put(projects, release(B, T1), NOW2) == 0
+    assert current(projects) == f"releases/{B}"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_release_made_before_a_current_one_was_installed_from_the_mac_is_older(projects):
+    """It has no made line: the time of its install stands for it."""
+    without_a_made_line(projects, f"{NAME} {A}\n{NOW1}\n")
+    assert refusal(projects, release(B, T3), when=NOW2).startswith(
+        f"card: install-release: {NAME} {B} (made {T3}) is older than the current release {A} (installed {NOW1}): to go back ")
+    assert current(projects) == f"releases/{A}"
+
+
+def test_one_made_after_a_current_one_was_installed_from_the_mac_goes_on(projects):
+    without_a_made_line(projects, f"{NAME} {A}\n{T2}\n")
+    assert put(projects, release(B, T3), NOW2) == 0
     assert current(projects) == f"releases/{B}"
 
 

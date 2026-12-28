@@ -50,7 +50,7 @@ def test_a_claws_checkout_goes_into_its_own_folder_and_current_points_at_it(site
     assert os.readlink(folder / "current") == f"releases/{ID}"
     assert (release / "bench").read_text(encoding="utf-8") == "#!/bin/sh\necho the bench\n"
     assert (release / "benchtools" / "harness.py").read_text(encoding="utf-8") == "ROUND = 1\n"
-    first, when = (release / "INSTALLED").read_text(encoding="utf-8").splitlines()
+    first, when = (release / "INSTALLED").read_text(encoding="utf-8").splitlines()[:2]
     assert first == f"{WHO} {ID}"
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", when)
     assert capfd.readouterr().out == (
