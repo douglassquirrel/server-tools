@@ -107,7 +107,7 @@ def holds(monkeypatch):
         print(f"server-setup: {name}: (hold {action})")
         return result["code"]
     monkeypatch.setattr(serverupdate.serverhold, "hold", fake_hold)
-    monkeypatch.setattr(serverupdate.serverwork, "look", lambda settings, server: ("", ""))          # nothing goes on there: test_server_update_beside_work.py
+    monkeypatch.setattr(serverupdate.serverwork, "look", lambda settings, server: ("", [], ""))          # nothing goes on there: test_server_update_beside_work.py
     fake_hold.asked = asked
     fake_hold.result = result
     return fake_hold
@@ -187,7 +187,6 @@ def test_not_back_within_10_minutes_is_217(site, answers, dialog, holds, capfd):
     assert len(site.ssh_calls()) == 4 + 40
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_restart_that_was_asked_for_and_not_made_is_not_told_as_a_server_that_did_not_come_back(site, answers, dialog, holds, capfd):
     answers.happy(polls=[OLD] * 41)
     answers.call(4, "", "sudo: a password is required\n", 1)
@@ -196,7 +195,6 @@ def test_a_restart_that_was_asked_for_and_not_made_is_not_told_as_a_server_that_
                                       "it is upgraded, and the hold is on: restart it yourself, then run server-setup check\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_upgrade_that_took_the_driver_away_is_not_followed_by_a_restart(site, answers, dialog, holds, capfd):
     answers.happy()
     answers.call(3, read_answer(sim=(), next_kernel="7.0.0-1024-aws", held=(), file=None, driver_version="", next_module="", running="595.112.07"))

@@ -1,6 +1,7 @@
 """Tier 2: `server-setup update`, `update --here`, `driver install` and `first-boot` do not begin where the machine is about to be switched off or restarted (gardener's reading of 11e690c, 28 December 2026, point 1; PLAN.md, Settled 352): somebody's `shutdown -h +10`, or a stop that
 `card stop-after` planned, asked for already or still to come. For those ten minutes nothing runs or waits, and the power would go in the midst of apt."""
 import json
+import shlex
 import subprocess
 
 import pytest
@@ -13,9 +14,8 @@ from test_server_update_beside_work import card, server, told  # noqa: F401
 from test_server_update_here import here, whole  # noqa: F401
 from test_server_update_here import update as update_here
 
-from servertools import cardapart, serverwork
+from servertools import cardapart, servers, serverwork
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 DUE = "@@shutdown@@ USEC=1798460000000000 WARN_WALL=1 MODE=poweroff \n"
 RESTART = DUE.replace("poweroff", "reboot")
 LINE = "Server stop: asked of the server at 11:39Z, after job 7 (film)."
@@ -29,17 +29,24 @@ def with_plan():
     return json.dumps({**json.loads(card()), **PLANNED})
 
 
+REAL = serverwork.stop_coming
+
+
+@pytest.fixture(autouse=True)
+def really_asked(site, monkeypatch):
+    """`site` has driver install and first-boot told that nothing is planned; here they ask."""
+    monkeypatch.setattr(serverwork, "stop_coming", REAL)
+
+
 @pytest.fixture
 def plan_words(site):
     """PLAN, with card's command as the settings have it."""
-    from servertools import servers
     words = servers.check_server(servers.read_settings(site.settings, "server-setup"), "gex", "server-setup")["card"]
-    return PLAN.format(" ".join(words) + " ")
+    return PLAN.format(shlex.join(words) + " ")
 
 
 # update, from the Mac: calls 2 and 3 are the look before the OK, 6 and 7 that before the restart
 
-@waiting
 @pytest.mark.parametrize("dry_run", [False, True])
 @pytest.mark.parametrize("said, words", [(DUE, OFF), (RESTART, AGAIN)])
 def test_an_update_does_not_begin_before_a_shutdown(site, server, dialog, capfd, said, words, dry_run):  # noqa: F811
@@ -49,14 +56,12 @@ def test_an_update_does_not_begin_before_a_shutdown(site, server, dialog, capfd,
     assert (len(site.ssh_calls()), dialog_calls(dialog), server.held) == (3, [], [])
 
 
-@waiting
 def test_nor_where_card_has_planned_a_stop(site, server, dialog, capfd, plan_words):  # noqa: F811
     server.call(2, with_plan())
     assert update(site) == 212
     assert capfd.readouterr().err == told(f"{plan_words}; nothing was changed") and dialog_calls(dialog) == []
 
 
-@waiting
 def test_one_that_is_asked_for_during_the_upgrade_is_said_and_the_server_not_restarted(site, server, capfd):  # noqa: F811
     server.call(7, DUE)
     assert update(site) == 212
@@ -64,7 +69,6 @@ def test_one_that_is_asked_for_during_the_upgrade_is_said_and_the_server_not_res
     assert len(site.ssh_calls()) == 7
 
 
-@waiting
 def test_the_question_goes_with_that_for_the_runs_and_is_answered_by_the_real_shell(tmp_path, monkeypatch):
     scheduled, groups = tmp_path / "scheduled", tmp_path / "groups"
     (groups / "system.slice/server-job-film-render.service").mkdir(parents=True)
@@ -83,7 +87,6 @@ def test_the_question_goes_with_that_for_the_runs_and_is_answered_by_the_real_sh
 
 # driver install and first-boot
 
-@waiting
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_a_driver_is_not_installed_before_a_shutdown(site, driver_answers, driver_dialog, capfd, dry_run):  # noqa: F811
     for number, out in ((1, read_answer(**FRESH)), (2, card()), (3, DUE)):
@@ -92,7 +95,6 @@ def test_a_driver_is_not_installed_before_a_shutdown(site, driver_answers, drive
     assert capfd.readouterr() == ("", f"server-setup: gex: driver install: {OFF}; nothing was installed\n") and driver_dialog.calls() == []
 
 
-@waiting
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 def test_nor_does_first_boot_begin_where_a_stop_is_planned(site, driver_answers, driver_dialog, capfd, plan_words, more):  # noqa: F811
     for number, out in ((1, facts()), (2, with_plan()), (3, "")):
@@ -101,7 +103,6 @@ def test_nor_does_first_boot_begin_where_a_stop_is_planned(site, driver_answers,
     assert capfd.readouterr().err == f"server-setup: gex: first-boot: {plan_words}; nothing was changed\n" and driver_dialog.calls() == []
 
 
-@waiting
 def test_what_cannot_be_told_is_a_note_there(site, driver_answers, driver_dialog, capfd):  # noqa: F811
     for number, out, code in ((1, facts(), 0), (2, "", 1), (3, "", 3)):
         driver_answers.call(number, out, code=code)
@@ -111,7 +112,6 @@ def test_what_cannot_be_told_is_a_note_there(site, driver_answers, driver_dialog
 
 # update --here
 
-@waiting
 def test_at_the_machine_a_shutdown_that_was_asked_for_is_seen(here, capfd, monkeypatch, tmp_path):  # noqa: F811
     whole(here)
     (tmp_path / "scheduled").write_text("USEC=1\nMODE=poweroff\n", encoding="utf-8")
@@ -121,7 +121,6 @@ def test_at_the_machine_a_shutdown_that_was_asked_for_is_seen(here, capfd, monke
     assert err == "server-setup: here: update: this machine is to be switched off soon, as was asked of it (shutdown): call that off first (sudo shutdown -c), or wait until it has been; nothing was changed\n"
 
 
-@waiting
 def test_and_a_stop_that_card_has_planned(here, capfd, monkeypatch):  # noqa: F811
     whole(here)
     monkeypatch.setattr(serverwork, "card_here", lambda: "/data/work/card-queue")

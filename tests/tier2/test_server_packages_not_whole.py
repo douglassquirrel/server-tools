@@ -36,7 +36,6 @@ def beside(answer):
 
 @pytest.mark.parametrize("answer", [done(reboot="yes"), facts()])
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_first_boot_does_not_say_that_nothing_is_to_be_done(site, answers, dialog, capfd, answer, more):  # noqa: F811
     answers.call(1, beside(answer))
     assert first_boot(*more) == 232
@@ -44,14 +43,12 @@ def test_first_boot_does_not_say_that_nothing_is_to_be_done(site, answers, dialo
     assert (len(site.ssh_calls()), dialog.calls()) == (1, [])
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_first_boot_says_so_where_apt_itself_refuses_beside_them(site, answers, dialog, capfd):  # noqa: F811
     answers.call(1, beside(facts(end=False)).partition("@@upgrades@@")[0], "You might want to run 'apt --fix-broken install'\nE: Unmet dependencies.\n", 1)
     assert first_boot() == 232
     assert capfd.readouterr() == ("", said_on_gex(f"first-boot: apt cannot say what first-boot would change (E: Unmet dependencies.), and {FIRST_BOOT_ON}"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_first_boot_is_not_done_where_its_own_change_leaves_them(site, answers, dialog, capfd):  # noqa: F811
     dialog.answer("button returned:Set up, gave up:false\n")
     answers.call(1, facts())
@@ -72,7 +69,6 @@ def test_each_looks_for_them_before_apt_is_asked_anything():
 
 @pytest.mark.parametrize("answer", [read_answer(), read_answer(**FRESH), read_answer(hold=HOLD_ON)])
 @pytest.mark.parametrize("dry_run", [False, True])
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_driver_install_says_it_first(site, answers, dialog, capfd, answer, dry_run):  # noqa: F811
     answers.call(1, UNWHOLE + answer)
     assert driver(site, "install", dry_run=dry_run) == 214
@@ -104,7 +100,7 @@ def test_driver_list_says_what_is_missing_of_it(site, answers, dialog, capfd):  
     (read_answer(installed=("nvidia-headless-no-dkms-620-server-open ii ", "linux-modules-nvidia-620-server-open-aws ii ")),
      "the install ran, but nvidia-utils-620-server is not installed: see server-setup driver list"),
     pytest.param(UNWHOLE + read_answer(installed=("nvidia-headless-no-dkms-620-server-open ii ", "linux-modules-nvidia-620-server-open-aws ii ", "nvidia-utils-620-server ii ")),
-                 f"the install ran, but {DRIVER_ON}", marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+                 f"the install ran, but {DRIVER_ON}")])
 def test_an_install_that_left_something_out_is_not_done(site, answers, dialog, capfd, after, words):  # noqa: F811
     answers.call(1, read_answer(**FRESH))
     answers.call(3, after)
@@ -120,7 +116,6 @@ def test_a_driver_whose_modules_the_list_does_not_name_needs_none(site, answers,
 
 # With a folder of packages the machine may have no network: the way on goes by the folder
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("verb, code", [("first-boot", 232), ("driver install", 214)])
 def test_with_a_folder_nothing_is_fetched_from_the_network(site, answers, dialog, capfd, verb, code):  # noqa: F811
     left = "@@unwhole@@\niHR libc6\n"
@@ -137,7 +132,6 @@ def test_with_a_folder_nothing_is_fetched_from_the_network(site, answers, dialog
 
 # check, which is run before each restart
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_check_fails_where_packages_are_not_whole(site, tmp_path, monkeypatch, capfd):
     monkeypatch.setenv("AFTER_TEST_SSH_ANSWER", str(tmp_path / "answer"))
     (tmp_path / "answer").write_text(WHOLE + UNWHOLE + END, encoding="utf-8")

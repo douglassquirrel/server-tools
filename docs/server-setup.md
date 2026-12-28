@@ -92,12 +92,12 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 209 | `driver install`: the hold is on (run `hold off` first) |
 | 210 | `driver install`: no driver to choose, or the one named is not offered or not open; `driver`: which are offered could not be read on the server |
 | 211 | `driver`: the server has no `ubuntu-drivers` (Ubuntu's package `ubuntu-drivers-common`) |
-| 212 | `driver install` or `update`: a process is using the card; or `update`: its restart would cut off a job, a `card hold`, a reservation or a run of `server-job` (the message says whether the upgrade was made) |
+| 212 | `driver install` or `update`: a process is using the card; or `update`: its restart would cut off a job, a `card hold`, a reservation or a run of `server-job` (the message says whether the upgrade was made); or `update`, `update --here`, `driver install`, `first-boot`: the machine is to go down soon, by a `shutdown` or a planned `card stop-after` |
 | 213 | `driver install` or `update`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
 | 214 | `driver install`: the install failed on the server, or ran and the driver, its modules or its utilities are not installed; or packages are not set up whole |
-| 215 | `update`: the upgrade failed on the server (the message says whether the hold was put back); or nothing to update, but packages are not set up whole: an upgrade before failed or was cut off |
-| 216 | `update`: the kernel booted next has not the driver's NVIDIA module (not rebooted; the message says whether the hold was put back) |
-| 217 | `update`: the server did not come back within 10 minutes of the reboot |
+| 215 | `update`: the upgrade failed on the server (the message says whether the hold was put back); or packages are not set up whole: an upgrade before failed or was cut off and there is nothing to update, or this one left them so (not restarted) |
+| 216 | `update`: the kernel booted next has not the driver's NVIDIA module, or the upgrade took the driver away (not rebooted; the message says whether the hold was put back) |
+| 217 | `update`: the server did not come back within 10 minutes of the reboot, or was not restarted (the message says which) |
 | 218 | `update`: the server is back, but not as expected (another kernel, another driver, or the hold not complete) |
 | 219 | `log status`: the command log is not complete (what is not is said) |
 | 220 | `inspect`, `check`, `baseline`, `log` or `update`: the read failed on the server (for a user not root, sudo refused, say) |
@@ -163,7 +163,7 @@ Steps already done are left out, so it can be run again: after a failure it says
 run goes on from there. It does not reboot: a `note` says when a reboot is wanted. It is refused once `hold on` has been run (231):
 `update` is for later. `--dry-run` says each step and changes nothing. The change is given an hour.
 
-**Where packages are not set up whole** (an upgrade or an install failed or was cut off: the boot image could not be made, say) it names them first and changes nothing (232), and says not to restart: `sudo dpkg --configure -a` on the server, then `first-boot` again.
+**Where packages are not set up whole** (an upgrade or an install failed or was cut off: the boot image could not be made, say) it names them first and changes nothing (232), and says not to restart: `sudo dpkg --configure -a` on the server, then `first-boot` again. If `dpkg` says that a package is missing, that one comes first: `sudo apt-get -f install`, or its .deb from the folder with `--packages`. **Nor does it begin where the server is to go down soon** (212: see `update`, step 4).
 apt may name no change beside them, and a restart would go into a new kernel that has no boot image. `driver install` does the same (214), and `check` has a FAIL line for it.
 
 **With `--packages FOLDER`** (23 December 2026) the upgrade, the packages you name and `ufw` come from a folder of packages on the server
@@ -946,18 +946,19 @@ so that the hold never has to be broken by hand. In order, stopping at the first
    the kernel booted next and its NVIDIA module, the driver installed and running, and the hold.
 2. It refuses while a process uses the card (212). With nothing to change and the newest kernel running it says so
    and stops. It looks then at what an update before it may have left: a hold that is off is put back (207 if that fails), and a next kernel without the driver's NVIDIA module is said (216: do not restart). Where packages are not set up whole (`dpkg-query`: unpacked, half configured), as an upgrade that failed or was cut off leaves them, it names them, says not to restart, and ends with 215:
-   `sudo dpkg --configure -a` there, then `update` again. The same where apt refuses beside them (its own advice, to fetch from the network, is not given), and for one that is only half installed it says to install it anew first.
+   `sudo dpkg --configure -a` there (and where that says that a package is missing, `sudo apt-get -f install`, or its .deb from the folder), then `update` again. With something to change too it says so and goes on, as it is to finish them. The same where apt refuses beside them (its own advice, to fetch from the network, is not given), and for one that is only half installed it says to install it anew first.
 3. `--dry-run` says how many packages would change (new, upgraded, removed), each held package with a newer version,
    and that the hold would be let go and put back and the server rebooted; it opens no dialog. (It counts from the
    package lists as last fetched; the update itself fetches them first.)
 4. **As it restarts the server, it asks whose work that would cut off** (28 December 2026): a job that runs or waits, a `card hold` (your own too: end it first), a reservation, a run of `server-job`. With any of them it is
    refused (212) before anything is changed, in a dry run too. What cannot be told is said in the dialog.
+   **So it is where the server is to go down by itself,** as nothing runs in those minutes and the power would go in the midst of the upgrade: a `shutdown` that was asked for (systemd's `/run/systemd/shutdown/scheduled`), or a stop that `card stop-after` planned. The message names `shutdown -c` or `card cancel-stop`. `driver install`, `first-boot` and `update --here` ask the same.
    Then it asks your OK in a dialog on the Mac, naming the server and how many packages change (213 without it).
 5. It lets the hold go, fetches the package lists and makes the full upgrade (`apt-get update`, then `apt-get -y
    dist-upgrade`, keeping your own config files). It has no limit of its own, and says every five minutes that the upgrade still runs. If it fails, the hold is put back (215).
    Ctrl-C or a closed window ends it here only: apt may go on there with the hold off, and it says so (130). **After any ending but "done": do not restart the server, run `update` again;** the message says it too.
-6. It checks that the kernel booted next has the NVIDIA module of the installed driver; if not, it puts the hold back
-   and does not reboot (216).
+6. It checks that the kernel booted next has the NVIDIA module of the installed driver, that the upgrade did not take that driver away, and that no package was left half set up; if not, it puts the hold back
+   and does not reboot (216; 215 for the packages).
 7. It puts the hold back (`hold on`), and asks about work there once more: what has begun meanwhile is not cut off, nor is the server restarted where that can no longer be told. It says then (212) that the upgrade is
    made, the hold on, and the restart yours to make once that work has ended. Else it reboots the server over ssh, and waits for it to come back with a new boot id,
    for at most 10 minutes (217).
@@ -994,7 +995,7 @@ on a drive plugged into it. It needs no settings file and makes no ssh call. It 
 - **Once the upgrade is made nothing asks for the folder:** its drive may be gone by then. Where the machine cannot be read again all the
   same, the hold is put back first, and it says not to restart: whether the next kernel has the driver's module is not known (207). Run
   it again then: with nothing left to change it looks at that module (216) and puts back a hold that is off, without asking for the word.
-- It refuses, changing nothing: without root, or when the machine cannot be read (185); while a process uses the card (212); and while the
+- It refuses, changing nothing: without root, or when the machine cannot be read (185); while a process uses the card, or the machine is to go down soon (212); and while the
   system disk is read-only under its layer (244), when it also says the order to follow: close the private drives; `read-only off --here` and
   restart; this update; restart; `accept --here`; `read-only on --here`.
 - `--dry-run` reads and looks, says what would change, and asks nothing. `--here` and `--packages` go only together; `update` over ssh takes

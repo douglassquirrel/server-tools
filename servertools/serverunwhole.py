@@ -23,9 +23,10 @@ def read(text):
 
 
 def not_whole(names, after="an upgrade"):
-    """That these packages are not set up whole, and what that comes from, in words."""
+    """That these packages are not set up whole, and what that comes from, in words. after: what was made before; "" where it was this one."""
     more = f" and {len(names) - NAMED} more" if len(names) > NAMED else ""
-    return f"{len(names)} {'package is' if len(names) == 1 else 'packages are'} not set up whole ({', '.join(names[:NAMED])}{more}): {after} before this one failed or was cut off"
+    why = f": {after} before this one failed or was cut off" if after else ""
+    return f"{len(names)} {'package is' if len(names) == 1 else 'packages are'} not set up whole ({', '.join(names[:NAMED])}{more}){why}"
 
 
 def refused_by_apt(err, what="an update"):
@@ -33,12 +34,16 @@ def refused_by_apt(err, what="an update"):
     return f"apt cannot say what {what} would change ({serverplace.last_line(err)}), and"
 
 
-def words(facts, begins="nothing to update, but", source="", again="run this update again", after="an upgrade"):
-    """What is said where packages are not set up whole and no update can be made, with the way on. source: where a package that dpkg cannot set up is to be installed from, and how."""
-    anew = f"first install {', '.join(facts['anew'])} anew{source or ' (sudo apt-get install --reinstall)'}, then " if facts["anew"] else ""
-    return f"{begins} {not_whole(facts['unwhole'], after)}. Do not restart this machine: {anew}sudo dpkg --configure -a, then {again}".lstrip()
+def words(facts, begins="nothing to update, but", folder=None, again="run this update again", after="an upgrade"):
+    """What is said where packages are not set up whole and no update can be made, with the way on. folder: where packages are to come from, on a machine that may have no network.
+    dpkg refuses a package for ever while one that it needs is not there, as after an upgrade cut off while it unpacked."""
+    how = f" from {folder} (sudo dpkg -i its .deb there)" if folder else " (sudo apt-get install --reinstall)"
+    anew = f"first install {', '.join(facts['anew'])} anew{how}, then " if facts["anew"] else ""
+    missing = f"sudo dpkg -i its .deb from {folder}" if folder else "sudo apt-get -f install"
+    return (f"{begins} {not_whole(facts['unwhole'], after)}. Do not restart this machine: {anew}sudo dpkg --configure -a (if it says that a package is missing: {missing}, "
+            f"then the same again), then {again}").lstrip()
 
 
-def words_for(verb, facts, begins=""):
+def words_for(verb, facts, begins="", folder=None):
     """The same for the other verbs that install, or say that a restart may come: they do not know what left the packages so."""
-    return words(facts, begins, again=f"run {verb} again", after="an upgrade or an install")
+    return words(facts, begins, folder, f"run {verb} again", "an upgrade or an install")

@@ -148,7 +148,7 @@ def update_answers(answers, approve, monkeypatch):
     """An update that goes well, the hold's own three calls after the read again: 1 read, 2 upgrade, 3 read, 4 to 6 the hold, 7 restart, 8 and 9
     the polls, 10 the read when back. The two looks for work there are not among them."""
     approve("Update")
-    monkeypatch.setattr(serverupdate.serverwork, "look", lambda settings, server: ("", ""))
+    monkeypatch.setattr(serverupdate.serverwork, "look", lambda settings, server: ("", [], ""))
     there = test_server_update
     unheld, held = there.hold_part("7.0.0-1024-aws", (), None), there.hold_part("7.0.0-1024-aws")
     for number, text in ((1, there.BEFORE), (3, there.AFTER_UPGRADE), (4, unheld), (6, held), (8, f"{there.OLD}\n"), (9, f"{there.NEW}\n"),
@@ -163,7 +163,6 @@ def test_the_update_itself_goes_well(site, update_answers, capfd):
     assert len(site.ssh_calls()) == 10
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("begun", [2, 3, 4, 6, 9])          # not 5: that is the hold's own read again, which tells of itself
 def test_an_update_whose_ssh_cannot_be_started_after_the_upgrade_says_what_is_left(site, update_answers, capfd, ssh_starts, begun):
     ssh_starts(begun)

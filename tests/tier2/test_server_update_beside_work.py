@@ -109,7 +109,6 @@ def test_what_cannot_be_told_is_said_in_the_dialog(site, server, dialog, capfd, 
 CARD_WORDS = "what is on the card (card status there ended with exit 1)"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_two_things_that_cannot_be_told_are_both_named(site, server, dialog, capfd):  # noqa: F811
     server.call(2, "", code=1)
     server.call(3, code=3)
@@ -117,7 +116,6 @@ def test_two_things_that_cannot_be_told_are_both_named(site, server, dialog, cap
     assert dialog_calls(dialog)[0][-2].endswith(f" It cannot be told {CARD_WORDS} and whether a run of server-job goes: a restart would cut it off.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_nor_does_one_hide_that_the_other_can_no_longer_be_told(site, server, capfd):
     for number in (2, 6):
         server.call(number, "", code=1)

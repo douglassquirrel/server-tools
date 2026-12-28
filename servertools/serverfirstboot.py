@@ -14,6 +14,7 @@ from servertools import (
     serverplace,
     servers,
     serverunwhole,
+    serverwork,
 )
 
 TIME_LIMIT = 120
@@ -317,7 +318,7 @@ class _Run(serverplace.Place):
 
     def not_whole(self, facts, begins=""):
         """Say that packages there are not set up whole, and the way on; the exit code. apt may name no change beside them: "nothing to do" would send the machine into a restart that it does not come back from."""
-        return self.fail(f"first-boot: {serverunwhole.words_for('first-boot', facts, begins)}", FAILED)
+        return self.fail(f"first-boot: {serverunwhole.words_for('first-boot', facts, begins, self.folder)}", FAILED)
 
     def notes(self, facts):
         why = why_snapd_stays(facts)
@@ -400,6 +401,11 @@ def first_boot(settings, server, name, packages=(), dry_run=False, folder=None):
     if not steps:
         run.say(f"first-boot: nothing to do: {summary(facts)}")
         return 0
+    stop, unknown = serverwork.stop_coming(settings, server)
+    if stop:
+        return run.fail(f"first-boot: {stop}; nothing was changed", serverwork.GOES_DOWN)
+    if unknown:
+        run.say(f"first-boot: note: {serverwork.NOT_TOLD.format(unknown)}")
     if dry_run:
         for line in would_lines(facts, steps, folder):
             run.say(f"first-boot: {line}")

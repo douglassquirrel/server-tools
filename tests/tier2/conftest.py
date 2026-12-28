@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from servertools import card, cardstate, copyhome, drivemarks
+from servertools import card, cardstate, copyhome, drivemarks, serverwork
 
 STUBS = Path(__file__).resolve().parent.parent / "stubs"
 START = 1_800_000_000.0  # 2027-01-15T08:00:00Z
@@ -237,6 +237,7 @@ COSTING = " The server may still be running, and costing."          # how after-
 
 @pytest.fixture
 def site(tmp_path, monkeypatch):
+    monkeypatch.setattr(serverwork, "stop_coming", lambda settings, server: ("", ""))          # none is planned there: what driver install and first-boot ask in two more calls is tested in test_server_about_to_stop.py
     return Site(tmp_path, monkeypatch)
 
 

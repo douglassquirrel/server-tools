@@ -18,6 +18,7 @@ from servertools import (
     serverplace,
     servers,
     serverunwhole,
+    serverwork,
 )
 
 TIME_LIMIT = 120
@@ -356,7 +357,7 @@ def _look_names(facts, chosen, d_facts):
 def _check_preconditions(name, facts, hold_facts, wanted, folder=None):
     """Check that the packages there are whole, choice, state, hold and card. Returns (chosen, exit_code)."""
     if facts["unwhole"]:
-        print(f"server-setup: {name}: driver install: {serverunwhole.words_for('driver install', facts)}", file=sys.stderr)
+        print(f"server-setup: {name}: driver install: {serverunwhole.words_for('driver install', facts, folder=folder)}", file=sys.stderr)
         return None, INSTALL_FAILED
     chosen, why = choose(facts, wanted)
     if not chosen:
@@ -394,7 +395,7 @@ def _say_dry_run(name, chosen, d_facts, folder=None, looked=None):
     print(f"server-setup: {name}: --dry-run: nothing was changed")
 
 
-def _finish_install(settings, server, name, chosen, utils):
+def _finish_install(settings, server, name, chosen, utils, folder=None):
     """Read again after install and report."""
     facts2, code2 = _read_again(settings, server, name)
     if code2 != 0:
@@ -406,7 +407,7 @@ def _finish_install(settings, server, name, chosen, utils):
               "server-setup hold on")
         return 0
     if facts2["unwhole"]:
-        what = serverunwhole.words_for("driver install", facts2, "the install ran, but")
+        what = serverunwhole.words_for("driver install", facts2, "the install ran, but", folder)
     else:
         what = f"the install ran, but {missing[0]} is not installed: see server-setup driver list"
     print(f"server-setup: {name}: driver install: {what}", file=sys.stderr)
@@ -419,6 +420,12 @@ def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run, fold
     chosen, code = _check_preconditions(name, facts, hold_facts, wanted, folder)
     if chosen is None:
         return code
+    stop, unknown = serverwork.stop_coming(settings, server)
+    if stop:
+        print(f"server-setup: {name}: driver install: {stop}; nothing was installed", file=sys.stderr)
+        return serverwork.GOES_DOWN
+    if unknown:
+        print(f"server-setup: {name}: driver install: note: {serverwork.NOT_TOLD.format(unknown)}")
     d_facts = driver_facts(chosen)
     looked = None
     if folder:
@@ -437,7 +444,7 @@ def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run, fold
     _, code = _run_install(settings, server, name, script, folder)
     if code != 0:
         return code
-    return _finish_install(settings, server, name, chosen, d_facts["utils"])
+    return _finish_install(settings, server, name, chosen, d_facts["utils"], folder)
 
 
 def driver(settings, server, name, action, wanted=None, dry_run=False, packages=None):

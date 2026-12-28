@@ -20,6 +20,7 @@ from servertools import (
     serverplace,
     serverunwhole,
     serverupdate,
+    serverwork,
     stops,
     typed,
 )
@@ -149,9 +150,9 @@ class _Update(serverupdate.Telling):
             return code, err, None, None, None, out
         return 0, err, serverupdate.read_update(out), serverdriver.read_drivers(out), serverhold.read_hold(out), out
 
-    def unwhole(self, facts, *begins):
+    def unwhole(self, facts, *begins, **more):
         """serverunwhole.words, for this machine and its folder."""
-        return serverunwhole.words(facts, *begins, source=f" from {self.folder} (sudo dpkg -i its .deb there)")
+        return serverunwhole.words(facts, *begins, folder=self.folder, **more)
 
     def refused_at_the_read(self, code, err, drivers, out):
         """Why nothing is to be changed, said, and its exit code; None when the update may go on."""
@@ -256,6 +257,8 @@ class _Update(serverupdate.Telling):
                              f"restart this machine; the hold {back}", 216)
         self.say(f"the kernel booted next, {kernel}, has the NVIDIA module {driver}, as the driver" if driver
                  else "no NVIDIA driver installed: no module to match")
+        if facts["unwhole"]:
+            return self.left_unwhole(facts, hold)
         if not self.hold_on(hold):
             return self.fail(f"upgraded, but the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
         self.say("done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then "
@@ -287,6 +290,9 @@ def update_here(folder, dry_run=False):
         return 212
     if serverupdate.nothing_to_do(facts, hold):
         return run.nothing_new(facts, hold, dry_run)
+    stop = serverwork.stop_coming_here()
+    if stop:
+        return run.fail(f"{stop}; nothing was changed", serverupdate.WORK_GOES_ON)
     code, _ = serverfromfolder.look(run.place, "update", folder, [], serverfromfolder.NOT_LISTED)
     if code != 0:
         return code
@@ -297,7 +303,7 @@ def update_here(folder, dry_run=False):
         run.say_dry_run(facts)
         return 0
     if facts["unwhole"]:
-        run.say(f"{serverunwhole.not_whole(facts['unwhole'])}, and this one is to finish it: do not restart this machine before it has")
+        run.say_to_finish(facts, "this machine")
     if not run.confirmed(facts):
         return run.fail("not confirmed: nothing was changed", 213)
     return run.to_its_end(hold)

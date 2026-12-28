@@ -734,11 +734,14 @@ def no_card(run):
     return {"problem": f"the settings have no card line for {run.name}"}
 
 
+def not_told(card):
+    """What ask_before_a_stop could not learn, each in words; empty if it learned all."""
+    return ([f"what is on the card ({card['problem']})"] if "problem" in card else []) + (["whether a run of server-job goes"] if card["runs"] is None else [])
+
+
 def cannot_tell(card):
-    """What ask_before_a_stop could not learn, in words; empty if it learned all."""
-    if "problem" in card:
-        return f"what is on the card ({card['problem']})"
-    return "whether a run of server-job goes" if card["runs"] is None else ""
+    """The same, in one."""
+    return " and ".join(not_told(card))
 
 
 def cut_off(card):
