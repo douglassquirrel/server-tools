@@ -19,6 +19,7 @@ from servertools import (
     serverlog,
     serverlogchange,
     serveroffline,
+    serverplace,
     servers,
     serverupdate,
     serverupdatehere,
@@ -349,6 +350,9 @@ def run_command(args, now):
 def _run_over_ssh(args, settings, server, name, now):
     """Hand the verb to its module; the exit code."""
     try:
+        refused = serververbs.refused_under_layer(args, serverplace.Place(name, settings, server))
+        if refused is not None:
+            return refused
         if args.verb in serveroffline.VERBS:
             return serveroffline.run(args, settings, server, name)
         if args.verb in serverbox.VERBS:

@@ -130,7 +130,7 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 187 | `packages fetch`: the download or the writing failed: no finished folder was left |
 | 188 | `packages check`, or `--packages FOLDER`: the folder of packages is not as listed, or cannot be checked; `--packages FOLDER`: another account than root could change it, or it is not there |
 | 189 | `--packages FOLDER`: a package wanted is not in the folder, or something it needs is not |
-| 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot`, `log on` or `log off`: refused while the system disk is read-only |
+| 244 | `read-only on` or `off`: refused: nothing was changed; `update`, `driver install`, `first-boot`, `log on` or `log off`, `hold on` or `off`, `network open`, `log-folders`, `folder-links` and `service-account`: refused while the system disk is read-only |
 | 245 | `read-only on` or `off`: the change failed, and was taken back; or the real system disk could not be closed again, as it says: restart |
 | 246 | `read-only status`: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed |
 | 247 | `folder-links`: refused: nothing was changed |
@@ -624,6 +624,9 @@ by `dracut` and can do this by itself; nothing is installed.
   memory with everything else in `/run`; a machine that fills it fails in odd ways, and a restart empties it.
 - **`off`** opens the real system disk for a moment, takes our file away, runs `update-grub` there and closes it again. From the next start on the system disk is writable,
   **until `on` again**. This is the way to change or update anything on it.
+- **While the layer is there, every command of ours that would change the system disk is refused, with `--dry-run` too** (28 December 2026): `update`, `driver install`, `first-boot`, `log on` and `off`, `hold on` and `off`, `network open`, `log-folders`,
+  `folder-links`, `service-account` (244), `network off` and `reopen` (238), `no-traces` (252), and `server-boot add`, `remove`, `mount add` and `mount remove` (247): what they said to be done was gone at the next start. `block`, `names` and `memlog` may go on: what they keep ends with
+  the machine's start anyhow. `log-folders status` says in a line that it reads the layer.
 
 On a throwaway Ubuntu 26.04 machine, 19 December 2026 (`read-only on` and a restart came before):
 

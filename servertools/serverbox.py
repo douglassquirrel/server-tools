@@ -19,6 +19,7 @@ from servertools import (
     serverpackages,
     serverreadonly,
     serverstick,
+    serververbs,
 )
 from servertools.cardbase import CardError, not_a_duration, parse_duration
 from servertools.serverplace import Place
@@ -70,6 +71,7 @@ EXIT_CODES = (
     "  188  packages check, or --packages FOLDER: the folder of packages is not as listed, or cannot be checked\n"
     "  189  --packages FOLDER: a package wanted is not in the folder, or something it needs is not\n"
     "  244  read-only on or off: refused: nothing was changed; update, driver install, first-boot, log on or log off: refused while the system disk is read-only\n"
+    "       and so hold on or off, network open, log-folders, folder-links and service-account\n"
     "  245  read-only on or off: the change failed, and was taken back; or the real system disk is still open: restart\n"
     "  246  read-only status: the system disk is not read-only, now or at the next start, or the layer in memory is nearly full, or the read failed\n"
     "  247  folder-links: refused: nothing was changed\n"
@@ -382,6 +384,9 @@ def run_here(args, now):
         if wrong:
             print(f"server-setup: {wrong}", file=sys.stderr)
             return 2
+    refused = serververbs.refused_under_layer(args, Place("here")) if getattr(args, "here", False) else None
+    if refused is not None:
+        return refused
     if args.verb == "stick":
         return _run_stick(args, now)
     if args.verb == "packages":

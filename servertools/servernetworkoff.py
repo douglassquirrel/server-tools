@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from servertools import servernetwork, serverreport, typed
+from servertools import servernetwork, serverplace, serverreport, typed
 from servertools.serverplace import Place, last_line
 
 ROOT = Path("/")
@@ -52,10 +52,9 @@ def not_at_the_keyboard():
 def layered():
     """Whether the system disk is read-only under a layer in memory (server-setup read-only), so that nothing written there is kept."""
     try:
-        text = (ROOT / "proc/mounts").read_text(encoding="utf-8")
+        return serverplace.is_layered(ROOT)
     except OSError:
         return False
-    return any(words[1:3] == ["/", "overlay"] for words in map(str.split, text.splitlines()))
 
 
 def _run(*argv):

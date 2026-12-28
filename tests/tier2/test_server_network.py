@@ -227,7 +227,7 @@ def test_open_writes_the_start_and_the_limit_on_the_machine(here, capfd):
 
 
 def test_open_for_one_day_over_ssh(site, answers, capfd):
-    answers.call(1, "@@written@@\n")
+    answers.call(2, "@@written@@\n")          # 1 asks for the read-only layer
     assert network("open", "--days", "1") == 0
     assert said(capfd, "network open", "gex")[0] == [
         "the set-up window is open from 2027-01-15T08:00:00Z to 2027-01-16T08:00:00Z (1 day); network off closes it"]

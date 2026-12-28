@@ -25,7 +25,6 @@ MOUNTS = "overlay / overlay rw,relatime 0 0\n/dev/vda1 /media/root-ro ext4 ro,re
 UNDONE = "the system disk is read-only under a layer in memory: what is changed now would be undone at the next start: at the machine, run {} and restart it first; nothing was changed"
 OFF = ("server-setup", "read-only", "off", "--here")
 ACCOUNT = ("service-account", "--here", "--user", "miao", "--log-group", "miao-logs", "--login", "ana", "--card", "/data/work/server-tools/current/card")
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 # each verb that is refused: its words, what the server answers to its first call (None: it is typed at the machine), and its exit code
 REFUSED = {
@@ -43,7 +42,6 @@ REFUSED = {
     "folder-links": (("folder-links", "--here", "/data/hf=/data/work/hf"), None, 244),
     "service-account": (ACCOUNT, None, 244),
 }
-NEW = ("hold on", "hold off", "network open", "log-folders", "folder-links", "service-account")
 ELSEWHERE = {"no-traces on", "no-traces off", "read-only on", "read-only off"}          # they ask themselves: test_server_no_traces.py, test_server_read_only.py
 
 
@@ -75,7 +73,6 @@ def every_verb():
             yield f"{verb} {name}"
 
 
-@waits
 def test_somebody_has_decided_for_every_verb():
     from servertools import serververbs
     listed = [*serververbs.READS, *serververbs.ASKS_ITSELF, *serververbs.ASKED_HERE, *serververbs.MAY_GO_ON]
@@ -84,7 +81,7 @@ def test_somebody_has_decided_for_every_verb():
     assert {*serververbs.ASKS_ITSELF, *serververbs.ASKED_HERE} == {*REFUSED, *ELSEWHERE}
 
 
-@pytest.mark.parametrize("verb", [pytest.param(verb, marks=waits) if verb in NEW else verb for verb in REFUSED])
+@pytest.mark.parametrize("verb", REFUSED)
 def test_it_is_refused_and_nothing_else_is_asked(site, layered, capfd, verb):
     words, answer, code = REFUSED[verb]
     if answer is not None:
@@ -95,7 +92,6 @@ def test_it_is_refused_and_nothing_else_is_asked(site, layered, capfd, verb):
     assert len(site.ssh_calls()) == (0 if answer is None else 1)
 
 
-@waits
 @pytest.mark.parametrize("words, verb", [(("hold", "on"), "hold on"), (("hold", "off", "--dry-run"), "hold off"), (("network", "open", "--days", "3"), "network open")])
 def test_what_is_said_of_a_server(site, layered, capfd, words, verb):
     layered.call(1, LAYER)
@@ -104,7 +100,6 @@ def test_what_is_said_of_a_server(site, layered, capfd, words, verb):
     assert layered.sent(1) == serverplace.LAYER_READ + "\n"
 
 
-@waits
 @pytest.mark.parametrize("words, verb", [(("log-folders", "--here", "--dry-run"), "log-folders"), (("network", "open", "--here", "--days", "3"), "network open"), (ACCOUNT, "service-account")])
 def test_what_is_said_at_the_machine(site, layered, capfd, words, verb):
     assert setup(*words) == 244
@@ -112,17 +107,15 @@ def test_what_is_said_at_the_machine(site, layered, capfd, words, verb):
     assert site.ssh_calls() == []
 
 
-@waits
 def test_mounts_that_cannot_be_read_are_not_taken_for_a_plain_disk(site, layered, tmp_path, capfd):
     (tmp_path / "root/proc/mounts").unlink()
     assert setup("log-folders", "--here") == 244
     assert capfd.readouterr().err == "server-setup: here: log-folders: /proc/mounts cannot be read (No such file or directory): nothing was changed\n"
 
 
-@waits
 def test_nor_is_a_server_that_answers_with_a_failure(site, layered, capfd):
     layered.call(1, "", "sudo: a password is required\n", 1)
-    assert setup("hold", "on") == 244
+    assert setup("hold", "on") == 220
     assert capfd.readouterr().err == "server-setup: gex: hold on: the read failed (exit 1): sudo: a password is required; nothing was changed\n"
     assert len(site.ssh_calls()) == 1
 
@@ -133,7 +126,6 @@ def test_an_ssh_that_cannot_be_started_is_said_as_ever(site, layered, capfd, ssh
     assert capfd.readouterr().err == test_server_log.said(f"hold on: {SSH_CANNOT}: nothing was changed on the server")
 
 
-@waits
 def test_on_a_plain_disk_the_hold_is_read_next(site, layered, capfd):
     layered.call(1, "@@layer@@ ext4\n")
     layered.call(2, code=255)
@@ -143,7 +135,6 @@ def test_on_a_plain_disk_the_hold_is_read_next(site, layered, capfd):
 
 # server-boot, whose README had promised it
 
-@waits
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 def test_a_memory_disk_is_not_taken_away_under_the_layer(layered, tmp_path, capfd, more):
     units = tmp_path / "root/etc/systemd/system"
@@ -155,7 +146,6 @@ def test_a_memory_disk_is_not_taken_away_under_the_layer(layered, tmp_path, capf
     assert unit.exists()
 
 
-@waits
 def test_log_folders_status_says_that_it_reads_the_layer(layered, monkeypatch, capfd):
     from servertools import serverlogstatus
     monkeypatch.setattr(serverlogstatus, "ROOT", serverplace.ROOT)

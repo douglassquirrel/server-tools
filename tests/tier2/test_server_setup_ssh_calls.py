@@ -62,8 +62,9 @@ def test_a_first_call_whose_ssh_cannot_be_started_is_203_and_changed_nothing(sit
     (("first-boot",), test_server_first_boot.facts(), "Set up")])
 def test_a_change_whose_ssh_cannot_be_started_was_not_made(site, answers, approve, capfd, ssh_starts, words, first, button):
     approve(button)
-    answers.call(1, first)
-    ssh_starts(1)
+    reads = 2 if words[0] == "hold" else 1          # the first asks for the read-only layer
+    answers.call(reads, first)
+    ssh_starts(reads)
     assert setup(*words) == 203
     assert capfd.readouterr().err == said(f"{' '.join(words)}: {SSH_CANNOT}: nothing was changed on the server")
 
@@ -86,17 +87,17 @@ def test_a_first_answer_that_is_no_text_is_told_as_any_other(site, answers, capf
 # after a change, what was made is said with it
 
 def test_a_hold_that_cannot_be_read_again_was_made(site, answers, capfd, ssh_starts):
-    answers.call(1, test_server_hold.PARTLY)
-    ssh_starts(2)
+    answers.call(2, test_server_hold.PARTLY)
+    ssh_starts(3)
     assert setup("hold", "on") == 203
     assert capfd.readouterr().err == said(f"hold on: the change was made, but {SSH_CANNOT}, so it could not be read again; see server-setup hold status")
 
 
 @pytest.mark.parametrize("action, first", [("on", "PARTLY"), ("off", "COMPLETE")])
 def test_a_hold_that_failed_and_cannot_be_read_again_may_be_half_changed(site, answers, capfd, ssh_starts, action, first):
-    answers.call(1, getattr(test_server_hold, first))
-    answers.call(2, err="E: Could not get lock\n", code=100)
-    ssh_starts(2)
+    answers.call(2, getattr(test_server_hold, first))
+    answers.call(3, err="E: Could not get lock\n", code=100)
+    ssh_starts(3)
     assert setup("hold", action) == 203
     assert capfd.readouterr().err == said(
         f"hold {action}: the change failed on the server (exit 100): E: Could not get lock",

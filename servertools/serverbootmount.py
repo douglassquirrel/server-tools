@@ -286,6 +286,7 @@ def _find_needing_mounts(path):
 def remove(path, dry_run):
     """Remove a memory disk."""
     _check_root()
+    _check_layered()
     unit_name = _unit_name(path)
     unit_file = _unit_path(unit_name)
     if not unit_file.exists():

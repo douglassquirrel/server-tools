@@ -657,3 +657,10 @@ def _no_run_of_server_job_goes(monkeypatch, _no_groups):
     """A Mac has no control groups, and a stop does not come where it cannot be told whether a run of server-job goes: a server on which none goes, unless a test says otherwise."""
     from servertools import serverjobruns
     monkeypatch.setattr(serverjobruns, "CGROUPS", str(_no_groups))
+
+
+@pytest.fixture(autouse=True)
+def _this_machines_disk_is_plain(monkeypatch):
+    """A Mac has no /proc/mounts either, and a verb that changes the system disk is refused where that cannot be read: a machine without the read-only layer, unless a test says otherwise."""
+    from servertools import serverplace
+    monkeypatch.setattr(serverplace, "ROOT", STUBS / "plain")

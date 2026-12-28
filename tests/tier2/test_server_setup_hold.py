@@ -47,17 +47,17 @@ def test_hold_status_runs_the_hold_read_and_says_it_is_complete(site, answers, c
 
 
 def test_hold_on_dry_run_is_passed_on_and_changes_nothing(site, answers, capfd):
-    (answers / "1").write_text(read_answer(["linux-aws"]), encoding="utf-8")
+    (answers / "2").write_text(read_answer(["linux-aws"]), encoding="utf-8")          # 1 asks for the read-only layer
     assert setup("hold", "on", "--dry-run") == 0
     assert capfd.readouterr().out == (
         "server-setup: gex: hold on: would hold 2: linux-image-aws, nvidia-utils-595-server\n"
         f"server-setup: gex: hold on: would write our file {PATH}\n"
         "server-setup: gex: --dry-run: nothing was changed\n")
-    assert len(site.ssh_calls()) == 1
+    assert len(site.ssh_calls()) == 2
 
 
 def test_hold_off_with_the_server_named_is_passed_on(site, answers, capfd):
-    (answers / "1").write_text(read_answer([]), encoding="utf-8")
+    (answers / "2").write_text(read_answer([]), encoding="utf-8")
     assert setup("--server", "gex", "hold", "off") == 0
     assert capfd.readouterr().out == ("server-setup: gex: hold off: already off (none of 3 held, no file of ours): "
                                       "nothing changed\n")

@@ -1,15 +1,17 @@
 """server-setup log-folders status: a read-only look at whether the command log and the journal are kept on /data/work as log-folders leaves them: where
 each lies, the settings that keep a full disk from stopping the box, the three drop-ins, whether auditd and journald run, whether /data/work is a disk of its
 own, and how much is kept. At the machine itself, as root; it changes nothing. PLAN.md, Settled 165 and 166."""
+import contextlib
 import os
 from pathlib import Path
 
-from servertools import serverlog, serverlogfolders, serverreport
+from servertools import serverlog, serverlogfolders, serverplace, serverreport
 from servertools.serverplace import Place
 
 ROOT = Path("/")
 PLACE = Place("here")
 CEILING = serverlog.CEILING
+LAYERED = "note: the system disk is read-only under a layer in memory: this is how it is until the next start; what was changed under the layer is gone then"
 NEEDS_ROOT = "not root: it reads files only root can read: run it with sudo; nothing was changed"
 
 
@@ -264,6 +266,9 @@ def status():
     lines = [serverreport.line(c) for c in checks]
     words, well = serverreport.total("log-folders status", checks)
     lines.append(words)
+    with contextlib.suppress(OSError):          # _check_work_mount has said that it cannot be read
+        if serverplace.is_layered():
+            lines.insert(0, LAYERED)
     for line in lines:
         PLACE.say(f"log-folders status: {line}")
     return 0 if well else 251

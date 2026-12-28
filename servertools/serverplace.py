@@ -3,19 +3,31 @@ the same script and the same answer. PLAN.md, "server-setup at the box".
 """
 import os
 import sys
+from pathlib import Path
 
 from servertools import servers, typed
 
+ROOT = Path("/")
 TIME_LIMIT = 120
 # What a read asks: whether the system disk is under a layer in memory (server-setup read-only on).
 LAYER_READ = 'echo "@@layer@@ $(findmnt -no FSTYPE / 2>/dev/null)"'
 
 
-def layered(name):
+def layered(name, why="what is installed now is gone at the next start, but a new kernel stays on /boot without its modules"):
     """What is said where a change must not be made under server-setup read-only on, of this machine ("here") or of a server that a Mac asked."""
     line = (typed.line if name == "here" else typed.there)("server-setup", "read-only", "off", "--here")
-    return ("the system disk is read-only under a layer in memory: what is installed now is gone at the next start, but a new kernel stays on /boot without its modules: "
-            f"at the machine, run {line} and restart it first; nothing was changed")
+    return f"the system disk is read-only under a layer in memory: {why}: at the machine, run {line} and restart it first; nothing was changed"
+
+
+def says_layered(answer):
+    """Whether LAYER_READ's answer says that the system disk is under its layer."""
+    return "@@layer@@ overlay" in answer.splitlines()
+
+
+def is_layered(root=None):
+    """The same of this machine. An OSError if it cannot be read."""
+    text = ((root or ROOT) / "proc/mounts").read_text(encoding="utf-8", errors="surrogateescape")          # the kernel gives a name's bytes as they are
+    return any(words[1:3] == ["/", "overlay"] for words in map(str.split, text.splitlines()))
 
 
 def last_line(text):
@@ -26,7 +38,7 @@ def last_line(text):
 
 def refused_under_layer(name, verb, answer):
     """Whether the read's answer says that the system disk is under its layer in memory, which is then said."""
-    if "@@layer@@ overlay" not in answer.splitlines():
+    if not says_layered(answer):
         return False
     print(f"server-setup: {name}: {verb}: {layered(name)}", file=sys.stderr)
     return True

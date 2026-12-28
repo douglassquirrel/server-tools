@@ -181,7 +181,7 @@ def test_what_vmiao_server_shows_of_card_says_that_a_drive_is_open(aws_site, clo
 READ, CHANGED = "the read failed on the server (exit 223)", "the change failed on the server (exit 223)"
 VERBS = [
     (["inspect"], 220, READ), (["check"], 220, READ), (["baseline", "--out", "OUT"], 220, READ),
-    (["hold", "status"], 220, READ), (["hold", "on"], 220, READ), (["hold", "off"], 220, READ),
+    (["hold", "status"], 220, READ), (["hold", "on"], 220, "hold on: the read failed (exit 223)"), (["hold", "off"], 220, "hold off: the read failed (exit 223)"),
     (["driver", "list"], 210, READ), (["driver", "install"], 210, READ), (["driver", "install", "--packages", "/mnt/deb"], 210, READ),
     (["update"], 220, READ), (["update", "--dry-run"], 220, READ),
     (["log", "status"], 220, READ), (["log", "on"], 220, READ), (["log", "off"], 220, READ), (["log", "off", "--dry-run"], 220, READ),
@@ -190,7 +190,7 @@ VERBS = [
     (["memlog", "start"], 228, CHANGED), (["memlog", "stop"], 228, CHANGED), (["memlog", "report", "--out", "OUT"], 228, READ),
     (["freeze", "--out", "OUT", "--models", "MODELS"], 229, READ), (["freeze", "--out", "OUT", "--models", "MODELS", "--checksums"], 229, READ),
     (["first-boot"], 232, READ), (["accept", "--out", "OUT"], 234, "accept: the read failed (exit 223)"),
-    (["network", "status"], 240, "network status: the read failed (exit 223)"), (["network", "open", "--days", "3"], 241, "cannot be written (exit 223)"),
+    (["network", "status"], 240, "network status: the read failed (exit 223)"), (["network", "open", "--days", "3"], 241, "network open: the read failed (exit 223)"),
 ]
 AT_THE_MACHINE = {"stick", "packages", "read-only", "folder-links", "log-folders", "no-traces", "service-account"}          # no server is named to them
 NEED_NOT = {"block": {"keep"}}          # why: tests/tier1/test_asking_is_the_rule.py
