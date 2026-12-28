@@ -255,14 +255,25 @@ def check_whole(settings, name, program, server):
 
 def check_server(settings, name, program, need_all=True):
     """The server, if it may be reached: in the settings, in known_hosts, its key readable (L1)."""
+    server = named_server(settings, name, program)
+    if need_all and program not in ONLY_OWN_LINES:
+        check_whole(settings, name, program, server)
+    check_reach(settings, name, program)
+    return server
+
+
+def named_server(settings, name, program):
+    """The server of this name in the settings. By itself it is no leave to connect to it: that is check_server's."""
     servers = settings["servers"]
     if name not in servers:
         raise ServerError(f"{program}: there is no server '{name}' in the settings file: it has "
                             f"{', '.join(sorted(servers))}", 121)
-    server = servers[name]
-    if need_all and program not in ONLY_OWN_LINES:
-        check_whole(settings, name, program, server)
-    known_hosts = settings["known_hosts"]
+    return servers[name]
+
+
+def check_reach(settings, name, program):
+    """Refuse a server that has no line in known_hosts (121), or whose key cannot be read (122): nothing connects to it."""
+    server, known_hosts = settings["servers"][name], settings["known_hosts"]
     try:
         lines = known_hosts.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as error:
@@ -280,7 +291,6 @@ def check_server(settings, name, program, need_all=True):
     except OSError:
         raise ServerError(f"{program}: the key {server['key']} for server {name} cannot be "
                             "read: check the path in the settings file", 122) from None
-    return server
 
 
 def as_account(server, command):

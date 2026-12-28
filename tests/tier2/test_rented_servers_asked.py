@@ -356,10 +356,8 @@ UNREACHED = {
     "no known_hosts": (lambda site: site.known_hosts.unlink(), "cannot be read", "it has no line in known_hosts that can be read"),
     "no key": (lambda site: (site.project / "keys" / "id_example").unlink(), "cannot be read", "its ssh key cannot be read"),
 }
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@waits
 @pytest.mark.parametrize("missing", list(UNREACHED))
 def test_a_stop_goes_on_without_what_only_ssh_needs_and_connects_to_nothing(rented, missing):
     take_away, why, problem = UNREACHED[missing]
@@ -370,11 +368,10 @@ def test_a_stop_goes_on_without_what_only_ssh_needs_and_connects_to_nothing(rent
     assert rented.out == f"card: could not be asked ({problem})\nasked {rented.provider} to stop {rented.name}\n{rented.name}: stopped\n"
     assert rented.err.startswith(f"{rented.prog}: ") and why in rented.err
     assert rented.err.endswith(" (not needed to stop the server: going on)\n") and rented.err.count("\n") == 1
-    assert "What is on the card could not be asked." in rented.site.calls("osascript")[0][-1]
+    assert "What is on the card could not be asked." in " ".join(rented.site.calls("osascript")[0])
     assert rented.site.calls("ssh") == []
 
 
-@waits
 @pytest.mark.parametrize("missing", list(UNREACHED))
 def test_an_unattended_stop_that_cannot_ask_the_card_for_want_of_them_keeps_the_ok(rented, missing):
     allowed(rented)

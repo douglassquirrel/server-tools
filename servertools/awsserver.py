@@ -29,6 +29,7 @@ from servertools.serverpower import Answer, NoAnswer, Record, Refused, say, utc
 QUERY = ("Reservations[0].Instances[0].{State:State.Name,PublicIpAddress:PublicIpAddress,"
          "LaunchTime:LaunchTime}")
 OWN_CODES = {120: 170, 121: 171, 122: 171}
+UNREACHED = {121: "it has no line in known_hosts that can be read", 122: "its ssh key cannot be read"}   # by servers.check_reach's codes
 EXIT_CODES = """exit codes:
   0    done, or nothing to do
   2    bad arguments
@@ -314,6 +315,7 @@ class Run:
     machine = "virtual Miao"   # what a dialog calls the server
     provider = "AWS"           # whom the command asks
     no_room = "no capacity"    # and what it says when it cannot start the server now
+    unreached = None           # for stop: why nothing may connect to the server, in words, if so
     asked = taken = record = None          # what was asked for (start, stop), whether it was taken, and the day's record: serverpower's
 
     @property
@@ -322,27 +324,38 @@ class Run:
 
     def __init__(self, args, clock):
         self.args, self.clock = args, clock
-        self.path = servers.settings_path(args.settings)
-        try:
-            self.settings = servers.read_settings(self.path, "vmiao-server")
-            self.name = servers.pick_server(self.settings, args.server, "vmiao-server", Refused, 170)
-            self.server = servers.check_server(self.settings, self.name, "vmiao-server", need_all=args.verb != "stop")
-        except servers.ServerError as error:
-            raise Refused(error.message, OWN_CODES[error.code]) from None
-        if args.verb == "stop":
-            self.say_not_needed()
+        self.take_server()
         self.aws = aws_settings(self.server, self.name, self.path)
         self.keep_failed = False   # the state file could not be written: said once
         for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
             self.need(variable)
 
+    def take_server(self):
+        """The settings and the server that the arguments name, checked. For stop, which asks the provider and never needs the server itself, what only other steps need is said and not refused."""
+        self.path = servers.settings_path(self.args.settings)
+        try:
+            self.settings = servers.read_settings(self.path, self.prog)
+            self.name = servers.pick_server(self.settings, self.args.server, self.prog, Refused, 170)
+            if self.args.verb != "stop":
+                self.server = servers.check_server(self.settings, self.name, self.prog)
+                return
+            self.server = servers.named_server(self.settings, self.name, self.prog)
+        except servers.ServerError as error:
+            raise Refused(error.message, OWN_CODES[error.code]) from None
+        self.say_not_needed()
+
     def say_not_needed(self):
-        """For stop: each line the server lacks that some other step needs, said on stderr (Settled 88 (C)). The AWS
-        lines are aws_settings' to refuse."""
+        """For stop: each line the server lacks that some other step needs, and why ssh may not reach it, said on
+        stderr (Settled 88 (C), 350). The provider's lines are refused where they are read."""
         for key in servers.missing_lines(self.server):
             if key in ("card", "projects"):
                 print(f"{self.prog}: {self.path}: [server {self.name}] has no {key} line (not needed to stop the "
                       "server): add one", file=sys.stderr)
+        try:
+            servers.check_reach(self.settings, self.name, self.prog)
+        except servers.ServerError as error:
+            print(f"{error.message} (not needed to stop the server: going on)", file=sys.stderr)
+            self.unreached = UNREACHED[error.code]
 
     def need(self, variable):
         """A secret's value from the environment, or a refusal naming it (never its value)."""
@@ -425,6 +438,8 @@ class Run:
         A failure is said in the answer ("problem"), never raised: it must not fail a state or stop a stop."""
         if self.server["card"] is None or info["state"] != "running":
             return None
+        if self.unreached:
+            return {"problem": self.unreached}
         if info["address"] != self.server["address"]:
             return {"problem": f"the settings do not have the server's address yet: {self.prog} start brings them up "
                                "to it"}

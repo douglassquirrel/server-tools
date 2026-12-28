@@ -2264,8 +2264,8 @@ aws_secret = aws-example
 hourly_cost = 6.94 EUR
 ```
 
-The server must be in known_hosts, as for every tool here: its key there is the one a started server
-is checked against.
+The server must be in known_hosts, as for every tool here (but for `stop`, below): its key there is the one a started
+server is checked against.
 
 Like every command here, vmiao-server refuses a server whose section lacks a line some step of server-tools needs
 (`card`, `projects`), before it asks AWS anything. `stop` is the one exception: stopping needs neither, and a server
@@ -2274,6 +2274,10 @@ that costs money must always be stoppable. It says each missing line on stderr a
 ```
 vmiao-server: /Users/ana/servers.conf: [server vmiao] has no projects line (not needed to stop the server): add one
 ```
+
+So too for a server with no line in known_hosts, or whose ssh key cannot be read: `stop` says so and goes on, as it asks
+AWS (`ning-server stop`: Nebius) and connects to nothing on the server. What is on the card is then not known: the
+dialog says so, and `stop --unattended` refuses, as wherever it cannot tell (181; the OK given ahead is kept).
 
 ### state
 
@@ -2635,6 +2639,7 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 28 December 2026, 07:47Z: **`stop` of a rented server (`vmiao-server`, `ning-server`) goes on where the server has no line in known_hosts, or its ssh key cannot be read,** and says so on stderr: it was refused (171), with the server up and costing. Nothing connects to the server then, so what is on its card is not known: the dialog says that, and `stop --unattended` still refuses (181). Every other verb is refused as before.
 - 28 December 2026, 07:46Z: **`server-run`'s log masks API keys too** (`...KEY=`, `--api-key`, `Authorization: Bearer`), which stood in it in plain text; `card-view`'s page masks what only the log did (a password in a URL, `--passwd`, names in small letters, a value in quotes). One list for both, `***` in both. Logs written before are as they were. A line of 20 KB without a space held `server-run`'s log up for 12 seconds, a longer one for much more: no more.
 - 28 December 2026, 07:18Z: **`vmiao-server` and `ning-server`: once a start or a stop was asked for, every end says what is not known, and that the server may be costing.** A lost answer was told as "refused", one failed look ended the wait, and Ctrl-C in `vmiao-server` was a traceback (130 now, in words). `stop --unattended` asks again each minute, for ten, under the same OK, where no answer came or AWS or Nebius was asked too often. New exit code 184: the command itself failed after the asking. Two sentences are new: `... did not answer when it was asked to ...` where `refused to` stood for a connection that failed, and `... is still stopping after 10 minutes ...` in `ning-server` too.
 - 28 December 2026, 07:08Z: **`after-job` always ends with its last line, and says when the server may still be running, and costing:** a copy's folder that could not be made (a drive that is out), a full disk under its log, a name or a line that is no UTF-8, or an answer of `card`'s in another form ended it in a traceback, with the server up and nobody told. Each `not stopped: ...` line now ends `The server may still be running, and costing.` New exit code 128: `after-job` itself failed. A question that the server does not answer in five minutes counts as a lost connection.

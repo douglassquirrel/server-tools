@@ -19,12 +19,11 @@ from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from servertools import awsserver as aws
-from servertools import serverpower, servers
+from servertools import serverpower
 from servertools.awsserver import span
 from servertools.serverpower import Answer, NoAnswer, Record, Refused, say, utc
 
 PROG = "ning-server"
-OWN_CODES = {120: 170, 121: 171, 122: 171}
 EXIT_CODES = """exit codes:
   0    done, or nothing to do
   2    bad arguments
@@ -258,15 +257,7 @@ class Run(aws.Run):
 
     def __init__(self, args, clock):   # not super().__init__, which is AWS's: ning-server reads its own lines
         self.args, self.clock = args, clock
-        self.path = servers.settings_path(args.settings)
-        try:
-            self.settings = servers.read_settings(self.path, PROG)
-            self.name = servers.pick_server(self.settings, args.server, PROG, Refused, 170)
-            self.server = servers.check_server(self.settings, self.name, PROG, need_all=args.verb != "stop")
-        except servers.ServerError as error:
-            raise Refused(error.message, OWN_CODES[error.code]) from None
-        if args.verb == "stop":
-            self.say_not_needed()
+        self.take_server()
         self.nebius = nebius_settings(self.server, self.name, self.path)
         self.aws = self.nebius   # the shared steps read the rate and currency from here
         self.keep_failed = False
