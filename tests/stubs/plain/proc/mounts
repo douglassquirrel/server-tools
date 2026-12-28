@@ -1,0 +1,2 @@
+/dev/vda1 / ext4 rw,relatime 0 0
+/dev/vdb1 /data/work ext4 rw,relatime 0 0
