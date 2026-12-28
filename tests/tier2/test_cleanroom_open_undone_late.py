@@ -7,7 +7,6 @@ from test_cleanroom_stops import stop_after, unlocked
 
 from servertools import cleanroomsteps, leakcheck
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 WHY = "stopped by hand, when programs had been started beside the drive"
 RESTART = "Restart the machine before any other work: sudo reboot"
 CLEAN = "cleanroom: leak check: nothing was written to the machine's own disks while c07 was open"
@@ -36,27 +35,23 @@ def undone(box, capfd, monkeypatch, left=4):  # noqa: F811
     return capfd.readouterr()
 
 
-@waiting
 def test_it_says_that_the_machine_is_to_be_restarted(looked, capfd, monkeypatch):
     heard = undone(looked, capfd, monkeypatch)
     assert heard.err == f"cleanroom: {WHY}: c07 is closed and locked: you can unplug it. {RESTART}\n"
     assert heard.out.splitlines()[-1] == CLEAN
 
 
-@waiting
 def test_the_leak_check_is_made_once_the_drive_is_locked_and_while_its_mark_is_there(looked, capfd, monkeypatch):
     undone(looked, capfd, monkeypatch)
     assert looked.made == [([], True)]
 
 
-@waiting
 def test_what_the_leak_check_finds_is_said(looked, capfd, monkeypatch):
     looked.found.append("/tmp/kept")
     monkeypatch.setattr(leakcheck, "written_lines", lambda found, _unread: [f"  {path}" for path in found])
     assert undone(looked, capfd, monkeypatch).out.splitlines()[-2:] == ["cleanroom: leak check: NOT OK: written to the machine's own disks while c07 was open:", "cleanroom:   /tmp/kept"]
 
 
-@waiting
 def test_another_drive_waits_for_the_restart(looked, capfd, monkeypatch):
     undone(looked, capfd, monkeypatch)
     assert status(capfd)[1][0] == "cleanroom: no private drive is open; c07 was, since the start: restart the machine before another is opened\n"
@@ -64,7 +59,6 @@ def test_another_drive_waits_for_the_restart(looked, capfd, monkeypatch):
     assert cleanroom("open", "c08", "--dry-run") == 3
 
 
-@waiting
 def test_the_programs_are_stopped_all_is_written_out_and_the_drive_locked_and_nothing_after_it(looked, capfd, monkeypatch):
     undone(looked, capfd, monkeypatch)
     those = calls(looked)
@@ -72,14 +66,12 @@ def test_the_programs_are_stopped_all_is_written_out_and_the_drive_locked_and_no
     assert PAGE not in active(looked) and unlocked(looked) == []
 
 
-@waiting
 def test_the_marks_of_an_open_drive_go_and_the_work_disk_and_the_journal_stay_as_a_closing_leaves_them(looked, capfd, monkeypatch):
     undone(looked, capfd, monkeypatch)
     assert sorted(path.name for path in (looked.root / "run/miao").iterdir() if path.name in ("open", "client", "opened", "closing", "programs")) == ["opened", "programs"]
     assert " /data/work ext4 ro" in looked.read("proc/mounts") and (looked.root / "etc/systemd/journald.conf.d/zz-cleanroom.conf").exists()
 
 
-@waiting
 def test_what_did_not_reach_the_drive_is_said(looked, capfd, monkeypatch):
     real = cleanroomsteps.syncfs
 
@@ -93,7 +85,6 @@ def test_what_did_not_reach_the_drive_is_said(looked, capfd, monkeypatch):
                          "then look at its files again, before any backup\n")
 
 
-@waiting
 def test_what_could_not_be_undone_is_said_too(looked, capfd, monkeypatch):
     (looked.folder / "fails").write_text(f"umount {LOWER}\n", encoding="utf-8")
     assert undone(looked, capfd, monkeypatch).err == f"cleanroom: {WHY}, and not all could be undone (umount: for the test): c07 is closed and locked: you can unplug it. {RESTART}\n"
@@ -121,7 +112,6 @@ def by_hand(box, code, disk="/dev/sda"):  # noqa: F811
     box.write(f"dev/mapper/{code}", f"{disk}\n")
 
 
-@waiting
 def test_a_drive_opened_by_hand_is_noted_as_opened_once_close_has_locked_it(looked, capfd):
     by_hand(looked, "c07")
     assert cleanroom("close") == 1

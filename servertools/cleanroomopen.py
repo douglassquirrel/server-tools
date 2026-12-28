@@ -13,6 +13,7 @@ from servertools import (
     typed,
 )
 from servertools.cleanroomchecks import OPENED, WORK, at
+from servertools.cleanroomclose import closed_words, leak_check, marks_away
 from servertools.serverreadonly import Failed
 from servertools.stops import ignore_stops, stopping_once
 
@@ -37,6 +38,7 @@ class _Opening:
         self.was_backup, self.hides = None, False
         self.queues, self.not_its = None, []                   # the account whose queue card's is, and the files of it on the drive that are not that account's
         self.asked = self.unlocked = self.locked = False       # asked: cryptsetup was started, and how it ended is not known
+        self.given, self.quiet = False, None                   # given: programs were started beside the drive, and may have read of it
 
     def unlock(self, device):
         """Have cryptsetup unlock the drive; whether it did. Its way back is known before it begins: a stop may come when it is done and nobody has said so."""
@@ -80,16 +82,27 @@ class _Opening:
             raise Failed(came)
 
     def put_back(self):
-        """Undo what was done, last first; what could not be undone, in words. While the drive is not locked its marks stay and nothing starts: every call from the Mac and every everyday page goes by them."""
+        """Undo what was done, last first; what could not be undone, in words. While the drive is not locked its marks stay and nothing starts: every call from the Mac and every everyday page goes by them.
+        Where programs were given the drive the machine's own things wait for the restart, as after a closing: a page that starts now would find what one beside the drive left in memory or in /tmp."""
         left = cleanroomsteps.undo(self.back)
-        return left if self.stays_marked() else left + self.once_locked.put_back()
+        return left if self.stays_marked() or self.given else left + self.once_locked.put_back()
 
     def stays_marked(self):
         """Whether the drive is unlocked, or that is not known."""
         return (self.asked or self.unlocked) and not self.locked
 
+    def _unmount(self):
+        """The way back of the mount. What programs wrote is written out first, as unmounting says nothing of a drive that failed."""
+        if self.given:
+            try:
+                with self.quiet.writing():
+                    cleanroomsteps.write_out(self.place)
+            except Failed as failed:
+                self.say(cleanroomsteps.not_reached(self.code, failed))
+        cleanroomsteps.umount_from_no_layer(self.code, self.place)
+
     def _mount(self):
-        self.step(lambda: cleanroomsteps.umount_from_no_layer(self.code, self.place), cleanroomsteps.mount, self.code, self.place, "ro,nosuid,nodev")
+        self.step(self._unmount, cleanroomsteps.mount, self.code, self.place, "ro,nosuid,nodev")
         self._not_a_backup()
         cleanroomsteps.check_filesystem(self.code, self.place)
         why = cleanroomtop.why_not_roots_alone(self.code, self.place)
@@ -221,6 +234,7 @@ class _Opening:
         self.back.append(lambda: cleanroomsteps.stop_programs(self.units))
         left = [unit for unit in cleanroomsteps.programs_to_leave() if unit in self.units]
         started = [unit for unit in self.units if unit not in left]
+        self.given = bool(started)
         wrong = cleanroomsteps.start_programs(started)
         if left:
             self.say(f"left stopped while the drive is open: {', '.join(map(cleanroomsteps.program_name, left))}")
@@ -243,6 +257,8 @@ def _not_opened(opening, why):
     """Undo what was done; the NotOpened that says how it ended."""
     ignore_stops()                       # the way back is not cut off
     left = opening.put_back()
+    if opening.given and not opening.stays_marked():
+        return _closed_after(opening, why, left)
     if left:
         open_still = f"{opening.code} is NOT locked, " if opening.stays_marked() else ""
         stay = cleanroomsteps.marks_stay(opening.stopped) if opening.stays_marked() else ""
@@ -251,6 +267,14 @@ def _not_opened(opening, why):
         never = _never_unlocked(opening.code)
         return NotOpened(f"{'' if why in (never, BY_HAND) else f'{why}; '}{never}; nothing was changed", 3)
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{cleanroomsteps.but_for_services(opening.services, opening.stopping)}", 3)
+
+
+def _closed_after(opening, why, left):
+    """The drive is locked, but programs ran beside it: it ends as a closing does. The leak check goes by the mark that a drive was open, which stays until the restart. left: what could not be undone."""
+    leak_check([opening.code], opening.say)
+    marks_away()
+    but = f", and not all could be undone ({'; '.join(left)})" if left else ""
+    return NotOpened(f"{why}, when programs had been started beside the drive{but}: {closed_words([opening.code], '', cleanroomsteps.card_was_unasked())}", 4)
 
 
 def _never_unlocked(code):
@@ -278,7 +302,7 @@ def _open_and_start(opening, device, stack):
         if not opening.unlock(device):
             raise Failed(_never_unlocked(opening.code))
         quiet, say = stack.enter_context(cleanroomquiet.Quiet(opening.code, ". Ctrl-C is heard once this step has ended")), opening.say
-        opening.say = lambda line: (say(line), quiet.heard())
+        opening.quiet, opening.say = quiet, lambda line: (say(line), quiet.heard())
         opening.open()
         seen = cleanroomtop.look(opening.place)
         wrong = [*([seen] if seen else []), *opening.start_again()]

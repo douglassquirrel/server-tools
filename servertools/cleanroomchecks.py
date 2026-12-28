@@ -236,7 +236,7 @@ def opened_by_hand(machine):
         if row["type"] != "crypt" or not CODE.fullmatch(code) or name == code:
             continue
         places = [place for device, place, _, _ in machine.mounts if device == row["path"]]
-        said.append(f"{code} is open{' at ' if places else ''}{', '.join(places)} under another name, {name}, not by cleanroom: lock it by hand ({by_hand(name, places)}), and do not unplug it before")
+        said.append(f"{code} is open{' at ' if places else ''}{', '.join(places)} under another name, {name}, not by cleanroom: lock it by hand ({by_hand(name, places)}), do not unplug it before, and restart the machine then: sudo reboot")
     return "; ".join(said)
 
 

@@ -184,7 +184,6 @@ def opened_by_hand(box, at=None):  # noqa: F811
         box.write("proc/mounts", box.read("proc/mounts") + f"/dev/mapper/old-c07 {at} ext4 rw 0 0\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("place, words", [(None, BY_HAND), ("/mnt/x", BY_HAND_AT)])
 def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, capfd, place, words):  # noqa: F811
     opened_by_hand(box, place)
@@ -195,7 +194,6 @@ def test_status_and_close_and_open_name_a_drive_opened_under_another_name(box, c
     assert capfd.readouterr() == ("", f"cleanroom: {words}; nothing was changed\n") and calls(box) == [] and unlocked(box) == ["old-c07"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_session_beside_it_is_closed_and_unplug_is_not_said(private, capfd):  # noqa: F811
     private.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
     private.write("dev/mapper/luks-c08", "/dev/sdb\n")
@@ -287,7 +285,6 @@ def test_a_second_open_while_the_first_waits_at_its_passphrase_is_refused(ready,
 
 # A page that is started again beside the drive
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_page_known_only_by_its_file_that_starts_again_beside_the_drive_keeps_it_shut(ready, capfd, monkeypatch):  # noqa: F811
     """Between two tries of systemd the file holds the number of a process that has ended, so the first look finds no page."""
     ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")

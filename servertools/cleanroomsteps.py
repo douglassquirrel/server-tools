@@ -242,6 +242,12 @@ def note_unwritten(code):
             write(UNWRITTEN, "".join(f"{one}\n" for one in [*unwritten(), code]))
 
 
+def not_reached(code, failed):
+    """Note that writing all out to this drive failed; the words that say it."""
+    note_unwritten(code)
+    return f"NOT all that was written reached {code} ({failed}): look at its files when it is open again"
+
+
 def was_unwritten(code):
     return code in unwritten()
 

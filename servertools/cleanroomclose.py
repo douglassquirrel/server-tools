@@ -1,5 +1,6 @@
 """cleanroom close: a private drive closed in one of three ways, so that nothing runs on it, its logs are whole, and it is locked before anyone is told to unplug it. What is mounted from the
 drive is read from the machine, never from notes of ours, so a session that went badly can be closed too. PLAN.md, Settled 183."""
+import contextlib
 import os
 from time import monotonic, sleep
 
@@ -13,6 +14,7 @@ from servertools import (
     cleanroomstopwords,
     leakcheck,
     typed,
+    workbackup,
 )
 from servertools.cardbase import format_name_list
 from servertools.cardstate import label
@@ -466,8 +468,7 @@ class _Closing:
             if self.unwritten:
                 return
             self.unwritten = True
-            cleanroomsteps.note_unwritten(self.code)
-            self.say(f"NOT all that was written reached {self.code} ({failed}): look at its files when it is open again")
+            self.say(cleanroomsteps.not_reached(self.code, failed))
 
     def _changed(self):
         """Say which of the machine's own files the session changed or deleted: the drive's version of them hides the machine's until it is taken off the drive. It only tells, so no fault of it keeps the drive open."""
@@ -686,17 +687,26 @@ def _the_end(ended, say):
         return _none_was_open(say)
     closed = [code for code, how in ended.items() if how not in PULLED_OUT]
     clean = not closed or leak_check(closed, say)
+    _note_opened(ended)
     by_hand = _opened_by_hand()
     if HELD not in ended.values() and not by_hand:
         marks_away()
     if closed:
-        say(_closed_words(closed, by_hand, UNASKED in ended.values()))
+        say(closed_words(closed, by_hand, UNASKED in ended.values()))
     if by_hand:
         raise StaysOpen(f"{by_hand}. {cleanroomstopwords.NOT_LOOKED}")
     return 0 if clean and all(how == WELL for how in ended.values()) else 1
 
 
-def _closed_words(closed, by_hand, unasked):
+def _note_opened(codes):
+    """Another drive waits for the restart after one that somebody opened by hand, under its own code, too. After the leak check, which goes by the time of this mark. If it cannot be written, the last word still says to restart."""
+    private = [code for code in codes if not workbackup.CODE.fullmatch(code)]
+    if private and cleanroomchecks.opened_before() is None:
+        with contextlib.suppress(Failed):
+            cleanroomsteps.write(OPENED, f"{private[0]}\n")
+
+
+def closed_words(closed, by_hand, unasked):
     """The last word on the drives that were closed, and what to do now. Where not all reached a drive it is no word that all is well: after the restart nothing else tells of it, and a backup would copy half a file over a good one.
     unasked: card was not asked, or not to the end: what its services hold in memory is there until the restart."""
     one, lost = len(closed) == 1, [code for code in closed if cleanroomsteps.was_unwritten(code)]

@@ -172,8 +172,8 @@ def test_after_a_late_page_the_everyday_page_runs_again(everyday, capfd, monkeyp
     assert {PAGE, OTHER} <= set(active(everyday)) and not (everyday.root / "run/miao/open").exists()
 
 
-def test_stopped_by_hand_while_programs_are_started_again_all_is_put_back(everyday, capfd, monkeypatch):
-    """Their output goes to the drive by then: that is put back too, or they could not start once the drive is locked."""
+def test_stopped_by_hand_while_programs_are_started_again_their_output_is_put_back(everyday, capfd, monkeypatch):
+    """It goes to the drive by then: they could not start after the restart. How such an opening ends: test_cleanroom_open_undone_late.py."""
     run, stopped = cleanroomsteps.run, []
 
     def by_hand(*argv):
@@ -182,8 +182,8 @@ def test_stopped_by_hand_while_programs_are_started_again_all_is_put_back(everyd
             stopped.append(True)
             raise KeyboardInterrupt
     monkeypatch.setattr(cleanroomsteps, "run", by_hand)
-    not_opened(everyday, capfd, "stopped by hand")
-    assert stopped and locked_last(everyday)
+    assert cleanroom("open", "c07") == 4
+    assert stopped and calls(everyday)[-1] == "cryptsetup close c07" and not list(everyday.root.glob("etc/systemd/system/*.d/90-cleanroom.conf"))
 
 
 @pytest.mark.parametrize("passed_over", [True, False])
