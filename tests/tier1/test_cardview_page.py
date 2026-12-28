@@ -96,16 +96,11 @@ def test_no_up_time_is_left_unknown():
     assert look["problem"] is None
 
 
-@pytest.mark.parametrize("given, shown", [
-    ("vllm serve m --api-key sk-abc123 --port 8000", "vllm serve m --api-key **** --port 8000"),
-    ("run --token=abc --password hunter2", "run --token=**** --password ****"),
-    ("env HF_TOKEN=hf_abcdefghijklmn OPENAI_API_KEY=x MY_SECRET=y PATH=/bin go",
-     "env HF_TOKEN=**** OPENAI_API_KEY=**** MY_SECRET=**** PATH=/bin go"),
-    ("download hf_abcdefghijklmnopqrstu now", "download hf_**** now"),
-    ("plain words", "plain words"),
-])
-def test_secrets_in_command_lines_are_masked(given, shown):
-    assert cardviewpage.masked(given) == shown
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_secrets_in_command_lines_are_masked_in_the_line_shown_and_in_its_title():
+    shown = cardviewpage.command_html("db_password=hunter2 run --api-key 'two words' https://u:pw@h.example.test/ on", 20)
+    assert "hunter2" not in shown and "words" not in shown and "pw@" not in shown
+    assert shown.startswith('<code title="db_password=*** run --api-key *** https://u:***@h.example.test/ on">')
 
 
 def test_a_long_command_line_is_shortened_to_its_start():
@@ -134,13 +129,14 @@ def test_the_view_shows_the_server_reservation_running_and_waiting_in_turn_order
     assert "film (30m)" in html
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_view_shows_each_process_using_the_card_masked_and_marks_memory_held_with_no_job_running():
     look = cardview.read_answer(answer(
         status=empty_status(memory="35000 MiB, 97871 MiB"),
         processes="4242, 34000 MiB\n", commands=" 4242 vllm serve m --api-key sk-1\n"), "")
     html = view(look)
     assert "35000 MiB, 97871 MiB" in html
-    assert "4242" in html and "34000 MiB" in html and "vllm serve m --api-key ****" in html
+    assert "4242" in html and "34000 MiB" in html and "vllm serve m --api-key ***<" in html
     assert "sk-1" not in html
     assert "held with no job running" in html
 

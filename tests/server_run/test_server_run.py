@@ -33,7 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROGRAM = os.path.abspath(os.environ.get("SERVER_RUN") or os.path.join(HERE, "server-run"))
 STANDIN = os.path.join(HERE, "standin-ssh")
 # The program's code, read by the tests of its source; PROGRAM is the launcher that runs it.
-SOURCES = sorted(glob.glob(os.path.join(HERE, "..", "..", "servertools", "serverrun*.py")))   # server-run's own modules
+SOURCES = sorted(glob.glob(os.path.join(HERE, "..", "..", "servertools", "serverrun*.py"))   # server-run's own modules,
+                 + glob.glob(os.path.join(HERE, "..", "..", "servertools", "masking.py")))        # and the masks of its log
 
 ADDRESS = "203.0.113.7"
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInventedHostKeyForTestsOnly0000000000"
@@ -1336,12 +1337,23 @@ class MaskingTests(ServerRunTest):
         self.assertEqual(result.out, data.encode("utf-8"), "what is passed through must not be masked")
         self.assert_entry(result, ["$ " + COMMAND] + ["| " + masked for _, masked in cases], ("exit", 0))
 
-    def test_hugging_face_tokens_of_20_or_more_letters_and_digits_are_masked(self):
+    @unittest.expectedFailure  # waiting for the code
+    def test_api_keys_and_a_bearer_line_are_masked_in_the_command_and_the_output(self):
+        command = "OPENAI_API_KEY=sk-1 serve --api-key sk-2\ncurl -H 'Authorization: Bearer sk-3' https://x.example.test/"
+        result = self.run_ok(command, steps=[out("AWS_SECRET_ACCESS_KEY=sk-4 HOME=/root\n")])
+        self.assertEqual(self.only_record()["argv"][-1], command)
+        self.assert_entry(result, ["$ OPENAI_API_KEY=*** serve --api-key ***",
+                                   "$ curl -H 'Authorization: Bearer ***' https://x.example.test/",
+                                   "| AWS_SECRET_ACCESS_KEY=*** HOME=/root"], ("exit", 0))
+
+    @unittest.expectedFailure  # waiting for the code
+    def test_hugging_face_tokens_of_10_or_more_letters_and_digits_are_masked(self):
         self.check_masked([
             ("token hf_AbCdEfGhIjKlMnOpQrSt here", "token hf_*** here"),
             ("hf_abcdefghijklmnopqrstuvwxyz0123456789", "hf_***"),
             ("(hf_ABCDEFGHIJ0123456789xyz).", "(hf_***)."),
-            ("too short hf_AbCdEfGhIjKlMnOpQrS stays", "too short hf_AbCdEfGhIjKlMnOpQrS stays"),
+            ("ten hf_AbCdEfGhIj now", "ten hf_*** now"),
+            ("too short hf_AbCdEfGhI stays", "too short hf_AbCdEfGhI stays"),
         ])
 
     def test_values_of_password_passwd_and_token_options_are_masked(self):
@@ -1766,9 +1778,10 @@ class SourceTests(unittest.TestCase):
             with open(source, encoding="utf-8") as handle:
                 self.tree.body += ast.parse(handle.read()).body
 
+    @unittest.expectedFailure  # waiting for the code
     def test_every_module_of_server_run_is_read(self):
         names = [os.path.basename(source) for source in SOURCES]
-        self.assertEqual(names, ["serverrun.py", "serverrunargs.py", "serverrunbase.py", "serverrunlog.py", "serverrunssh.py"])
+        self.assertEqual(names, ["masking.py", "serverrun.py","serverrunargs.py", "serverrunbase.py", "serverrunlog.py", "serverrunssh.py"])
 
     def test_first_line_is_env_python3(self):
         with open(PROGRAM, encoding="utf-8") as handle:
