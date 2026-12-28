@@ -2,6 +2,7 @@
 import os
 import stat
 
+import pytest
 from conftest import COSTING, START, end, ended_job, no_line, other_job
 
 from servertools import afterjob, copyhome, servers
@@ -223,3 +224,18 @@ def test_questions_that_are_never_answered_count_whole_towards_the_give_up_time(
     begun = clock.now()
     assert after(clock, "gex", "--card-job", "7", "--give-up", "1h", "--stop") == 123
     assert 3600 <= clock.now() - begun <= 3600 + 360
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_server_whose_answers_always_take_too_long_is_not_asked_for_ever(clock, site, monkeypatch, capsys):
+    """An answer is stale after a minute, and all is asked again: with no end, and nothing said, where each takes half a minute."""
+    site.card_state(ended=[ended_job(7)])
+    ask = afterjob.Run.ask
+    monkeypatch.setattr(afterjob.Run, "ask", lambda run, words, **more: (clock.sleep(30), ask(run, words, **more))[1])
+    clock.at(7200, lambda: pytest.fail("it asks for ever"))
+    begun = clock.now()
+    assert after(clock, "gex", "--card-job", "7", "--stop") == 126
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1].endswith("gex: not stopped: gex takes so long to answer that who uses it cannot be told of one moment." + COSTING)
+    assert [line for line in lines if line.endswith("gex: the answers of gex took 1m: asking again, for 10m.")] and len(lines) < 6
+    assert 600 <= clock.now() - begun <= 900 and not site.stopped.exists()

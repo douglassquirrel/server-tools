@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 from conftest import STUBS
-from test_server_job import RUNNING, T0
+from test_server_job import HOLDS_A_STOP, RUNNING, T0
 from test_server_log import Answers
 
 from servertools import serverjob, serverjobcli
@@ -69,6 +69,7 @@ def said(line):
     return f"server-job: this server: in-house-tools/direct-t: {line}\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_start_by_a_lingering_account_is_a_user_unit_with_no_sudo(site, lingering, capfd):
     lingering.answers.call(1, out=f"@@started@@ {T0}\n")
     assert job("--here", "start", *WHO, "--limit", "1m", "--", "sleep", "30") == 0
@@ -76,7 +77,7 @@ def test_a_start_by_a_lingering_account_is_a_user_unit_with_no_sudo(site, linger
     assert lingering.sh_calls() == [["-s", "in-house-tools", "direct-t", "60", "30", ME, "sleep", "30"]]
     assert lingering.answers.sent(1) == serverjob.START_USER
     assert site.ssh_calls() == []
-    assert capfd.readouterr() == (said(f"started {T0}, limit 60s: sleep 30"), "")
+    assert capfd.readouterr() == (said(f"started {T0}, limit 60s: sleep 30"), HOLDS_A_STOP)
 
 
 def test_a_stop_by_a_lingering_account_needs_no_sudo(site, lingering, capfd):

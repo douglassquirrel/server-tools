@@ -45,6 +45,9 @@ def server_of(site):
     return settings, servers.check_server(settings, "gex", "server-job")
 
 
+HOLDS_A_STOP = "server-job: a planned or an unattended stop of this server does not come before this run has ended, at the latest at its limit\n"
+
+
 def said(*lines):
     return "".join(f"server-job: gex: {line}\n" for line in lines)
 
@@ -114,11 +117,12 @@ def test_describe_says_each_state(text, state, words):
 
 # ---- start ----
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_start_sends_the_program_and_its_arguments_each_as_given_and_says_it_started(site, answers, capfd):
     answers.call(1, f"@@started@@ {T0}\n")
     assert start(site) == 0
     assert capfd.readouterr() == (said(f"in-house-tools/ctl: started {T0}, limit 3600s: "
-                                       "/usr/bin/python3 -u ctl.py --film 'a b'"), "")
+                                       "/usr/bin/python3 -u ctl.py --film 'a b'"), HOLDS_A_STOP)
     assert shlex.split(command(site)) == ["sh", "-s", "in-house-tools", "ctl", "3600", "30", "root", *ARGV]
     assert answers.sent(1) == serverjob.START
 

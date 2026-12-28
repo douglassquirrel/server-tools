@@ -80,14 +80,29 @@ def test_the_unit_that_card_was_started_from_is_known(tmp_path, cgroup, unit):
     assert cardstopafter.ends_with_unit(tmp_path / "none") is None
 
 
-def test_a_stop_planned_from_inside_a_job_says_that_its_helper_ends_with_it(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):  # noqa: F811
+def test_a_stop_planned_from_inside_a_service_says_that_its_helper_ends_with_it(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):  # noqa: F811
     from servertools import cardstopafter
-    monkeypatch.setattr(cardstopafter, "ends_with_unit", lambda: "server-job-lab-plans.service", raising=False)
+    monkeypatch.setattr(cardstopafter, "ends_with_unit", lambda: "lab-page.service", raising=False)
     write_state(folder, [other_job(5, stand_in_process)], next_number=6)
     assert card(clock, folder, "stop-after", "5", "--who", "lab") == 0
     assert capsys.readouterr().out.splitlines()[1] == (
-        "card: The helper that looks for the stop ends with server-job-lab-plans.service, from which this was typed: after that the stop comes only when somebody uses card. Plan it from outside "
+        "card: The helper that looks for the stop ends with lab-page.service, from which this was typed: after that the stop comes only when somebody uses card. Plan it from outside "
         "that job, or put SCOPE=user in card.conf.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("more", [(), ("--dry-run",)])
+def test_a_stop_planned_from_inside_a_run_of_server_job_is_refused_as_it_might_never_come(clock, folder, shutdown, stand_in_process, capsys, monkeypatch, more):  # noqa: F811
+    """The stop waits for the run's end, and the run takes the helper that looks for the stop with it."""
+    from servertools import cardstopafter
+    monkeypatch.setattr(cardstopafter, "ends_with_unit", lambda: "server-job-lab-plans.service")
+    write_state(folder, [other_job(5, stand_in_process)], next_number=6)
+    assert card(clock, folder, "stop-after", "5", "--who", "lab", *more) == 121
+    said = capsys.readouterr()
+    assert (said.out, said.err) == ("", (
+        "card: no stop is planned from inside a run of server-job (server-job-lab-plans.service): it would wait for the run's end, and the helper that looks for it ends with the run. Plan it from outside that run, "
+        "or put SCOPE=user in card.conf\n"))
+    assert not read_state(folder).get("stop_after")
 
 
 def test_a_helper_with_a_scope_of_its_own_ends_with_no_job(clock, folder, shutdown, stand_in_process, capsys, monkeypatch):  # noqa: F811

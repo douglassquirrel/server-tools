@@ -358,6 +358,7 @@ UNREACHED = {
 }
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("missing", list(UNREACHED))
 def test_a_stop_goes_on_without_what_only_ssh_needs_and_connects_to_nothing(rented, missing):
     take_away, why, problem = UNREACHED[missing]
@@ -365,7 +366,7 @@ def test_a_stop_goes_on_without_what_only_ssh_needs_and_connects_to_nothing(rent
     rented.set("on", "stopping", "off")
     rented.answer(("done",))
     assert rented.go("stop") == 0
-    assert rented.out == f"card: could not be asked ({problem})\nasked {rented.provider} to stop {rented.name}\n{rented.name}: stopped\n"
+    assert rented.out == f"card: could not be asked ({problem}); whether a run of server-job goes cannot be told\nasked {rented.provider} to stop {rented.name}\n{rented.name}: stopped\n"
     assert rented.err.startswith(f"{rented.prog}: ") and why in rented.err
     assert rented.err.endswith(" (not needed to stop the server: going on)\n") and rented.err.count("\n") == 1
     assert "What is on the card could not be asked." in " ".join(rented.site.calls("osascript")[0])

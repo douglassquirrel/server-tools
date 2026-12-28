@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 from conftest import STUBS
-from test_server_job import EXITED_3, RUNNING, T0
+from test_server_job import EXITED_3, HOLDS_A_STOP, RUNNING, T0
 from test_server_log import Answers
 
 from servertools import serverjob, serverjobcli
@@ -80,6 +80,7 @@ def test_a_read_gives_the_scripts_own_text_to_a_local_sh_with_no_sudo_and_no_ssh
     assert site.ssh_calls() == []
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_start_as_another_account_goes_through_sudo_and_the_run_uses_that_account(site, here, capfd):
     here.answers.call(1, out=f"@@started@@ {T0}\n")
     assert job("--here", "start", *WHO, "--limit", "1m", "--", "sleep", "30") == 0
@@ -87,7 +88,7 @@ def test_start_as_another_account_goes_through_sudo_and_the_run_uses_that_accoun
     assert here.sh_calls() == [["-s", "in-house-tools", "direct-t", "60", "30", ME, "sleep", "30"]]
     assert here.answers.sent(1) == serverjob.START
     assert site.ssh_calls() == []
-    assert capfd.readouterr() == (said(f"started {T0}, limit 60s: sleep 30"), "")
+    assert capfd.readouterr() == (said(f"started {T0}, limit 60s: sleep 30"), HOLDS_A_STOP)
 
 
 def test_start_as_root_needs_no_sudo_and_the_run_is_roots(site, here, monkeypatch):

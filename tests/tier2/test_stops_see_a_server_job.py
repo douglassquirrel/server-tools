@@ -12,6 +12,7 @@ from conftest import (
     end,
     ended_job,
     other_job,
+    remove_setting,
     with_card,
     write_state,
 )
@@ -163,11 +164,31 @@ def test_the_dialog_of_a_stop_by_hand_names_the_run_and_the_answer_decides(rente
     assert shown in capfd.readouterr().out and asked()
 
 
-def test_a_server_whose_card_does_not_answer_is_not_asked_about_its_runs(rented, groups, monkeypatch):
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("why", ["card fails", "no card line"])
+def test_the_dialog_names_the_run_where_card_gives_no_answer_too(rented, groups, monkeypatch, why):
     site, command, _prog, asked = rented
-    with_card(site, "", exit=1, monkeypatch=monkeypatch)
+    if why == "card fails":
+        with_card(site, "", exit=1, monkeypatch=monkeypatch)
+    else:
+        remove_setting(site.settings, "card")
+    groups.begin()
     site.dialog(out="button returned:Stop, gave up:false\n")
     assert command("stop") == 0
+    [call] = site.calls("osascript")
+    assert call[call.index("--") + 1].endswith(" What is on the card could not be asked. A run of server-job goes: film-night1. A stop cuts it off.") and asked()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_server_that_does_not_answer_is_asked_once_and_the_dialog_says_what_is_not_known(rented, groups, monkeypatch, tmp_path):
+    site, command, _prog, asked = rented
+    fails = tmp_path / "ssh fails"
+    fails.write_text("9\n", encoding="utf-8")
+    monkeypatch.setenv("AFTER_TEST_SSH_FAILS", str(fails))
+    site.dialog(out="button returned:Stop, gave up:false\n")
+    assert command("stop") == 0
+    [call] = site.calls("osascript")
+    assert call[call.index("--") + 1].endswith(" What is on the card could not be asked. Whether a run of server-job goes cannot be told.")
     assert site.ssh_log.read_bytes().count(b"\036") == 1 and asked()
 
 

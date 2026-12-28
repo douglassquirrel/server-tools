@@ -3,6 +3,8 @@ import time
 
 import pytest
 
+from servertools.masking import mask
+
 
 @pytest.mark.parametrize("given, shown", [
     ("vllm serve m --api-key sk-abc123 --port 8000", "vllm serve m --api-key *** --port 8000"),
@@ -25,13 +27,11 @@ import pytest
     ("plain words, naïve and 'quoted' $HOME", "plain words, naïve and 'quoted' $HOME"),
 ])
 def test_each_secret_is_masked_and_nothing_else(given, shown):
-    from servertools.masking import mask
     assert mask(given) == shown
     assert mask(shown) == shown
 
 
 def test_a_long_line_without_a_space_is_masked_in_a_moment():
-    from servertools.masking import mask
     before = time.process_time()
     assert mask("QUJD" * 25_000 + " MY_KEY=x") == "QUJD" * 25_000 + " MY_KEY=***"
     assert time.process_time() - before < 2
@@ -41,3 +41,21 @@ def test_server_run_and_card_view_use_this_list_and_have_none_of_their_own():
     from servertools import cardviewpage, masking, serverrun, serverrunlog
     assert cardviewpage.mask is serverrunlog.mask is serverrun.mask is masking.mask
     assert not hasattr(cardviewpage, "MASKS") and not hasattr(serverrunlog, "MASKS")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("given, shown", [
+    ("curl -H 'x-api-key: abc-def' https://example.test/", "curl -H 'x-api-key: ***' https://example.test/"),
+    ("> X-Api-Key: abc", "> X-Api-Key: ***"),
+    ('{"api_key": "a b", "n": 1}', '{"api_key": ***, "n": 1}'),
+    ("{'apiKey':'abc'}", "{'apiKey':***}"),
+    ("api_key: abc, next", "api_key: ***, next"),
+    ("it said sk-ant-api03-AbC_d-9 there", "it said sk-ant-*** there"),
+])
+def test_an_api_key_after_a_colon_and_anthropics_wherever_it_stands_are_masked(given, shown):
+    assert mask(given) == shown
+    assert mask(shown) == shown
+
+
+def test_a_count_of_tokens_is_no_secret():
+    assert mask('{"token": 812, "tokens": 40} token: 12') == '{"token": 812, "tokens": 40} token: 12'
