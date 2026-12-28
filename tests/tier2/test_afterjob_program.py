@@ -1,8 +1,10 @@
 """Tier 2: after-job started as a program, as a user starts it (a few tests; the rest call main)."""
+import os
 import signal
 import subprocess
 import time
 
+import pytest
 from conftest import COSTING, STUBS, ended_job, other_job
 
 AFTER_JOB = str(STUBS.parent.parent / "after-job")
@@ -43,3 +45,19 @@ def test_ctrl_c_to_the_program_stops_nothing_and_is_exit_130(site, stand_in_proc
     assert program.returncode == 130
     assert out.splitlines()[-1].endswith("gex: not stopped: interrupted." + COSTING)
     assert not site.stopped.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_screen_that_is_gone_changes_neither_the_stop_nor_the_exit_code(site):
+    site.card_state(ended=[ended_job(7)])
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        done = subprocess.run([AFTER_JOB, "gex", "--card-job", "7", "--stop"], cwd=site.project,
+                              stdout=write_end, stderr=subprocess.PIPE, text=True, check=False, timeout=60)
+    finally:
+        os.close(write_end)
+    assert site.stopped.exists()
+    assert (done.returncode, done.stderr) == (0, "")
+    log = next((site.project / "server log").glob("*.log")).read_text(encoding="utf-8")
+    assert log.splitlines()[-1].endswith("gex: stopped gex after job 7.")
