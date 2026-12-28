@@ -1,7 +1,7 @@
 """Tier 2: vmiao-server stop takes a server that lacks a line some other step needs, says each such line and stops it
 (task 52a, written here as vmiao-server is: Settled 54; film-director-tools' Request 08; Settled 88; PLAN.md "The whole
-settings file checked at every start", (C)). Every other verb still refuses the server; stop still refuses one not in
-known_hosts (L1)."""
+settings file checked at every start", (C)). Every other verb still refuses the server. A stop without its known_hosts
+line or its ssh key: test_rented_servers_asked.py."""
 
 import pytest
 from conftest import OLD_ADDRESS, no_line, remove_setting
@@ -66,12 +66,6 @@ def test_a_whole_server_is_stopped_with_nothing_said_on_stderr(aws_site, clock, 
     assert capfd.readouterr().err == ""
 
 
-def test_stop_still_refuses_a_server_not_in_known_hosts(aws_site, clock, capfd):
-    remove_setting(aws_site.settings, "projects")
-    aws_site.known_hosts.write_text("198.51.100.1 ssh-ed25519 AAAAother\n", encoding="utf-8")
-    assert aws_server(clock, "stop") == 171
-    assert "has no line in" in capfd.readouterr().err
-    assert aws_site.calls("aws") == []
 
 
 @pytest.mark.parametrize("verb", ["start", "state"])

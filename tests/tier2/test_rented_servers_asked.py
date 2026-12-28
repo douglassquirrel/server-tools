@@ -348,3 +348,45 @@ def test_an_unattended_stop_is_not_asked_again_before_it_is_known_what_runs_ther
     rented.answer(("busy", lambda: (rented.set("on", "on", "on"), look_fails(rented, 1, 2))), ("done", "stopping", "off"))
     assert rented.go("stop", "--unattended") == 0
     assert len(rented.asked) == 2 and rented.asked[1] - rented.asked[0] >= 180
+
+
+UNREACHED = {
+    "no line": (lambda site: site.known_hosts.write_text("198.51.100.1 ssh-ed25519 AAAAother\n", encoding="utf-8"),
+                "has no line in", "it has no line in known_hosts that can be read"),
+    "no known_hosts": (lambda site: site.known_hosts.unlink(), "cannot be read", "it has no line in known_hosts that can be read"),
+    "no key": (lambda site: (site.project / "keys" / "id_example").unlink(), "cannot be read", "its ssh key cannot be read"),
+}
+waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
+
+
+@waits
+@pytest.mark.parametrize("missing", list(UNREACHED))
+def test_a_stop_goes_on_without_what_only_ssh_needs_and_connects_to_nothing(rented, missing):
+    take_away, why, problem = UNREACHED[missing]
+    take_away(rented.site)
+    rented.set("on", "stopping", "off")
+    rented.answer(("done",))
+    assert rented.go("stop") == 0
+    assert rented.out == f"card: could not be asked ({problem})\nasked {rented.provider} to stop {rented.name}\n{rented.name}: stopped\n"
+    assert rented.err.startswith(f"{rented.prog}: ") and why in rented.err
+    assert rented.err.endswith(" (not needed to stop the server: going on)\n") and rented.err.count("\n") == 1
+    assert "What is on the card could not be asked." in rented.site.calls("osascript")[0][-1]
+    assert rented.site.calls("ssh") == []
+
+
+@waits
+@pytest.mark.parametrize("missing", list(UNREACHED))
+def test_an_unattended_stop_that_cannot_ask_the_card_for_want_of_them_keeps_the_ok(rented, missing):
+    allowed(rented)
+    UNREACHED[missing][0](rented.site)
+    assert rented.go("stop", "--unattended") == 181
+    assert f"cannot tell what is on the card ({UNREACHED[missing][2]}): not stopped; the OK given ahead is kept" in rented.err
+    assert rented.asked == [] and ok_files(rented) == [""] and rented.site.calls("ssh") == []
+
+
+@pytest.mark.parametrize("verb", ["start", "state", "allow-stop"])
+@pytest.mark.parametrize("missing", list(UNREACHED))
+def test_every_other_verb_is_still_refused_without_them(rented, missing, verb):
+    UNREACHED[missing][0](rented.site)
+    assert rented.go(verb) == 171
+    assert UNREACHED[missing][1] in rented.err and rented.asked == []
