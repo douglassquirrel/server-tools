@@ -2,6 +2,7 @@
 words then, Ubuntu's bash handed them to a program that looks for commands, and the command log, on a disk that is not encrypted, wrote that program's words down. The terminal is a real one (a pty)."""
 import os
 import pty
+import select
 import sys
 import termios
 
@@ -11,7 +12,7 @@ from test_cleanroom_open import cleanroom, ready  # noqa: F401
 from test_server_no_traces import BASHRC, BEGIN, END, machine, no_traces  # noqa: F401
 
 from servertools import cleanroom as command
-from servertools import servernotraces
+from servertools import cleanroombackuprun, servernotraces
 
 HELD = "unset HISTFILE\nunset -f command_not_found_handle\n"
 NO_MORE = "cleanroom: the passphrase is not asked for any more: what you type from now on goes to the shell, so look before you type"
@@ -47,6 +48,7 @@ def work(monkeypatch, code, typed=lambda: None, raising=None):
         if raising:
             raise raising
         return code
+    monkeypatch.setattr(command, "at_a_terminal", lambda: True)
     monkeypatch.setattr(command, "do_open", do)
     monkeypatch.setattr(command, "do_backup", do)
     monkeypatch.setattr(command.cleanroomlock, "only_one", lambda: __import__("contextlib").nullcontext())
@@ -73,6 +75,29 @@ def test_a_drive_that_is_open_leaves_what_was_typed_for_the_shell(terminal, monk
     work(monkeypatch, 0, lambda: terminal.types(b"ls\n"))
     assert command.main(["open", "c07"]) == 0
     assert terminal.shell_gets() == b"ls" and terminal.echoes()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_question_shows_what_is_answered_and_takes_nothing_that_was_typed_before_it(terminal, monkeypatch):
+    """`backup` asks for the last word before a drive is written over: it was asked blind, and a line typed too early was its answer."""
+    seen = []
+
+    def asked(_question):
+        seen.append((terminal.echoes(), select.select([sys.stdin], [], [], 0)[0]))
+        return "yes"
+    monkeypatch.setattr("builtins.input", asked)
+    work(monkeypatch, 0, lambda: (terminal.types(b"copper\n"), seen.append(cleanroombackuprun.ask("Copy? Type yes: ")), seen.append(terminal.echoes())))
+    assert command.main(["backup", "c07", "c08"]) == 0
+    assert seen == [(True, []), "yes", False] and terminal.echoes()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_terminal_that_not_all_goes_through_is_left_alone(terminal, monkeypatch):
+    """With a pipe behind it sudo runs us in the background, where setting the terminal stops a program: it stood still where it was refused in words."""
+    seen = []
+    work(monkeypatch, 3, lambda: seen.append(terminal.echoes()))
+    monkeypatch.setattr(command, "at_a_terminal", lambda: False)
+    assert command.main(["open", "c07"]) == 3 and seen == [True]
 
 
 def test_a_fault_of_ours_throws_it_away_too(terminal, monkeypatch, capfd):
