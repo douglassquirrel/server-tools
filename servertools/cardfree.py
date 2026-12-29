@@ -64,6 +64,33 @@ def _dry_free(folder, args, names, faulty):
 
 
 NOT_KNOWN = "whether the card is free is not known: MEMORY cannot be read."
+LETS_GO = 10                 # seconds that a service's memory may take to go once its STOP has ended
+
+
+def loaded_names(folder):
+    """The names of the services that are loaded and that card can stop."""
+    return [name for name, _ in _loaded_services(folder, folder.load())[0]]
+
+
+def empty(folder, clock):
+    """Stop every loaded service, with no word on stdout, which is a job's own; the names stopped. A CardError with all that is not as it should be: one that does not stop, one that card cannot stop, memory that is held still."""
+    services, faulty = _loaded_services(folder, folder.load())
+    wrong = [words.removeprefix("card: ") for words in _stop_all(folder, services, clock, tell=lambda _: None)] + faulty
+    held = "" if wrong or not folder.conf.get("MEMORY") else _held_still(folder, clock)
+    if wrong or held:
+        raise CardError(f"card: {'; '.join(wrong) or held}", 130)
+    return [name for name, _ in services]
+
+
+def _held_still(folder, clock):
+    """What memory of the card is in use some seconds after the stops, in words; "" where it is empty."""
+    for look in range(LETS_GO + 1):
+        used = _read_memory(folder.conf["MEMORY"])[0]
+        if used is not None and used <= EMPTY:
+            return ""
+        if look < LETS_GO:
+            clock.sleep(1)
+    return NOT_KNOWN.rstrip(".") if used is None else f"{int(used)} MiB are still in use after the stops (more than {EMPTY} MiB)"
 
 
 def command_free(folder, args, clock):
@@ -82,7 +109,7 @@ def command_free(folder, args, clock):
 
     if not names and not faulty:
         print("card: nothing is loaded: the card is free.")
-        return _reserve_after(args, folder, clock) if args.reserve else 0
+        return reserve_after(args, folder, clock) if args.reserve else 0
 
     _say_memory(folder, "before")
     with _kept_for_the_freeing(folder, len(services), clock):
@@ -94,10 +121,10 @@ def command_free(folder, args, clock):
         raise CardError(f"card: {'; '.join(faulty)}: the card is not free{f', though card stopped {format_name_list(names)}' if names else ''}", 130)
 
     print(f"card: the card is free: stopped {format_name_list(names)}.")
-    return _reserve_after(args, folder, clock) if args.reserve else 0
+    return reserve_after(args, folder, clock) if args.reserve else 0
 
 
-def _reserve_after(args, folder, clock):
+def reserve_after(args, folder, clock):
     """Call command_reserve with appropriate namespace."""
     who = args.who or folder.conf.get("OWNER", "?")
     ns = argparse.Namespace(who=who, duration=args.reserve, dry_run=False, wait=False, after_current=False)
@@ -136,7 +163,7 @@ def _not_free(folder, words):
     return CardError(words, 130)
 
 
-def _stop_all(folder, services, clock):
+def _stop_all(folder, services, clock, tell=print):
     """Stop each service, remove from record on success, return failure messages."""
     failures = []
     for name, service in services:
@@ -144,7 +171,7 @@ def _stop_all(folder, services, clock):
             stop_service(service)
             with folder.changing(clock.now()) as state:
                 state.setdefault("loaded", {}).pop(name, None)
-            print(f"card: stopped {name}.")
+            tell(f"card: stopped {name}.")
         except CardError as e:
             failures.append(e.message)
     return failures

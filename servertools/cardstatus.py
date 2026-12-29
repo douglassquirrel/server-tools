@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardowner, cardshare, serverjobruns
+from servertools import cardowner, cardshare, cardtoclear, serverjobruns
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardhold import hold_line, standing
 from servertools.cardservices import services_part
@@ -85,7 +85,7 @@ def job_line(job):
     """The facts about a job waiting or running, after its number and who."""
     stopping = "can be stopped" if job["stoppable"] else "cannot be stopped"
     part = services_part(job)
-    tail = f"; {part}" if part else ""
+    tail = f"{f', {cardtoclear.AFTER_IT}' if job.get('free_after') else ''}{f'; {part}' if part else ''}"
     expect = job.get("expect")
     expect_part = f", expected {format_duration(expect)}" if expect is not None else ""
     return f"limit {format_duration(job['limit'])}{expect_part}, {stopping}{tail}: {describe(job)}"
@@ -144,6 +144,8 @@ def command_status(folder, args, clock):
         with_short(out, folder.conf)
         if has_services:
             out["loaded"] = state.get("loaded", {})
+        if cardtoclear.pending(state):
+            out["to_clear"] = cardtoclear.pending(state)
         print(json.dumps(out))
         return 0
     if inst is not None:
@@ -153,6 +155,8 @@ def command_status(folder, args, clock):
         print(f"Memory in use: {memory}")
     if has_services:
         print(loaded_line(state.get("loaded", {})))
+    if cardtoclear.pending(state):
+        print(cardtoclear.status_line(state))
     for hold in holds:
         print(f"Work going on: {hold_line(hold)}")
     if held:

@@ -6,7 +6,14 @@ import signal
 import subprocess
 import threading
 
-from servertools import cardshare, cardstate, cardworkdisk, typed
+from servertools import (
+    cardclear,
+    cardshare,
+    cardstate,
+    cardtoclear,
+    cardworkdisk,
+    typed,
+)
 from servertools.cardbase import (
     KEPT,
     NAME_LONGEST,
@@ -60,7 +67,8 @@ def new_job(state, args, now):
             **({"no_wait": True} if getattr(args, "no_wait", False) else {}),
             **({"shares": args.shares, "share_most": args.share_most} if getattr(args, "shares", None) else {}),
             **({"idle_check": args.idle_check} if getattr(args, "idle_check", None) else {}),
-            **({"give_way": args.give_way} if getattr(args, "give_way", None) else {})}
+            **({"give_way": args.give_way} if getattr(args, "give_way", None) else {}),
+            **({"free_after": True} if getattr(args, "free_after", False) else {})}
 
 
 def queue_owner(path):
@@ -127,7 +135,7 @@ def _dry_run_words(job, reason, running):
     if job.get("give_way"):
         give_way_part = f", gives way for {format_duration(job['give_way'])}"
     part = services_part(job)
-    tail = f"; {part}" if part else ""
+    tail = f"{f', {cardtoclear.AFTER_IT}' if job.get('free_after') else ''}{f'; {part}' if part else ''}"
     if reason:
         wait_text = f"it would wait: {reason}."
     else:
@@ -175,6 +183,13 @@ def _started(state, conf, job, now):
     return job
 
 
+def _taken_off(state, number):
+    """Say that somebody's `card stop` took the waiting job off the queue; the error that ends its card."""
+    ran = (end_of(state, number) or {}).get("ran")
+    say(f"job {number} was taken off the queue by card stop {'while it waited to run again' if ran else 'before it started'}.")
+    return CardError("", RUN_CODES["stopped by card stop"])
+
+
 def wait_turn(folder, number, clock):
     """Wait until it is the job's turn, saying why it waits when that changes; mark it running."""
     said = None
@@ -182,22 +197,21 @@ def wait_turn(folder, number, clock):
         with folder.changing(clock.now()) as state:
             job = next((other for other in state["jobs"] if other["id"] == number), None)
             if job is None:
-                entry = end_of(state, number)
-                if entry and entry.get("ran"):
-                    say(f"job {number} was taken off the queue by card stop while it waited to run again.")
-                else:
-                    say(f"job {number} was taken off the queue by card stop before it started.")
-                raise CardError("", RUN_CODES["stopped by card stop"])
+                raise _taken_off(state, number)
             reason = why_waiting(state, folder.conf, job, clock.now())
             if reason is None:
                 return _started(state, folder.conf, job, clock.now())
             note_waiting(state, folder.conf, job, clock.now())
+            clears = not stop_signal() and cardclear.take(state)
             if stop_signal():
                 record_end(state, job, clock.now(), "card stopped", None)
         if stop_signal():
             had_run = bool(job.get("ran"))
             msg = _wait_turn_stop_message(number, had_run, stop_signal())
             raise CardError(msg, 124)
+        if clears:
+            cardclear.before(folder, number, clock)
+            continue
         if reason != said:
             say(f"job {number} waits: {reason}.")
             said = reason
@@ -243,6 +257,8 @@ def stop(child, number, grace, clock):
 def command_run(folder, args, clock):
     """card run: queue the job, wait its turn, run it, record its end."""
     check_services(folder, dedupe(args.uses), dedupe(args.keeps), "shares" if args.shares else "uses")
+    if args.free_after and "SERVICES" not in folder.conf:
+        raise CardError("card: --free-after: card.conf has no SERVICES folder, so card knows no service and could clear nothing after the job: add a SERVICES line. The job was not queued.", 121)
     if args.shares:
         args.share_most = share_most(folder, args.shares)
     if args.dry_run:
@@ -276,6 +292,7 @@ def set_job_start(folder, job, clock):
                 other["started"] = now
                 other.pop("preparing", None)
                 break
+        cardtoclear.leave(state, job, label(job), now, cardstate.this_boot())
 
 
 def empty_card(folder, job, clock):
@@ -346,6 +363,8 @@ def run_queued(folder, job, clock):
             raise
         end_leftovers(child, number, folder.conf["GRACE"], clock)
         finish_copying(child)
+        with its_code_stands(folder, number):
+            cardclear.after(folder, job, clock)          # while the job has the card still
         if outcome == "gave way":
             gave_way(folder, number, job["gave_way_to"], clock, ran=True)
             continue
@@ -387,6 +406,7 @@ def start(folder, job, clock):
             child = start_with_pipes(job)
     except OSError as error:
         with folder.changing(clock.now()) as state:
+            cardtoclear.drop(state, job["id"])
             record_end(state, job, clock.now(), "could not start", None)
         reason = "no such program" if isinstance(error, FileNotFoundError) else error.strerror
         say(f"job {job['id']} could not start '{job['command'][0]}': {reason}. Check the "

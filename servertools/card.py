@@ -26,7 +26,7 @@ from servertools.cardbase import (
     parse_duration,
     say,
 )
-from servertools.cardfree import command_free
+from servertools.cardclear import command_free
 from servertools.cardgiveway import parse_give_way
 from servertools.cardhold import command_hold
 from servertools.cardidle import parse_check
@@ -138,6 +138,8 @@ def build_parser():
                      help="a service to leave loaded, though this job does not use it (again for more)")
     run.add_argument("--shares", metavar="NAME",
                      help="the one service this job uses, and it may run beside other jobs that share it: as many at once as SHARE= in the service's file says")
+    run.add_argument("--free-after", action="store_true",
+                     help="once the job has ended, however it ended, stop every loaded service, and start no other job before that: for a job whose services hold in memory what it heard, such as a call")
     run.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     run.add_argument("--no-output", action="store_true", help="the job's output goes nowhere: nothing of it is kept "
                                                               "or copied (for jobs that serve private words); card's own lines about the job are kept as for any job")
@@ -194,7 +196,9 @@ def build_parser():
     free = verbs.add_parser("free", help="stop every loaded service so that the card is empty (nothing may run, wait or be reserved)", allow_abbrev=False)
     free.add_argument("--dry-run", action="store_true", help="say what would be done; do nothing")
     free.add_argument("--reserve", metavar="DURATION", help="afterwards hold the card for NAME for DURATION: 90s, 45m, 2h")
-    free.add_argument("--who", metavar="NAME", help="for whom the card is reserved (default: OWNER in card.conf); needs --reserve")
+    free.add_argument("--who", metavar="NAME", help="for whom the card is reserved (default: OWNER in card.conf), with --reserve; or whose word it is, with --not-cleared")
+    free.add_argument("--not-cleared", action="store_true",
+                      help="where the card could not be cleared after a job of run --free-after: let it be, by the word of --who NAME, which is kept, and let other jobs start again")
 
     _add_hold(verbs)
     install_release = verbs.add_parser("install-release", help="put a release file from a stick on this machine, or go back to the release before (needs no folder of card's state)", allow_abbrev=False)
@@ -234,6 +238,8 @@ def _check_run_shares(args):
     if args.shares is None:
         return
     others = [name for name in args.uses or [] if name != args.shares]
+    if args.free_after:
+        raise CardError("card: --free-after is not for a job that shares its service: it would stop the service under the others", 2)
     if others:
         raise CardError(f"card: --shares {args.shares}: a job that shares a service uses that one only: leave out --uses {others[0]}", 2)
     args.uses = [args.shares]

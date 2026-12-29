@@ -12,8 +12,6 @@ from conftest import START, card_main, end, other_job, read_state, write_state
 
 from servertools import cardstate
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 class Card:
     def __init__(self, clock, folder, marks):
@@ -64,7 +62,6 @@ def card(clock, folder, tmp_path):
 
 # However the job ends
 
-@WAITING
 def test_once_the_job_has_ended_what_it_used_is_stopped_and_its_own_exit_stays(card, capfd):
     assert card.run("--free-after", "--uses", "alpha", then="echo words; exit 3") == 3
     assert card.did() == ["+alpha", "first", "-alpha"]
@@ -79,20 +76,18 @@ def test_without_the_flag_what_it_used_stays_loaded(card):
     assert card.did() == ["+alpha", "first"] and list(card.state()["loaded"]) == ["alpha"]
 
 
-@WAITING
 def test_what_others_left_loaded_goes_too(card):
     (card.marks / "beta.up").touch()
     assert card.run("--free-after", "--uses", "alpha", "--keeps", "beta") == 0
     assert card.did() == ["+alpha", "first", "-alpha", "-beta"]
 
 
-@WAITING
 @pytest.mark.parametrize("then, meanwhile, code", [
     ("kill -9 $$", None, 137),
     ("sleep 100", None, 122),
     ("sleep 100", "card stop", 128),
     ("sleep 100", signal.SIGTERM, 124),
-    ("sleep 100", signal.SIGHUP, 124)], ids=["killed", "past its limit", "card stop", "card itself stopped", "its connection gone"])
+    ("sleep 100", signal.SIGHUP, 122)], ids=["killed", "past its limit", "card stop", "card itself stopped", "the connection gone, and the job goes on to its limit"])
 def test_so_it_is_however_the_job_ends(card, then, meanwhile, code):
     def ask():
         if meanwhile == "card stop":
@@ -106,7 +101,6 @@ def test_so_it_is_however_the_job_ends(card, then, meanwhile, code):
     assert card.did() == ["+alpha", "first", "-alpha"] and card.state()["loaded"] == {} and "to_clear" not in card.state()
 
 
-@WAITING
 def test_a_job_that_is_put_back_for_a_reservation_leaves_nothing_loaded_meanwhile(card):
     card.clock.at(5, lambda: card("reserve", "1m", "--who", "film"))
     card.clock.at(20, lambda: card.log.open("a").write("reserved\n"))
@@ -114,7 +108,6 @@ def test_a_job_that_is_put_back_for_a_reservation_leaves_nothing_loaded_meanwhil
     assert card.did() == ["+alpha", "first", "-alpha", "reserved", "+alpha", "first", "-alpha"]
 
 
-@WAITING
 def test_a_command_that_cannot_be_started_heard_nothing(card):
     """What was loaded for it stays, as for any job."""
     assert card("run", "--who", "call", "--name", "x", "--limit", "1m", "--free-after", "--uses", "alpha", "--", "/no/such/program") == 123
@@ -123,7 +116,6 @@ def test_a_command_that_cannot_be_started_heard_nothing(card):
 
 # Nobody starts before it is done
 
-@WAITING
 def test_the_next_job_clears_first_where_card_itself_was_killed(card, stand_in_process, capfd):
     card.left_by_a_killed_card(stand_in_process)
     assert card.run("--uses", "alpha", says="second", who="film") == 0
@@ -132,7 +124,6 @@ def test_the_next_job_clears_first_where_card_itself_was_killed(card, stand_in_p
     assert "to_clear" not in card.state()
 
 
-@WAITING
 def test_while_another_card_clears_it_the_next_job_waits(card, stand_in_process, clock, capfd):
     card.left_by_a_killed_card(stand_in_process)
     state = card.state()
@@ -148,7 +139,6 @@ def test_while_another_card_clears_it_the_next_job_waits(card, stand_in_process,
     assert card.did()[:1] == ["cleared"] and 'job 8 waits: the card is being cleared after job 7 "a call" (call).' in capfd.readouterr().err
 
 
-@WAITING
 def test_a_restart_of_the_machine_has_cleared_it(card, stand_in_process, monkeypatch):
     monkeypatch.setattr(cardstate, "boot_id", lambda *_: "the boot before")
     card.left_by_a_killed_card(stand_in_process, services=())
@@ -167,17 +157,16 @@ NOT = "card: job 1: the card is NOT cleared after it: alpha's STOP failed (exit 
 
 
 @pytest.fixture
-def stuck(card):
-    """A job with the flag has ended, and alpha could not be stopped."""
+def stuck(card, capfd):
+    """A job with the flag has ended, and alpha could not be stopped; `said` is what the job's card said."""
     card.service("alpha", stop_exit=4)
     assert card.run("--free-after", "--uses", "alpha", then="exit 3") == 3
+    card.said = capfd.readouterr().err
     return card
 
 
-@WAITING
 def test_a_stop_that_fails_is_said_by_the_job_and_by_status(stuck, capfd):
-    err = capfd.readouterr().err
-    assert NOT in err and " free, once that is mended; or free --not-cleared --who NAME, which leaves it as it is.\n" in err
+    assert NOT in stuck.said and " free, once that is mended; or free --not-cleared --who NAME, which leaves it as it is.\n" in stuck.said
     assert stuck("status") == 0
     assert 'NOT cleared: after job 1 "first" (call): alpha\'s STOP failed (exit 4). No job starts until it is (card free), or until somebody lets it be (card free --not-cleared --who NAME).\n' in capfd.readouterr().out
     assert stuck("status", "--json") == 0
@@ -185,7 +174,6 @@ def test_a_stop_that_fails_is_said_by_the_job_and_by_status(stuck, capfd):
     assert (told["job"], told["failed"]) == (1, "alpha's STOP failed (exit 4)")
 
 
-@WAITING
 def test_no_other_job_starts_then(stuck, capfd):
     capfd.readouterr()
     assert stuck.run("--uses", "alpha", "--no-wait", says="second", who="film") == 121
@@ -193,7 +181,6 @@ def test_no_other_job_starts_then(stuck, capfd):
     assert stuck.did() == ["+alpha", "first", "alpha stays"]
 
 
-@WAITING
 def test_card_free_opens_the_queue_though_jobs_wait(stuck, capfd):
     def mended():
         stuck.service("alpha")
@@ -205,7 +192,6 @@ def test_card_free_opens_the_queue_though_jobs_wait(stuck, capfd):
     assert stuck.did() == ["+alpha", "first", "alpha stays", "-alpha", "second"]
 
 
-@WAITING
 def test_somebody_s_word_opens_it_and_is_kept_with_what_was_not_cleared(stuck, capfd):
     capfd.readouterr()
     assert stuck("free", "--not-cleared", "--who", "ana") == 0
@@ -217,7 +203,6 @@ def test_somebody_s_word_opens_it_and_is_kept_with_what_was_not_cleared(stuck, c
     assert stuck.run("--uses", "alpha", says="second", who="film") == 0
 
 
-@WAITING
 def test_that_word_needs_a_name_and_something_to_let_be(card, capfd):
     write_state(card.folder)
     assert card("free", "--not-cleared") == 2
@@ -225,7 +210,6 @@ def test_that_word_needs_a_name_and_something_to_let_be(card, capfd):
     assert "nothing waits to be cleared" in capfd.readouterr().err
 
 
-@WAITING
 def test_memory_that_is_held_still_after_the_stops_is_not_cleared(card, capfd):
     memory = card.marks / "memory"
     memory.write_text("9000 MiB, 97887 MiB\n", encoding="utf-8")
@@ -239,7 +223,6 @@ def test_memory_that_is_held_still_after_the_stops_is_not_cleared(card, capfd):
 
 # What is refused, and what is said beforehand
 
-@WAITING
 def test_it_is_refused_with_shares_and_without_services(card, capfd):
     assert card("run", "--who", "call", "--name", "x", "--limit", "1m", "--free-after", "--shares", "alpha", "--", "true") == 2
     assert "--free-after is not for a job that shares its service" in capfd.readouterr().err
@@ -248,7 +231,6 @@ def test_it_is_refused_with_shares_and_without_services(card, capfd):
     assert "card.conf has no SERVICES folder" in capfd.readouterr().err and card.did() == []
 
 
-@WAITING
 def test_a_dry_run_and_status_name_it(card, stand_in_process, capfd):
     assert card.run("--free-after", "--dry-run") == 0
     assert "(limit 1m, cannot be stopped, the card is cleared after it)" in capfd.readouterr().out

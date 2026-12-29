@@ -8,7 +8,14 @@ import os
 import shlex
 from pathlib import Path
 
-from servertools import cardowner, cardshare, plainfile, serverjobruns, typed
+from servertools import (
+    cardowner,
+    cardshare,
+    cardtoclear,
+    plainfile,
+    serverjobruns,
+    typed,
+)
 from servertools.cardbase import (
     KEEP_ENDED,
     RUN_CODES,
@@ -63,6 +70,8 @@ def active_reservation(state, now):
 
 def whose_turn(state, conf, now):
     """The number of the job that may start now, or None."""
+    if cardtoclear.pending(state):
+        return None
     running = cardshare.running_jobs(state)
     if running and not cardshare.all_share(running):
         return None
@@ -570,6 +579,7 @@ def machine_uptime(path="/proc/uptime"):
 def clear_unbooted(state, now):
     """Remove services loaded before the last boot from the state's loaded record: by the boot that each was loaded in, and only where that is not known (an older card noted none) by the uptime, which a clock that somebody sets leads astray."""
     loaded, uptime, now_in = state.get("loaded"), machine_uptime(), boot_id()
+    cardtoclear.drop_from_before(state, now_in)
     for name, info in list((loaded or {}).items()):
         if info.get("boot") and now_in:
             before = info["boot"] != now_in
@@ -583,6 +593,9 @@ def why_waiting(state, conf, job, now):
     """Why the job may not start now, in words; None when it is its turn."""
     if whose_turn(state, conf, now) == job["id"]:
         return None
+    clearing = cardtoclear.why_waiting(state)
+    if clearing:
+        return clearing
     holding = held(state, conf, job, now)
     if holding:
         return holding
@@ -662,7 +675,9 @@ def ending_line(entry):
                   "stopped by card stop": f"stopped by card stop at {when} after {took}{extra}",
                   "stopped, idle": f"stopped at {when} after {took}{extra}, being idle with another job waiting"}.get(
                       entry["how"], f"ended at {when} with exit {entry['exit']} after {took}{extra}")
-    return f"{head} {middle}: {describe(entry)}"
+    word = entry.get("not_cleared")
+    left = f"; the card was NOT cleared after it ({word['why']}), and was let be by {word['who']}'s word at {clock_time(word['at'])}" if word else ""
+    return f"{head} {middle}{left}: {describe(entry)}"
 
 
 def no_such_job(folder, number):

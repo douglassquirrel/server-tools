@@ -135,7 +135,7 @@ card: would queue job 1 for film: make-video --scene 3 (limit 45m, cannot be sto
 ## Usage
 
 ```
-card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--give-way DURATION] [--shares SERVICE] [--no-wait] [--no-output] [--dry-run] -- COMMAND [ARG ...]
+card [--dir DIR] run --who NAME --name TEXT --limit DURATION [--stoppable] [--idle-check COMMAND] [--give-way DURATION] [--shares SERVICE] [--no-wait] [--free-after] [--no-output] [--dry-run] -- COMMAND [ARG ...]
 card [--dir DIR] status [--json]
 card [--dir DIR] reserve DURATION [--who NAME] [--wait] [--dry-run]
 card [--dir DIR] release [--who NAME] [--free] [--dry-run]
@@ -246,6 +246,7 @@ card: job 1 ended with exit 0 after 0s.
   says so once. A job is never stopped on a doubt, and never while nobody waits. What "idle" means is the check's own business:
   card looks at nothing of the job's.
 - `--no-wait`: if it cannot start at once, refuse (exit 121) rather than wait.
+- `--free-after`: **once the job has ended, however it ended, every loaded service is stopped, and no other job starts before that.** For a job whose services keep in memory what it heard, such as a call. So it is after the job's own exit (which stays), a fault, its limit, `card stop`, a stop of `card`, and when it is put back. A connection that breaks ends no job: it goes on, and is cleared after. Where `card` itself was killed, the next job's `card` clears first, or `card free` does. **If a service cannot be stopped,** or more than 500 MiB of the card are still in use, the queue stays closed: the job's messages and `card status` (`to_clear` in its JSON) say why, until `card free` has cleared it, or somebody lets it be (see "card free"). A restart of the machine clears it too. Not with `--shares` (2), nor without `SERVICES` (121).
 - `--no-output`: the job's output goes nowhere: its stdout and stderr go to `/dev/null`, nothing of them is kept in `output/N.log` and nothing is copied to card's own
   streams (for a job that serves private words). Card's own lines about the job (queued, starts, ended) are said and kept as for any job, and its end is recorded as
   for any job (21 December 2026).
@@ -692,7 +693,10 @@ in the queued job's time (and at a job's end, before the card goes to the next j
 
 ```
 card [--dir DIR] free [--dry-run] [--reserve DURATION [--who NAME]]
+card [--dir DIR] free --not-cleared --who NAME [--dry-run]
 ```
+
+**After a job of `run --free-after` that could not be cleared,** `card free` tries again, though jobs wait or the card is reserved; the queue opens once it is done. `--not-cleared` opens the queue and leaves the services as they are, by the word of `--who NAME`: that, the time and why are kept with the job's end (121 where nothing waits to be cleared).
 
 Stops every loaded service, so that the card is empty: those on card's record, and those whose HEALTH answers though card did not start
 them, each by its STOP. No job is queued. It refuses, stopping nothing, while a job runs or waits or the card is reserved (exit 121). While
@@ -2650,8 +2654,6 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
 - 28 December 2026, 11:38Z: **`server-setup update`, `update --here`, `driver install` and `first-boot` do not begin where the machine is to go down soon (212):** a `shutdown` that was asked for, or a stop that `card stop-after` planned. `update` does not restart a server whose upgrade took the NVIDIA driver away (216) or left packages half set up (215), names everything that it cannot tell, and says when a restart was asked for and not made.
 - 28 December 2026, 11:14Z: **`cleanroom open` that is stopped, or fails, after it has started programs beside the drive ends with "restart the machine" (4),** with the drive locked and a leak check made; it said "all is as it was" (3) and started the everyday programs again. **A drive that was opened by hand and is locked by `cleanroom close` counts as opened:** no other drive is opened before the restart. The lines that lock one opened under another name end with `sudo reboot`.
 - 28 December 2026, 11:00Z: **`server-setup update` from the Mac is refused (212) while its restart would cut off somebody's work:** a job, a `card hold` (your own too), a reservation, a run of `server-job`; it asks again before the restart, and leaves the server up if work has begun meanwhile. It has no limit of 30 minutes any more, puts back a hold that an earlier update left off, and says in each ending not to restart. **`first-boot`, `driver install` and `check` say where packages are not set up whole** (232, 214, 204) instead of "nothing to do"; a driver without its utilities is installed again. Ctrl-C in `server-setup` from the Mac is answered in words (130).
-- 28 December 2026, 11:00Z: **while the system disk is read-only (`read-only on`), `hold on` and `off`, `network open`, `log-folders`, `folder-links`, `service-account` (244) and `server-boot mount remove` (247) are refused too:** what they said to be done was gone at the next start.
-- 28 December 2026, 11:00Z: `server-job start` is refused (241) once the server was asked to shut down or restart; `card install-release` refuses an older release (132) also where the current one came by `server-card install`; `card stop-after` typed inside a run is refused (121) also where systemd gives its helper no scope.
 
 ## Contributing
 
