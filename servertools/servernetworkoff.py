@@ -155,7 +155,7 @@ class _Off:
     def steps(self, facts, wrote, made, blocked, took):
         """What is done, or would be, in its order."""
         names = ", ".join(link["name"] for link in facts["links"])
-        return [f"{wrote} {servernetwork.MODULES_FILE}: {', '.join(facts['modules'])} kept from loading",
+        return [f"{wrote} {servernetwork.MODULES_FILE}: {', '.join(_to_keep_from_loading(facts))} kept from loading",
                 f"{wrote} {servernetwork.LINKS_FILE}: every link kept down",
                 *([f"{wrote} {servernetwork.IMAGE_FILE}, and {made} the boot image anew: no link comes up early in a start"]
                   if self.image else []),
@@ -172,7 +172,7 @@ class _Off:
     def keep_closed(self, facts):
         """Write what keeps the machine closed at its next start, saying each step as it is done; the steps left for the cut."""
         modules, links, *rest = self.steps(facts, "wrote", "made", "blocked", "took down")
-        _write(servernetwork.MODULES_FILE, modules_text(facts["modules"]))
+        _write(servernetwork.MODULES_FILE, modules_text(_to_keep_from_loading(facts)))
         self.say(modules)
         _write(servernetwork.LINKS_FILE, LINKS_TEXT)
         self.say(links)
@@ -230,7 +230,10 @@ class _Off:
         """Read the machine again and say how it is left; the exit code."""
         for failure in failures:
             self.say(f"note: {failure}")
-        checks = servernetwork.closed_checks(self.read())
+        left = self.read()
+        if left["manager"] == servernetwork.MANAGER_WILL_START:
+            self.say("note: NetworkManager does not run now, starts with the machine, and would bring links up then: sudo systemctl start NetworkManager, then run network off again")
+        checks = servernetwork.closed_checks(left)
         for check in checks:
             self.say(serverreport.line(check))
         words, well = serverreport.total("network off", checks)
@@ -244,6 +247,11 @@ class _Off:
                  f"for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; {image}sudo reboot")
         self.say(serverunwhole.restart_line(self.place, "reboot now, so that the Wi-Fi and Bluetooth modules are gone too"))
         return 0 if well else 239
+
+
+def _to_keep_from_loading(facts):
+    """The modules for our file: those of this machine's radios, and those that a run before this one has kept: once they are kept, a driver is no longer loaded, and not found any more."""
+    return sorted({*facts["modules"], *facts["kept"]})
 
 
 def _radios(facts):

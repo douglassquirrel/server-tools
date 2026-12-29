@@ -405,7 +405,7 @@ you to type `off`, and then:
    `update-initramfs` makes the images anew, in about a minute. `/etc/server-tools/boot-image` says `being made` meanwhile and `closed` after it: after a
    power cut in that minute nothing calls the links kept down until `network off` has run again. (A machine closed by a release before 29 December 2026 has no such file: run `network off` once more.) **While it says `being made`, the machine may not start again:** a run that ends so says not to restart it, and `accept`, `read-only on`, `no-traces` and
    both updates say so too, until `network off` or `reopen` has run to its end.
-4. **Cuts the network now:** every radio blocked, every link down, NetworkManager's networking off where it runs.
+4. **Cuts the network now:** every radio blocked, every link down, NetworkManager's networking off where it runs. NetworkManager would bring links up whatever the file of step 2 says: where it is still on, or will be at the next start, that is `NOT OK`, 239, and no closing is written.
 
 Where packages are not set up whole, or the next kernel has not the driver's NVIDIA module, it says so before it asks: what mends that may need the network.
 **Once `off` is typed no stop cuts it off** (Ctrl-C, a closed window, a kill that can be heard): it goes on to its end, and says then that a stop was asked for. Ctrl-C at the question is a no (238). What keeps it closed is written before anything is cut; if that fails, nothing is cut (239). Run again when all is closed, it writes the closing in the window's record where that is missing, as after a run that ended with 239. Then it reads the machine again, says a line for each

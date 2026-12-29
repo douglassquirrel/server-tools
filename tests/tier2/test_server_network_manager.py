@@ -5,7 +5,6 @@ from test_server_network_off import MODULES, WINDOW, machine, off, said  # noqa:
 
 from servertools import typed
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 UNIT, STATE = "etc/systemd/system/multi-user.target.wants/NetworkManager.service", "var/lib/NetworkManager/NetworkManager.state"
 STILL_ON = "NOT OK: NetworkManager's networking: on (expected off)"
 
@@ -22,7 +21,6 @@ def managed(machine):  # noqa: F811
     return machine
 
 
-@waiting
 def test_a_refusal_of_network_managers_is_not_passed_and_the_closing_is_not_written(managed, capfd):
     managed.put("nmcli.code", "1")
     managed.put("nmcli.err", "Error: failed to set networking: not authorized\n")
@@ -32,7 +30,6 @@ def test_a_refusal_of_network_managers_is_not_passed_and_the_closing_is_not_writ
     assert "closed=" not in (managed.read(WINDOW) if (managed.root / WINDOW).exists() else "")
 
 
-@waiting
 def test_and_a_second_run_does_it_again(managed):
     managed.put("nmcli.code", "1")
     assert off() == 239
@@ -42,13 +39,11 @@ def test_and_a_second_run_does_it_again(managed):
     assert managed.calls("nmcli") == ["networking off"] * 2 and "closed=" in managed.read(WINDOW)
 
 
-@waiting
 def test_where_it_is_off_it_is_said(managed, capfd):
     assert off() == 0
     assert "ok: NetworkManager's networking: off (expected off)" in said(capfd)[0]
 
 
-@waiting
 def test_turned_on_again_by_somebody_it_is_not_closed(managed, capfd):
     assert off() == 0
     managed.put("nmcli.state", "enabled\n")
@@ -59,7 +54,7 @@ def test_turned_on_again_by_somebody_it_is_not_closed(managed, capfd):
     assert off() == 0 and managed.calls("nmcli") == ["networking off"] * 2
 
 
-@pytest.mark.parametrize("state, code", [pytest.param("[main]\nNetworkingEnabled=true\n", 239, marks=waiting), pytest.param(None, 239, marks=waiting), ("[main]\nNetworkingEnabled=false\n", 0)], ids=["on", "never set", "off"])
+@pytest.mark.parametrize("state, code", [("[main]\nNetworkingEnabled=true\n", 239), (None, 239), ("[main]\nNetworkingEnabled=false\n", 0)], ids=["on", "never set", "off"])
 def test_one_that_does_not_run_but_will_at_the_next_start_counts_by_what_it_kept(machine, capfd, state, code):  # noqa: F811
     machine.write(UNIT, "[Unit]\n")
     if state:
@@ -75,7 +70,6 @@ def test_where_there_is_none_nothing_is_said_of_it(machine, capfd):  # noqa: F81
     assert "NetworkManager" not in "\n".join(line for line in said(capfd)[0] if not line.startswith("to undo"))
 
 
-@waiting
 def test_run_again_after_the_restart_it_keeps_the_wi_fi_driver_that_is_not_loaded_any_more(machine):  # noqa: F811
     """The driver is no longer found by then, and the file was written anew without it."""
     assert off() == 0

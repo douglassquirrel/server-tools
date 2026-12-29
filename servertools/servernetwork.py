@@ -13,6 +13,10 @@ IMAGE_MARK = "/etc/server-tools/boot-image"                    # what is in the 
 IMAGE_CLOSED, IMAGE_IN_WORK = "closed", "being made"
 # A test for sh: the boot image was being made anew, by off or by reopen, when that failed or was cut off, so it may be half written. $root: the folder that the machine's files are under; not set for the machine itself.
 IF_IMAGE_IN_WORK = f"""[ -e "${{root:-}}{IMAGE_MARK}" ] && {{ [ ! -e "${{root:-}}{IMAGE_FILE}" ] || [ "$(cat "${{root:-}}{IMAGE_MARK}" 2>/dev/null)" != "{IMAGE_CLOSED}" ]; }}"""
+# NetworkManager, where there is one, brings links up whatever LINKS_FILE says, which is systemd-networkd's. It keeps in MANAGER_STATE, for its next start, whether its networking is on; MANAGER_UNIT is there where it starts with the machine.
+MANAGER_UNIT = "/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
+MANAGER_STATE = "/var/lib/NetworkManager/NetworkManager.state"
+MANAGER_WILL_START = "enabled, not running"
 # Kept from loading on any machine, besides the drivers found on this one.
 RADIO_MODULES = ("bluetooth", "btusb", "cfg80211")
 
@@ -42,6 +46,13 @@ if [ -e "$root{LINKS_FILE}" ]; then echo yes; fi
 mark=$(cat "$root{IMAGE_MARK}" 2>/dev/null)
 if [ -d "$root/etc/dracut.conf.d" ] && {{ [ ! -e "$root{IMAGE_FILE}" ] || [ "$mark" != "{IMAGE_CLOSED}" ]; }}; then echo "@@bootimage@@"; echo open; fi
 if {IF_IMAGE_IN_WORK}; then echo "@@imageinwork@@"; echo yes; fi
+echo @@manager@@
+if command -v nmcli >/dev/null 2>&1; then
+  if said=$(nmcli networking 2>/dev/null); then echo "$said"
+  elif [ -e "$root{MANAGER_UNIT}" ]; then
+    if grep -qix 'NetworkingEnabled=false' "$root{MANAGER_STATE}" 2>/dev/null; then echo disabled; else echo "{MANAGER_WILL_START}"; fi
+  fi
+fi
 echo @@addresses@@
 ip -o addr show scope global || exit 1
 echo @@routes@@
@@ -79,7 +90,8 @@ def read_facts(text):
     drivers = {link["driver"] for link in links if link["wifi"] and link["driver"]} | set(parts["bluetooth"])
     return {"links": links, "radios": radios, "routes": parts["routes"], "modules": sorted({*RADIO_MODULES, *drivers}),
             "loaded": set(parts["loaded"]), "kept": set(parts["kept"]), "kept_down": bool(parts["keptdown"]),
-            "image_open": bool(parts.get("bootimage")), "image_in_work": bool(parts.get("imageinwork"))}
+            "image_open": bool(parts.get("bootimage")), "image_in_work": bool(parts.get("imageinwork")),
+            "manager": (parts.get("manager") or [""])[0]}          # NetworkManager's networking: "enabled", "disabled", MANAGER_WILL_START, or "" where there is none that runs or will
 
 
 def closed_checks(facts):
@@ -97,6 +109,8 @@ def closed_checks(facts):
     still = ", still loaded until a reboot" if facts["loaded"].intersection(facts["modules"]) else ""
     found = f"not kept from loading: {', '.join(open_modules)}" if open_modules else f"kept from loading{still}"
     checks.append(_check("the Wi-Fi and Bluetooth modules", "kept from loading", found, not open_modules))
+    if facts["manager"]:
+        checks.append(_check("NetworkManager's networking", "off", "off" if facts["manager"] == "disabled" else "on", facts["manager"] == "disabled"))
     well = facts["kept_down"] and not facts["image_open"]
     found = "kept down" if well else "not kept down in the boot image" if facts["kept_down"] else "not kept down"
     checks.append(_check("the links at the next start", "kept down", found, well))

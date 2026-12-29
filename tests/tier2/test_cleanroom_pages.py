@@ -176,7 +176,6 @@ def test_a_first_process_that_has_ended_and_was_not_waited_for_has_ended(named, 
     assert left == 3 and wrong(f"VLLM::Engine (813), {LEFT_OF} 813") in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_first_process_that_ends_during_the_look_has_ended(named, capfd):
     """Its folder was there, and what it held is there no more: the words were to remove the file."""
     named.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE} open-webui serve\n")

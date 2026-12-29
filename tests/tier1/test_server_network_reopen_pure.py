@@ -11,7 +11,7 @@ WAIT = "waiting for the code"
 def facts(**changes):
     base = {"links": [{"name": "eth0", "up": True, "wifi": False, "driver": "r8169", "addresses": ["192.0.2.5/24"]}],
             "radios": [{"name": "phy0", "type": "wlan", "blocked": False, "soft": False}], "routes": ["default via 192.0.2.1 dev eth0 proto dhcp"],
-            "modules": ["bluetooth", "btusb", "cfg80211"], "loaded": set(), "kept": set(), "kept_down": False, "image_open": False}
+            "modules": ["bluetooth", "btusb", "cfg80211"], "loaded": set(), "kept": set(), "kept_down": False, "image_open": False, "manager": ""}
     return {**base, **changes}
 
 

@@ -604,6 +604,8 @@ def _has_ended(program):
         return True
     try:
         return (program / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].lstrip().startswith(ENDED)
+    except (FileNotFoundError, ProcessLookupError):
+        return True           # it has ended since
     except OSError:
         return False          # then its other files say what it is, or that they cannot be read
 
