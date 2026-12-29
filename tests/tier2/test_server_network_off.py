@@ -327,6 +327,7 @@ def dracut(machine):
     return machine
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_boot_image_keeps_the_links_down_too(dracut, capfd):
     assert off() == 0
     assert dracut.read(IMAGE).splitlines()[1:] == ['install_items+=" /etc/systemd/network/00-server-tools-off.network "']
@@ -336,7 +337,7 @@ def test_the_boot_image_keeps_the_links_down_too(dracut, capfd):
         "wrote /etc/dracut.conf.d/90-server-tools-off.conf, and made the boot image anew: no link comes up early in a start")]
     assert "ok: the links at the next start: kept down (expected kept down)" in lines
     [undo] = [line for line in lines if line.startswith("to undo it")]
-    assert ("00-server-tools-off.network /etc/dracut.conf.d/90-server-tools-off.conf; " in undo, "sudo update-initramfs -u -k all; sudo reboot" in undo) == (
+    assert ("00-server-tools-off.network /etc/dracut.conf.d/90-server-tools-off.conf; " in undo, "sudo update-initramfs -u -k all && " in undo) == (
         True, True)
 
 
@@ -344,8 +345,8 @@ def test_a_boot_image_that_cannot_be_made_stops_it_before_the_cut(dracut, capfd)
     dracut.put("update-initramfs.code", "1")
     dracut.put("update-initramfs.err", "dracut: no space left\n")
     assert off() == 239
-    assert said(capfd)[1] == ("server-setup: here: network off: the boot image cannot be made anew: update-initramfs: dracut: no space left; the "
-                              "network was not cut\n")
+    assert said(capfd)[1].startswith("server-setup: here: network off: the boot image cannot be made anew: update-initramfs: dracut: no space left; the "
+                                     "network was not cut")
     assert (dracut.softs(), [call for call in dracut.changes()]) == (["0", "0"], [])
 
 

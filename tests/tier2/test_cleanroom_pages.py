@@ -162,6 +162,21 @@ def test_one_of_them_that_has_ended_too_and_only_waits_to_be_cleared_away_is_non
     assert look(capfd)[0] == 0
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("state", ["Z", "X"])
+@pytest.mark.parametrize("words", ["", " open-webui serve"], ids=["a file alone", "a file and its words"])
+def test_a_first_process_that_has_ended_and_was_not_waited_for_has_ended(named, capfd, state, words):
+    """It is there still, with an empty command line: the words were "if it is not the page, remove the file", and then the drive was opened beside its engine."""
+    named.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}{words}\n")
+    named.write(VOICE.lstrip("/"), "812\n")
+    of_the_group(named, 812, 812, state=state)
+    named.write("proc/812/cmdline", "")
+    assert look(capfd)[0] == 0                          # nothing else of it runs
+    of_the_group(named, 813, 812, name="VLLM::Engine")
+    left, lines = look(capfd)
+    assert left == 3 and wrong(f"VLLM::Engine (813), {LEFT_OF} 813") in lines
+
+
 def test_a_process_that_ends_during_the_look_is_none(named, capfd):
     """(A control.) Its folder is there, and what it holds no more."""
     named.write(VOICE.lstrip("/"), "812\n")

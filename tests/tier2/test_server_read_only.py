@@ -27,7 +27,8 @@ class Machine:
     def __init__(self, folder, monkeypatch):
         self.folder, self.root = folder, folder / "root"
         monkeypatch.setenv("READONLY_TEST_DIR", str(folder))
-        monkeypatch.setenv("PATH", f"{STUBS / 'readonly'}:/usr/bin:/bin")
+        monkeypatch.setenv("NETWORK_TEST_DIR", str(folder))
+        monkeypatch.setenv("PATH", f"{STUBS / 'readonly'}:{STUBS / 'network'}:/usr/bin:/bin")
         monkeypatch.setattr(os, "geteuid", lambda: 0)
         self.slept = []
         self.usage = Usage(400 * MIB, 30 * MIB, 370 * MIB)
@@ -36,6 +37,9 @@ class Machine:
         self.write("etc/default/grub.d/50-cloudimg-settings.cfg", "GRUB_TIMEOUT=0\n")
         self.write(CONFIG, "linux /vmlinuz root=UUID=1 ro quiet\n")
         self.write(LINKS, "[Match]\n")
+        self.write("etc/modprobe.d/server-tools-no-radio.conf", "".join(f"install {name} /bin/false\n" for name in ("bluetooth", "btusb", "cfg80211")))
+        for name in ("ip.addr", "ip.route", "ip.route6"):
+            (folder / name).write_text("", encoding="utf-8")
         self.mounts(PLAIN)
 
     def write(self, path, text):
@@ -129,12 +133,13 @@ def test_on_dry_run_changes_nothing(machine, capfd):
     assert (machine.calls(), (machine.root / OURS).exists()) == ([], False)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_before_the_network_is_closed_is_refused(machine, capfd):
     (machine.root / LINKS).unlink()
     assert read_only("on") == 244
     assert capfd.readouterr() == ("", said(
-        "the network is not closed yet, and network off must come first: what it writes after this would be gone at the next start "
-        "(to go on all the same: --network-open); nothing was changed", verb="on"))
+        f"the network is not closed (the links at the next start: not kept down): run {typed.line('server-setup', 'network', 'off', '--here')} first, again if it was run before: "
+        "what it writes after this would be gone at the next start (to go on all the same: --network-open); nothing was changed", verb="on"))
     assert (machine.calls(), (machine.root / OURS).exists()) == ([], False)
 
 
