@@ -1,8 +1,13 @@
 #!/bin/bash --posix
-# Stand-in for auditctl -l, on PATH in the tests of cleanroom and of log-folders status: the kernel holds our rule. With $CLEANROOM_TEST_DIR/auditctl there it says that instead; with auditctl.code there it says that file's
-# second line on stderr and exits with its first. No call is noted, as it only reads.
-[ "$*" = -l ] || { echo "stand-in auditctl: no answer for $*" >&2; exit 99; }
+# Stand-in for auditctl -l and -s, on PATH in the tests of cleanroom and of log-folders status: the kernel holds our rule, and writes down. With $CLEANROOM_TEST_DIR/auditctl there, -l says that instead, with auditctl.after what it holds, once auditd was restarted;
+# with auditctl.code both say that file's second line on stderr and exit with its first. -s says auditctl.status, if there. With auditctl.hangs there it does not answer for three seconds. No call is noted, as it only reads.
 d=$CLEANROOM_TEST_DIR
+[ -e "$d/auditctl.hangs" ] && exec sleep 3
 if [ -e "$d/auditctl.code" ]; then { read -r code; read -r words; } < "$d/auditctl.code"; echo "$words" >&2; exit "$code"; fi
-if [ -e "$d/auditctl" ]; then cat "$d/auditctl"; exit 0; fi
-echo "-a always,exit -F arch=b64 -S execve,execveat -F auid>=0 -F auid!=-1 -F key=server-tools-exec"
+case "$*" in
+  -s) if [ -e "$d/auditctl.status" ]; then cat "$d/auditctl.status"; else printf 'enabled 1\nfailure 1\npid 597\n'; fi ;;
+  -l) if [ -e "$d/auditctl.after" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then cat "$d/auditctl.after"
+      elif [ -e "$d/auditctl" ]; then cat "$d/auditctl"
+      else echo "-a always,exit -F arch=b64 -S execve,execveat -F auid>=0 -F auid!=-1 -F key=server-tools-exec"; fi ;;
+  *) echo "stand-in auditctl: no answer for $*" >&2; exit 99 ;;
+esac
