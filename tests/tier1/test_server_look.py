@@ -190,3 +190,15 @@ def test_a_count_not_known_is_to_note_with_what_the_card_says(card, more):
 def test_a_count_not_known_does_not_hide_other_errors():
     assert checks(card="43, 2, 0, 0", xid="")[3] == Check(
         "the card's errors", "none", "2 uncorrected memory errors; the kernel's log could not be read", "not ok")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize(("fstype", "found", "verdict"), [
+    ("overlay ro,relatime", "read-only: changes go to memory (overlay)", "ok"),
+    ("overlay rw,relatime", "read-only: changes go to memory (overlay), but the real disk below it can be written: restart the machine (sudo reboot)", "not ok"),
+    ("overlay", "read-only: changes go to memory (overlay), but whether the real disk below it is read-only cannot be told: restart the machine (sudo reboot)", "not ok"),
+    ("ext4", "can be written (ext4)", "to note")])
+def test_the_real_disk_under_the_layer_is_looked_at_too(fstype, found, verdict):
+    """gardener's Request 143: a read-only off may have left it open for writing."""
+    assert "$(findmnt -n -o OPTIONS -M /run/rootfsbase 2>/dev/null)" in serverlook.READ
+    assert Check("the system disk", "read-only", found, verdict) in checks(fstype=fstype)
