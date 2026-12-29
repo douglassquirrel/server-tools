@@ -1,0 +1,8 @@
+#!/bin/bash --posix
+# Stand-in for auditctl -l, on PATH in the tests of cleanroom and of log-folders status: the kernel holds our rule. With $CLEANROOM_TEST_DIR/auditctl there it says that instead; with auditctl.code there it says that file's
+# second line on stderr and exits with its first. No call is noted, as it only reads.
+[ "$*" = -l ] || { echo "stand-in auditctl: no answer for $*" >&2; exit 99; }
+d=$CLEANROOM_TEST_DIR
+if [ -e "$d/auditctl.code" ]; then { read -r code; read -r words; } < "$d/auditctl.code"; echo "$words" >&2; exit "$code"; fi
+if [ -e "$d/auditctl" ]; then cat "$d/auditctl"; exit 0; fi
+echo "-a always,exit -F arch=b64 -S execve,execveat -F auid>=0 -F auid!=-1 -F key=server-tools-exec"

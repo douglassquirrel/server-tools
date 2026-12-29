@@ -5,6 +5,7 @@ import os
 import shutil
 
 import pytest
+from conftest import STUBS
 from test_server_log_folders import AUDIT_AFTER, PLAIN, Machine, run
 
 from servertools import serverlogfolders, serverlogstatus
@@ -34,6 +35,8 @@ class Box(Machine):
         self.asked = []
         monkeypatch.setattr(serverlogstatus, "ROOT", self.root)
         monkeypatch.setattr(serverlogstatus, "run_command", self.is_active)
+        monkeypatch.setenv("CLEANROOM_TEST_DIR", str(folder))
+        monkeypatch.setenv("PATH", f"{STUBS / 'cleanroom'}:{os.environ['PATH']}")          # its auditctl
 
     def is_active(self, argv):
         self.asked.append(list(argv))
@@ -104,6 +107,31 @@ def test_a_service_that_is_not_running_is_not_ok(box, capfd, down, words):
     assert status() == 251
     assert f"{PREFIX}NOT OK: auditd and journald: {words} (expected both running)\n" in capfd.readouterr().out
     assert box.asked == [["systemctl", "is-active", "--quiet", "auditd"], ["systemctl", "is-active", "--quiet", "systemd-journald"]]
+
+
+RULE = "our rule, by which programs are written down"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_that_our_rule_is_loaded_is_a_line_of_its_own(box, capfd):
+    run()
+    capfd.readouterr()
+    assert status() == 0
+    assert f"{PREFIX}ok: {RULE}: loaded (expected loaded)\n" in capfd.readouterr().out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("code,said,words", [
+    (0, "No rules", "our rule (key server-tools-exec) is not loaded, so no program is written down: sudo augenrules --load loads it, and systemctl status audit-rules says why it was not; where it was never set up, that is done from the Mac before the network is closed, by server-setup's log on"),
+    (4, "You must be root to run this program.", "whether our rule is loaded cannot be told (auditctl -l ended with exit 4: You must be root to run this program.)")])
+def test_auditd_that_runs_without_our_rule_is_not_ok(box, tmp_path, capfd, code, said, words):
+    """The rules are loaded by a unit of their own, which may fail by itself (gardener's Request 117, point 3)."""
+    run()
+    capfd.readouterr()
+    (tmp_path / ("auditctl.code" if code else "auditctl")).write_text(f"{code}\n{said}\n" if code else f"{said}\n", encoding="utf-8")
+    assert status() == 251
+    out = capfd.readouterr().out
+    assert f"{PREFIX}NOT OK: {RULE}: {words} (expected loaded)\n" in out and "ok: auditd and journald: both running" in out
 
 
 def test_work_on_the_system_disk_is_not_ok(box, capfd):

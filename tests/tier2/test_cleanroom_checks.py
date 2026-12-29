@@ -172,6 +172,24 @@ def test_a_machine_that_keeps_no_command_log_is_refused(box, capfd):
     refused_for(capfd, "the command log: auditd does not run: sudo systemctl restart auditd starts it, and systemctl status auditd says why it ended; where it was never set up, that is done from the Mac before the network is closed, by server-setup's log on (expected kept)")
 
 
+NO_RULE = ("auditd runs, but our rule (key server-tools-exec) is not loaded, so no program is written down: sudo augenrules --load loads it, and systemctl status audit-rules says why it was not; "
+           "where it was never set up, that is done from the Mac before the network is closed, by server-setup's log on")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("held", ["No rules\n", "-w /etc/passwd -p wa -k passwords\n"])
+def test_nor_is_it_kept_where_auditd_runs_without_our_rule(box, capfd, held):
+    """The rules are loaded by a unit of their own, audit-rules.service, which may fail by itself: auditd then runs and writes no program down (Request 117, point 3)."""
+    (box.folder / "auditctl").write_text(held, encoding="utf-8")
+    refused_for(capfd, f"the command log: {NO_RULE} (expected kept)")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_nor_where_nobody_can_say_whether_it_is_loaded(box, capfd):
+    (box.folder / "auditctl.code").write_text("4\nYou must be root to run this program.\n", encoding="utf-8")
+    refused_for(capfd, "the command log: auditd runs, but whether our rule is loaded cannot be told (auditctl -l ended with exit 4: You must be root to run this program.) (expected kept)")
+
+
 @pytest.mark.parametrize("inner", ["/data/work/card-queue", "/data/work/card-queue/output"])
 def test_a_folder_inside_another_in_the_settings_is_refused(box, capfd, inner):
     (box.root / inner.lstrip("/")).mkdir(exist_ok=True)
