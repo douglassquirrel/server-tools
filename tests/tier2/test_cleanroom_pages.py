@@ -24,6 +24,7 @@ VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
 LEFT = "left stopped while the drive is open: in-house-tools/page"
+waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def wrong(words):
@@ -132,6 +133,71 @@ def test_a_page_that_began_after_the_look_is_found_once_no_other_can_start_and_a
     assert cleanroom("open", "c07") == 3
     assert capfd.readouterr().err == f"cleanroom: a page that must not run while a private drive is open runs: python3 (812), of {VOICE}: end it first; c07 is locked, and all is as it was\n"
     assert locked_last(ready) and PAGE in active(ready) and not (ready.root / "run/miao/open").exists()
+
+
+# A page whose first process has ended while the rest of it runs (gardener's Request 127): a vLLM is a group of processes, and its engine holds what was said
+
+def of_the_group(box, number, group, session=None, state="S", name="python3"):  # noqa: F811
+    """One more process, in this process group and session, and of nobody's files."""
+    box.write(f"proc/{number}/comm", f"{name}\n")
+    box.write(f"proc/{number}/stat", f"{number} (a (odd) name) {state} 1 {group} {session or group} 0 -1 4194560 1\n")
+
+
+LEFT_OF = f"of {VOICE}, whose first process (812) has ended: end what is left of it first: sudo kill"
+
+
+@waiting
+def test_what_is_left_of_a_page_whose_first_process_has_ended_is_refused_and_named(named, capfd):
+    named.write(VOICE.lstrip("/"), "812\n")
+    of_the_group(named, 813, 812)
+    of_the_group(named, 814, 814, session=812, name="VLLM::Engine")
+    of_the_group(named, 815, 815)
+    left, lines = look(capfd)
+    assert left == 3 and wrong(f"python3 (813) and VLLM::Engine (814), {LEFT_OF} 813 814") in lines
+
+
+@pytest.mark.parametrize("state", ["Z", "X"])
+def test_one_of_them_that_has_ended_too_and_only_waits_to_be_cleared_away_is_none(named, capfd, state):
+    """(A control.)"""
+    named.write(VOICE.lstrip("/"), "812\n")
+    of_the_group(named, 813, 812, state=state)
+    assert look(capfd)[0] == 0
+
+
+def test_a_process_that_ends_during_the_look_is_none(named, capfd):
+    """(A control.) Its folder is there, and what it holds no more."""
+    named.write(VOICE.lstrip("/"), "812\n")
+    (named.root / "proc/813").mkdir(parents=True)
+    assert look(capfd)[0] == 0
+
+
+@waiting
+@pytest.mark.parametrize("fault", ["cannot be read", "is not as the kernel writes it"])
+def test_where_it_cannot_be_told_whether_something_is_left_the_drive_is_not_opened(named, capfd, fault):
+    named.write(VOICE.lstrip("/"), "812\n")
+    of_the_group(named, 813, 815)
+    if fault == "cannot be read":
+        (named.root / "proc/813/stat").unlink()
+        (named.root / "proc/813/stat").mkdir()
+    else:
+        named.write("proc/813/stat", "odd\n")
+    left, lines = look(capfd)
+    assert left == 3 and wrong(f"the page of {VOICE}: its first process (812) has ended, and whether something is left of it cannot be told (/proc/813/stat {fault}): look again") in lines
+
+
+@waiting
+def test_what_is_left_is_found_too_once_no_other_page_can_start(ready, capfd, monkeypatch):  # noqa: F811
+    """Its first process ends between the two looks."""
+    ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")
+    mark = cleanroomopen._Opening._mark
+
+    def late(opening):
+        of_the_group(ready, 813, 812)
+        ready.write(VOICE.lstrip("/"), "812\n")
+        mark(opening)
+    monkeypatch.setattr(cleanroomopen._Opening, "_mark", late)
+    assert cleanroom("open", "c07") == 3
+    assert f"a page that must not run while a private drive is open runs: python3 (813), {LEFT_OF} 813; c07 is locked" in capfd.readouterr().err
 
 
 # Put back when the opening is undone (gardener's Request 38): systemd passes over the start of a page whose condition says no, with exit 0, so /run/miao/open goes before any program is started again
