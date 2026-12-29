@@ -121,6 +121,15 @@ def test_the_lines_of_last_resort_take_the_mark_away_too(dracut, capfd):
     assert f"sudo rm /{MARK} /{MODULES} /{LINKS} /{IMAGE}; " in undo
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_boot_image_that_fails_names_the_full_disk(dracut, capfd):
+    """As update-initramfs said it on a real machine with /boot full: its last line names no cause."""
+    dracut.put("update-initramfs.code", "1")
+    dracut.put("update-initramfs.err", "cp: error writing '/boot/initrd.img-7.tmp': No space left on device\ndracut[F]: Creation of /boot/initrd.img-7.tmp failed\nupdate-initramfs: failed for /boot/initrd.img-7 with 1.\n")
+    assert off() == 239
+    assert "cannot be made anew: update-initramfs: cp: error writing '/boot/initrd.img-7.tmp': No space left on device; update-initramfs: failed for /boot/initrd.img-7 with 1.; the network was not cut" in capfd.readouterr().err
+
+
 # A stop
 
 def at_each_step(monkeypatch, number):
