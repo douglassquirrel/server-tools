@@ -1,0 +1,12 @@
+#!/bin/bash --posix
+# Stand-in for the programs of the names watch and of block report, in the tests that run those scripts themselves (each a link to this file, on PATH only there). Each says what the file NAME of the folder $WATCH_TEST holds, or nothing, and ends with the number in
+# NAME.code, or 0; `systemctl is-active X` says the file active-X, or "inactive", and fails unless that is "active"; each call is noted in "calls".
+d=$WATCH_TEST name=${0##*/}
+echo "$name $*" >> "$d/calls"
+if [ "$name $1" = "systemctl is-active" ]; then
+  shift; [ "$1" = --quiet ] && shift
+  state=$(cat "$d/active-$1" 2>/dev/null || echo inactive)
+  echo "$state"; [ "$state" = active ]; exit
+fi
+cat "$d/$name" 2>/dev/null
+exit "$(cat "$d/$name.code" 2>/dev/null || echo 0)"

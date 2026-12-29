@@ -2,7 +2,12 @@
 # Stand-in for nft and systemctl in the tests that run the block's own scripts (each a link to this file, on PATH only there). The table is there while $BLOCK_TEST/table is. With $BLOCK_TEST/blind nothing can be asked of nft; with
 # $BLOCK_TEST/stuck a delete fails. systemctl notes its words in $BLOCK_TEST/calls and does nothing.
 d=$BLOCK_TEST
-if [ "${0##*/}" = systemctl ]; then echo "$*" >> "$d/calls"; exit 0; fi
+if [ "${0##*/}" = systemctl ]; then
+  echo "$*" >> "$d/calls"
+  if [ "$1" = is-active ]; then cat "$d/active-$2" 2>/dev/null || echo inactive          # active-UNIT: its state, else "inactive"
+  elif [ -e "$d/goes-at-stop" ]; then rm -f "$d/table"; fi          # the block went just as its timer was stopped
+  exit 0
+fi
 if [ -e "$d/blind" ]; then echo "nft: Operation not permitted" >&2; exit 1; fi
 case "$1 $2" in
   "list tables") if [ -e "$d/table" ]; then echo "table inet server-tools-block"; fi ;;
