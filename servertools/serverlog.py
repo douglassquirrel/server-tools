@@ -9,6 +9,7 @@ import sys
 from servertools import serverplace, servers
 
 TIME_LIMIT = 120
+AUDITCTL_WITHIN = 30          # seconds; it asks the kernel alone
 WRAPPER = "/usr/local/sbin/server-tools-session"
 SSHD_FILE = "/etc/ssh/sshd_config.d/60-server-tools-log.conf"
 TMPFILES_FILE = "/etc/tmpfiles.d/server-tools-utmp.conf"
@@ -66,15 +67,36 @@ READ = (
     + serverplace.LAYER_READ + "\ntrue\n")
 
 
-def why_no_rule():
-    """Why programs are not written down at this machine though auditd runs: the kernel does not hold our rule, or that cannot be told; "" where it does. On Ubuntu 26.04 the rules are loaded by a unit of their own, which may fail while auditd runs."""
+class _CannotTell(Exception):
+    """auditctl gave no answer: why, in words."""
+
+
+def _auditctl(option):
+    """What auditctl says with this option."""
     try:
-        done = subprocess.run(["auditctl", "-l"], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        done = subprocess.run(["auditctl", option], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, timeout=AUDITCTL_WITHIN)
     except OSError as error:
-        return f"whether our rule is loaded cannot be told (auditctl: {error.strerror})"
+        raise _CannotTell(f"auditctl: {error.strerror}") from None
+    except subprocess.TimeoutExpired:
+        raise _CannotTell(f"auditctl {option} did not answer within {AUDITCTL_WITHIN:g} seconds") from None
     if done.returncode != 0:
-        return f"whether our rule is loaded cannot be told (auditctl -l ended with exit {done.returncode}: {serverplace.last_line(done.stderr)})"
-    return "" if f"key={RULE_KEY}" in done.stdout else (f"our rule (key {RULE_KEY}) is not loaded, so no program is written down: sudo augenrules --load loads it, and systemctl status audit-rules says why it was not; {NEVER_SET_UP}")
+        raise _CannotTell(f"auditctl {option} ended with exit {done.returncode}: {serverplace.last_line(done.stderr)}")
+    return done.stdout
+
+
+def why_no_rule():
+    """Why programs are not written down at this machine though auditd runs: the kernel does not hold our rule, or holds it and is switched off, or that cannot be told; "" where they are. On Ubuntu 26.04 the rules are loaded by a unit of their own, which may fail while auditd runs."""
+    asked = "our rule is loaded"
+    try:
+        if f"key={RULE_KEY}" not in _auditctl("-l"):
+            return f"our rule (key {RULE_KEY}) is not loaded, so no program is written down: sudo augenrules --load loads it, and systemctl status audit-rules says why it was not; {NEVER_SET_UP}"
+        asked = "the kernel's audit is switched on"
+        enabled = re.search(r"^enabled (\d+)$", _auditctl("-s"), re.MULTILINE)
+        if not enabled:
+            raise _CannotTell("auditctl -s does not say")
+    except _CannotTell as why:
+        return f"whether {asked} cannot be told ({why})"
+    return "" if enabled[1] != "0" else "the kernel's audit is switched off, so no program is written down, though our rule is loaded: sudo auditctl -e 1 switches it on"
 
 
 def sshd_text(user):

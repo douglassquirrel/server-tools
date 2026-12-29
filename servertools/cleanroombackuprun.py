@@ -267,8 +267,7 @@ class _Run:
 
     def shut(self, quiet):
         """The command log back in memory; the mark and the record written out; both drives unmounted and locked, the backup first."""
-        cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)
-        self.say("the command log is in memory now, until the next start")
+        cleanroomsteps.log_to_memory(self.say)
         with quiet.writing():
             self._write_out("the record of this run, or the mark,")
         for _, place in reversed(self.mounted):

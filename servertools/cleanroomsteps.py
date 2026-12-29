@@ -10,7 +10,13 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from time import sleep
 
-from servertools import cardapart, cardowner, serverbootlog, serverreadonly
+from servertools import (
+    cardapart,
+    cardowner,
+    serverbootlog,
+    serverlog,
+    serverreadonly,
+)
 from servertools.cardbase import format_name_list
 from servertools.cleanroomchecks import AUDIT, LOWER, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
@@ -147,7 +153,10 @@ class OnceLocked:
         back.append(lambda: log_to(MEMORY_LOG))
         self.logs.append(lambda: put_audit_conf(before))
         log_to(folder)
-        if not at(JOURNAL_CONF).exists():          # there: a session before left the journal in memory until the restart
+        why = serverlog.why_no_rule()          # auditd has started anew since the look at the machine
+        if why:
+            raise Failed(f"the command log is not kept on the drive: auditd runs, but {why}")
+        if not at(JOURNAL_CONF).exists():         # there: a session before left the journal in memory until the restart
             self.logs.append(journal_as_before)
         journal_in_memory()
 
@@ -481,6 +490,13 @@ def log_to(folder):
     for number in found:
         lines[number] = wanted
     put_audit_conf("\n".join(lines if found else [*lines, wanted]) + "\n")
+
+
+def log_to_memory(say):
+    """Have the command log kept in memory, so that a drive can be let go, and say so. Whether it writes programs down is said and holds nothing up: the drive is to be locked first of all."""
+    log_to(MEMORY_LOG)
+    why = serverlog.why_no_rule()
+    say(f"note: the command log is in memory now, but auditd runs, and {why}" if why else "the command log is in memory now, until the next start")
 
 
 def journal_in_memory():

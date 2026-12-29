@@ -497,9 +497,8 @@ class _Closing:
         """Move the command log off the drive, unless that is done."""
         if self.log_moved:
             return
-        cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)
+        cleanroomsteps.log_to_memory(self.say)
         self.log_moved = True
-        self.say("the command log is in memory now, until the next start")
 
     def let_go(self):
         """What can be done for a drive that is no longer there: every step that can be taken, whatever fails; what could not be done, in words."""
