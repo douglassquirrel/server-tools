@@ -69,7 +69,7 @@ def read_facts(text):
     radios = []
     for line in parts["radios"]:
         soft, hard, kind, name = line.split(None, 3)
-        radios.append({"name": name, "type": kind, "blocked": soft == "1" or hard == "1"})
+        radios.append({"name": name, "type": kind, "blocked": soft == "1" or hard == "1", "soft": soft == "1"})
     drivers = {link["driver"] for link in links if link["wifi"] and link["driver"]} | set(parts["bluetooth"])
     return {"links": links, "radios": radios, "routes": parts["routes"], "modules": sorted({*RADIO_MODULES, *drivers}),
             "loaded": set(parts["loaded"]), "kept": set(parts["kept"]), "kept_down": bool(parts["keptdown"]),
@@ -106,6 +106,11 @@ def stamp(moment):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))
 
 
+def says_closed(text):
+    """Whether the window's record says that the network was closed."""
+    return any(line.startswith("closed=") for line in text.splitlines())
+
+
 def close_window(text, now):
     """The window's record, with its closing written; text is the record so far, empty if there is none."""
     lines = [line for line in text.splitlines() if line.strip() and not line.startswith(("closed=", "reopened="))]
@@ -135,8 +140,9 @@ def open_checks(facts):
 
 def reopened_checks(facts, image_there):
     """What network reopen itself changes, judged before the restart: the radios, what keeps the modules and the links down at the next start."""
-    checks = [_check(f"the radio {radio['name']} ({radio['type']})", "not blocked", "blocked" if radio["blocked"] else "not blocked",
-                     not radio["blocked"]) for radio in facts["radios"]]
+    checks = [_check(f"the radio {radio['name']} ({radio['type']})", "not blocked",
+                     "blocked" if radio["soft"] else "not blocked, but off by its own switch or in the BIOS" if radio["blocked"] else "not blocked",
+                     not radio["soft"]) for radio in facts["radios"]]
     free = "free to load at the next start"
     checks.append(_check("the Wi-Fi and Bluetooth modules", free, _kept_words(facts, free), not facts["kept"]))
     kept = "kept down" if facts["kept_down"] else "kept down in the boot image" if image_there else "free to come up"

@@ -10,7 +10,7 @@ WAIT = "waiting for the code"
 
 def facts(**changes):
     base = {"links": [{"name": "eth0", "up": True, "wifi": False, "driver": "r8169", "addresses": ["192.0.2.5/24"]}],
-            "radios": [{"name": "phy0", "type": "wlan", "blocked": False}], "routes": ["default via 192.0.2.1 dev eth0 proto dhcp"],
+            "radios": [{"name": "phy0", "type": "wlan", "blocked": False, "soft": False}], "routes": ["default via 192.0.2.1 dev eth0 proto dhcp"],
             "modules": ["bluetooth", "btusb", "cfg80211"], "loaded": set(), "kept": set(), "kept_down": False, "image_open": False}
     return {**base, **changes}
 
@@ -68,7 +68,7 @@ def test_what_reopen_changes_is_judged_before_the_restart():
 
 
 @pytest.mark.parametrize("changes, image, looked, found", [
-    ({"radios": [{"name": "phy0", "type": "wlan", "blocked": True}]}, False, "the radio phy0 (wlan)", "blocked"),
+    ({"radios": [{"name": "phy0", "type": "wlan", "blocked": True, "soft": True}]}, False, "the radio phy0 (wlan)", "blocked"),
     ({"kept": {"btusb"}}, False, "the Wi-Fi and Bluetooth modules", "kept from loading: btusb"),
     ({"kept_down": True}, False, "the links at the next start", "kept down"),
     ({}, True, "the links at the next start", "kept down in the boot image")])

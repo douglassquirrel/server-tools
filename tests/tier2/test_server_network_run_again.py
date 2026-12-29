@@ -6,7 +6,6 @@ from test_server_network_reopen import LATER, WORD, reopen, said
 
 from servertools import servernetworkoff
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 OPENED = "opened=2027-01-14T08:00:00Z\nlimit=2027-01-16T08:00:00Z\n"
 CLOSED, REOPENED = "closed=2027-01-15T08:00:00Z\n", "reopened=2027-01-15T08:10:00Z\n"
 
@@ -25,14 +24,12 @@ def part_way(machine, capfd):  # noqa: F811
     return machine
 
 
-@WAITING
 def test_off_run_again_writes_the_closing_that_is_missing(part_way, capfd):
     assert off() == 0
     assert part_way.read(WINDOW) == OPENED + CLOSED
     assert capfd.readouterr().out.splitlines()[-1] == "server-setup: here: network off: everything is closed already; the set-up window's record did not say so: its closing is written now"
 
 
-@WAITING
 def test_a_dry_run_says_that_it_would(part_way, capfd):
     assert off("--dry-run") == 0
     assert part_way.read(WINDOW) == OPENED
@@ -58,7 +55,6 @@ def closed(machine, capfd):  # noqa: F811
     return machine
 
 
-@WAITING
 def test_reopen_run_again_writes_the_reopening_that_is_missing(closed, capfd, monkeypatch):
     real = servernetworkoff._write
 
@@ -76,7 +72,6 @@ def test_reopen_run_again_writes_the_reopening_that_is_missing(closed, capfd, mo
     assert lines == ["nothing network off did is left; the set-up window's record did not say so: the reopening is written now", "restart now, so that the links come up and the radios and their modules are loaded"]
 
 
-@WAITING
 def test_and_after_the_long_line_of_last_resort(closed):
     for path in (MODULES, LINKS):
         (closed.root / path).unlink()
@@ -86,7 +81,6 @@ def test_and_after_the_long_line_of_last_resort(closed):
     assert closed.read(WINDOW) == OPENED + REOPENED
 
 
-@WAITING
 def test_reopen_goes_on_where_networkd_does_not_run(closed, capfd):
     """A machine that NetworkManager runs alone: `networkctl reload` ends with 1 there, each time, as seen on a real one."""
     closed.put("networkctl.code", "1")
@@ -97,7 +91,6 @@ def test_reopen_goes_on_where_networkd_does_not_run(closed, capfd):
     assert closed.read(WINDOW) == OPENED + REOPENED
 
 
-@WAITING
 def test_and_beside_a_radio_that_is_off_by_its_own_switch(closed, capfd):
     """Only the block by software is network off's."""
     closed.write("sys/class/rfkill/rfkill0/hard", "1\n")

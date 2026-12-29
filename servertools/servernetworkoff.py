@@ -75,6 +75,15 @@ def _write(path, text):
         raise _Failed(f"{path} cannot be written: {error.strerror}") from None
 
 
+def window():
+    """The set-up window's record as it is; "" if there is none."""
+    file = ROOT / servernetwork.WINDOW_FILE.lstrip("/")
+    try:
+        return file.read_text(encoding="utf-8") if file.exists() else ""
+    except OSError as error:
+        raise _Failed(f"{servernetwork.WINDOW_FILE} cannot be read: {error.strerror}") from None
+
+
 def modules_text(modules):
     """The file that keeps these modules from loading, asked for by name or by another module."""
     return NOTE.format("the radios' modules load") + "".join(f"blacklist {name}\ninstall {name} /bin/false\n" for name in modules)
@@ -164,12 +173,21 @@ class _Off:
 
     def close_window(self):
         """Write the closing in the set-up window's record."""
-        file = ROOT / servernetwork.WINDOW_FILE.lstrip("/")
-        try:
-            text = file.read_text(encoding="utf-8") if file.exists() else ""
-        except OSError as error:
-            raise _Failed(f"{servernetwork.WINDOW_FILE} cannot be read: {error.strerror}") from None
-        _write(servernetwork.WINDOW_FILE, servernetwork.close_window(text, self.now))
+        _write(servernetwork.WINDOW_FILE, servernetwork.close_window(window(), self.now))
+
+    def closed_already(self, dry_run):
+        """All is closed: write the closing where the record has none, as after a run whose last look still found something open; the exit code."""
+        if servernetwork.says_closed(window()):
+            self.say("nothing to do: everything is closed already")
+            return 0
+        found = "everything is closed already; the set-up window's record"
+        if dry_run:
+            self.say(f"{found} does not say so: would write its closing")
+            self.say("--dry-run: nothing was changed")
+            return 0
+        self.close_window()
+        self.say(f"{found} did not say so: its closing is written now")
+        return 0
 
     def judge(self, failures):
         """Read the machine again and say how it is left; the exit code."""
@@ -213,8 +231,10 @@ def network_off(dry_run, now):
         return run.fail(f"{failed}; nothing was changed", 238)
     run.found(facts)
     if all(check.verdict == "ok" for check in servernetwork.closed_checks(facts)):
-        run.say("nothing to do: everything is closed already")
-        return 0
+        try:
+            return run.closed_already(dry_run)
+        except _Failed as failed:
+            return run.fail(f"everything is closed, but {failed}: run it again", 239)
     if dry_run:
         for step in run.steps(facts, "would write", "make", "would block", "would take down"):
             run.say(step)

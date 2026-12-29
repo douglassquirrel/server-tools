@@ -145,12 +145,14 @@ class _Reopen:
         return failures
 
     def tell_the_manager(self):
-        """Turn NetworkManager's networking on where it runs, and tell networkd to read its files again; what failed."""
-        failures = []
+        """Turn NetworkManager's networking on where it runs, and tell networkd to read its files again; what failed. That networkd cannot be told is a note: it may not run here, and all is read anew at the restart."""
+        failure = None
         if servernetworkoff._run("systemctl", "is-active", "--quiet", "NetworkManager") is None:
-            failures.append(servernetworkoff._run("nmcli", "networking", "on"))
-        failures.append(servernetworkoff._run("networkctl", "reload"))
-        return [failure for failure in failures if failure]
+            failure = servernetworkoff._run("nmcli", "networking", "on")
+        untold = servernetworkoff._run("networkctl", "reload")
+        if untold:
+            self.say(f"note: {untold}")
+        return [failure] if failure else []
 
     def judge(self):
         """Read the machine again and say how it is left; whether all is well."""
@@ -163,12 +165,25 @@ class _Reopen:
 
     def write_window(self):
         """Write the reopening in the set-up window's record."""
-        file = _file(servernetwork.WINDOW_FILE)
-        try:
-            text = file.read_text(encoding="utf-8") if file.exists() else ""
-        except OSError as error:
-            raise _Failed(f"{servernetwork.WINDOW_FILE} cannot be read: {error.strerror}") from None
-        servernetworkoff._write(servernetwork.WINDOW_FILE, servernetwork.reopen_window(text, self.now))
+        servernetworkoff._write(servernetwork.WINDOW_FILE, servernetwork.reopen_window(servernetworkoff.window(), self.now))
+
+    def reopened_already(self, dry_run):
+        """Nothing of network off's is left: write the reopening where the record still says closed, as after a run that could not, or after the lines of last resort; the exit code."""
+        if not servernetwork.says_closed(servernetworkoff.window()):
+            self.say("nothing to do: nothing network off did is left")
+            return 0
+        found = "nothing network off did is left; the set-up window's record"
+        if dry_run:
+            self.say(f"{found} does not say so: would write the reopening")
+            self.say("--dry-run: nothing was changed")
+            return 0
+        self.write_window()
+        self.say(f"{found} did not say so: the reopening is written now")
+        self.say(RESTART)
+        return 0
+
+
+RESTART = "restart now, so that the links come up and the radios and their modules are loaded"
 
 
 def network_reopen(dry_run, now):
@@ -189,8 +204,10 @@ def network_reopen(dry_run, now):
     files = [path for path in FILES if _ours(path)]
     radios = _blocked_radios()
     if not files and not radios:
-        run.say("nothing to do: nothing network off did is left")
-        return 0
+        try:
+            return run.reopened_already(dry_run)
+        except _Failed as failed:
+            return run.fail(f"nothing network off did is left, but {failed}: run network reopen again", 239)
     run.found(files, radios)
     if dry_run:
         run.would(files, radios)
@@ -218,5 +235,5 @@ def _open(run, radios):
         run.write_window()
     except _Failed as failed:
         return run.fail(f"{failed}; the network is open, but the window's record was not written: run network reopen again", 239)
-    run.say("restart now, so that the links come up and the radios and their modules are loaded")
+    run.say(RESTART)
     return 0
