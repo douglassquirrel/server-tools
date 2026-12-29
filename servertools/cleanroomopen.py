@@ -1,5 +1,5 @@
 """cleanroom open: a private drive opened, with the logs on it, /data/work read-only, and an overlay on /data/work whose layer is a folder of the drive, so that all that programs write under /data/work lands on the drive. Each step leaves its way back; when one fails, all that was
-done is undone, last first, and the drive is locked. PLAN.md, Settled 183."""
+done is undone, last first, and the drive is locked; once programs were started beside the drive it ends as a closing does. PLAN.md, Settled 183 and 351."""
 import contextlib
 
 from servertools import (
@@ -253,12 +253,18 @@ class _Opening:
 BY_HAND = "stopped by hand"
 
 
+class _Beside(Exception):
+    """An opening that was undone, and its drive locked, after programs ran beside the drive: why, and what could not be undone."""
+
+
 def _not_opened(opening, why):
-    """Undo what was done; the NotOpened that says how it ended."""
+    """Undo what was done; the NotOpened that says how it ended, or a _Beside, whose end is still to be made."""
     ignore_stops()                       # the way back is not cut off
+    if opening.given:
+        opening.quiet.until_written_out()
     left = opening.put_back()
-    if opening.given and not opening.stays_marked():
-        return _closed_after(opening, why, left)
+    if opening.given:
+        return _still_open(opening, why, left) if opening.stays_marked() else _Beside(why, left)
     if left:
         open_still = f"{opening.code} is NOT locked, " if opening.stays_marked() else ""
         stay = cleanroomsteps.marks_stay(opening.stopped) if opening.stays_marked() else ""
@@ -269,12 +275,21 @@ def _not_opened(opening, why):
     return NotOpened(f"{why}; {opening.code} is locked, and all is as it was{cleanroomsteps.but_for_services(opening.services, opening.stopping)}", 3)
 
 
-def _closed_after(opening, why, left):
+BESIDE = "when programs had been started beside the drive"
+
+
+def _still_open(opening, why, left):
+    """Programs ran beside the drive, and it could not be locked: `close` does that, and makes the leak check, which nobody would after a mere restart."""
+    return NotOpened(f"{why}, {BESIDE}; {opening.code} is NOT locked, and not all could be undone ({'; '.join(left)}): do not unplug it: run {typed.line('cleanroom', 'close')}, then restart the machine"
+                     f"{cleanroomsteps.marks_stay(opening.stopped)}", 4)
+
+
+def _closed_after(code, say, why, left):
     """The drive is locked, but programs ran beside it: it ends as a closing does. The leak check goes by the mark that a drive was open, which stays until the restart. left: what could not be undone."""
-    leak_check([opening.code], opening.say)
+    leak_check([code], say)
     marks_away()
     but = f", and not all could be undone ({'; '.join(left)})" if left else ""
-    return NotOpened(f"{why}, when programs had been started beside the drive{but}: {closed_words([opening.code], '', cleanroomsteps.card_was_unasked())}", 4)
+    return NotOpened(f"{why}, {BESIDE}{but}: {closed_words([code], '', cleanroomsteps.card_was_unasked())}", 4)
 
 
 def _never_unlocked(code):
@@ -288,7 +303,10 @@ def open_drive(code, settings, say, lost=False, pages_stopped=False):
     device = cleanroomchecks.device_of(code)
     opening = _Opening(code, settings, say, lost, pages_stopped)
     with stopping_once():
-        return _opened(opening, device)
+        try:
+            return _opened(opening, device)
+        except _Beside as undone:         # only now, as in a closing: what says that a step takes long, and the drive may not answer, is over
+            raise _closed_after(code, say, *undone.args) from undone
 
 
 def _opened(opening, device):

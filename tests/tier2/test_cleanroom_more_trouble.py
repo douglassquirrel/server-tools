@@ -47,8 +47,8 @@ AGAIN = f"run once more: {typed.line('cleanroom', 'backup', 'c07', 'c08', '--ado
 
 # 1. Written out first, and nobody is told to switch off before it is
 
-def stands_still(monkeypatch, within=10):
-    """What has a step, the first time, stand still until cleanroom has said that it waits, or for `within` seconds; no other step takes a minute."""
+def stands_still(monkeypatch, within=10, passes=0):
+    """What has a step, the first time after so many passes, stand still until cleanroom has said that it waits, or for `within` seconds; no other step takes a minute."""
     said, watched = threading.Event(), []
     put, enter = cleanroomquiet.put, cleanroomquiet.Quiet.__enter__
     monkeypatch.setattr(cleanroomquiet, "put", lambda words, screen: (put(words, screen), said.set() if OVER_A_MINUTE in words else None))
@@ -58,8 +58,8 @@ def stands_still(monkeypatch, within=10):
         work, stood = getattr(module, name), []
 
         def still(*args, **more):
-            if not stood:
-                stood.append(1)
+            stood.append(1)
+            if len(stood) == passes + 1:
                 monkeypatch.setattr(cleanroomquiet, "LIMIT", 0.01)
                 watched[-1].heard()                 # its minute begins now, and is a short one
                 said.wait(within)

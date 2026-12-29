@@ -94,10 +94,10 @@ def test_what_could_not_be_undone_is_said_too(looked, capfd, monkeypatch):
 
 
 def test_a_drive_that_cannot_be_locked_then_keeps_its_marks(looked, capfd, monkeypatch):
-    """As before: no word of a drive that is locked, and the leak check is `close`'s to make. (A control.)"""
+    """No word of a drive that is locked, and the leak check is `close`'s to make."""
     (looked.folder / "fails").write_text(f"umount {PLACE}\n", encoding="utf-8")
     heard = undone(looked, capfd, monkeypatch)
-    assert heard.err.startswith("cleanroom: stopped by hand; c07 is NOT locked, and not all could be put back (umount: for the test") and looked.made == []
+    assert "c07 is NOT locked" in heard.err and "closed and locked" not in heard.err and looked.made == []
     assert (looked.root / "run/miao/open").exists() and unlocked(looked) == ["c07"]
 
 
@@ -118,7 +118,7 @@ def by_hand(box, code, disk="/dev/sda"):  # noqa: F811
 def test_a_drive_opened_by_hand_is_noted_as_opened_once_close_has_locked_it(looked, capfd):
     by_hand(looked, "c07")
     assert cleanroom("close") == 1
-    assert "cleanroom: leak check: NOT made: /run/miao/opened cannot be read (No such file or directory), so it is not known since when to look" in capfd.readouterr().out.splitlines()
+    assert "cleanroom: leak check: NOT made: nobody noted when c07 was opened (by hand?), so it is not known since when to look" in capfd.readouterr().out.splitlines()
     assert status(capfd)[1][0] == "cleanroom: no private drive is open; c07 was, since the start: restart the machine before another is opened\n"
     looked.drives({**DRIVE, "label": "c08"})
     assert cleanroom("open", "c08", "--dry-run") == 3
@@ -132,17 +132,8 @@ def test_a_backup_drive_of_the_ordinary_work_is_not_noted(looked, capfd):
     assert unlocked(looked) == [] and not (looked.root / "run/miao/opened").exists()
 
 
-def test_the_drive_that_was_noted_before_stays_noted(looked, capfd):
-    """Its time is what a leak check goes by. (A control.)"""
-    looked.write("run/miao/opened", "c08\n")
-    by_hand(looked, "c07")
-    cleanroom("close")
-    assert looked.read("run/miao/opened") == "c08\n"
-
-
 # What gardener's reading of e93b33e found (29 December 2026)
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 TWO_WERE = "cleanroom: no private drive is open; c08 and c07 were, since the start: restart the machine before another is opened\n"
 
 
@@ -155,14 +146,12 @@ def test_every_kind_of_stop_once_a_program_has_started_ends_so(looked, capfd, mo
     assert unlocked(looked) == [] and PAGE not in active(looked)
 
 
-@WAITING
 def test_while_the_programs_are_stopped_a_long_step_says_not_to_switch_off(looked, capfd, monkeypatch):
     """What they wrote may wait in memory still."""
-    stands_still(monkeypatch)(cleanroomsteps, "stop_programs")
+    stands_still(monkeypatch, passes=1)(cleanroomsteps, "stop_programs")          # the first is the opening's own
     assert waits(undone(looked, capfd, monkeypatch).out.replace("cleanroom: ", "").splitlines()) == [NOT_OFF]
 
 
-@WAITING
 def test_a_long_leak_check_says_nothing_of_switching_off(looked, capfd, monkeypatch):
     """The drive is locked by then: what takes long is the walk over the machine's own disks, and whoever switched off would never get its word."""
     stands_still(monkeypatch, within=0.5)(leakcheck, "written_since")
@@ -170,7 +159,6 @@ def test_a_long_leak_check_says_nothing_of_switching_off(looked, capfd, monkeypa
     assert waits(heard.out.replace("cleanroom: ", "").splitlines()) == [] and heard.out.splitlines()[-1] == CLEAN
 
 
-@WAITING
 def test_where_the_drive_cannot_be_locked_then_close_is_what_is_to_be_run(looked, capfd, monkeypatch):
     """`close` locks it and makes the leak check; after a mere restart nobody would."""
     (looked.folder / "fails").write_text(f"umount {PLACE}\n", encoding="utf-8")
@@ -179,7 +167,6 @@ def test_where_the_drive_cannot_be_locked_then_close_is_what_is_to_be_run(looked
     assert f"): do not unplug it: run {typed.line('cleanroom', 'close')}, then restart the machine (until then the marks of an open drive stay" in err
 
 
-@WAITING
 def test_a_second_drive_opened_by_hand_is_noted_beside_the_first_whose_time_stays(looked, capfd):
     """c08's session is over; what c07 left in memory or in /tmp is there still. A leak check goes by the time of the first."""
     looked.write("run/miao/opened", "c08\n")
@@ -193,7 +180,6 @@ def test_a_second_drive_opened_by_hand_is_noted_beside_the_first_whose_time_stay
         assert "private drives since the start: c08 and c07: restart the machine first" in capfd.readouterr().out
 
 
-@WAITING
 def test_of_two_opened_by_hand_both_are_noted(looked, capfd):
     looked.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
     by_hand(looked, "c08", "/dev/sdb")
@@ -202,7 +188,6 @@ def test_of_two_opened_by_hand_both_are_noted(looked, capfd):
     assert unlocked(looked) == [] and "c07 and c08 were, since the start" in status(capfd)[1][0]
 
 
-@WAITING
 def test_of_two_opened_by_hand_the_one_that_is_locked_is_noted_though_the_other_stays_open(looked, capfd):
     """And the leak check of the other, once it is closed, does not go by the time of that note: nobody knows since when it was open."""
     looked.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})
@@ -213,11 +198,10 @@ def test_of_two_opened_by_hand_the_one_that_is_locked_is_noted_though_the_other_
     assert unlocked(looked) == ["c08"] and looked.read("run/miao/opened").startswith("c07")
     capfd.readouterr()
     assert cleanroom("close") == 1
-    assert "cleanroom: leak check: NOT made: c08 was not opened by cleanroom, so it is not known since when to look" in capfd.readouterr().out.splitlines()
+    assert "cleanroom: leak check: NOT made: nobody noted when c08 was opened (by hand?), so it is not known since when to look" in capfd.readouterr().out.splitlines()
     assert unlocked(looked) == [] and "c07 and c08 were, since the start" in status(capfd)[1][0]
 
 
-@WAITING
 def test_status_says_to_close_the_session_before_the_restart_that_a_drive_opened_by_hand_wants(looked, capfd):
     assert cleanroom("open", "c07") == 0
     looked.drives(DRIVE, {**DRIVE, "path": "/dev/sdb", "label": "c08"})

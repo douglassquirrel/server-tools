@@ -515,6 +515,9 @@ def leak_check(codes, say):
     except OSError as error:
         say(f"leak check: NOT made: {OPENED} cannot be read ({error.strerror}), so it is not known since when to look")
         return False
+    if all(line.endswith(cleanroomchecks.SINCE_WHEN) for line in cleanroomchecks.opened_marks()):
+        say(f"leak check: NOT made: nobody noted when {were} opened (by hand?), so it is not known since when to look")
+        return False
     try:
         private = [place for _, place in cleanroomchecks.all_open(Machine()) if place]          # one that would not be let go is no disk of the machine's own
         found, unread = leakcheck.written_since(since, private)
@@ -662,6 +665,7 @@ def _close_all(way, say):
                 break
             continue
         ended[code] = how
+        _note_opened(code)
         still = [other for other, _ in cleanroomchecks.all_open(Machine()) if ended.get(other) not in PULLED_OUT]
         if how not in PULLED_OUT and still:
             say(f"{code} is closed and locked, but {format_name_list(still)} {'is' if len(still) == 1 else 'are'} still open: do not unplug anything yet")
@@ -687,7 +691,6 @@ def _the_end(ended, say):
         return _none_was_open(say)
     closed = [code for code, how in ended.items() if how not in PULLED_OUT]
     clean = not closed or leak_check(closed, say)
-    _note_opened(ended)
     by_hand = _opened_by_hand()
     if HELD not in ended.values() and not by_hand:
         marks_away()
@@ -698,12 +701,17 @@ def _the_end(ended, say):
     return 0 if clean and all(how == WELL for how in ended.values()) else 1
 
 
-def _note_opened(codes):
-    """Another drive waits for the restart after one that somebody opened by hand, under its own code, too. After the leak check, which goes by the time of this mark. If it cannot be written, the last word still says to restart."""
-    private = [code for code in codes if not workbackup.CODE.fullmatch(code)]
-    if private and cleanroomchecks.opened_before() is None:
-        with contextlib.suppress(Failed):
-            cleanroomsteps.write(OPENED, f"{private[0]}\n")
+def _note_opened(code):
+    """Another drive waits for the restart after one that somebody opened by hand, under its own code, too, whatever becomes of the others that are open. The leak check goes by the time of this mark, so a mark that is there keeps its time. If it
+    cannot be written, the last word still says to restart."""
+    lines = cleanroomchecks.opened_marks()
+    if workbackup.CODE.fullmatch(code) or code in [line.removesuffix(cleanroomchecks.SINCE_WHEN) for line in lines]:
+        return
+    with contextlib.suppress(Failed, OSError):
+        since = at(OPENED).stat() if lines else None
+        cleanroomsteps.write(OPENED, "".join(f"{line}\n" for line in [*lines, f"{code}{cleanroomchecks.SINCE_WHEN}"]))
+        if since:
+            os.utime(at(OPENED), ns=(since.st_atime_ns, since.st_mtime_ns))
 
 
 def closed_words(closed, by_hand, unasked):

@@ -92,7 +92,7 @@ def test_a_drive_that_is_unlocked_but_not_mounted_is_locked(box, capfd):  # noqa
     box.write("dev/mapper/c07", "")
     lines, _ = close(capfd, left=1)
     assert calls(box) == ["cryptsetup close c07"] and lines[-1].startswith("c07 is closed and locked")
-    assert "leak check: NOT made: /run/miao/opened cannot be read (No such file or directory), so it is not known since when to look" in lines
+    assert "leak check: NOT made: nobody noted when c07 was opened (by hand?), so it is not known since when to look" in lines
 
 
 def test_opened_again_in_the_same_start_its_programs_come_back(private, capfd):
@@ -359,7 +359,7 @@ def test_closed_again_after_a_failed_lock_the_leak_check_is_made(private, capfd)
 def test_with_no_mark_of_when_it_was_opened_the_leak_check_is_said_not_to_be_made(private, capfd):
     (private.root / "run/miao/opened").unlink()
     lines, _ = close(capfd, left=1)
-    assert "leak check: NOT made: /run/miao/opened cannot be read (No such file or directory), so it is not known since when to look" in lines
+    assert "leak check: NOT made: nobody noted when c07 was opened (by hand?), so it is not known since when to look" in lines
 
 
 # A model that card has loaded, whose service file has a fault since

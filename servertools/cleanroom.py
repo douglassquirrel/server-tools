@@ -27,7 +27,8 @@ cleanroom backup MAIN BACKUP [--adopt] [--allow-deletions] [--the-main-drive-is-
 cleanroom status
 
 open     Opens the private drive with this code, such as c07, once the machine, the drive and the programs are found to be ready: its passphrase is asked for, the command log goes on it, and an
-         overlay on /data/work puts everything that programs write there on it; the machine's own /data/work is read-only until the next start. If a step fails, all is put back and the drive is locked.
+         overlay on /data/work puts everything that programs write there on it; the machine's own /data/work is read-only until the next start. If a step fails, all is put back and the drive is locked;
+         once programs were started beside the drive it ends as `close` does, and the machine is to be restarted.
          The programs that start with the machine (server-boot's, such as the pages) are stopped, and started again with the drive open; with --pages-stopped they stay stopped, for a private training.
 close    Closes the drive that is open: nothing runs on it then, and it is locked; it is never unmounted by force. Plain, it is refused while a job of card runs or waits, or a program
          uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
@@ -71,9 +72,14 @@ def _code(text):
 def _none_open(machine):
     """A Failed that names each private drive that is open, or only unlocked."""
     drives, by_hand = cleanroomchecks.all_open(machine), cleanroomchecks.opened_by_hand(machine)
-    ours = f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: {typed.line('cleanroom', 'close')}" if drives else ""
     if drives or by_hand:
-        raise Failed("; ".join(filter(None, (ours, by_hand))))
+        raise Failed(_open_ones(drives, by_hand))
+
+
+def _open_ones(drives, by_hand):
+    """The drives that are open, in words with what to do, in its order: ours are closed before the restart that one opened by hand wants."""
+    ours = f"{cleanroomchecks.open_in_words(drives)}: close {'it' if len(drives) == 1 else 'them'} first: {typed.line('cleanroom', 'close')}" if drives else ""
+    return "; ".join(filter(None, (ours, by_hand)))
 
 
 def _look(args, settings):
@@ -165,7 +171,7 @@ def _in_trouble(drives, machine):
     """A drive that somebody opened under another name, or that was pulled out while it was open, or that the kernel stopped writing on, in words with what to do; "" if there is none."""
     by_hand = cleanroomchecks.opened_by_hand(machine)
     if by_hand:
-        return "; ".join([*([cleanroomchecks.open_in_words(drives)] if drives else []), by_hand])
+        return _open_ones(drives, by_hand)
     gone = [code for code, place in drives if place and not cleanroomchecks.is_there(code)]
     if gone:
         was = "was pulled out while it was" if len(gone) == 1 else "were pulled out while they were"
@@ -198,7 +204,7 @@ def _which_is_open(drives):
         return cleanroomchecks.open_in_words(drives)
     before = cleanroomchecks.opened_before()
     if before:
-        return f"no private drive is open; {before} was, since the start: restart the machine before another is opened"
+        return f"no private drive is open; {before} {'were' if ' and ' in before else 'was'}, since the start: restart the machine before another is opened"
     return "no private drive is open, and none has been since the start"
 
 

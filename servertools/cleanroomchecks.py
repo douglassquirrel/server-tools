@@ -176,12 +176,21 @@ def open_in_words(drives):
     return "; ".join(f"{code} is open at {place}" if place else f"{code} is unlocked, though it is mounted nowhere" for code, place in drives)
 
 
-def opened_before():
-    """The code of the drive opened last since the start; None if none was."""
+SINCE_WHEN = " since ?"          # after the code of a drive that cleanroom did not open: nobody knows since when it was open, and the mark's own time is no word on it
+
+
+def opened_marks():
+    """The lines of the mark for the drives that were open since the start: a code each, with SINCE_WHEN after it or not."""
     try:
-        return at(OPENED).read_text(encoding="utf-8").strip() or None
+        return at(OPENED).read_text(encoding="utf-8").splitlines()
     except OSError:
-        return None
+        return []
+
+
+def opened_before():
+    """The drives that were open since the start, in words, which are the code where it was one; None if none was. Of two not even one of them may be opened again before the restart."""
+    codes = [line.removesuffix(SINCE_WHEN) for line in opened_marks() if line.strip()]
+    return format_name_list(codes) if codes else None
 
 
 def has_overlay(machine, place):
