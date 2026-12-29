@@ -6,7 +6,7 @@
 #       in it or not (with no-take there, never). With own-boot there, /boot is a partition of its own, so it is the same one in a chroot.
 #   mount --bind: fails with no-bind there.
 #   umount: is busy as many times as busy there has lines.
-#   mount -o remount,rw R and mount -o remount,ro R: R's etc/default/grub.d can be written, or not.
+#   mount -o remount,rw R and mount -o remount,ro R: R's etc/default/grub.d can be written, or not, and proc/mounts says so. The second is busy as many times as mount-busy there has lines, in the words of Ubuntu 26.04's.
 #   systemctl show --property=InitRDTimestampMonotonic --value: says initrd-time if there (0: the last start had no initramfs), else 4123456.
 d=$READONLY_TEST_DIR; root=$d/root; name=${0##*/}
 echo "$name $*" | sed "s|$root||g" >> "$d/calls"
@@ -32,5 +32,6 @@ case "$name" in
   chroot) [ "$2" = update-grub ] || { echo "stand-in chroot: no answer for $2" >&2; exit 99; }
     if [ -e "$d/own-boot" ]; then make_cfg "$1" "$root"; else make_cfg "$1" "$1"; fi ;;
   mount) if [ "$1" = --bind ] && [ -e "$d/no-bind" ]; then echo "mount: bind failed, for the test" >&2; exit 32; fi
-    if [ "$1 $2" = "-o remount,rw" ]; then chmod 755 "$3/etc/default/grub.d"; elif [ "$1 $2" = "-o remount,ro" ]; then chmod 555 "$3/etc/default/grub.d"; fi ;;
+    if [ "$1 $2" = "-o remount,ro" ] && [ -s "$d/mount-busy" ]; then sed -i.bak 1d "$d/mount-busy"; printf 'mount: %s: mount point is busy.\n       dmesg(1) may have more information after failed mount system call.\n' "${3#"$root"}" >&2; exit 32; fi
+    case "$1 $2" in "-o remount,r"[ow]) how=${2#remount,}; if [ "$how" = rw ]; then chmod 755 "$3/etc/default/grub.d"; else chmod 555 "$3/etc/default/grub.d"; fi; sed -i.bak "s|\( ${3#"$root"} [a-z0-9]* \)r[ow]|\1$how|" "$root/proc/mounts" ;; esac ;;
 esac

@@ -270,14 +270,15 @@ def test_status_reads_the_real_disks_settings_where_boot_is_on_it(machine, capfd
 
 # Off
 
-OPENED = ["mount -o remount,rw /run/rootfsbase", "mount --bind /dev /run/rootfsbase/dev", "mount --bind /proc /run/rootfsbase/proc",
-          "mount --bind /sys /run/rootfsbase/sys", "mount --bind /run /run/rootfsbase/run"]
+OPENED = ["mount -o remount,rw /run/rootfsbase", "mount --bind --make-private /dev /run/rootfsbase/dev", "mount --bind --make-private /proc /run/rootfsbase/proc",
+          "mount --bind --make-private /sys /run/rootfsbase/sys", "mount --bind --make-private /run /run/rootfsbase/run"]
 CLOSED = ["umount /run/rootfsbase/run", "umount /run/rootfsbase/sys", "umount /run/rootfsbase/proc", "umount /run/rootfsbase/dev",
           "mount -o remount,ro /run/rootfsbase"]
-BOOT_IN = ["mount --bind /boot /run/rootfsbase/boot", "mount --bind /boot/efi /run/rootfsbase/boot/efi"]
+BOOT_IN = ["mount --bind --make-private /boot /run/rootfsbase/boot", "mount --bind --make-private /boot/efi /run/rootfsbase/boot/efi"]
 BOOT_OUT = ["umount /run/rootfsbase/boot/efi", "umount /run/rootfsbase/boot"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_changes_the_real_disk_and_closes_it_again(machine, capfd):
     machine.layered()
     assert read_only("off") == 0
@@ -289,6 +290,7 @@ def test_off_changes_the_real_disk_and_closes_it_again(machine, capfd):
     assert machine.calls() == [*OPENED, *BOOT_IN, "chroot /run/rootfsbase update-grub", *BOOT_OUT, *CLOSED]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_where_boot_is_on_the_system_disk(machine):
     machine.layered(own_boot=False)
     assert read_only("off") == 0
@@ -351,6 +353,7 @@ def test_off_where_the_real_disk_cannot_be_opened(machine, capfd):
     assert not any(call.startswith("chroot") for call in machine.calls())
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_where_the_disk_opens_but_is_not_ready_closes_it_again(machine, capfd):
     machine.layered()
     (machine.folder / "no-bind").write_text("", encoding="utf-8")
@@ -387,14 +390,15 @@ def test_off_does_not_try_for_ever(machine):
     assert len(machine.slept) == 10
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_that_cannot_close_the_real_disk_again_says_so(machine, capfd):
     machine.layered()
     machine.fails("umount", "umount: /run/rootfsbase/run: target is busy.", 32)
     assert read_only("off") == 245
     out, err = capfd.readouterr()
     assert out.startswith(said(f"took away /{OURS}, and made GRUB's settings anew: the system disk is writable from the next start on, until read-only on", verb="off"))
-    assert err == said("umount: /run/rootfsbase/run: target is busy.; the real system disk is still open under the layer: restart now", verb="off")
     assert machine.calls()[-1] == CLOSED[-1]
+    assert err == said("umount: /run/rootfsbase/run: target is busy.; the real system disk is read-only again, but what was mounted on it for this is not all off: restart now", verb="off")
 
 
 # All three
