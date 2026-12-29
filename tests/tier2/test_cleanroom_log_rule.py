@@ -23,7 +23,6 @@ def no_time_passes(monkeypatch):
     monkeypatch.setattr(cleanroomsteps, "sleep", lambda _seconds: None)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_rule_that_comes_some_moments_after_auditd_is_waited_for(ready, capfd):  # noqa: F811
     """On Ubuntu 26.04 a unit of its own loads the rules, after auditd: `systemctl restart auditd` does not wait for it."""
     (ready.folder / "auditctl.late").write_text("no\n" * 4, encoding="utf-8")
@@ -34,7 +33,6 @@ def test_a_rule_that_comes_some_moments_after_auditd_is_waited_for(ready, capfd)
     assert "the command log is in memory now, until the next start" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_log_that_cannot_be_moved_does_not_keep_the_drive_unlocked(ready, capfd):  # noqa: F811
     """`close` ended with "NOT locked", each time, where nobody could help; an auditd that does not run holds nothing."""
     assert cleanroom("open", "c07") == 0

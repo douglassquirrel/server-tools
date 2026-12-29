@@ -796,7 +796,7 @@ server-setup: here: no-traces on: wrote /etc/systemd/system/kdump-tools.service.
 server-setup: here: no-traces on: added to /etc/default/apport: no crash reports of Python programs
 server-setup: here: no-traces on: wrote /etc/systemd/system/var-tmp.mount: /var/tmp is in memory
 server-setup: here: no-traces on: wrote /etc/systemd/system/local-fs.target.wants/var-tmp.mount: and so from every start on
-server-setup: here: no-traces on: added to /etc/bash.bashrc: bash keeps no history
+server-setup: here: no-traces on: added to /etc/bash.bashrc: bash keeps no history, and hands a mistyped word to no program
 server-setup: here: no-traces on: made GRUB's settings anew
 server-setup: here: no-traces on: restart now: sudo reboot; then: sudo /data/work/server-tools/current/server-setup no-traces status --here
 $ sudo reboot

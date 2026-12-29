@@ -81,6 +81,7 @@ class _Run:
         self.back.append(lambda: self._lock(code))
         self.asked = code
         if not cleanroomsteps.unlock(device, code):
+            self.say(cleanroomsteps.NOT_ASKED_ANY_MORE)
             raise Failed(f"{code} was not unlocked")          # still asked: the way back looks whether it is so
         self.unlocked.append(code)
         self.asked = None

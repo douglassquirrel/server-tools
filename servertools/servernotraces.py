@@ -41,7 +41,8 @@ Options=mode=1777,strictatime,nosuid,nodev,size=50%%,nr_inodes=1m
 """
 SLEEP = Setting("etc/systemd/sleep.conf.d/90-server-tools-no-traces.conf",
                 "[Sleep]\nAllowSuspend=no\nAllowHibernation=no\nAllowSuspendThenHibernate=no\nAllowHybridSleep=no\n", "no sleep and no hibernation", "file")
-HISTORY = Setting("etc/bash.bashrc", "unset HISTFILE\n", "bash keeps no history", "lines")
+# Ubuntu's bash hands a word that is no command to a program, whose words the command log keeps: a passphrase typed at the shell by mistake would lie there.
+HISTORY = Setting("etc/bash.bashrc", "unset HISTFILE\nunset -f command_not_found_handle\n", "bash keeps no history, and hands a mistyped word to no program", "lines")
 SETTINGS = (
     Setting("etc/default/grub.d/80-server-tools-no-traces.cfg", f'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT {SWAP_OFF}"\n',
             "swap stays off, whatever /etc/fstab says", "file"),

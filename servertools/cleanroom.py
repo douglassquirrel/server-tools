@@ -12,6 +12,7 @@ from servertools import (
     cleanroomquiet,
     cleanroomsteps,
     cleanroomtop,
+    cleanroomtyped,
     serverreport,
     typed,
 )
@@ -19,6 +20,7 @@ from servertools.drivemarks import CLOSING
 from servertools.serverreadonly import Failed, Machine
 
 NEEDS_ROOT = "it needs root: run it with sudo in front"
+IS_OPEN = (0, 1, 5)          # the exit codes of open that leave the drive open
 
 DESCRIPTION = """\
 cleanroom open CODE [--pages-stopped] [--network-open] [--the-main-drive-is-lost] [--dry-run]
@@ -245,6 +247,16 @@ def main(argv):
         return 0 if stop.code == 0 else 2
     if os.geteuid() != 0:
         return fail(f"{NEEDS_ROOT}; nothing was changed", 3)
+    if args.verb not in ("open", "backup") or args.dry_run:
+        return _run(args)
+    with cleanroomtyped.ahead() as keys:
+        code = _run(args)
+        keys.is_for_the_shell = args.verb == "open" and code in IS_OPEN
+        return code
+
+
+def _run(args):
+    """Do what the verb says; the exit code, with every failure said."""
     try:
         if args.verb == "status" or getattr(args, "dry_run", False):     # these only look
             return args.work(args)

@@ -13,7 +13,6 @@ from test_server_no_traces import BASHRC, BEGIN, END, machine, no_traces  # noqa
 from servertools import cleanroom as command
 from servertools import servernotraces
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 HELD = "unset HISTFILE\nunset -f command_not_found_handle\n"
 NO_MORE = "cleanroom: the passphrase is not asked for any more: what you type from now on goes to the shell, so look before you type"
 
@@ -54,7 +53,6 @@ def work(monkeypatch, code, typed=lambda: None, raising=None):
     monkeypatch.setattr(os, "geteuid", lambda: 0)
 
 
-@waiting
 @pytest.mark.parametrize("words, code", [(("open", "c07"), 3), (("open", "c07"), 4), (("backup", "c07", "c08"), 0)], ids=["refused", "not locked", "a backup that is made"])
 @pytest.mark.parametrize("text", [b"copper lantern\n", b"copper lan"], ids=["whole", "half way"])
 def test_what_was_typed_ahead_is_thrown_away_and_the_terminal_is_as_before(terminal, monkeypatch, words, code, text):
@@ -63,7 +61,6 @@ def test_what_was_typed_ahead_is_thrown_away_and_the_terminal_is_as_before(termi
     assert terminal.shell_gets() == b"" and terminal.echoes()
 
 
-@waiting
 def test_nothing_that_is_typed_is_shown_meanwhile(terminal, monkeypatch):
     """The terminal's recording keeps what it shows."""
     seen = []
@@ -72,21 +69,18 @@ def test_nothing_that_is_typed_is_shown_meanwhile(terminal, monkeypatch):
     assert seen == [False]
 
 
-@waiting
 def test_a_drive_that_is_open_leaves_what_was_typed_for_the_shell(terminal, monkeypatch):
     work(monkeypatch, 0, lambda: terminal.types(b"ls\n"))
     assert command.main(["open", "c07"]) == 0
     assert terminal.shell_gets() == b"ls" and terminal.echoes()
 
 
-@waiting
 def test_a_fault_of_ours_throws_it_away_too(terminal, monkeypatch, capfd):
     work(monkeypatch, 0, lambda: terminal.types(b"copper lantern\n"), RuntimeError("a fault"))
     assert command.main(["open", "c07"]) == 6
     assert terminal.shell_gets() == b"" and "do not unplug anything" in capfd.readouterr().err
 
 
-@waiting
 def test_whoever_types_on_is_waited_for(monkeypatch, terminal):
     """The words come in pieces: until nobody has typed for a while."""
     from servertools import cleanroomtyped
@@ -102,7 +96,6 @@ def test_whoever_types_on_is_waited_for(monkeypatch, terminal):
     assert left == [] and terminal.shell_gets() == b""
 
 
-@waiting
 def test_after_a_passphrase_that_failed_it_is_said(ready, capfd):  # noqa: F811
     (ready.folder / "fails").write_text("cryptsetup open\n", encoding="utf-8")
     assert cleanroom("open", "c07") == 3
@@ -111,13 +104,11 @@ def test_after_a_passphrase_that_failed_it_is_said(ready, capfd):  # noqa: F811
 
 # The shell itself: bash hands a word that is no command to nobody
 
-@waiting
 def test_no_traces_takes_the_shells_helper_away_too(machine):  # noqa: F811
     assert no_traces("on") == 0
     assert machine.read(BASHRC).endswith(f"{BEGIN}{HELD}{END}")
 
 
-@waiting
 def test_a_machine_that_has_only_the_older_line_is_not_set_and_gets_the_new_one(machine, capfd):  # noqa: F811
     assert no_traces("on") == 0
     held = machine.read(BASHRC)

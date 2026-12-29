@@ -19,7 +19,7 @@ BASHRC = "etc/bash.bashrc"
 WHOLE = {GRUB: "swap stays off, whatever /etc/fstab says", SLEEP: "no sleep and no hibernation", SYSCTL: "core dumps are thrown away",
          APPORT: "Ubuntu's crash reports (apport) are not started", KDUMP: "the kernel's own crash dump (kdump-tools) is not started", MOUNT: "/var/tmp is in memory",
          LINK: "and so from every start on"}
-BLOCKS = {SWITCH: "no crash reports of Python programs", BASHRC: "bash keeps no history"}
+BLOCKS = {SWITCH: "no crash reports of Python programs", BASHRC: "bash keeps no history, and hands a mistyped word to no program"}
 BEGIN = "# server-tools' server-setup no-traces: begin (no-traces off takes these lines out)\n"
 END = "# server-tools' server-setup no-traces: end\n"
 CONFIG = "boot/grub/grub.cfg"
@@ -93,14 +93,14 @@ def test_what_each_file_holds(machine):
 
 def test_the_files_of_others_keep_what_they_hold_and_get_our_lines_at_the_end(machine):
     no_traces("on")
-    assert machine.read(BASHRC) == f"# System-wide .bashrc\nshopt -s checkwinsize\n{BEGIN}unset HISTFILE\n{END}"
+    assert machine.read(BASHRC) == f"# System-wide .bashrc\nshopt -s checkwinsize\n{BEGIN}unset HISTFILE\nunset -f command_not_found_handle\n{END}"
     assert machine.read(SWITCH) == f"enabled=1\n{BEGIN}enabled=0\n{END}"
 
 
 def test_a_file_without_a_last_newline_gets_one_first(machine):
     machine.write(BASHRC, "shopt -s checkwinsize")
     no_traces("on")
-    assert machine.read(BASHRC) == f"shopt -s checkwinsize\n{BEGIN}unset HISTFILE\n{END}"
+    assert machine.read(BASHRC) == f"shopt -s checkwinsize\n{BEGIN}unset HISTFILE\nunset -f command_not_found_handle\n{END}"
 
 
 def test_a_file_of_others_that_is_a_link_keeps_what_it_holds(machine):
@@ -108,7 +108,7 @@ def test_a_file_of_others_that_is_a_link_keeps_what_it_holds(machine):
     (machine.root / BASHRC).unlink()
     os.symlink("shared/bashrc", machine.root / BASHRC)
     assert no_traces("on") == 0
-    assert machine.read("etc/shared/bashrc") == f"shopt -s checkwinsize\n{BEGIN}unset HISTFILE\n{END}"
+    assert machine.read("etc/shared/bashrc") == f"shopt -s checkwinsize\n{BEGIN}unset HISTFILE\nunset -f command_not_found_handle\n{END}"
     assert no_traces("off") == 0
     assert machine.read("etc/shared/bashrc") == "shopt -s checkwinsize\n" and (machine.root / BASHRC).is_symlink()
 

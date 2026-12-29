@@ -318,6 +318,7 @@ def _open_and_start(opening, device, stack):
     try:
         opening.mark_opened()
         if not opening.unlock(device):
+            opening.say(cleanroomsteps.NOT_ASKED_ANY_MORE)
             raise Failed(_never_unlocked(opening.code))
         quiet, say = stack.enter_context(cleanroomquiet.Quiet(opening.code, ". Ctrl-C is heard once this step has ended")), opening.say
         opening.quiet, opening.say = quiet, lambda line: (say(line), quiet.heard())

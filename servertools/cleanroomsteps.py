@@ -35,7 +35,8 @@ ENDS_WITHIN = 30          # seconds that cryptsetup is given to end when it is a
 MARKS = "/run/miao"
 MEMORY_LOG = f"{MARKS}/audit"         # the folder of the command log once it is off the drive, until the next start
 CLIENT = f"{MARKS}/client"
-SETTLE = 3                              # seconds: what a program is given to end by itself after its start, as server-boot add gives it
+RULE_TRIES = 20          # half seconds in which the command log's rule may come after auditd
+SETTLE = 3                           # seconds: what a program is given to end by itself after its start, as server-boot add gives it
 PROGRAMS = f"{MARKS}/programs"     # the units that ran when a drive was first opened since the start, for the next opening
 WRITABLE = f"{MARKS}/writable"     # where the drive is mounted that cleanroom made writable, while it is: read-only there means that the kernel gave up writing on it
 UNWRITTEN = f"{MARKS}/unwritten"   # the drives that not all reached, a line each, until the restart: the kernel tells of a write that failed only once
@@ -57,6 +58,9 @@ def write(path, text):
         at(path).write_text(text, encoding="utf-8")
     except OSError as error:
         raise Failed(f"{path} cannot be written: {error.strerror}") from None
+
+
+NOT_ASKED_ANY_MORE = "the passphrase is not asked for any more: what you type from now on goes to the shell, so look before you type"
 
 
 def unlock(device, code):
@@ -153,7 +157,7 @@ class OnceLocked:
         back.append(lambda: log_to(MEMORY_LOG))
         self.logs.append(lambda: put_audit_conf(before))
         log_to(folder)
-        why = serverlog.why_no_rule()          # auditd has started anew since the look at the machine
+        why = _why_no_rule_now()
         if why:
             raise Failed(f"the command log is not kept on the drive: auditd runs, but {why}")
         if not at(JOURNAL_CONF).exists():         # there: a session before left the journal in memory until the restart
@@ -492,10 +496,26 @@ def log_to(folder):
     put_audit_conf("\n".join(lines if found else [*lines, wanted]) + "\n")
 
 
+def _why_no_rule_now():
+    """serverlog.why_no_rule, just after auditd was started anew: on Ubuntu 26.04 a unit of its own loads the rules after it, and nobody waits for that. So it is asked for ten seconds."""
+    for _ in range(RULE_TRIES):
+        why = serverlog.why_no_rule()
+        if not why:
+            break
+        sleep(0.5)
+    return why
+
+
 def log_to_memory(say):
-    """Have the command log kept in memory, so that a drive can be let go, and say so. Whether it writes programs down is said and holds nothing up: the drive is to be locked first of all."""
-    log_to(MEMORY_LOG)
-    why = serverlog.why_no_rule()
+    """Have the command log kept in memory, so that a drive can be let go, and say so. Whether it writes programs down is said, and nothing of it holds the drive up, which is to be locked first of all: an auditd that cannot be moved is stopped, and then holds nothing."""
+    try:
+        log_to(MEMORY_LOG)
+    except Failed as failed:
+        say(f"note: the command log cannot be moved off the drive ({failed}): auditd is stopped, so no program is written down until the restart")
+        with contextlib.suppress(Failed):          # the unmounting tells whether something still holds the drive
+            run("systemctl", "stop", AUDIT)
+        return
+    why = _why_no_rule_now()
     say(f"note: the command log is in memory now, but auditd runs, and {why}" if why else "the command log is in memory now, until the next start")
 
 
