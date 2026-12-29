@@ -24,7 +24,6 @@ VOICE = "/run/casual/voice/run/webui.pid"
 CONF = "CARD=/data/work/card-queue\n"
 EVERYDAY = '# server-boot {{"who": "in-house-tools", "name": "page", "user": "miao", "folder": "/f", "program": ["/p"], "not_if": "{0}"}}\n[Unit]\nConditionPathExists=!{0}\n'
 LEFT = "left stopped while the drive is open: in-house-tools/page"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def wrong(words):
@@ -101,7 +100,7 @@ def test_it_is_refused_before_the_passphrase_and_goes_on_running(ready, capfd): 
     assert calls(ready) == [] and PAGE in active(ready)
 
 
-@pytest.mark.parametrize("text", ["", "eight\n", "-1\n"])
+@pytest.mark.parametrize("text", ["", "eight\n", "-1\n", "0\n"])
 def test_a_file_with_no_process_number_is_not_taken_for_no_page(named, capfd, text):
     named.write(VOICE.lstrip("/"), text)
     left, lines = look(capfd)
@@ -146,7 +145,6 @@ def of_the_group(box, number, group, session=None, state="S", name="python3"):  
 LEFT_OF = f"of {VOICE}, whose first process (812) has ended: end what is left of it first: sudo kill"
 
 
-@waiting
 def test_what_is_left_of_a_page_whose_first_process_has_ended_is_refused_and_named(named, capfd):
     named.write(VOICE.lstrip("/"), "812\n")
     of_the_group(named, 813, 812)
@@ -171,7 +169,6 @@ def test_a_process_that_ends_during_the_look_is_none(named, capfd):
     assert look(capfd)[0] == 0
 
 
-@waiting
 @pytest.mark.parametrize("fault", ["cannot be read", "is not as the kernel writes it"])
 def test_where_it_cannot_be_told_whether_something_is_left_the_drive_is_not_opened(named, capfd, fault):
     named.write(VOICE.lstrip("/"), "812\n")
@@ -185,7 +182,6 @@ def test_where_it_cannot_be_told_whether_something_is_left_the_drive_is_not_open
     assert left == 3 and wrong(f"the page of {VOICE}: its first process (812) has ended, and whether something is left of it cannot be told (/proc/813/stat {fault}): look again") in lines
 
 
-@waiting
 def test_what_is_left_is_found_too_once_no_other_page_can_start(ready, capfd, monkeypatch):  # noqa: F811
     """Its first process ends between the two looks."""
     ready.write("etc/cleanroom.conf", f"{CONF}PAGE={VOICE}\n")

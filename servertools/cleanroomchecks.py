@@ -599,6 +599,36 @@ def _unit_is_wrong(unit, when):
     return _would_start(unit)
 
 
+def _left_of(first):
+    """What still runs of a page whose first process, with this number, has ended: the processes that have it as their group or their session, as [(number, name)]. A Failed where that cannot be told: a vLLM's engine holds what was said, and
+    has a number that no file names. (The number is given to no new process while one of these is there.)"""
+    left = []
+    for folder in _programs():
+        try:
+            state, _, group, session = (folder / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[:4]
+        except (FileNotFoundError, ProcessLookupError):
+            continue                          # it has ended since
+        except OSError:
+            raise Failed(f"/proc/{folder.name}/stat cannot be read") from None
+        except ValueError:
+            raise Failed(f"/proc/{folder.name}/stat is not as the kernel writes it") from None
+        if first in (group, session) and state not in ("Z", "X"):
+            left.append((folder.name, _read_proc(folder, "comm").strip()))
+    return left
+
+
+def _what_is_left(first, file):
+    """The words for it; None if nothing of the page runs."""
+    try:
+        left = _left_of(first)
+    except Failed as unknown:
+        return f"the page of {file}: its first process ({first}) has ended, and whether something is left of it cannot be told ({unknown}): look again"
+    if not left:
+        return None
+    names = format_name_list([f"{name} ({number})" for number, name in left])
+    return f"{names}, of {file}, whose first process ({first}) has ended: end what is left of it first: sudo kill {' '.join(number for number, _ in left)}"
+
+
 def _runs(page, when):
     """The page, in words, if it runs, or if that cannot be told; None if it does not, or if it is a program of server-boot's that open stops and leaves stopped."""
     from servertools import cleanroomsteps  # it imports this module
@@ -615,11 +645,11 @@ def _runs(page, when):
         return f"{file} cannot be read: {error.strerror}"
     except UnicodeDecodeError:
         number = ""
-    if not number.isdigit():
+    if not number.isdigit() or int(number) == 0:
         return f"{file} holds no process number"
     program = at("/proc") / number
     if not program.exists():
-        return None
+        return _what_is_left(str(int(number)), file)
     name = f"{_read_proc(program, 'comm').strip()} ({number})"
     lacks = [word for word in page.words if word not in _read_proc(program, "cmdline")]
     if lacks:
