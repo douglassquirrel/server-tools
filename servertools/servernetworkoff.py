@@ -98,12 +98,8 @@ def mark_image(what):
 
 def to_its_end(run, work):
     """The work after the word was given, which no stop cuts off: half way neither the network nor the boot image is what our files say. Its exit code."""
-    with stops.to_its_end() as came:
-        run.place.apart = True
-        code = work()
-        if came:
-            run.fail("a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended", code)
-    return code
+    run.place.apart = True
+    return stops.unbroken(work, run.fail)
 
 
 def modules_text(modules):

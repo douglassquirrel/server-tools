@@ -136,3 +136,12 @@ def to_its_end():
     finally:
         for number, old in before.items():
             signal.signal(number, old)
+
+
+def unbroken(work, tell):
+    """Do the work to its end (to_its_end), and tell at the end that a stop came, with the work's exit code, which is given."""
+    with to_its_end() as came:
+        code = work()
+        if came:
+            tell("a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended", code)
+    return code

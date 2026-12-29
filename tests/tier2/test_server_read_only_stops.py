@@ -8,7 +8,6 @@ from test_server_read_only import CONFIG, OURS, REAL, machine, read_only, said  
 from servertools import serverreadonly
 
 STOPPED = "a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 class PowerCut(BaseException):
@@ -34,7 +33,6 @@ def cut_the_power():
     raise PowerCut
 
 
-@waiting
 @pytest.mark.parametrize("layered", [True, False], ids=["under the layer", "before the restart"])
 def test_off_that_was_cut_off_is_done_to_its_end_the_next_time(machine, monkeypatch, capfd, layered):  # noqa: F811
     if layered:
@@ -53,7 +51,6 @@ def test_off_that_was_cut_off_is_done_to_its_end_the_next_time(machine, monkeypa
     assert err == "" and f"took away /{OURS}, and made GRUB's settings anew" in out and "rd.overlay" not in machine.read(CONFIG)
 
 
-@waiting
 def test_and_where_grub_fails_that_time_the_file_is_there_again(machine, capfd):  # noqa: F811
     machine.layered()
     (machine.root / REAL / "etc/default/grub.d").chmod(0o755)
@@ -72,7 +69,6 @@ def code_of(*words):
         pytest.fail("it was cut off")
 
 
-@waiting
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl-C", "TERM", "the window closed"])
 @pytest.mark.parametrize("after", [False, True])
 def test_a_stop_cuts_neither_off_and_is_answered(machine, monkeypatch, capfd, number, after):  # noqa: F811
@@ -87,7 +83,6 @@ def test_a_stop_cuts_neither_off_and_is_answered(machine, monkeypatch, capfd, nu
         signal.signal(number, old)
 
 
-@waiting
 def test_the_terminals_ctrl_c_does_not_reach_what_they_start(machine, monkeypatch):  # noqa: F811
     machine.layered()
     seen, real = [], serverreadonly.subprocess.run
@@ -100,7 +95,6 @@ def test_the_terminals_ctrl_c_does_not_reach_what_they_start(machine, monkeypatc
     assert {name for name, _ in seen} == {"mount", "chroot", "umount"} and all(apart for _, apart in seen)
 
 
-@waiting
 def test_on_after_an_off_that_was_cut_off_does_not_say_that_there_is_nothing_to_do(machine, capfd):  # noqa: F811
     """GRUB's settings have rd.overlay still, and nothing that would keep it there: the next kernel would start without the layer."""
     assert read_only("on") == 0
@@ -110,7 +104,6 @@ def test_on_after_an_off_that_was_cut_off_does_not_say_that_there_is_nothing_to_
     assert (machine.root / OURS).exists() and f"wrote /{OURS}" in capfd.readouterr().out
 
 
-@waiting
 def test_and_under_the_layer_it_says_to_finish_off_first(machine, capfd):  # noqa: F811
     machine.layered()
     (machine.root / REAL / "etc/default/grub.d").chmod(0o755)

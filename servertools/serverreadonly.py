@@ -3,11 +3,11 @@ is so; and the way back. By dracut's own rd.overlay, one word on the kernel's co
 import os
 import shutil
 import subprocess
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from time import sleep
 
-from servertools import servernetwork, serverreport, typed
+from servertools import servernetwork, serverreport, stops, typed
 from servertools.serverplace import Place, last_line
 from servertools.serverreport import Check
 
@@ -87,11 +87,11 @@ def usage(path):
     return shutil.disk_usage(path)
 
 
-def run(*argv, name=None):
-    """Run a program; a Failed with what it said if it fails."""
+def run(*argv, name=None, apart=False):
+    """Run a program; a Failed with what it said if it fails. apart: in a session of its own, which the terminal's Ctrl-C does not reach (stops.to_its_end)."""
     name = name or argv[0]
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, start_new_session=apart)
     except OSError as error:
         raise Failed(f"{name}: {error.strerror}") from None
     if done.returncode != 0:
@@ -102,7 +102,7 @@ def run(*argv, name=None):
 def _open_step(*argv):
     """One step of opening the real disk."""
     try:
-        run(*argv)
+        run(*argv, apart=True)
     except Failed as failed:
         raise Failed(f"{failed}; nothing was changed") from None
 
@@ -111,7 +111,7 @@ def _close_step(step, tries, left_open):
     """One step of closing the real disk, tried again each second while it is busy, as long as there are tries left for all the steps together."""
     while True:
         try:
-            return run(*step)
+            return run(*step, apart=True)
         except Failed as failed:
             if "busy" not in str(failed) or not tries[0]:
                 return left_open.append(str(failed))
@@ -179,11 +179,14 @@ def turn_on(even_open, dry_run, work_on_system=False):
         machine = Machine()
     except Failed as failed:
         return voice.fail(str(failed), 244)
+    ours_is_gone = not machine.ours.exists()          # by an off that was cut off before GRUB's settings were made
     if machine.layered and machine.is_set():
+        if ours_is_gone:
+            return voice.fail("read-only off was begun and cut off: run it again, and restart, before this; nothing was changed", 244)
         if not machine.starts_without_initramfs():
             return voice.say("nothing to do: the system disk is read-only already")
     elif machine.is_set():
-        if not machine.starts_without_initramfs():
+        if not ours_is_gone and not machine.starts_without_initramfs():
             return voice.say("nothing to do: it is set already, and takes hold at the next start: sudo reboot")
     else:
         if machine.layered:
@@ -191,12 +194,16 @@ def turn_on(even_open, dry_run, work_on_system=False):
         why = _why_not_on(even_open, work_on_system)
         if why:
             return voice.fail(why, 244)
-    if not dry_run:
-        try:
-            _put_on(machine)
-        except Failed as failed:
-            return voice.fail(str(failed), 245)
-    return voice.say(*_on_lines(machine, dry_run))
+    return voice.say(*_on_lines(machine, dry_run)) if dry_run else stops.unbroken(lambda: _on(voice, machine), voice.fail)
+
+
+def _on(voice, machine):
+    """The change that on makes, and what is said of it; the exit code."""
+    try:
+        _put_on(machine)
+    except Failed as failed:
+        return voice.fail(str(failed), 245)
+    return voice.say(*_on_lines(machine, dry_run=False))
 
 
 def _put_on(machine):
@@ -210,7 +217,7 @@ def _put_on(machine):
     except OSError as error:
         raise Failed(f"/{OURS} cannot be written: {error.strerror}; nothing was changed") from None
     try:
-        run("update-grub")
+        run("update-grub", apart=True)
         if not machine.is_set():
             raise Failed("GRUB's settings do not have rd.overlay after update-grub")
         if machine.starts_without_initramfs():
@@ -233,7 +240,7 @@ def _undo_on(machine, before, rerun=True):
     if not rerun:
         return undo_error
     try:
-        run("update-grub")
+        run("update-grub", apart=True)
     except Failed as again:
         return f"{undo_error}; {again}" if undo_error else str(again)
     return undo_error
@@ -331,31 +338,37 @@ def turn_off(dry_run):
         return voice.fail(str(failed), 244)
     if not machine.is_set():
         return voice.say("nothing to do: the system disk is writable " + ("from the next start on: sudo reboot" if machine.layered else "already"))
+    return voice.say(*_off_lines(machine, dry_run)) if dry_run else stops.unbroken(lambda: _off(voice, machine), voice.fail)
+
+
+def _off(voice, machine):
+    """The change that off makes, and what is said of it; the exit code."""
     left_open = []
-    if not dry_run:
-        try:
-            with _opened(machine) as left_open:
-                _take_off(machine)
-        except Failed as failed:
-            return voice.fail("; ".join([str(failed), *left_open]), 245)
-    voice.say(*_off_lines(machine, dry_run))
+    try:
+        with _opened(machine) as left_open:
+            _take_off(machine)
+    except Failed as failed:
+        return voice.fail("; ".join([str(failed), *left_open]), 245)
+    voice.say(*_off_lines(machine, dry_run=False))
     if left_open:
         return voice.fail(f"{left_open[0]}; the real system disk is still open under the layer: restart now", 245)
     return 0
 
 
 def _take_off(machine):
-    """Take our file away and have GRUB see it, on the opened disk; a Failed if it did not, with our file there again."""
+    """Take our file away and have GRUB see it, on the opened disk; a Failed if it did not, with our file there again. One that is gone already, by an off that was cut off, counts as taken away: GRUB has yet to see it."""
+    before = OURS_TEXT
     try:
-        before = machine.ours.read_text(encoding="utf-8")
-        machine.ours.unlink()
+        with suppress(FileNotFoundError):
+            before = machine.ours.read_text(encoding="utf-8")
+            machine.ours.unlink()
     except OSError as error:
         raise Failed(f"/{OURS} cannot be taken away: {error.strerror}; nothing was changed") from None
     try:
         if machine.layered:
-            run("chroot", str(ROOT / REAL), "update-grub", name="update-grub")
+            run("chroot", str(ROOT / REAL), "update-grub", name="update-grub", apart=True)
         else:
-            run("update-grub")
+            run("update-grub", apart=True)
         if machine.is_set():
             raise Failed("GRUB's settings still have rd.overlay after update-grub")
     except Failed as failed:
