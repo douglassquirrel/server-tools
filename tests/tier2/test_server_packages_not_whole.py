@@ -19,7 +19,7 @@ from servertools import (
 
 UNWHOLE = "@@unwhole@@\niF  initramfs-tools\niU  linux-image-7.0.0-1024-generic\n"
 NAMES = "2 packages are not set up whole (initramfs-tools, linux-image-7.0.0-1024-generic): an upgrade or an install before this one failed or was cut off. Do not restart this machine: "
-CONFIGURE = "sudo dpkg --configure -a (if it says that a package is missing: sudo apt-get -f install, then the same again)"
+CONFIGURE = "sudo dpkg --configure -a (if it says that a package is missing: sudo apt-get -f install, and answer n if it would remove the NVIDIA driver or a kernel, then the same again)"
 FIRST_BOOT_ON = NAMES + CONFIGURE + ", then run first-boot again"
 DRIVER_ON = NAMES + CONFIGURE + ", then run driver install again"
 UTILITIES = "nvidia-utils-595-server ii "
@@ -148,7 +148,6 @@ def test_check_asks_for_them_with_the_real_shell(tmp_path):
     assert serverfacts.read_check(ran.stdout)["unwhole"] == ["initramfs-tools"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_line_for_a_missing_package_warns_of_what_apt_would_take_away():
     """Seen with the real apt, 29 December 2026: where what a package needs is nowhere to be had, `apt-get -f install` offers to remove the package, and Enter says yes."""
     facts = {"unwhole": ["nvidia-driver-595-server-open"], "anew": []}

@@ -123,7 +123,7 @@ def test_a_terminal_that_is_gone_does_not_keep_the_hold_from_coming_back(here, m
 
 UNWHOLE = "@@unwhole@@\niU  nvidia-headless-no-dkms-595-server-open\niF  linux-image-7.0.0-1024-aws\n"
 CONFIGURE = "sudo dpkg --configure -a (if it says that a package is missing: {}, then the same again)"
-FROM_FOLDER, FROM_NETWORK = CONFIGURE.format(f"sudo dpkg -i its .deb from {FOLDER}"), CONFIGURE.format("sudo apt-get -f install")
+FROM_FOLDER, FROM_NETWORK = CONFIGURE.format(f"sudo dpkg -i its .deb from {FOLDER}"), CONFIGURE.format("sudo apt-get -f install, and answer n if it would remove the NVIDIA driver or a kernel")
 CUT_OFF_WORDS = ("update: nothing to update, but 2 packages are not set up whole (nvidia-headless-no-dkms-595-server-open, linux-image-7.0.0-1024-aws): an upgrade before this one failed or was cut off. "
                  "Do not restart this machine: {}, then run this update again")
 CUT_OFF = CUT_OFF_WORDS.format(FROM_FOLDER)

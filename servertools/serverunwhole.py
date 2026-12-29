@@ -36,10 +36,10 @@ def refused_by_apt(err, what="an update"):
 
 def words(facts, begins="nothing to update, but", folder=None, again="run this update again", after="an upgrade"):
     """What is said where packages are not set up whole and no update can be made, with the way on. folder: where packages are to come from, on a machine that may have no network.
-    dpkg refuses a package for ever while one that it needs is not there, as after an upgrade cut off while it unpacked."""
+    dpkg refuses a package for ever while one that it needs is not there, as after an upgrade cut off while it unpacked. Where that one is nowhere to be had, apt's way out is to remove the package that needs it."""
     how = f" from {folder} (sudo dpkg -i its .deb there)" if folder else " (sudo apt-get install --reinstall)"
     anew = f"first install {', '.join(facts['anew'])} anew{how}, then " if facts["anew"] else ""
-    missing = f"sudo dpkg -i its .deb from {folder}" if folder else "sudo apt-get -f install"
+    missing = f"sudo dpkg -i its .deb from {folder}" if folder else "sudo apt-get -f install, and answer n if it would remove the NVIDIA driver or a kernel"
     return (f"{begins} {not_whole(facts['unwhole'], after)}. Do not restart this machine: {anew}sudo dpkg --configure -a (if it says that a package is missing: {missing}, "
             f"then the same again), then {again}").lstrip()
 
