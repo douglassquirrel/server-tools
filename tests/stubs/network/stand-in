@@ -3,7 +3,15 @@
 # tests). Each call's arguments go to $NETWORK_TEST_DIR/NAME.calls, a line a call. `ip` answers from ip.addr, ip.route and ip.route6, and
 # `ip link set dev X down` takes X down under $NETWORK_TEST_DIR/root (its addresses and routes go too) unless ip.stuck is there. The others
 # exit with NAME.code (default 0); NAME.err goes to stderr.
+# `nmcli networking` reads only, so it is not noted: it says nmcli.state ("enabled" or "disabled"), which `networking on` and `networking off` set where they do not fail; without that file "enabled" where NetworkManager runs (systemctl.code is there and 0), else that
+# it does not run, with exit 8, as the real one does.
 d=$NETWORK_TEST_DIR; name=${0##*/}
+if [ "$name $*" = "nmcli networking" ]; then
+  if [ -e "$d/nmcli.state" ]; then cat "$d/nmcli.state"; exit 0; fi
+  if [ "$(cat "$d/systemctl.code" 2>/dev/null)" = 0 ]; then echo enabled; exit 0; fi
+  echo "Error: NetworkManager is not running." >&2; exit 8
+fi
+if [ "$name $1" = "nmcli networking" ] && [ "$(cat "$d/nmcli.code" 2>/dev/null || echo 0)" = 0 ]; then case "$2" in on) echo enabled ;; off) echo disabled ;; esac > "$d/nmcli.state"; fi
 echo "$*" >> "$d/$name.calls"
 if [ -e "$d/$name.err" ]; then cat "$d/$name.err" >&2; fi
 if [ "$name" = ip ]; then

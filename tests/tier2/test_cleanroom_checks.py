@@ -43,6 +43,7 @@ class Box(Machine):
         os.symlink(path, here / "fd/3")
         self.write(f"proc/{number}/fdinfo/3", f"pos:\t0\nflags:\t{flags}\n")
         self.write(f"proc/{number}/comm", f"{name}\n")
+        self.write(f"proc/{number}/stat", f"{number} ({name}) S 1 {number} {number} 0 -1 4194560 1\n")
         self.write(f"proc/{number}/cgroup", f"0::/{group}\n")
 
 
