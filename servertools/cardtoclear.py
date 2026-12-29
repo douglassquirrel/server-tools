@@ -1,5 +1,6 @@
 """The note that `card run --free-after` leaves in the queue's state from the moment that its command starts: the card is to be cleared after this job, and while the note stands no other job starts. Only the note and its words; cardclear.py does the
 clearing. PLAN.md, Settled 354."""
+from servertools import typed
 
 NOTE = "to_clear"          # {"job", "label", "since", "boot" where the machine has one; "by": the card process that clears it now; "failed": why it could not be cleared}
 AFTER_IT = "the card is cleared after it"
@@ -42,11 +43,12 @@ def why_waiting(state):
     return f"the card is being cleared after {note['label']}" if note.get("by") else f"the card is to be cleared first, after {note['label']}"
 
 
-def status_line(state):
-    """The line of `card status` about it; None where nothing is to be cleared."""
+def status_line(state, folder):
+    """The line of `card status` about it, for the queue in this folder; None where nothing is to be cleared."""
     note = pending(state)
     if not note:
         return None
+    free = typed.card(folder, "free")
     if note.get("failed"):
-        return f"NOT cleared: after {note['label']}: {note['failed']}. No job starts until it is (card free), or until somebody lets it be (card free --not-cleared --who NAME)."
-    return f"To be cleared: after {note['label']}, before any other job starts: {'it is being done' if note.get('by') else 'the next job does it, or card free'}."
+        return f"NOT cleared: after {note['label']}: {note['failed']}. No job starts until it is ({free}), or until somebody lets it be (the same with --not-cleared --who NAME)."
+    return f"To be cleared: after {note['label']}, before any other job starts: {'it is being done' if note.get('by') else f'the next job does it, or {free}'}."

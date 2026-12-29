@@ -156,7 +156,7 @@ def command_status(folder, args, clock):
     if has_services:
         print(loaded_line(state.get("loaded", {})))
     if cardtoclear.pending(state):
-        print(cardtoclear.status_line(state))
+        print(cardtoclear.status_line(state, folder.path))
     for hold in holds:
         print(f"Work going on: {hold_line(hold)}")
     if held:

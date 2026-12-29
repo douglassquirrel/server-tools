@@ -10,7 +10,7 @@ import signal
 import pytest
 from conftest import START, card_main, end, other_job, read_state, write_state
 
-from servertools import cardstate
+from servertools import cardstate, typed
 
 
 class Card:
@@ -168,7 +168,7 @@ def stuck(card, capfd):
 def test_a_stop_that_fails_is_said_by_the_job_and_by_status(stuck, capfd):
     assert NOT in stuck.said and " free, once that is mended; or free --not-cleared --who NAME, which leaves it as it is.\n" in stuck.said
     assert stuck("status") == 0
-    assert 'NOT cleared: after job 1 "first" (call): alpha\'s STOP failed (exit 4). No job starts until it is (card free), or until somebody lets it be (card free --not-cleared --who NAME).\n' in capfd.readouterr().out
+    assert 'NOT cleared: after job 1 "first" (call): alpha\'s STOP failed (exit 4). No job starts until it is (' + typed.card(stuck.folder, "free") + "), or until somebody lets it be (the same with --not-cleared --who NAME).\n" in capfd.readouterr().out
     assert stuck("status", "--json") == 0
     told = json.loads(capfd.readouterr().out)["to_clear"]
     assert (told["job"], told["failed"]) == (1, "alpha's STOP failed (exit 4)")
