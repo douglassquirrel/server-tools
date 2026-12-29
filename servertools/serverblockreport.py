@@ -25,10 +25,10 @@ if [ -n "$e" ]; then
 else
   said=$(ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" 2>&1); code=$?
 fi
-rules=$(auditctl -l 2>/dev/null | grep -c key=server-tools-connect)
+if [ -n "$e" ]; then rules=$(cat /run/server-tools-block.rules 2>/dev/null || echo 2); else rules=$(auditctl -l 2>/dev/null | grep -c key=server-tools-connect); fi
 if [ "$(systemctl is-active auditd 2>/dev/null)" != active ]; then echo "@@notseen@@ auditd does not run"
 elif auditctl -s 2>/dev/null | grep -q '^enabled 0'; then echo "@@notseen@@ the kernel's audit is switched off"
-elif [ -z "$e" ] && [ "$rules" -lt 2 ]; then echo "@@notseen@@ $rules of its 2 audit rules is loaded"
+elif [ "$rules" -lt 2 ]; then echo "@@notseen@@ $rules of its 2 audit rules is loaded"
 elif [ "$code" -ne 0 ] && ! printf '%s\\n' "$said" | grep -qx '<no matches>'; then echo "@@notseen@@ ausearch: $(printf '%s\\n' "$said" | tail -n 1)"
 fi
 printf '%s\\n' "$said" | grep -E '^type=(SYSCALL|SOCKADDR) '

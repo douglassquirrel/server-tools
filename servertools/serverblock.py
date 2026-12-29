@@ -18,6 +18,7 @@ cat > /run/server-tools-block-off.sh <<'OFF'
 nft list tables >/dev/null 2>&1 || exit 1
 nft delete table inet server-tools-block 2>/dev/null || true
 if nft list table inet server-tools-block >/dev/null 2>&1; then exit 1; fi          # still there: it is not ended, and nothing says so
+auditctl -l 2>/dev/null | grep -c 'key=server-tools-connect' > /run/server-tools-block.rules          # a restart of auditd takes them away
 auditctl -d always,exit -F arch=b64 -S connect -F a2=16 -F key=server-tools-connect >/dev/null 2>&1 || true
 auditctl -d always,exit -F arch=b64 -S connect -F a2=28 -F key=server-tools-connect >/dev/null 2>&1 || true
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-block.ended
@@ -28,7 +29,7 @@ systemctl reset-failed server-tools-block-off.timer server-tools-block-off.servi
 systemd-run --quiet --unit server-tools-block-off --on-active="${minutes}m" --timer-property=AccuracySec=1s /bin/sh /run/server-tools-block-off.sh
 date -u -d "+$minutes minutes" +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-block.until
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-block.since
-rm -f /run/server-tools-block.ended
+rm -f /run/server-tools-block.ended /run/server-tools-block.rules
 nft -f - <<'NFT'
 table inet server-tools-block {
   chain out {

@@ -142,7 +142,6 @@ def test_while_it_is_on_its_two_rules_are_counted(blocked):
     assert "block report: which programs sent them is not known: 1 of its 2 audit rules is loaded" in serverblockreport.summary(blocked.report())
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_block_that_ended_without_its_rules_did_not_see_the_programs(blocked):
     """A restart of auditd takes them away (seen on Ubuntu 26.04), as `cleanroom open` makes it beside a block that is kept. How many were left is noted as it ends."""
     way_back = serverblock.ON.split("<<'OFF'\n")[1].split("\nOFF\n")[0]
