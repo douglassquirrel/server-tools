@@ -266,10 +266,17 @@ def _stop_auditd(dry_run):
     _call("systemctl", "stop", "auditd")
 
 
-def _auditd_again():
-    """After a run that failed: auditd started, and in words whether it runs: nobody else would see that no command is written down."""
+def _logs_again():
+    """After a run that failed: both logs written on a disk again, and in words whether they are: nobody else would see that a log is not kept."""
+    flushed = run_command(["journalctl", "--flush"]) == 0
     run_command(["systemctl", "start", "auditd"])
-    return "; auditd runs" if _auditd_runs() else "; auditd does NOT run, so no command is written down: sudo systemctl start auditd"
+    journal = "" if flushed and not _journal_in_memory() else "; the journal, with the terminal recordings, is written in memory only and is lost at a restart: before one, run this again until it says done"
+    return journal + ("; auditd runs" if _auditd_runs() else "; auditd does NOT run, so no command is written down: sudo systemctl start auditd")
+
+
+def _journal_in_memory():
+    """Whether journald writes in memory: its files there go when it is told to write on the disk and can; `--flush` ends well either way. (A folder with a dot in its name is a service's own journal.)"""
+    return any("." not in path.parent.name for path in (ROOT / "run/log/journal").glob(f"*/*{JOURNAL_FILE}"))
 
 
 def _auditd_runs():
@@ -283,8 +290,18 @@ def _free(path):
     return next(name for name in names if not os.path.lexists(name))
 
 
+def _on_the_disk(path):
+    """Have a file, or the names in a folder, written on the disk itself before anything else is done."""
+    number = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(number)
+    finally:
+        os.close(number)
+
+
 def _move_file(source, target):
-    """Move one file, whole or not at all: on another disk it is copied under a name of ours first. A cut between the last two steps leaves it in both places, and loses nothing."""
+    """Move one file, whole or not at all: on another disk it is copied under a name of ours first, readable by root alone until it is whole. The new name is on its disk before the old one goes, so a cut between the last two steps leaves the file in both places, and a half
+    that is found always has its source still."""
     target = _free(target)
     half = target.with_name(f"{HALF}{target.name}")
     try:
@@ -294,10 +311,12 @@ def _move_file(source, target):
         if error.errno != errno.EXDEV:
             raise _cannot(target, error) from None
     try:
+        if not source.is_symlink():
+            os.close(os.open(half, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         shutil.copy2(source, half, follow_symlinks=False)
-        with open(half, "rb") as written:
-            os.fsync(written.fileno())
+        _on_the_disk(half)
         os.replace(half, target)
+        _on_the_disk(target.parent)
         source.unlink()
     except OSError as error:
         with contextlib.suppress(OSError):
@@ -462,18 +481,18 @@ def _steps(dry_run, log_group):
 
 
 def _change(log_group):
-    """All the steps, to the end; the exit code. However it ends, auditd is started again, and it is said if it does not run."""
+    """All the steps, to the end; the exit code. However it ends, auditd is started again and the journal written on a disk, and it is said where one is not."""
     try:
         for step in _steps(False, log_group):
             step()
+        if not _auditd_runs() or _journal_in_memory():          # the mark stays, so that the next run does not say "nothing to do"
+            return _fail(f"the log folders are on /data/work{_logs_again()}", 250)
         _begun().unlink()
     except _ServiceFail as e:
-        return _fail(f"{e.words} failed (exit {e.code}): what was done before it is kept; run it again{_auditd_again()}", 250)
+        return _fail(f"{e.words} failed (exit {e.code}): what was done before it is kept; run it again{_logs_again()}", 250)
     except _Cannot as e:
-        return _fail(f"{e.words}{_auditd_again()}", 250)
+        return _fail(f"{e.words}{_logs_again()}", 250)
     except OSError as e:
-        return _fail(f"{_cannot(_begun(), e).words}{_auditd_again()}", 250)
-    if not _auditd_runs():
-        return _fail(f"the log is kept on /data/work{_auditd_again()}", 250)
+        return _fail(f"{_cannot(_begun(), e).words}{_logs_again()}", 250)
     _say("done: the log is kept on /data/work")
     return 0

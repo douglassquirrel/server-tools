@@ -22,7 +22,6 @@ AUDIT, JOURNAL = "/data/work/log/audit", "/data/work/log/journal"
 STOPPED = "a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended"
 FLUSH = ("journalctl", "--flush")
 IN_MEMORY = "; the journal, with the terminal recordings, is written in memory only and is lost at a restart: before one, run this again until it says done"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def full(monkeypatch, name, after=0):
@@ -90,7 +89,7 @@ def test_a_power_cut_in_the_midst_of_a_file_is_known_for_ours_and_done_again(mac
         raise PowerCut
     with monkeypatch.context() as patched:
         patched.setattr(serverlogfolders.shutil, "copy2", cut)
-        patched.setattr(serverlogfolders, "_auditd_again", lambda: "")          # nothing of the run comes after it
+        patched.setattr(serverlogfolders, "_logs_again", lambda: "")          # nothing of the run comes after it
         with pytest.raises(PowerCut):
             run()
     assert run() == 0
@@ -165,7 +164,6 @@ def journal_that_does_not_move(machine, monkeypatch):  # noqa: F811
     return call
 
 
-@waiting
 def test_after_a_failed_move_of_the_journal_it_is_written_on_the_disk_again(machine, monkeypatch, capfd):  # noqa: F811
     call = journal_that_does_not_move(machine, monkeypatch)
 
@@ -180,7 +178,6 @@ def test_after_a_failed_move_of_the_journal_it_is_written_on_the_disk_again(mach
     assert machine.text("/var/log/journal/abc123/system.journal") == "journal bytes\n"
 
 
-@waiting
 @pytest.mark.parametrize("code", [1, 0], ids=["the flush fails", "it says nothing, and the journal stays in memory"])
 def test_where_the_journal_stays_in_memory_it_is_said(machine, monkeypatch, capfd, code):  # noqa: F811
     journal_that_does_not_move(machine, monkeypatch)
@@ -189,7 +186,6 @@ def test_where_the_journal_stays_in_memory_it_is_said(machine, monkeypatch, capf
     assert capfd.readouterr().err.endswith(f"run it again{IN_MEMORY}{RUNS}\n")
 
 
-@waiting
 def test_done_is_not_said_while_the_journal_is_in_memory(machine, monkeypatch, capfd):  # noqa: F811
     """journald's restart and its flush both ended well, and it writes in memory all the same."""
     machine.path("/run/log/journal/abc123").mkdir(parents=True)
@@ -197,6 +193,8 @@ def test_done_is_not_said_while_the_journal_is_in_memory(machine, monkeypatch, c
     assert run() == 250
     said = capfd.readouterr()
     assert said.err == f"server-setup: here: log-folders: the log folders are on /data/work{IN_MEMORY}{RUNS}\n" and "done" not in said.out
+    shutil.rmtree(machine.path("/run/log/journal/abc123"))
+    assert run() == 0 and last(capfd).endswith("done: the log is kept on /data/work")
 
 
 def test_the_journal_of_a_namespace_in_memory_is_no_fault(machine):  # noqa: F811
@@ -206,7 +204,6 @@ def test_the_journal_of_a_namespace_in_memory_is_no_fault(machine):  # noqa: F81
     assert run() == 0
 
 
-@waiting
 def test_a_file_is_taken_from_its_old_place_only_once_its_new_name_is_on_the_disk(machine, monkeypatch):  # noqa: F811
     """After a power cut the old disk may have the taking away, and the new one not the name, unless the folder was flushed between the two."""
     done, sync, replace, unlink = [], os.fsync, os.replace, serverlogfolders.Path.unlink
@@ -223,7 +220,6 @@ def test_a_file_is_taken_from_its_old_place_only_once_its_new_name_is_on_the_dis
     assert done[:4] == ["the file on the disk", "its name", "the folder on the disk", "the old one gone"]
 
 
-@waiting
 def test_a_file_that_is_being_copied_can_be_read_by_nobody_else(machine, monkeypatch):  # noqa: F811
     """The journal's folder may be entered by every account; the file gets its own mode when it is whole."""
     source, seen, real = machine.path("/var/log/journal/abc123/system.journal"), [], shutil.copystat
