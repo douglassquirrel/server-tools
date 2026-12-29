@@ -21,20 +21,26 @@ set -eu
 minutes=$1
 if systemctl is-active --quiet server-tools-names; then echo @@already@@; exit 0; fi
 systemctl reset-failed server-tools-names.service 2>/dev/null || true
-echo 'date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.ended' > /run/server-tools-names-ended.sh
+cat > /run/server-tools-names-ended.sh <<'ENDED'
+echo "$SERVICE_RESULT $EXIT_CODE" > /run/server-tools-names.how
+date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.ended
+ENDED
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.since
-rm -f /run/server-tools-names.ended
+rm -f /run/server-tools-names.ended /run/server-tools-names.how /run/server-tools-names.stopped
 systemd-run --quiet --unit server-tools-names --property=RuntimeMaxSec="${minutes}m" --property=ExecStopPost="/bin/sh /run/server-tools-names-ended.sh" sh -c 'umask 077; rm -f /run/server-tools-names.txt; exec stdbuf -oL resolvectl monitor > /run/server-tools-names.txt 2>&1'
+sleep 1
+if ! systemctl is-active --quiet server-tools-names; then tail -n 1 /run/server-tools-names.txt >&2; exit 1; fi
 echo @@started@@
 """
 STOP = """\
 set -eu
-if systemctl is-active --quiet server-tools-names; then systemctl stop server-tools-names; echo @@stopped@@; else echo @@not-running@@; fi
+if systemctl is-active --quiet server-tools-names; then : > /run/server-tools-names.stopped; systemctl stop server-tools-names; echo @@stopped@@; else echo @@not-running@@; fi
 """
 READ = """\
 echo "@@running@@ $(systemctl is-active server-tools-names 2>/dev/null)"
 echo "@@since@@ $(cat /run/server-tools-names.since 2>/dev/null)"
 echo "@@ended@@ $(cat /run/server-tools-names.ended 2>/dev/null)"
+echo "@@how@@ $(if [ -e /run/server-tools-names.stopped ]; then echo stopped; else cat /run/server-tools-names.how 2>/dev/null; fi)"
 echo "@@watch@@"
 cat /run/server-tools-names.txt 2>/dev/null
 echo "@@end@@"
@@ -46,7 +52,8 @@ WATCH = ("→ Q: huggingface.co IN A\n← S: timeout\n\n→ Q: huggingface.co IN
 
 
 def read_answer(running="active", since="2026-12-13T12:09:53Z", ended="", watch=WATCH):
-    return f"@@running@@ {running}\n@@since@@ {since}\n@@ended@@ {ended}\n@@watch@@\n{watch}@@end@@\n"
+    how = "timeout killed" if ended else ""
+    return f"@@running@@ {running}\n@@since@@ {since}\n@@ended@@ {ended}\n@@how@@ {how}\n@@watch@@\n{watch}@@end@@\n"
 
 
 def run(site, verb, **flags):
@@ -75,7 +82,7 @@ def test_the_scripts_are_the_ones_proved_on_the_test_machine():
 
 def test_read_watch_reads_the_state_and_each_question():
     assert servernames.read_watch(read_answer()) == {
-        "running": True, "since": "2026-12-13T12:09:53Z", "ended": "",
+        "running": True, "since": "2026-12-13T12:09:53Z", "ended": "", "how": "", "last": "",
         "asked": [("huggingface.co", "A"), ("huggingface.co", "AAAA"), ("fonts.example.net", "A"),
                   ("huggingface.co", "A"), ("naïve.example", "A")]}
 
@@ -86,7 +93,7 @@ def test_read_watch_counts_only_active_as_running(state):
 
 
 def test_read_watch_of_nothing_and_of_lines_it_does_not_know():
-    assert servernames.read_watch("") == {"running": False, "since": "", "ended": "", "asked": []}
+    assert servernames.read_watch("") == {"running": False, "since": "", "ended": "", "how": "", "last": "", "asked": []}
     assert servernames.read_watch(read_answer(watch="→ Q: broken\nQ: x IN A\n"))["asked"] == []
 
 

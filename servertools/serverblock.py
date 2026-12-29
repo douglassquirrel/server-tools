@@ -64,6 +64,9 @@ set -eu
 {ASKED}
 if ! {TABLE}; then echo @@not-on@@; exit 0; fi
 systemctl stop server-tools-block-off.timer 2>/dev/null || true
+case "$(systemctl is-active server-tools-block-off.timer 2>/dev/null)" in inactive|failed|unknown) ;; *) echo "its timer still runs, so the block goes at its time" >&2; exit 1 ;; esac
+case "$(systemctl is-active server-tools-block-off.service 2>/dev/null)" in inactive|failed|unknown) ;; *) echo "the block is being ended just now, at its time" >&2; exit 1 ;; esac
+if ! {TABLE}; then echo "the block went just now, at its time" >&2; exit 1; fi
 rm -f /run/server-tools-block.until
 echo @@kept@@
 """

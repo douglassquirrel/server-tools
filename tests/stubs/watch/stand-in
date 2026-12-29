@@ -4,9 +4,9 @@
 d=$WATCH_TEST name=${0##*/}
 echo "$name $*" >> "$d/calls"
 if [ "$name $1" = "systemctl is-active" ]; then
-  shift; [ "$1" = --quiet ] && shift
+  shift; quiet=; [ "$1" = --quiet ] && { quiet=yes; shift; }
   state=$(cat "$d/active-$1" 2>/dev/null || echo inactive)
-  echo "$state"; [ "$state" = active ]; exit
+  [ -n "$quiet" ] || echo "$state"; [ "$state" = active ]; exit
 fi
 cat "$d/$name" 2>/dev/null
 exit "$(cat "$d/$name.code" 2>/dev/null || echo 0)"

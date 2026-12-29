@@ -105,10 +105,10 @@ server-setup: vmiao: baseline written to /Users/ana/baselines/baseline-aws-2026-
 | 222 | `log on`: a new ssh call did not come through our wrapper; our ssh setting goes again by itself within two minutes |
 | 223 | `log on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
 | 224 | `block keep`: the block is not on |
-| 225 | `block`: the read or the change failed on the server (or, for `block report`, the read); the kernel's log could not be read, so that what was blocked is not known |
+| 225 | `block`: the read or the change failed on the server (or, for `block report`, the read); the kernel's log could not be read, so that what was blocked is not known, or nobody could see which programs sent it; `block keep`: it could not be kept |
 | 226 | `block on`: a new ssh call did not come through; the block goes by itself at its time |
 | 227 | `block on`: not approved in the dialog (cancelled, nobody answered, or it could not be shown) |
-| 228 | `names` and `memlog`: the read or the change failed on the server; `memlog report`: the kernel's log could not be read, so that what was killed is not known |
+| 228 | `names` and `memlog`: the read or the change failed on the server; `memlog report`: the kernel's log could not be read, so that what was killed is not known; `names report`: the watch did not run to its end |
 | 229 | `freeze`: the read failed on the server, or ended before its end (nothing is written) |
 | 230 | `freeze`: a `--models` path is not on the server (the rest is written) |
 | 231 | `first-boot`: the hold is on (`update` is for later) |
@@ -1146,18 +1146,21 @@ where it must be (as `log` is). Nothing here is kept on the server past a reboot
   and two audit rules that record the program behind each connect. A timer takes all of it away by itself after N
   minutes (default 90). Then a new ssh call proves we still get in; if it does not, `block on` says so (226) and the
   block still goes at its time. Already on: nothing changes. `--dry-run` says what it would do, with no dialog.
-- **`block keep`** cancels the timer: the block stays until `block off` or a reboot (224 when it is not on). **`block
+- **`block keep`** cancels the timer: the block stays until `block off` or a reboot (224 when it is not on). It says `kept` once it has looked: where the timer
+  still runs, or the block goes at that very moment, it ends 225 with why. **`block
   off`** takes the table, the rules and the timer away (`--dry-run` says what it would end). **`block status`**: on or
   off, since when, and when it goes by itself.
 - **`block report [--out FOLDER]`** reads only, and works after `block off`: every attempt the last block stopped,
   counted by place (address, port, protocol), most first, with the user behind it and the programs that called
-  connect() there. A packet sent with no connect() (systemd-resolved's own lookups do this) has its user only. Last, who
+  connect() there. A packet sent with no connect() (systemd-resolved's own lookups do this) has its user only. **Where nobody could
+  see the programs** (auditd does not run, its rules are not loaded, its log cannot be read) it says that they are not known, and why, and ends 225. Last, who
   asked systemd-resolved for names (the connects to 127.0.0.53 port 53), which the name watch cannot tell. With
   `--out`, the same lines go to a new file `block-report-SINCE.txt` in FOLDER (made if missing), never over another.
 - **`names start [--minutes N]`** watches every name looked up through systemd-resolved (`resolvectl monitor`, in a
   service of its own) and stops by itself after N minutes (default 90); `names stop` stops it sooner; **`names report
   [--out FOLDER]`** counts the names asked since it began, by name and type, and with `--out` writes them to a new file
-  `names-report-SINCE.txt`.
+  `names-report-SINCE.txt`. **"No name was looked up" is said only of a watch that ran** until its time was over or `names stop`; of one that ended by itself (systemd-resolved went away, say) or did not begin it says that it is not known, and why, and what
+  was seen until then (228). `names start` looks after a second whether the watch still runs.
 - **`memlog start [--minutes N]`** records, every 5 seconds, the main memory in use (total less what is available), the
   swap in use and the card's memory in use (`nvidia-smi`; none where there is no card), in a service of its own
   (`server-tools-memlog`) that writes `/run/server-tools-memlog.csv` (gone at a reboot) and stops by itself after N

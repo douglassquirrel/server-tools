@@ -9,28 +9,35 @@ from servertools import servers
 
 TIME_LIMIT = 120
 MINUTES = 90
+NOT_KNOWN = 228          # as for a read that fails
 
 START = """\
 set -eu
 minutes=$1
 if systemctl is-active --quiet server-tools-names; then echo @@already@@; exit 0; fi
 systemctl reset-failed server-tools-names.service 2>/dev/null || true
-echo 'date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.ended' > /run/server-tools-names-ended.sh
+cat > /run/server-tools-names-ended.sh <<'ENDED'
+echo "$SERVICE_RESULT $EXIT_CODE" > /run/server-tools-names.how
+date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.ended
+ENDED
 date -u +%Y-%m-%dT%H:%M:%SZ > /run/server-tools-names.since
-rm -f /run/server-tools-names.ended
+rm -f /run/server-tools-names.ended /run/server-tools-names.how /run/server-tools-names.stopped
 systemd-run --quiet --unit server-tools-names --property=RuntimeMaxSec="${minutes}m" --property=ExecStopPost="/bin/sh /run/server-tools-names-ended.sh" sh -c 'umask 077; rm -f /run/server-tools-names.txt; exec stdbuf -oL resolvectl monitor > /run/server-tools-names.txt 2>&1'
+sleep 1
+if ! systemctl is-active --quiet server-tools-names; then tail -n 1 /run/server-tools-names.txt >&2; exit 1; fi
 echo @@started@@
 """
 
 STOP = """\
 set -eu
-if systemctl is-active --quiet server-tools-names; then systemctl stop server-tools-names; echo @@stopped@@; else echo @@not-running@@; fi
+if systemctl is-active --quiet server-tools-names; then : > /run/server-tools-names.stopped; systemctl stop server-tools-names; echo @@stopped@@; else echo @@not-running@@; fi
 """
 
 READ = """\
 echo "@@running@@ $(systemctl is-active server-tools-names 2>/dev/null)"
 echo "@@since@@ $(cat /run/server-tools-names.since 2>/dev/null)"
 echo "@@ended@@ $(cat /run/server-tools-names.ended 2>/dev/null)"
+echo "@@how@@ $(if [ -e /run/server-tools-names.stopped ]; then echo stopped; else cat /run/server-tools-names.how 2>/dev/null; fi)"
 echo "@@watch@@"
 cat /run/server-tools-names.txt 2>/dev/null
 echo "@@end@@"
@@ -94,7 +101,8 @@ def names_stop(settings, server, name):
 
 
 def read_watch(text):
-    facts = {"running": False, "since": "", "ended": "", "asked": []}
+    """The machine's answer as facts. how: "stopped" (by names stop), or systemd's own words for the end of the unit; last: the last line that is neither a question nor its answer."""
+    facts = {"running": False, "since": "", "ended": "", "how": "", "last": "", "asked": []}
     pattern = re.compile(r"^→ Q: (\S+) IN (\S+)")
     for line in text.splitlines():
         if line.startswith("@@running@@"):
@@ -110,24 +118,44 @@ def read_watch(text):
             parts = line.split(None, 1)
             if len(parts) > 1:
                 facts["ended"] = parts[1].strip()
+        elif line.startswith("@@how@@"):
+            facts["how"] = line[len("@@how@@"):].strip()
         else:
             m = pattern.match(line)
             if m:
                 facts["asked"].append((m.group(1), m.group(2)))
+            elif line.strip() and not line.startswith(("@@", "→", "←")):
+                facts["last"] = line.strip()
     return facts
+
+
+def why_not_watched(facts):
+    """Why the watch is no proof of what was looked up, in words; None if it watches still, or did until its time was over or somebody stopped it."""
+    if facts["running"] or facts["how"] == "stopped" or facts["how"].startswith("timeout"):
+        return None
+    if not facts["ended"]:
+        return "the watch did not begin"
+    if not facts["how"]:
+        return "how the watch ended was not noted, by an older release"
+    return f"the watch ended by itself ({facts['last'] or 'it said nothing'})"
 
 
 def summary(facts):
     since = facts["since"]
     ended = facts["ended"]
-    if ended:
-        head = f"since {since}, until {ended}"
-    else:
-        head = f"since {since}, still watching"
+    head = f"since {since}" + (f", until {ended}" if ended else ", still watching" if facts["running"] else "")
+    why = why_not_watched(facts)
+    counted = _counted(facts["asked"])
+    if why:
+        seen = [f"names report: seen until it ended: {counted[0]}", *counted[1:]] if facts["asked"] else []
+        return [f"names report: {head}: which names were looked up is not known: {why}", *seen]
+    return [f"names report: {head}: {counted[0]}", *counted[1:]]
 
-    asked = facts["asked"]
+
+def _counted(asked):
+    """How many lookups of how many names, then a line for each, the most asked for first."""
     if not asked:
-        return [f"names report: {head}: no name was looked up"]
+        return ["no name was looked up"]
 
     counts = {}
     order = []
@@ -140,7 +168,7 @@ def summary(facts):
     k_names = len({n for n, t in asked})
     l_word = "lookup" if n_lookups == 1 else "lookups"
     n_word = "name" if k_names == 1 else "names"
-    lines = [f"names report: {head}: {n_lookups} {l_word} of {k_names} {n_word}"]
+    lines = [f"{n_lookups} {l_word} of {k_names} {n_word}"]
     sorted_items = sorted(order, key=lambda x: (-counts[x], order.index(x)))
     for item in sorted_items:
         name, type_ = item
@@ -213,4 +241,4 @@ def names_report(settings, server, name, out=None):
         path = _write_report(lines, out, facts["since"])
         print(f"server-setup: {name}: names report: written to {path}")
 
-    return 0
+    return NOT_KNOWN if why_not_watched(facts) else 0

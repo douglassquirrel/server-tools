@@ -13,7 +13,6 @@ from test_server_names import WATCH, answers, run  # noqa: F401
 
 from servertools import serverblock, serverblockreport, servernames
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 NAMES, REFUSED = "server-tools-names", "Failed to connect to query monitoring service /run/systemd/resolve/io.systemd.Resolve.Monitor: Connection refused"
 HEAD = "names report: since 2026-12-29T08:00:00Z, until 2026-12-29T09:30:00Z"
 
@@ -53,7 +52,6 @@ def watched(there, state="inactive", ended="2026-12-29T09:30:00Z", how=None, sto
     return servernames.read_watch("\n".join(lines))
 
 
-@waiting
 @pytest.mark.parametrize("left, why", [
     ({"state": "failed", "how": "exit-code exited", "watch": f"{REFUSED}\n"}, f"the watch ended by itself ({REFUSED})"),
     ({"how": "success exited"}, "the watch ended by itself (it said nothing)"),
@@ -63,13 +61,11 @@ def test_a_watch_that_ended_by_itself_is_no_proof(there, left, why):
     assert servernames.summary(watched(there, **left)) == [f"{HEAD}: which names were looked up is not known: {why}"]
 
 
-@waiting
 def test_what_it_saw_until_then_is_said_too(there):
     lines = servernames.summary(watched(there, how="exit-code exited", watch=f"→ Q: a.example IN A\n{REFUSED}\n"))
     assert lines == [f"{HEAD}: which names were looked up is not known: the watch ended by itself ({REFUSED})", "names report: seen until it ended: 1 lookup of 1 name", "names report:    1  a.example A"]
 
 
-@waiting
 def test_one_that_never_began_is_not_still_watching(there):
     assert servernames.summary(watched(there, ended="")) == ["names report: since 2026-12-29T08:00:00Z: which names were looked up is not known: the watch did not begin"]
 
@@ -83,14 +79,12 @@ def test_one_that_still_watches_is_said_so(there):
     assert servernames.summary(watched(there, state="active", ended="")) == ["names report: since 2026-12-29T08:00:00Z, still watching: no name was looked up"]
 
 
-@waiting
 def test_report_ends_with_228_where_it_is_not_known(site, answers, capfd):  # noqa: F811
     answers.call(1, f"@@running@@ failed\n@@since@@ 2026-12-29T08:00:00Z\n@@ended@@ 2026-12-29T09:30:00Z\n@@how@@ exit-code exited\n@@watch@@\n{WATCH}@@end@@\n")
     assert run(site, "names_report") == 228
     assert "is not known: the watch ended by itself (it said nothing)" in capfd.readouterr().out
 
 
-@waiting
 def test_start_does_not_say_watching_of_one_that_ended_at_once(there):
     there.put(f"active-{NAMES}", "failed")
     there.put(f"run/{NAMES}.txt", f"{REFUSED}\n")
@@ -101,7 +95,6 @@ def test_start_does_not_say_watching_of_one_that_ended_at_once(there):
     assert not [old for old in ("how", "stopped", "ended") if (there.run_folder / f"{NAMES}.{old}").exists()]
 
 
-@waiting
 def test_how_it_ended_is_noted_by_systemds_own_word_and_a_stop_by_hand_by_ours(there):
     there.put(f"active-{NAMES}", "failed")
     there.run(servernames.START, "90")
@@ -132,7 +125,6 @@ def blocked(there):
     return there
 
 
-@waiting
 @pytest.mark.parametrize("wrong, why", [
     ({"active-auditd": "inactive"}, "auditd does not run"),
     ({"auditctl": "enabled 0\n"}, "the kernel's audit is switched off"),
@@ -144,7 +136,6 @@ def test_programs_that_nobody_looked_for_are_not_known(blocked, wrong, why):
     assert lines[1] == f"block report: which programs sent them is not known: {why}" and "it sent without one" not in "\n".join(lines)
 
 
-@waiting
 def test_while_it_is_on_its_two_rules_are_counted(blocked):
     (blocked.run_folder / "server-tools-block.ended").unlink()
     blocked.put("auditctl", "enabled 1\n-a always,exit -F arch=b64 -S connect -F a2=16 -F key=server-tools-connect\n")
@@ -161,7 +152,6 @@ def test_a_whole_one_names_the_programs(blocked):
     assert any("/data/work/envs/openwebui/bin/python3.12" in line for line in serverblockreport.summary(blocked.report()))
 
 
-@waiting
 def test_a_block_that_stopped_nothing_needs_no_programs(blocked):
     blocked.put("journalctl", "another line\n")
     blocked.put("active-auditd", "inactive")
@@ -169,7 +159,6 @@ def test_a_block_that_stopped_nothing_needs_no_programs(blocked):
     assert facts["not_seen"] == "auditd does not run" and serverblockreport.summary(facts) == [f"block report: since {SINCE}, until {ENDED}: nothing was blocked"]
 
 
-@waiting
 def test_block_report_ends_with_225_where_the_programs_are_not_known(site, block_answers, capfd):  # noqa: F811
     block_answers.call(1, block_answer().replace("@@audit@@\n", "@@audit@@\n@@notseen@@ auditd does not run\n"))
     assert block_report(site) == 225
@@ -178,7 +167,6 @@ def test_block_report_ends_with_225_where_the_programs_are_not_known(site, block
 
 # block keep
 
-@waiting
 @pytest.mark.parametrize("left, why", [
     ({"active-server-tools-block-off.timer": "active"}, "its timer still runs, so the block goes at its time"),
     ({"active-server-tools-block-off.service": "activating"}, "the block is being ended just now, at its time"),

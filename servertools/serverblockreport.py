@@ -21,10 +21,17 @@ echo "@@kernel@@"
 if """ + serverkernellog.READABLE + """ && said=$(journalctl -k --since "$s" ${e:+--until "$e"} --no-pager -o cat); then printf '%s\\n' "$said" | grep 'SERVER-TOOLS-BLOCKED '; else echo @@unread@@; fi
 echo "@@audit@@"
 if [ -n "$e" ]; then
-  ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" --end "$(date -d "$e" +%x)" "$(date -d "$e" +%T)" 2>/dev/null | grep -E '^type=(SYSCALL|SOCKADDR) '
+  said=$(ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" --end "$(date -d "$e" +%x)" "$(date -d "$e" +%T)" 2>&1); code=$?
 else
-  ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" 2>/dev/null | grep -E '^type=(SYSCALL|SOCKADDR) '
+  said=$(ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" 2>&1); code=$?
 fi
+rules=$(auditctl -l 2>/dev/null | grep -c key=server-tools-connect)
+if [ "$(systemctl is-active auditd 2>/dev/null)" != active ]; then echo "@@notseen@@ auditd does not run"
+elif auditctl -s 2>/dev/null | grep -q '^enabled 0'; then echo "@@notseen@@ the kernel's audit is switched off"
+elif [ -z "$e" ] && [ "$rules" -lt 2 ]; then echo "@@notseen@@ $rules of its 2 audit rules is loaded"
+elif [ "$code" -ne 0 ] && ! printf '%s\\n' "$said" | grep -qx '<no matches>'; then echo "@@notseen@@ ausearch: $(printf '%s\\n' "$said" | tail -n 1)"
+fi
+printf '%s\\n' "$said" | grep -E '^type=(SYSCALL|SOCKADDR) '
 echo "@@users@@"
 getent passwd | cut -d: -f1,3
 echo "@@end@@"
@@ -32,7 +39,8 @@ echo "@@end@@"
 
 
 def read_report(text):
-    facts = {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}, "unread": False}
+    """The machine's answer as facts. not_seen: why nobody saw which program connected, in words; "" where auditd did."""
+    facts = {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}, "unread": False, "not_seen": ""}
     part = ""
     sockaddrs = {}
     for line in text.splitlines():
@@ -46,6 +54,8 @@ def read_report(text):
             part = "kernel"
         elif line == "@@audit@@":
             part = "audit"
+        elif line.startswith("@@notseen@@"):
+            facts["not_seen"] = line[len("@@notseen@@"):].strip()
         elif line == "@@users@@":
             part = "users"
         elif line == "@@end@@":
@@ -128,7 +138,7 @@ def _summary_head(head, blocked):
            sorted(order, key=lambda x: (-place_counts[x], order.index(x))), place_counts
 
 
-def _summary_place_line(count, place, users, connect_map):
+def _summary_place_line(count, place, users, connect_map, not_seen):
     dst, port, proto, uid = place
     where = f"{dst} port {port} ({proto})" if port else f"{dst} ({proto})"
     if uid == "":
@@ -141,8 +151,7 @@ def _summary_place_line(count, place, users, connect_map):
     if exes:
         prog_str = ", ".join(exes)
         return f"block report: {count:3d}  {where}, from {who}: {prog_str}"
-    return (f"block report: {count:3d}  {where}, from {who} "
-            "(no connect was seen: it sent without one)")
+    return f"block report: {count:3d}  {where}, from {who}" + ("" if not_seen else " (no connect was seen: it sent without one)")
 
 
 def _summary_names_line(connects):
@@ -185,11 +194,13 @@ def summary(facts):
         return result
     lines, sorted_places, place_counts = result
 
+    if facts["not_seen"]:
+        lines.append(f"block report: which programs sent them is not known: {facts['not_seen']}")
     connect_map = _build_connect_map(connects)
 
     for place in sorted_places:
         count = place_counts[place]
-        lines.append(_summary_place_line(count, place, users, connect_map))
+        lines.append(_summary_place_line(count, place, users, connect_map, facts["not_seen"]))
 
     names_line = _summary_names_line(connects)
     if names_line:
@@ -260,4 +271,4 @@ def report(settings, server, name, out=None):
         path = _write_out(out, facts["since"], lines)
         print(prefix + f"block report: written to {path}")
 
-    return FAILED if facts["unread"] else 0
+    return FAILED if facts["unread"] or (facts["not_seen"] and facts["blocked"]) else 0

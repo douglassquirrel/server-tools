@@ -26,10 +26,17 @@ echo "@@kernel@@"
 if [ -n "$(journalctl -k -b -n 1 -q --no-pager -o short 2>/dev/null)" ] && said=$(journalctl -k --since "$s" ${e:+--until "$e"} --no-pager -o cat); then printf '%s\\n' "$said" | grep 'SERVER-TOOLS-BLOCKED '; else echo @@unread@@; fi
 echo "@@audit@@"
 if [ -n "$e" ]; then
-  ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" --end "$(date -d "$e" +%x)" "$(date -d "$e" +%T)" 2>/dev/null | grep -E '^type=(SYSCALL|SOCKADDR) '
+  said=$(ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" --end "$(date -d "$e" +%x)" "$(date -d "$e" +%T)" 2>&1); code=$?
 else
-  ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" 2>/dev/null | grep -E '^type=(SYSCALL|SOCKADDR) '
+  said=$(ausearch --input-logs -k server-tools-connect -i --start "$(date -d "$s" +%x)" "$(date -d "$s" +%T)" 2>&1); code=$?
 fi
+rules=$(auditctl -l 2>/dev/null | grep -c key=server-tools-connect)
+if [ "$(systemctl is-active auditd 2>/dev/null)" != active ]; then echo "@@notseen@@ auditd does not run"
+elif auditctl -s 2>/dev/null | grep -q '^enabled 0'; then echo "@@notseen@@ the kernel's audit is switched off"
+elif [ -z "$e" ] && [ "$rules" -lt 2 ]; then echo "@@notseen@@ $rules of its 2 audit rules is loaded"
+elif [ "$code" -ne 0 ] && ! printf '%s\\n' "$said" | grep -qx '<no matches>'; then echo "@@notseen@@ ausearch: $(printf '%s\\n' "$said" | tail -n 1)"
+fi
+printf '%s\\n' "$said" | grep -E '^type=(SYSCALL|SOCKADDR) '
 echo "@@users@@"
 getent passwd | cut -d: -f1,3
 echo "@@end@@"
@@ -123,7 +130,7 @@ def test_read_report_takes_a_packet_with_no_user_and_lines_it_does_not_know():
 
 
 def test_read_report_of_nothing():
-    assert serverblockreport.read_report("") == {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}, "unread": False}
+    assert serverblockreport.read_report("") == {"since": "", "ended": "", "blocked": [], "connects": [], "users": {}, "unread": False, "not_seen": ""}
 
 
 def test_summary_counts_by_place_names_the_user_and_the_programs_and_who_asked_for_names():
