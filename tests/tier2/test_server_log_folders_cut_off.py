@@ -20,7 +20,6 @@ START, ACTIVE = ("systemctl", "start", "auditd"), ("systemctl", "is-active", "--
 RUNS, NOT = "; auditd runs", "; auditd does NOT run, so no command is written down: sudo systemctl start auditd"
 AUDIT, JOURNAL = "/data/work/log/audit", "/data/work/log/journal"
 STOPPED = "a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def full(monkeypatch, name, after=0):
@@ -55,7 +54,6 @@ def lines_kept(machine, folder=AUDIT):  # noqa: F811
     return sorted({line for place in (folder, "/var/log/audit") if machine.path(place).is_dir() for path in machine.path(place).iterdir() for line in path.read_text(encoding="utf-8").splitlines()})
 
 
-@waiting
 def test_a_full_disk_half_way_leaves_auditd_running_and_the_logs_whole(machine, monkeypatch, capfd):  # noqa: F811
     full(monkeypatch, "audit.log.1")
     assert run() == 250
@@ -64,7 +62,6 @@ def test_a_full_disk_half_way_leaves_auditd_running_and_the_logs_whole(machine, 
     assert lines_kept(machine) == ["type=EXECVE old", "type=EXECVE one"]
 
 
-@waiting
 def test_and_run_again_it_goes_to_its_end_and_nothing_of_the_log_is_lost(machine, monkeypatch, capfd):  # noqa: F811
     """Meanwhile auditd has written on, in a new file at the old place."""
     with monkeypatch.context() as patched:
@@ -80,7 +77,6 @@ def test_and_run_again_it_goes_to_its_end_and_nothing_of_the_log_is_lost(machine
     assert run() == 0 and machine.calls == []
 
 
-@waiting
 def test_a_power_cut_in_the_midst_of_a_file_is_known_for_ours_and_done_again(machine, monkeypatch):  # noqa: F811
     class PowerCut(BaseException):
         pass
@@ -98,7 +94,6 @@ def test_a_power_cut_in_the_midst_of_a_file_is_known_for_ours_and_done_again(mac
     assert lines_kept(machine) == ["type=EXECVE old", "type=EXECVE one"] and sorted(os.listdir(machine.path(AUDIT))) == ["audit.log", "audit.log.1"]
 
 
-@waiting
 def test_what_is_there_from_somebody_else_is_refused_as_ever(machine, capfd):  # noqa: F811
     """(No run of ours was begun.)"""
     machine.path(AUDIT).mkdir(parents=True)
@@ -111,7 +106,6 @@ def test_what_is_there_from_somebody_else_is_refused_as_ever(machine, capfd):  #
     assert ["journalctl", "--flush"] in machine.calls
 
 
-@waiting
 def test_the_settings_of_auditd_are_written_whole(machine, monkeypatch, capfd):  # noqa: F811
     real = serverlogfolders.Path.write_text
 
@@ -125,7 +119,6 @@ def test_the_settings_of_auditd_are_written_whole(machine, monkeypatch, capfd): 
     assert machine.text("/etc/audit/auditd.conf") == AUDIT_BEFORE and capfd.readouterr().err.endswith(f"{RUNS}\n")
 
 
-@waiting
 def test_where_auditd_does_not_come_up_again_it_is_said(machine, monkeypatch, capfd):  # noqa: F811
     full(monkeypatch, "audit.log")
     machine.fail[ACTIVE] = 3
@@ -133,7 +126,6 @@ def test_where_auditd_does_not_come_up_again_it_is_said(machine, monkeypatch, ca
     assert capfd.readouterr().err.endswith(f"{NOT}\n")
 
 
-@waiting
 def test_a_journal_that_changes_under_the_move_does_not_stop_it(machine):  # noqa: F811
     """journald is first told to let go of its files: it writes in memory until its restart, and brings that along."""
     assert run() == 0
@@ -142,7 +134,6 @@ def test_a_journal_that_changes_under_the_move_does_not_stop_it(machine):  # noq
     assert machine.text("/etc/audit/auditd.conf") == AUDIT_AFTER and machine.text(f"{JOURNAL}/abc123/system.journal") == "journal bytes\n"
 
 
-@waiting
 def test_a_journal_half_moved_is_brought_together(machine, monkeypatch):  # noqa: F811
     with monkeypatch.context() as patched:
         machine.path("/var/log/journal/abc123/user-1000.journal").write_text("more\n", encoding="utf-8")
@@ -155,7 +146,6 @@ def test_a_journal_half_moved_is_brought_together(machine, monkeypatch):  # noqa
     assert kept == {"journal bytes\n", "more\n", "written since\n"} and all(path.name.endswith(".journal") for path in machine.path(f"{JOURNAL}/abc123").iterdir())
 
 
-@waiting
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGHUP], ids=["Ctrl-C", "the window closed"])
 def test_no_stop_cuts_it_off(machine, monkeypatch, capfd, number):  # noqa: F811
     real, old = machine.run_command, signal.signal(number, signal.default_int_handler)

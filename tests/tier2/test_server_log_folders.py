@@ -22,7 +22,7 @@ AUDIT_DROPIN = ("# server-tools log-folders: the audit log is on /data/work: wai
 JOURNAL_CONF = ("# server-tools log-folders: keep the journal, with tlog's recordings, on /data/work.\n"
                 "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nSystemMaxFileSize=128M\n")
 CALLS = [["systemctl", "stop", "auditd"], ["systemctl", "daemon-reload"], ["systemctl", "start", "auditd"],
-         ["systemctl", "restart", "systemd-journald"]]
+         ["journalctl", "--relinquish-var"], ["systemctl", "restart", "systemd-journald"], ["journalctl", "--flush"], ["systemctl", "is-active", "--quiet", "auditd"]]
 
 
 class Machine:
@@ -220,7 +220,7 @@ def test_a_service_that_will_not_start_is_said_and_what_was_done_is_kept(machine
     machine.fail[("systemctl", "start", "auditd")] = 1
     assert run() == 250
     assert capfd.readouterr().err == (
-        "server-setup: here: log-folders: systemctl start auditd failed (exit 1): what was done before it is kept; run it again\n")
+        "server-setup: here: log-folders: systemctl start auditd failed (exit 1): what was done before it is kept; run it again; auditd runs\n")
     assert machine.text("/etc/audit/auditd.conf") == AUDIT_AFTER
 
 
@@ -228,7 +228,7 @@ def test_a_service_that_will_not_stop_changes_nothing_after_it(machine, capfd):
     machine.fail[("systemctl", "stop", "auditd")] = 5
     assert run() == 250
     assert capfd.readouterr().err == (
-        "server-setup: here: log-folders: systemctl stop auditd failed (exit 5): what was done before it is kept; run it again\n")
+        "server-setup: here: log-folders: systemctl stop auditd failed (exit 5): what was done before it is kept; run it again; auditd runs\n")
     assert machine.text("/etc/audit/auditd.conf") == AUDIT_BEFORE
     assert machine.text("/var/log/audit/audit.log") == "type=EXECVE one\n"
 
