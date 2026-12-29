@@ -10,7 +10,7 @@ from servertools import serveraccept, serverclock, serverexposure, serverlook
 LITTLE = ("@@cpu@@ -\n@@cores@@ 2\n@@threads@@ 2\n@@release@@ \n@@kernel@@ \n@@memory@@ \n@@modules@@\n@@edac@@ 0\n@@card@@\n@@cuda@@ \n"
           "@@pci@@\n@@disks@@\n@@errors@@\n@@links@@\n@@radios@@\n")
 CLOCK = "@@clock@@\n2026-12-19 12:23:15\n@@clockset@@\nTimezone=UTC\nNTP=no\n@@clock_end@@\n"
-LOOK = ('@@look@@\n@@lookwork@@ /dev/nvme1n1p1\n@@lookfull@@ 41%\n@@lookroot@@ overlay\n@@lookcard@@\n43, 0, 0, 0\n@@lookxid@@ 0\n'
+LOOK = ('@@look@@\n@@lookwork@@ /dev/nvme1n1p1\n@@lookfull@@ 41%\n@@lookroot@@ overlay ro,relatime\n@@lookcard@@\n43, 0, 0, 0\n@@lookxid@@ 0\n'
         '@@lookdisk@@ nvme0n1\n{"nvme_smart_health_information_log": {"percentage_used": 12, "temperature": 38}, "temperature": {"current": 38}}\n'
         "@@look_end@@\n")
 END = "@@end@@\n"

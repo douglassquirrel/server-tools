@@ -17,7 +17,7 @@ def smart(wear=12, temperature=38, name="nvme0n1"):
     return f"@@lookdisk@@ {name}\n" + json.dumps({"nvme_smart_health_information_log": log, "temperature": {"current": temperature}}) + "\n"
 
 
-def answer(source="/dev/nvme1n1p1", used="41%", fstype="overlay", card="43, 0, 0, 0", xid=0, disks=None, end=True):
+def answer(source="/dev/nvme1n1p1", used="41%", fstype="overlay ro,relatime", card="43, 0, 0, 0", xid=0, disks=None, end=True):
     """An answer to serverlook.READ inside the longer text of another command's."""
     lines = ["@@cpu@@ some cpu", "@@look@@", f"@@lookwork@@ {source}", f"@@lookfull@@ {used}", f"@@lookroot@@ {fstype}",
              "@@lookcard@@", *([card] if card else []), f"@@lookxid@@ {xid}"]   # a card that does not answer prints no line at all
@@ -42,7 +42,7 @@ def test_the_read_only_reads():
 
 def test_the_answer_is_read_into_facts():
     assert serverlook.read_look(answer()) == {
-        "work": {"source": "/dev/nvme1n1p1", "used": 41}, "root": "overlay",
+        "work": {"source": "/dev/nvme1n1p1", "used": 41}, "root": "overlay ro,relatime",
         "card": {"temperature": 43, "uncorrected": 0, "corrected": 0, "pending": 0, "xid": 0},
         "disks": [{"name": "nvme0n1", "wear": 12, "temperature": 38}]}
 
@@ -192,7 +192,6 @@ def test_a_count_not_known_does_not_hide_other_errors():
         "the card's errors", "none", "2 uncorrected memory errors; the kernel's log could not be read", "not ok")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize(("fstype", "found", "verdict"), [
     ("overlay ro,relatime", "read-only: changes go to memory (overlay)", "ok"),
     ("overlay rw,relatime", "read-only: changes go to memory (overlay), but the real disk below it can be written: restart the machine (sudo reboot)", "not ok"),

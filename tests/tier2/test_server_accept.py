@@ -219,7 +219,7 @@ def test_the_burn_in_s_flags_are_refused_without_it(here, capfd, flags):
     assert here.sh_calls() == []
 
 
-LOOK = ('@@look@@\n@@lookwork@@ /dev/nvme1n1p1\n@@lookfull@@ 41%\n@@lookroot@@ overlay\n@@lookcard@@\n43, 0, 0, 0\n@@lookxid@@ 0\n'
+LOOK = ('@@look@@\n@@lookwork@@ /dev/nvme1n1p1\n@@lookfull@@ 41%\n@@lookroot@@ overlay ro,relatime\n@@lookcard@@\n43, 0, 0, 0\n@@lookxid@@ 0\n'
         '@@lookdisk@@ nvme0n1\n{"nvme_smart_health_information_log": {"percentage_used": 12, "temperature": 38}, "temperature": {"current": 38}}\n'
         "@@look_end@@\n")
 

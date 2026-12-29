@@ -3,6 +3,7 @@ system disk is read-only, the card has no errors and is cool, each disk's wear a
 
 import json
 
+from servertools.serverreadonly import BELOW
 from servertools.serverreport import Check
 
 LOOKED_WORK = "/data/work a disk of its own"
@@ -10,7 +11,7 @@ READ = r"""
 echo @@look@@
 echo "@@lookwork@@ $(findmnt -n -o SOURCE -M /data/work 2>/dev/null)"
 echo "@@lookfull@@ $(df -P /data/work 2>/dev/null | awk 'NR==2{print $5}')"
-echo "@@lookroot@@ $(findmnt -n -o FSTYPE / 2>/dev/null)"
+echo "@@lookroot@@ $(findmnt -n -o FSTYPE / 2>/dev/null) $(findmnt -n -o OPTIONS -M /run/rootfsbase 2>/dev/null)"
 echo @@lookcard@@
 nvidia-smi --query-gpu=temperature.gpu,ecc.errors.uncorrected.aggregate.total,ecc.errors.corrected.aggregate.total,retired_pages.pending --format=csv,noheader,nounits 2>/dev/null
 echo "@@lookxid@@ $(journalctl -k -b --no-pager 2>/dev/null | awk '/ kernel: /{n++} /NVRM: Xid/{x++} END{if (n) print x + 0}')"
@@ -145,11 +146,15 @@ def _check_work(work):
 
 
 def _check_root(root):
-    """Return the check for the system disk."""
+    """Return the check for the system disk. root: the kind of its filesystem and, under a layer in memory, how the real disk below it is mounted."""
     if not root:
         return Check("the system disk", "read-only", "not known: it could not be read", "to note")
-    if root == "overlay":
-        return Check("the system disk", "read-only", "read-only: changes go to memory (overlay)", "ok")
+    kind, _, below = root.partition(" ")
+    if kind == "overlay":
+        how, found = below.split(","), "read-only: changes go to memory (overlay)"
+        if "ro" in how:
+            return Check("the system disk", "read-only", found, "ok")
+        return Check("the system disk", "read-only", f"{found}, but {BELOW['rw' in how]}: restart the machine (sudo reboot)", "not ok")
     return Check("the system disk", "read-only", f"can be written ({root})", "to note")
 
 
