@@ -16,7 +16,6 @@ from servertools import cardjobs, cardleft, cardstate, typed
 from servertools.cardbase import CardError
 
 GRACE = 5          # the folder's card.conf
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def group_of(*command, **more):
@@ -66,7 +65,6 @@ def second(card, *flags):
 
 # With real cards
 
-@waiting
 def test_a_job_whose_card_was_killed_keeps_the_card_until_card_stop_ends_it(folder, tmp_path, capfd):
     number = tmp_path / "number"
     caller = start_run(folder, "sh", "-c", f'echo $$ > "{number}"; exec sleep 300')
@@ -95,25 +93,23 @@ def real_card(folder, *words):
 
 # While its command runs
 
-@waiting
 def test_the_next_job_starts_only_once_its_command_has_ended(card, clock, folder, killed, runs_on, capfd):
     write_state(folder, [left(killed, runs_on)])
     clock.at(9, lambda: end(runs_on))
     assert second(card) == 0
     said = capfd.readouterr().err
-    assert "card: job 2 waits: job 1 (film) is running, since 07:59Z, though its card run was killed.\n" in said
+    assert "card: job 2 waits: job 1 (film) is running, since 07:59Z, though its card process was killed.\n" in said
     [first, then] = read_state(folder)["ended"]
     assert (first["id"], first["how"], first["ended"]) == (1, "gone", START + 9) and then["started"] >= START + 9
 
 
-@waiting
 def test_status_says_so_and_how_to_end_it_and_changes_nothing(card, folder, killed, runs_on, capfd):
     write_state(folder, [left(killed, runs_on)])
     before = (folder / "state.json").read_text(encoding="utf-8")
     assert card("status") == 0
     out = capfd.readouterr().out
     assert "Running: job 1 (film) since 07:59Z, limit 1h, cannot be stopped: make video\n" in out
-    assert f"  Its card run was killed, and its command runs on. Its limit is kept only while another job waits, or a server stop is planned: {typed.card(folder, 'stop', '1')} ends it.\n" in out
+    assert f"  Its card process was killed, and its command runs on. Its limit is kept only while another job waits, or a server stop is planned: {typed.card(folder, 'stop', '1')} ends it.\n" in out
     assert card("status", "--json") == 0
     assert json.loads(capfd.readouterr().out)["running"]["card_gone"] is True
     assert (folder / "state.json").read_text(encoding="utf-8") == before
@@ -128,7 +124,6 @@ def test_a_job_whose_card_is_there_has_no_such_line(card, folder, stand_in_proce
     assert "card_gone" not in json.loads(capfd.readouterr().out)["running"]
 
 
-@waiting
 def test_no_reservation_can_put_it_back(card, folder, killed, runs_on, capfd):
     """Its card would have done that."""
     write_state(folder, [left(killed, runs_on, stoppable=True)])
@@ -136,7 +131,6 @@ def test_no_reservation_can_put_it_back(card, folder, killed, runs_on, capfd):
     assert "Job 1 (film) cannot be stopped" in capfd.readouterr().out
 
 
-@waiting
 def test_what_it_started_and_left_in_its_group_counts_too(card, folder, killed, tmp_path):
     number = tmp_path / "number"
     first = group_of("sh", "-c", f'sleep 300 & echo $! > "{number}"')
@@ -149,7 +143,6 @@ def test_what_it_started_and_left_in_its_group_counts_too(card, folder, killed, 
         os.kill(child, signal.SIGKILL)
 
 
-@waiting
 def test_where_it_cannot_be_told_it_counts_as_running(card, folder, killed, runs_on, monkeypatch):
     write_state(folder, [left(killed, runs_on)])
     monkeypatch.setattr(cardleft, "members", lambda group: None)
@@ -161,7 +154,6 @@ def test_where_it_cannot_be_told_it_counts_as_running(card, folder, killed, runs
 @pytest.mark.parametrize("facts", [
     {"boot": "the boot before"},
     {"group": {"id": None, "steady": START - 30, "began": 41}}], ids=["another start of the machine", "the number is another program's now"])
-@waiting
 def test_a_number_that_is_used_again_does_not_keep_it(card, folder, killed, runs_on, monkeypatch, facts):
     monkeypatch.setattr(cardstate, "boot_id", lambda *_: "this boot")
     monkeypatch.setattr(cardleft, "began", lambda pid: 42)
@@ -172,7 +164,6 @@ def test_a_number_that_is_used_again_does_not_keep_it(card, folder, killed, runs
     assert read_state(folder)["ended"][0]["how"] == "gone" and runs_on.poll() is None
 
 
-@waiting
 def test_a_card_process_whose_number_is_used_again_is_gone(card, folder, stand_in_process, monkeypatch):
     """gardener's I5 of 27 December: some other program with that number kept the job on the queue for good."""
     monkeypatch.setattr(cardleft, "began", lambda pid: 42)
@@ -180,7 +171,6 @@ def test_a_card_process_whose_number_is_used_again_is_gone(card, folder, stand_i
     assert second(card, "--no-wait") == 0
 
 
-@waiting
 def test_a_job_notes_when_its_card_process_began(card, folder, monkeypatch):
     monkeypatch.setattr(cardleft, "began", lambda pid: 42 if pid == os.getpid() else 43)
     seen = tmp_state(folder)
@@ -194,7 +184,6 @@ def tmp_state(folder):
 
 # card stop, and the limit
 
-@waiting
 def test_card_stop_kills_one_that_does_not_end_when_asked(card, clock, folder, killed, tmp_path, monkeypatch, capfd):
     ready = tmp_path / "ready"
     deaf = group_of(str(STUBS / "ignore-term"), env={**os.environ, "CARD_TEST_READY": str(ready)})
@@ -205,11 +194,10 @@ def test_card_stop_kills_one_that_does_not_end_when_asked(card, clock, folder, k
     monkeypatch.setattr(os, "killpg", lambda group, number: (number == signal.SIGKILL and killed_at.append(clock.now()), kill(group, number), number == signal.SIGKILL and deaf.wait())[1])
     assert card("stop", "1") == 0
     assert killed_at == [START + GRACE]
-    assert "job 1 (film) stopped by card stop at 08:00Z after 35s: make video\n" in capfd.readouterr().out
+    assert "job 1 (film) stopped by card stop at 08:00Z after 36s: make video\n" in capfd.readouterr().out          # killed in the look after 5 seconds, seen to be over in the next
     assert read_state(folder)["ended"][0]["how"] == "stopped by card stop"
 
 
-@waiting
 def test_its_limit_is_kept_by_the_card_of_a_job_that_waits(card, clock, folder, killed, runs_on, capfd):
     write_state(folder, [left(killed, runs_on, limit=40)])
     clock.set_by = 7200          # the limit goes by what has gone by, not by the clock on the wall
@@ -221,7 +209,6 @@ def test_its_limit_is_kept_by_the_card_of_a_job_that_waits(card, clock, folder, 
     assert entry["how"] == "stopped at limit" and entry["ended"] >= START + 7200 + 10
 
 
-@waiting
 def test_its_limit_is_kept_by_the_helper_of_a_planned_server_stop(card, clock, folder, killed, runs_on):
     write_state(folder, [left(killed, runs_on, limit=40)])
     state = read_state(folder)
@@ -235,7 +222,6 @@ def test_its_limit_is_kept_by_the_helper_of_a_planned_server_stop(card, clock, f
     assert seen == [(None, False)] and ended(runs_on) and (folder / "down").exists()
 
 
-@waiting
 def test_asked_to_stop_from_elsewhere_it_is_asked_at_once(clock, folder, killed, runs_on):
     """cleanroom asks so, and waits by itself."""
     write_state(folder, [left(killed, runs_on)])
@@ -243,7 +229,6 @@ def test_asked_to_stop_from_elsewhere_it_is_asked_at_once(clock, folder, killed,
     assert ended(runs_on)
 
 
-@waiting
 def test_one_that_this_account_may_not_end_is_said(card, folder, killed, runs_on, monkeypatch, capfd):
     write_state(folder, [left(killed, runs_on, user="miao")])
 
@@ -258,7 +243,6 @@ def test_one_that_this_account_may_not_end_is_said(card, folder, killed, runs_on
 
 # With --free-after
 
-@waiting
 def test_the_card_is_cleared_only_once_its_command_has_ended(card, clock, folder, killed, runs_on, capfd):
     write_state(folder, [left(killed, runs_on, free_after=True)])
     state = read_state(folder)
@@ -267,13 +251,12 @@ def test_the_card_is_cleared_only_once_its_command_has_ended(card, clock, folder
     clock.at(9, lambda: end(runs_on))
     second(card)
     lines = [line for line in capfd.readouterr().err.splitlines() if line.startswith("card: job 2")]
-    waits = next(n for n, line in enumerate(lines) if "though its card run was killed" in line)
+    waits = next(n for n, line in enumerate(lines) if "though its card process was killed" in line)
     assert any("is cleared after job 1 (film)" in line for line in lines[waits + 1:])
 
 
 # What the job's own card notes
 
-@waiting
 def test_while_a_job_runs_its_group_is_noted_and_goes_when_it_is_put_back(card, clock, folder):
     seen = []
     clock.at(3, lambda: seen.append(read_state(folder)["jobs"][0]))
@@ -284,16 +267,14 @@ def test_while_a_job_runs_its_group_is_noted_and_goes_when_it_is_put_back(card, 
     assert seen[1]["state"] == "waiting" and "group" not in seen[1]
 
 
-@waiting
 def test_a_job_whose_group_cannot_be_noted_runs_all_the_same(card, folder, monkeypatch, capfd):
     def full(*_words):
         raise CardError("card: the disk is full")
     monkeypatch.setattr(cardleft, "note", full)
     assert card("run", "--who", "ana", "--name", "x", "--limit", "1m", "--", "sh", "-c", "sleep 0.1; exit 3") == 3
-    assert "card: job 1 goes on; that it runs could not be noted (the disk is full): should its card run be killed, the next job would start beside it\n" in capfd.readouterr().err
+    assert "card: job 1 goes on; that it runs could not be noted (the disk is full): should its card process be killed, the next job would start beside it\n" in capfd.readouterr().err
 
 
-@waiting
 def test_when_a_process_began_is_read_where_the_machine_says_it(monkeypatch, tmp_path):
     (tmp_path / "7").mkdir()
     (tmp_path / "7" / "stat").write_text("7 (a (odd) name) S 1 7 7 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 98765 1 2\n", encoding="utf-8")

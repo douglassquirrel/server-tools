@@ -435,8 +435,10 @@ job 1 (film) ended at 23:04Z with exit 0 after 0s: echo hello
 ```
 
 A job whose `card run` process has gone (killed, say) is taken off the queue the next time `card`
-looks, and shown as gone. So is every job, and every reservation waiting, queued before the machine last started: card keeps the
-boot's id with each, so that another process with the same number cannot keep a gone job on the queue.
+looks, and shown as gone, **once the job's own command has ended too.** A `kill -9` of `card run` leaves the command running; until it, and all that it left in its process group, has ended the job keeps the card, so nothing starts beside it: `status` says `Its card process was killed, and its command runs on`, with the line that ends it (`card stop N`), and its JSON has `card_gone`. No reservation and no short job can put such a job back, and its limit is kept only while another job waits or a server stop is planned. A program that left the job's group on purpose, a daemon, is not counted. (A command that writes to its output ends at that, as a rule: nobody reads it any more.)
+
+Every job, and every reservation waiting, queued before the machine last started is gone as well: card keeps the
+boot's id with each, and on Linux the time at which its process began, so that another process with the same number cannot keep a gone job on the queue.
 
 ### card log
 
@@ -454,7 +456,7 @@ account enters: `sudo -n -u miao /data/work/server-tools/current/card --dir /dat
 ### card stop
 
 `stop JOB` stops a job on purpose: one waiting is taken off the queue, and one running is stopped by
-its own `card run` (SIGTERM, then SIGKILL after `GRACE`), which then exits 128. `stop` returns once
+its own `card run` (SIGTERM, then SIGKILL after `GRACE`), which then exits 128; where that was killed outright, `stop` does the same itself (131 if this account may not). `stop` returns once
 the job has ended, with the line `wait` would print. With `--who NAME` it stops the job only if it is
 that name's (121 if not); 125 if there is no such job, or it has already ended.
 
@@ -2649,12 +2651,11 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 29 December 2026, 07:53Z: **`card`: a job whose `card run` was killed outright (`kill -9`) keeps the card until its command has ended;** the next job started beside it. `status` says so (`card_gone` in its JSON) with the line that ends it; `card stop N` works on it, and gave 125; a waiting job, or a planned server stop, keeps its limit. If your program ends a `card run` that takes too long, use `card stop N`, not `kill -9`.
 - 29 December 2026, 07:00Z: **`card run --free-after`:** once the job has ended, however it ended, every loaded service is stopped before any other job starts, as for a call whose words stay in a model's memory; where that fails the queue stays closed, and `card status` says why (`to_clear` in its JSON), until `card free`, or `card free --not-cleared --who NAME`. On a server from its next release on. **`network off` and `network reopen` run again** write the set-up window's record where it is missing.
 - 29 December 2026, 06:36Z: **`cleanroom`: after two private drives since the start neither is opened again before the restart,** also where one of them was opened by hand and locked by `close`. While an opening is undone it no longer says to switch the machine off, when that would lose what was written or the leak check; where the drive cannot be locked then, it says to run `close`. `status` says to close the open session before the restart that a drive opened by hand wants.
 - 29 December 2026, 06:16Z: **`cleanroom open` and `server-setup log-folders status` say that the command log is kept only where our rule is loaded too:** auditd can run without it, and writes no program down then. `log-folders status` has a line more. `first-boot`, `driver install`, `update` and `check` warn that `apt-get -f install` may offer to remove the NVIDIA driver.
 - 28 December 2026, 11:38Z: **`server-setup update`, `update --here`, `driver install` and `first-boot` do not begin where the machine is to go down soon (212):** a `shutdown` that was asked for, or a stop that `card stop-after` planned. `update` does not restart a server whose upgrade took the NVIDIA driver away (216) or left packages half set up (215), names everything that it cannot tell, and says when a restart was asked for and not made.
-- 28 December 2026, 11:14Z: **`cleanroom open` that is stopped, or fails, after it has started programs beside the drive ends with "restart the machine" (4),** with the drive locked and a leak check made; it said "all is as it was" (3) and started the everyday programs again. **A drive that was opened by hand and is locked by `cleanroom close` counts as opened:** no other drive is opened before the restart. The lines that lock one opened under another name end with `sudo reboot`.
-- 28 December 2026, 11:00Z: **`server-setup update` from the Mac is refused (212) while its restart would cut off somebody's work:** a job, a `card hold` (your own too), a reservation, a run of `server-job`; it asks again before the restart, and leaves the server up if work has begun meanwhile. It has no limit of 30 minutes any more, puts back a hold that an earlier update left off, and says in each ending not to restart. **`first-boot`, `driver install` and `check` say where packages are not set up whole** (232, 214, 204) instead of "nothing to do"; a driver without its utilities is installed again. Ctrl-C in `server-setup` from the Mac is answered in words (130).
 
 ## Contributing
 

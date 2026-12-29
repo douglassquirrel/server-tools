@@ -9,6 +9,7 @@ import shlex
 from pathlib import Path
 
 from servertools import (
+    cardleft,
     cardowner,
     cardshare,
     cardtoclear,
@@ -108,7 +109,8 @@ def _why_not_beside(job, running, reservation):
 def _running_words(running):
     """The jobs that run, as the reason why another waits."""
     if len(running) == 1:
-        return f"{label(running[0])} is running, since {clock_time(running[0]['started'])}"
+        left = ", though its card process was killed" if running[0].get("card_gone") else ""
+        return f"{label(running[0])} is running, since {clock_time(running[0]['started'])}{left}"
     return f"{format_name_list([label(job) for job in running])} are running, sharing {running[0].get('shares')}"
 
 
@@ -543,18 +545,29 @@ def this_boot():
 
 
 def still_here(entry):
-    """Whether a job or a waiting reservation is still there: its process lives, and is of the boot it was queued in."""
+    """Whether a job or a waiting reservation is still there: its process lives, is of the boot it was queued in, and is no later one with the same number."""
     if not is_alive(entry["pid"]):
         return False
+    if not _of_this_boot(entry):
+        return False
+    first = cardleft.began(entry["pid"]) if entry.get("began") is not None else None
+    return first is None or first == entry["began"]
+
+
+def _of_this_boot(entry):
     queued_in, now_in = entry.get("boot"), boot_id()
     return queued_in is None or now_in is None or queued_in == now_in
 
 
 def clear_gone(state, now):
-    """Take off the queue every job whose card process has gone, and record it as gone."""
+    """Take off the queue every job whose card process has gone, and record it as gone; but one whose command runs on keeps the card, marked `card_gone`, and nothing can put it back any more."""
     for job in list(state["jobs"]):
-        if not still_here(job):
-            record_end(state, job, now, "gone", None)
+        if still_here(job):
+            continue
+        if _of_this_boot(job) and cardleft.runs_on(job):
+            job["card_gone"], job["stoppable"] = True, False
+        else:
+            record_end(state, job, now, job.get("ends_as", "gone"), None)
     state["reserve_queue"] = [entry for entry in state["reserve_queue"] if still_here(entry)]
 
 

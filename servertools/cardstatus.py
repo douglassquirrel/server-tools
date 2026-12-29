@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from servertools import cardowner, cardshare, cardtoclear, serverjobruns
+from servertools import cardowner, cardshare, cardtoclear, serverjobruns, typed
 from servertools.cardbase import POLL, CardError, clock_time, format_duration, run_setting, say
 from servertools.cardhold import hold_line, standing
 from servertools.cardservices import services_part
@@ -178,6 +178,8 @@ def command_status(folder, args, clock):
     for job in running:
         print(f"Running: {label(job)} since {clock_time(job['started'])}, "
               f"{job_line(job)}")
+        if job.get("card_gone"):
+            print(f"  Its card process was killed, and its command runs on. Its limit is kept only while another job waits, or a server stop is planned: {typed.card(folder.path, 'stop', str(job['id']))} ends it.")
     if not running:
         print("Running: nothing.")
     print("Waiting, in turn order:" if waiting else "Waiting: nothing.")

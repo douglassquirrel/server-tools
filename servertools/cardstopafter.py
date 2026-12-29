@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from servertools import cardstate, serverjobruns, typed
+from servertools import cardleft, cardstate, serverjobruns, typed
 from servertools.cardbase import (
     CardError,
     clock_time,
@@ -87,7 +87,7 @@ def start_helper(path, until, every=LOOK_EVERY):
 
 
 def command_look_for_stop(folder, args, clock):
-    """card look-for-stop: the helper itself. It reads, and changes card's state only when the stop is due: every change looks whether it is, so an empty one does. A fault that passes, a full disk say, does not end it.
+    """card look-for-stop: the helper itself. It reads, and changes card's state only when the stop is due (every change looks whether it is, so an empty one does), or to see to the limit of a job whose card was killed. A fault that passes, a full disk say, does not end it.
     A stop that it asked for and could not write down it writes as soon as it can: until then nobody else knows that the server goes down."""
     folder.helps = True
     while clock.now() <= (folder.stop_asked[1] + COMES_WITHIN if folder.stop_asked else args.until):
@@ -96,9 +96,9 @@ def command_look_for_stop(folder, args, clock):
             break
         try:
             state = looking(folder, clock.now())
-            if folder.stop_asked or (_is_mine(state) and stop_is_due(state, clock.now())):
+            if folder.stop_asked or (_is_mine(state) and (stop_is_due(state, clock.now()) or cardleft.any_left(state))):
                 with folder.changing(clock.now()) as state:
-                    pass
+                    cardleft.see_to_ends(state, folder.conf["GRACE"], clock.steady())
         except (CardError, OSError):     # it cannot be read or written just now: at the next look, perhaps
             continue
         if not _is_mine(state):

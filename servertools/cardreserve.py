@@ -2,7 +2,7 @@
 import os
 import shlex
 
-from servertools import cardshare, cardstate
+from servertools import cardleft, cardshare, cardstate
 from servertools.cardbase import (
     POLL,
     CardError,
@@ -39,7 +39,7 @@ def what_blocks(state, conf, who, entry, now):
 
 def join_queue(state, conf, args, now):
     """Put a reservation in the queue: the owner's ahead of the others', first come first."""
-    entry = {"who": args.who, "duration": args.duration, "pid": os.getpid(), "boot": cardstate.boot_id(), "added": now}
+    entry = {"who": args.who, "duration": args.duration, "pid": os.getpid(), "boot": cardstate.boot_id(), "began": cardleft.began(os.getpid()), "added": now}
     queue = state["reserve_queue"]
     place = len(queue)
     if args.who == conf["OWNER"]:

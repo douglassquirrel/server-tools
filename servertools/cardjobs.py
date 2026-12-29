@@ -5,9 +5,11 @@ import pwd
 import signal
 import subprocess
 import threading
+import time
 
 from servertools import (
     cardclear,
+    cardleft,
     cardshare,
     cardstate,
     cardtoclear,
@@ -30,6 +32,7 @@ from servertools.cardbase import (
 from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
 from servertools.cardjoin import join
+from servertools.cardleft import group_alive
 from servertools.cardload import GaveWay, running_user, start_used, stop_unused
 from servertools.cardloaded import answering, note_start, note_waiting
 from servertools.cardservices import (
@@ -60,7 +63,7 @@ def new_job(state, args, now):
     return {"id": state["next"], "who": args.who, "user": user, "command": args.command, "limit": args.limit,
             "expect": getattr(args, "expect", None),
             "stoppable": args.stoppable, "added": now, "state": "waiting", "pid": os.getpid(),
-            "boot": cardstate.boot_id(),
+            "boot": cardstate.boot_id(), "began": cardleft.began(os.getpid()),
             "started": None, "requeued": False, "name": args.name,
             "uses": dedupe(args.uses), "keeps": dedupe(args.keeps),
             "no_output": bool(getattr(args, "no_output", False)),
@@ -195,6 +198,7 @@ def wait_turn(folder, number, clock):
     said = None
     while True:
         with folder.changing(clock.now()) as state:
+            cardleft.see_to_ends(state, folder.conf["GRACE"], clock.steady())
             job = next((other for other in state["jobs"] if other["id"] == number), None)
             if job is None:
                 raise _taken_off(state, number)
@@ -357,6 +361,7 @@ def run_queued(folder, job, clock):
         say(f"job {number} starts: {describe(job)}")
         child = start(folder, job, clock)
         try:
+            _note_group(folder, job, child, clock)
             outcome, code = watch(folder, job, child, clock)
         except BaseException:            # a fault of our own: nobody would keep the job's limit any more, and the next job would start beside it
             stop(child, number, folder.conf["GRACE"], clock)
@@ -392,6 +397,19 @@ def run_queued(folder, job, clock):
             f"{format_duration(ended - job['started'])}.")
         return code
     return RUN_CODES[outcome]
+
+
+def _note_group(folder, job, child, clock):
+    """So that the job counts as running while its command does, should this card be killed outright. It is noted after the command has started, as it has no number before: a kill in between is not covered."""
+    try:
+        with folder.changing(clock.now()) as state:
+            for other in state["jobs"]:
+                if other["id"] == job["id"]:
+                    cardleft.note(other, child.pid, clock.steady())
+    except (CardError, OSError) as error:
+        why = error.message.removeprefix("card: ") if isinstance(error, CardError) else error.strerror
+        say(f"job {job['id']} goes on; that it runs could not be noted ({why}): should its card process be killed, the next job would start beside it")
+
 
 
 def start(folder, job, clock):
@@ -439,22 +457,6 @@ def finish_copying(child, seconds=10):
     output open is not waited for longer than seconds."""
     for copier in child.copiers:
         copier.join(seconds)
-
-
-def group_alive(pid):
-    """Whether any process is in the group led by pid, ignoring zombies."""
-    try:
-        done = subprocess.run(["ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat="],
-                              capture_output=True, text=True, check=False)
-    except OSError:
-        return False
-    if done.returncode != 0:
-        return False
-    for line in done.stdout.splitlines():
-        parts = line.split()
-        if len(parts) >= 3 and int(parts[1]) == pid and not parts[2].startswith("Z"):
-            return True
-    return False
 
 
 def end_leftovers(child, number, grace, clock):
@@ -521,13 +523,14 @@ def put_back(folder, number, clock, requeued=True, ran=True):
             note_use(state, cardstate.job_use(job, now))
         job["state"], job["started"], job["requeued"] = "waiting", None, requeued
         job.pop("preparing", None)
+        job.pop("group", None)
         if ran:
             job["ran"] = True
         return active_reservation(state, now)
 
 
-def ask_stop(folder, number, now, who=None):
-    """Take a waiting job off the queue, or have its card run stop a running one, without waiting for its end; the job. A CardError if there is no such job, or it is not who's."""
+def ask_stop(folder, number, now, who=None, steady=None):
+    """Take a waiting job off the queue, or have its card run stop a running one, or ask it itself where its card was killed, without waiting for its end; the job. A CardError if there is no such job, or it is not who's, or this account may not end it."""
     with folder.changing(now) as state:
         job = next((other for other in state["jobs"] if other["id"] == number), None)
         if job is None and end_of(state, number):
@@ -541,17 +544,25 @@ def ask_stop(folder, number, now, who=None):
         if job["state"] == "waiting":
             record_end(state, job, now, "stopped by card stop", None)
         else:
+            if job.get("card_gone") and "asked" not in job:
+                cardleft.ask_to_end(job, time.monotonic() if steady is None else steady, "stopped by card stop")
             job["stop"] = True
     return job
 
 
 def command_stop(folder, args, clock):
     """card stop: take a waiting job off the queue, or have its card run stop a running one, and wait for its end."""
-    job = ask_stop(folder, args.job, clock.now(), args.who)
+    job = ask_stop(folder, args.job, clock.now(), args.who, clock.steady())
     if job["state"] == "running":
         say(f"{label(job)} is being stopped.")
+    left = False
     while True:
-        entry = end_of(looking(folder, clock.now()), args.job)
+        state = looking(folder, clock.now())
+        left = left or any(other["id"] == args.job and other.get("card_gone") for other in state["jobs"])
+        if left:                         # nobody else ends it, or notes its end
+            with folder.changing(clock.now()) as state:
+                cardleft.see_to_ends(state, folder.conf["GRACE"], clock.steady())
+        entry = end_of(state, args.job)
         if entry:
             print(ending_line(entry))
             return 0
