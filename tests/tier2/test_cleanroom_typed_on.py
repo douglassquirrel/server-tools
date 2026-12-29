@@ -77,7 +77,6 @@ def test_a_drive_that_is_open_leaves_what_was_typed_for_the_shell(terminal, monk
     assert terminal.shell_gets() == b"ls" and terminal.echoes()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_question_shows_what_is_answered_and_takes_nothing_that_was_typed_before_it(terminal, monkeypatch):
     """`backup` asks for the last word before a drive is written over: it was asked blind, and a line typed too early was its answer."""
     seen = []
@@ -91,7 +90,6 @@ def test_a_question_shows_what_is_answered_and_takes_nothing_that_was_typed_befo
     assert seen == [(True, []), "yes", False] and terminal.echoes()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_terminal_that_not_all_goes_through_is_left_alone(terminal, monkeypatch):
     """With a pipe behind it sudo runs us in the background, where setting the terminal stops a program: it stood still where it was refused in words."""
     seen = []

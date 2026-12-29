@@ -10,6 +10,7 @@ from servertools import (
     cleanroomquiet,
     cleanroomsteps,
     cleanroomtop,
+    cleanroomtyped,
     typed,
 )
 from servertools.cleanroombackup import LOG, MARK
@@ -38,7 +39,8 @@ class Stopped(Exception):
 def ask(question):
     """Ask a question at the terminal; the answer, "" for the end of the input."""
     try:
-        return input(question)
+        with cleanroomtyped.a_question():
+            return input(question)
     except EOFError:
         return ""
 

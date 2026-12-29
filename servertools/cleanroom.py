@@ -247,7 +247,7 @@ def main(argv):
         return 0 if stop.code == 0 else 2
     if os.geteuid() != 0:
         return fail(f"{NEEDS_ROOT}; nothing was changed", 3)
-    if args.verb not in ("open", "backup") or args.dry_run:
+    if args.verb not in ("open", "backup") or args.dry_run or not at_a_terminal():          # with a pipe we run in the background, where setting the terminal would stop us before the refusal is said
         return _run(args)
     with cleanroomtyped.ahead() as keys:
         code = _run(args)

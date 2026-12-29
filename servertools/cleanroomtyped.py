@@ -35,6 +35,23 @@ def ahead():
                     termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)
 
 
+@contextlib.contextmanager
+def a_question():
+    """A question asked in the midst of it: what was typed before it is no answer and is thrown away, and the answer is shown."""
+    found = None
+    with contextlib.suppress(OSError, ValueError, AttributeError, termios.error):
+        ours = sys.stdin.fileno()
+        found = termios.tcgetattr(ours)
+        termios.tcflush(ours, termios.TCIFLUSH)
+        termios.tcsetattr(ours, termios.TCSADRAIN, [*found[:3], found[3] | termios.ECHO, *found[4:]])
+    try:
+        yield
+    finally:
+        if found:
+            with contextlib.suppress(OSError, termios.error):
+                termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, found)
+
+
 def _set(before, off):
     """The terminal as it was, but for these of its local modes."""
     modes = [*before[:3], before[3] & ~off, *before[4:]]
