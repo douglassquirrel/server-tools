@@ -2647,10 +2647,10 @@ describe it; then, with the owner at the Mac, `stop --dry-run` (AWS's own dry ru
   the services there names wrong files too, so long as they are safe.
 
 ## Notes for users
+- 29 December 2026, 14:45Z: **`cleanroom open`, `backup` and `server-setup read-only status` look at the real system disk below the read-only layer too:** where a `read-only off` could not close it again (245), they say so and ask for a restart; until now `open` passed. `off` tries again while that disk is busy. Where `mount` fails the cause is said. **`cleanroom backup` stopped by hand ends rsync with all its processes** before it unmounts: until now a backup drive could stay unlocked while one of them read on.
 - 29 December 2026, 09:34Z: **`cleanroom`: what is typed at a passphrase that is not asked for any more reaches no shell** (see "open", 1). **`no-traces on` is to be run once more** on a machine that has it, before `read-only on`: `open` refuses until then. `open` looks at the command log again once it is on the drive; `close` locks the drive though the log cannot be moved.
   **`network off` ends with 239 where NetworkManager is still on; `read-only on` wants the network closed** for the next start too. A machine whose boot image failed or was cut off is not to be restarted: `accept` and the rest say so. `names report` and `block report` say "not known" where nobody watched (228, 225).
 - 29 December 2026, 07:53Z: **`card`: a job whose `card run` was killed outright (`kill -9`) keeps the card until its command has ended;** the next job started beside it. `status` says so (`card_gone` in its JSON) with the line that ends it; `card stop N` works on it, and gave 125; a waiting job, or a planned server stop, keeps its limit. If your program ends a `card run` that takes too long, use `card stop N`, not `kill -9`.
-- 29 December 2026, 07:00Z: **`card run --free-after`:** once the job has ended, however it ended, every loaded service is stopped before any other job starts, as for a call whose words stay in a model's memory; where that fails the queue stays closed, and `card status` says why (`to_clear` in its JSON), until `card free`, or `card free --not-cleared --who NAME`. Not to be gone by yet: see its line. **`network off` and `network reopen` run again** write the set-up window's record where it is missing.
 
 ## Contributing
 

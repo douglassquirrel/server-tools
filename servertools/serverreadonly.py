@@ -20,6 +20,11 @@ OURS_TEXT = ("# server-tools' server-setup read-only on: the system disk read-on
 CONFIG = "boot/grub/grub.cfg"
 
 
+LAYERED = "read-only, under a layer in memory"
+# The real disk under the layer, where it is not known to be read-only: by whether it is known to be writable
+BELOW = {True: "the real disk below it can be written", False: "whether the real disk below it is read-only cannot be told"}
+NOT_ON = {True: "the real system disk can be written under the layer", False: "whether the real system disk is read-only under the layer cannot be told"}
+STILL = {True: "the real system disk is still open under the layer", False: "whether the real system disk is read-only again under the layer cannot be told"}
 INITRDLESS = "attempting initrdless boot"
 MIB = 1024 * 1024
 TRIES = 10                   # seconds in all for which a busy place is tried again when the real disk is closed
@@ -46,7 +51,11 @@ class _Voice:
 
 
 class Failed(Exception):
-    """A step that could not be done: why, in words."""
+    """A step that could not be done: why, in words. said: all that the program said, where one was run."""
+
+    def __init__(self, words, said=""):
+        super().__init__(words)
+        self.said = said
 
 
 class Machine:
@@ -60,6 +69,7 @@ class Machine:
         rows = [line.split() for line in text.splitlines()]
         self.mounts = [(row[0], row[1].replace("\\040", " "), row[2], row[3].split(",")) for row in rows if len(row) >= 4]
         self.layered = any(place == "/" and kind == "overlay" for _, place, kind, _ in self.mounts)
+        self.real = next((options for _, place, _, options in reversed(self.mounts) if place == f"/{REAL}"), [])          # how the real system disk is mounted under the layer
         self.writable = sorted(place for device, place, _, options in self.mounts
                                if device.startswith("/dev/") and "rw" in options and place not in ("/", f"/{REAL}"))
         self.boots = sorted(place for _, place, _, _ in self.mounts if place == "/boot" or place.startswith("/boot/"))
@@ -74,6 +84,18 @@ class Machine:
         except OSError:
             return False
         return any(words and words[0].startswith("linux") and word in words for words in map(str.split, text.splitlines()))
+
+    def is_closed(self):
+        """Whether the real system disk is known to be read-only under the layer."""
+        return "ro" in self.real
+
+    def is_open(self):
+        """Whether it is known to be writable there: what is neither cannot be told."""
+        return "rw" in self.real
+
+    def found(self):
+        """The system disk under its layer, in words: LAYERED, or what is wrong with the real one below it. `off` opens that one for writing, and may not have closed it again."""
+        return LAYERED if self.is_closed() else f"{LAYERED}, but {BELOW[self.is_open()]}: restart the machine first (sudo reboot)"
 
     def starts_without_initramfs(self):
         try:
@@ -97,7 +119,7 @@ def run(*argv, name=None, apart=False):
         raise Failed(f"{name}: {error.strerror}") from None
     if done.returncode != 0:
         why = last_line(done.stderr)
-        raise Failed(why if why.startswith(f"{name}:") else f"{name}: {why}")
+        raise Failed(why if why.startswith(f"{name}:") else f"{name}: {why}", done.stderr)
 
 
 def _open_step(*argv):
@@ -114,7 +136,7 @@ def _close_step(step, tries, left_open):
         try:
             return run(*step, apart=True)
         except Failed as failed:
-            if "busy" not in str(failed) or not tries[0]:
+            if "busy" not in failed.said or not tries[0]:
                 return left_open.append(str(failed))
         tries[0] -= 1
         sleep(1)
@@ -130,24 +152,36 @@ def _take_off_what_was_left(machine):
 
 
 @contextmanager
-def _opened(machine):
-    """The real system disk open for writing while it lasts, ready for a chroot; gives a list, which holds at the end what could not be closed again."""
-    left_open, bound = [], []
+def _opened(machine, left_open):
+    """The real system disk open for writing while it lasts, ready for a chroot; left_open, a list, holds at the end what could not be closed again, and how the disk is then."""
+    bound = []
     if not machine.layered:
-        yield left_open
+        yield
         return
     real = str(ROOT / REAL)
     _take_off_what_was_left(machine)
     _open_step("mount", "-o", "remount,rw", real)
     try:
         for place in ("/dev", "/proc", "/sys", "/run", *machine.boots):
-            _open_step("mount", "--bind", str(ROOT / place.lstrip("/")), real + place)
+            _open_step("mount", "--bind", "--make-private", str(ROOT / place.lstrip("/")), real + place)          # private: what is mounted in /run meanwhile, by a login prompt say, would come up in this one too, and keep it busy
             bound.append(real + place)
-        yield left_open
+        yield
     finally:
         tries = [TRIES]
         for step in (*(("umount", place) for place in reversed(bound)), ("mount", "-o", "remount,ro", real)):
             _close_step(step, tries, left_open)
+        left_open.extend(_how_it_stands(left_open))
+
+
+def _how_it_stands(not_done):
+    """What is to be said of the real disk once its closing was tried: nothing where all is as it was. It is looked at: a folder that stays mounted on it keeps nobody from making it read-only."""
+    try:
+        machine = Machine()
+    except Failed as failed:
+        return [f"{STILL[False]} ({failed}): restart now"]
+    if not machine.is_closed():
+        return [f"{STILL[machine.is_open()]}: restart now"]
+    return ["the real system disk is read-only again, but what was mounted on it for this is not all off: restart now"] if not_done else []
 
 
 def _why_not_on(even_open, work_on_system=False):
@@ -208,6 +242,8 @@ def turn_on(even_open, dry_run, work_on_system=False):
     if machine.layered and machine.is_set():
         if ours_is_gone:
             return voice.fail("read-only off was begun and cut off: run it again, and restart, before this; nothing was changed", 244)
+        if not machine.is_closed():
+            return voice.fail(f"{NOT_ON[machine.is_open()]}: restart first (sudo reboot); nothing was changed", 244)
         if not machine.starts_without_initramfs():
             return voice.say("nothing to do: the system disk is read-only already")
     elif machine.is_set():
@@ -285,11 +321,11 @@ def _on_failure_message(failed, before, again):
 
 def _checks(machine):
     """What status looks at."""
-    disk, layer = "read-only, under a layer in memory", "read-only too"
+    layer = "read-only too"
     set_next = machine.is_set()
     off = "writable: read-only is off"
-    disk_now = disk if machine.layered else "writable until the restart" if set_next else off
-    checks = [Check("the system disk", disk, disk_now, "ok" if machine.layered else "not ok")]
+    disk_now = machine.found() if machine.layered else "writable until the restart" if set_next else off
+    checks = [Check("the system disk", LAYERED, disk_now, "ok" if disk_now == LAYERED else "not ok")]
 
     next_start_value = layer if set_next else off
     next_start_status = "ok" if set_next else "not ok"
@@ -366,6 +402,8 @@ def turn_off(dry_run):
     except Failed as failed:
         return voice.fail(str(failed), 244)
     if not machine.is_set():
+        if machine.layered and not machine.is_closed():
+            return voice.fail(f"it was taken away already, but {STILL[machine.is_open()]}: restart now (sudo reboot); nothing was changed", 244)
         return voice.say("nothing to do: the system disk is writable " + ("from the next start on: sudo reboot" if machine.layered else "already"))
     return voice.say(*_off_lines(machine, dry_run)) if dry_run else stops.unbroken(lambda: _off(voice, machine), voice.fail)
 
@@ -374,13 +412,13 @@ def _off(voice, machine):
     """The change that off makes, and what is said of it; the exit code."""
     left_open = []
     try:
-        with _opened(machine) as left_open:
+        with _opened(machine, left_open):
             _take_off(machine)
     except Failed as failed:
-        return voice.fail("; ".join([str(failed), *left_open]), 245)
+        return voice.fail("; ".join(dict.fromkeys([str(failed), *left_open])), 245)
     voice.say(*_off_lines(machine, dry_run=False))
     if left_open:
-        return voice.fail(f"{left_open[0]}; the real system disk is still open under the layer: restart now", 245)
+        return voice.fail("; ".join(dict.fromkeys(left_open)), 245)
     return 0
 
 

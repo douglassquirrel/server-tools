@@ -30,10 +30,13 @@ def is_layered(root=None):
     return any(words[1:3] == ["/", "overlay"] for words in map(str.split, text.splitlines()))
 
 
+NO_CAUSE = "dmesg(1) may have more information"          # how mount ends since util-linux 2.40, after the line that says why it failed
+
+
 def last_line(text):
-    """The last line that says anything."""
+    """The last line that says anything, and is not mount's word on where more may be found, unless there is no other."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return lines[-1] if lines else "it said nothing"
+    return next((line for line in reversed(lines) if not line.startswith(NO_CAUSE)), lines[-1] if lines else "it said nothing")
 
 
 def refused_under_layer(name, verb, answer):

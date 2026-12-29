@@ -258,8 +258,10 @@ def _problems(checks):
 
 
 def _system_disk(machine):
-    wanted = "read-only, under a layer in memory"
-    return _check("the system disk", wanted, wanted if machine.layered else "writable", machine.layered)
+    if not machine.layered:
+        return _check("the system disk", serverreadonly.LAYERED, "writable", False)
+    found = machine.found()
+    return _check("the system disk", serverreadonly.LAYERED, found, found == serverreadonly.LAYERED)
 
 
 def _memory():

@@ -17,7 +17,6 @@ REAL_DISKS = pytest.mark.parametrize(("real", "found"), [(RO.replace(" ro,", " r
                                      ids=["open", "not there", "options that cannot be read", "the last mount counts"])
 BUSY = "mount: /run/rootfsbase: mount point is busy."
 STILL_OPEN = "the real system disk is still open under the layer: restart now"
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 def has(machine, real):  # noqa: F811
@@ -31,23 +30,21 @@ def busy(machine, times):  # noqa: F811
     (machine.folder / "mount-busy").write_text("busy\n" * times, encoding="utf-8")
 
 
-@WAITING
 @REAL_DISKS
 def test_status_says_a_real_disk_that_is_not_read_only(machine, capfd, real, found):  # noqa: F811
     machine.layered()
     has(machine, real)
     assert read_only("status") == 246
-    assert f"not ok: the system disk: {found} (expected read-only, under a layer in memory)" in capfd.readouterr().out
+    assert f"NOT OK: the system disk: {found} (expected read-only, under a layer in memory)" in capfd.readouterr().out
 
 
-@WAITING
 @REAL_DISKS
 @pytest.mark.parametrize("command", [("open", "c07"), ("backup", "c07", "c08")], ids=["open", "backup"])
 def test_no_private_drive_is_opened_over_it(box, capfd, real, found, command):  # noqa: F811
     has(box, real)
     capfd.readouterr()
     assert cleanroom(*command, "--dry-run") == 3
-    assert f"cleanroom: not ok: the system disk: {found} (expected read-only, under a layer in memory)" in capfd.readouterr().out.splitlines()
+    assert f"cleanroom: NOT OK: the system disk: {found} (expected read-only, under a layer in memory)" in capfd.readouterr().out.splitlines()
 
 
 def test_one_that_is_read_only_is_called_so(box, capfd):  # noqa: F811
@@ -55,7 +52,6 @@ def test_one_that_is_read_only_is_called_so(box, capfd):  # noqa: F811
     assert f"cleanroom: {WELL[0]}" in capfd.readouterr().out.splitlines()
 
 
-@WAITING
 def test_off_tries_again_while_the_real_disk_is_busy(machine, capfd):  # noqa: F811
     """`mount` says it in its first line, and dmesg(1) in its last."""
     machine.layered()
@@ -64,7 +60,6 @@ def test_off_tries_again_while_the_real_disk_is_busy(machine, capfd):  # noqa: F
     assert capfd.readouterr().err == "" and machine.slept == [1, 1] and RO in machine.read("proc/mounts")
 
 
-@WAITING
 def test_off_that_cannot_close_it_says_why_and_the_next_one_too(machine, capfd):  # noqa: F811
     machine.layered()
     busy(machine, 1000)
@@ -74,7 +69,6 @@ def test_off_that_cannot_close_it_says_why_and_the_next_one_too(machine, capfd):
     assert capfd.readouterr() == ("", said(f"it was taken away already, but {STILL_OPEN} (sudo reboot); nothing was changed", verb="off"))
 
 
-@WAITING
 def test_and_so_does_one_that_failed_before_it(machine, capfd):  # noqa: F811
     machine.layered()
     machine.fails("chroot", "grub-probe: error: no such device")
@@ -86,10 +80,28 @@ def test_and_so_does_one_that_failed_before_it(machine, capfd):  # noqa: F811
     assert capfd.readouterr().err == said("the real system disk can be written under the layer: restart first (sudo reboot); nothing was changed", verb="on")
 
 
-@WAITING
+def test_and_so_does_one_that_could_not_make_it_ready(machine, capfd):  # noqa: F811
+    machine.layered()
+    (machine.folder / "no-bind").touch()
+    busy(machine, 1000)
+    assert read_only("off") == 245
+    assert capfd.readouterr().err == said(f"mount: bind failed, for the test; nothing was changed; {BUSY}; {STILL_OPEN}", verb="off")
 
 
-@WAITING
+def test_where_it_cannot_be_looked_at_any_more_that_is_said(machine, capfd, monkeypatch):  # noqa: F811
+    machine.layered()
+    looked, real = [], serverreadonly.Machine.__init__
+
+    def once(self):
+        looked.append(self)
+        if len(looked) > 1:
+            raise serverreadonly.Failed("/proc/mounts cannot be read: Input/output error; nothing was changed")
+        real(self)
+    monkeypatch.setattr(serverreadonly.Machine, "__init__", once)
+    assert read_only("off") == 245
+    assert "whether the real system disk is read-only again under the layer cannot be told (/proc/mounts cannot be read: Input/output error; nothing was changed): restart now" in capfd.readouterr().err
+
+
 def test_what_is_mounted_meanwhile_does_not_come_up_below_it(machine):  # noqa: F811
     """In the first seconds after a start each login prompt mounts something in /run, and the bound one was busy with it then."""
     machine.layered()
@@ -98,7 +110,6 @@ def test_what_is_mounted_meanwhile_does_not_come_up_below_it(machine):  # noqa: 
     assert len(bound) == 6 and all(call.startswith("mount --bind --make-private /") for call in bound)
 
 
-@WAITING
 def test_a_drive_that_cannot_be_mounted_says_why(box, monkeypatch):  # noqa: F811
     """Everywhere where `mount` fails: its last line is no cause."""
     monkeypatch.setattr(serverreadonly.subprocess, "run", lambda argv, **_: serverreadonly.subprocess.CompletedProcess(
