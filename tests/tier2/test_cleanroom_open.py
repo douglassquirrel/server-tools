@@ -458,8 +458,9 @@ def test_a_program_that_does_not_let_go_of_the_work_disk_is_named(ready, capfd):
 
 def test_what_cannot_be_put_back_is_said_and_asks_for_a_restart(ready, capfd):
     (ready.folder / "fails").write_text("systemctl restart auditd\n", encoding="utf-8")
-    _, err = opened(capfd, left=4)
-    assert err == ("cleanroom: systemctl: for the test; and not all could be put back (systemctl: for the test; systemctl: for the test): restart the machine before anything else\n")
+    lines, err = opened(capfd, left=4)
+    assert err == ("cleanroom: systemctl: for the test; and not all could be put back (systemctl: for the test): restart the machine before anything else\n")
+    assert any(line.startswith("note: the command log cannot be moved off the drive (systemctl: for the test): auditd is stopped") for line in lines)
     assert locked_last(ready)
 
 

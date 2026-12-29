@@ -65,7 +65,6 @@ def clinging(pair, monkeypatch):  # noqa: F811
         os.kill(found.number(), signal.SIGKILL)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("phase", HALF_WAY)
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl-C", "TERM", "the window closed"])
 def test_a_stop_ends_rsyncs_own_processes_before_a_drive_is_unmounted(clinging, capfd, number, phase):
@@ -75,7 +74,6 @@ def test_a_stop_ends_rsyncs_own_processes_before_a_drive_is_unmounted(clinging, 
     assert err.startswith("cleanroom: stopped by hand; ") and "NOT locked" not in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_it_is_asked_first_so_that_it_takes_its_half_written_file_away(clinging, capfd, monkeypatch):
     """Killed at once it would leave .NAME.XXXXXX on the backup, and the next look would count that among the files to be deleted."""
     monkeypatch.setattr("servertools.cleanroombackuprun.RSYNC_ENDS_WITHIN", 10, raising=False)
@@ -85,14 +83,12 @@ def test_it_is_asked_first_so_that_it_takes_its_half_written_file_away(clinging,
     assert not (clinging.folder / "half-written").exists() and not clinging.lives()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_an_rsync_that_failed_leaves_is_ended_too(clinging, capfd):
     clinging.clings("copy", "left")
     _, err = backed_up(capfd, left=4)
     assert clinging.at_umount == [False, False] and err.startswith("cleanroom: rsync: for the test; both drives are locked; ")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_in_the_instant_in_which_rsync_is_started_leaves_nothing_of_it(clinging, capfd, monkeypatch):
     clinging.clings("look", "deaf")
     real = subprocess.Popen
@@ -109,7 +105,6 @@ def test_a_stop_in_the_instant_in_which_rsync_is_started_leaves_nothing_of_it(cl
     assert clinging.at_umount == [False, False] and not clinging.lives()
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_one_that_not_even_a_kill_ends_is_named_with_its_drive_and_not_waited_for_without_end(clinging, capfd, monkeypatch):
     """As on a drive that hangs: the kernel lets go of no process that waits for it."""
     clinging.clings("compare", "deaf")
@@ -124,11 +119,10 @@ def test_one_that_not_even_a_kill_ends_is_named_with_its_drive_and_not_waited_fo
     lines, err = clinging.stopped(signal.SIGINT, capfd, 4)
     killpg(sent[0][0], signal.SIGKILL)
     assert [number for _, number in sent] == [signal.SIGTERM, signal.SIGKILL]
-    assert lines[-1] == f"rsync was asked to end, then killed, and still runs: c08 is in use by it (process {clinging.number()}), and cannot be locked before it has ended"
+    assert f"rsync was asked to end, then killed, and still runs: c08 is in use by it (process {clinging.number()}), and cannot be locked before it has ended" in lines
     assert f"c08 and c07 are NOT locked: do not unplug them: run {typed.line('cleanroom', 'close')}" in err.replace("c07 and c08", "c08 and c07")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_where_its_drive_cannot_be_told_both_may_be_in_use(clinging, capfd, monkeypatch):
     clinging.clings("compare", "deaf")
     in_use(monkeypatch, 1_000_000)
@@ -136,7 +130,7 @@ def test_and_where_its_drive_cannot_be_told_both_may_be_in_use(clinging, capfd, 
     monkeypatch.setattr(os, "killpg", lambda group, number: sent.append(group))
     lines, _ = clinging.stopped(signal.SIGINT, capfd, 4)
     killpg(sent[0], signal.SIGKILL)
-    said = lines[-1]
+    said = next(line for line in lines if line.startswith("rsync"))
     assert said.startswith("rsync was asked to end, then killed, and still runs: c07 or c08 may be in use by it (process") and str(clinging.number()) in said
 
 
@@ -149,7 +143,6 @@ def test_a_group_that_has_gone_is_sent_nothing_as_its_number_may_be_anybodys(pai
 
 # What could not be undone after a copy that was stopped is said, and the command log is moved there as it is everywhere (gardener's Request 138, point 1)
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_a_stopped_copy_it_says_why_a_drive_is_not_locked(pair, capfd, monkeypatch):  # noqa: F811
     in_use(monkeypatch, 1_000_000)
     monkeypatch.setattr(cleanroombackuprun._Run, "copy", lambda self: os.kill(os.getpid(), signal.SIGINT))
@@ -176,7 +169,6 @@ def no_settings(box, monkeypatch):  # noqa: F811
 NOT_MOVED = "note: the command log cannot be moved off the drive (/etc/audit/auditd.conf cannot be written: No space left on device): auditd is stopped, so no program is written down until the restart"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_after_a_stopped_copy_a_command_log_that_cannot_be_moved_is_said_and_holds_no_drive(pair, capfd, monkeypatch):  # noqa: F811
     monkeypatch.setattr(cleanroombackuprun._Run, "copy", no_settings(pair, monkeypatch))
     lines, err = backed_up(capfd, left=4)
@@ -184,7 +176,6 @@ def test_after_a_stopped_copy_a_command_log_that_cannot_be_moved_is_said_and_hol
     assert unlocked(pair) == [] and "; both drives are locked; the copy stopped half way" in err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_before_the_copy_too(pair, capfd, monkeypatch):  # noqa: F811
     """The way back of `open` is the same one."""
     monkeypatch.setattr(cleanroomsteps.OnceLocked, "close_work", no_settings(pair, monkeypatch))
@@ -198,3 +189,10 @@ def test_on_the_way_back_nothing_says_that_the_log_stays_in_memory(pair, capfd, 
     monkeypatch.setattr(cleanroomsteps.OnceLocked, "close_work", lambda self: os.kill(os.getpid(), signal.SIGINT))
     lines, err = backed_up(capfd, left=3)
     assert err == "cleanroom: stopped by hand; c08 and c07 are locked, and all is as it was\n" and not any("until the next start" in line for line in lines)
+
+
+def test_a_drive_that_was_locked_before_the_other_failed_is_not_said_to_have_failed(pair, capfd, monkeypatch):  # noqa: F811
+    """The first try locks the backup and fails at the main drive; the way back has the main drive left."""
+    (pair.folder / "fails-once").write_text("cryptsetup close c07", encoding="utf-8")
+    _, err = backed_up(capfd, left=4)
+    assert err == "cleanroom: cryptsetup: for the test; both drives are locked; restart the machine\n" and unlocked(pair) == []

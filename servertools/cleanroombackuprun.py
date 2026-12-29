@@ -1,10 +1,14 @@
 """cleanroom backup: the main drive, opened so that it can only be read, copied onto its backup; both locked after it. PLAN.md, question 117 (qiang's Request 21)."""
+import contextlib
+import os
 import re
+import signal
 import subprocess
 import time
 
 from servertools import (
     cardapart,
+    cardleft,
     cleanroombackup,
     cleanroomchecks,
     cleanroomquiet,
@@ -19,10 +23,16 @@ from servertools.cleanroomclose import leak_check, marks_away
 from servertools.drivemarks import BACKING
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
-from servertools.stops import ignore_stops, stopping_once
+from servertools.stops import (
+    holding_stops,
+    ignore_stops,
+    putting_off_stops,
+    stopping_once,
+)
 
 PLACES = "/mnt/cleanroom-backup"
 MAIN_AT, COPY_AT = f"{PLACES}/main", f"{PLACES}/copy"
+RSYNC_ENDS_WITHIN = 5            # seconds that rsync's processes are given to end once they are asked to, and as many once they are killed
 LISTED = 20                      # names of each kind that are said; the record has all of them
 KEEP = (f"--exclude=/{MARK}", f"--exclude=/{LOG}/")
 BOTH_LOCKED = "; both drives are locked"
@@ -55,16 +65,57 @@ class RsyncFault(Failed):
         self.unread = [found[1] for found in (re.search(f'"{MAIN_AT}/(.*)"', line) for line in self.lines) if found]
 
 
-def _rsync(*flags):
-    """Run rsync from the main drive to its backup; what it said, or a RsyncFault."""
+def _rsync(*flags, runs_on):
+    """Run rsync from the main drive to its backup; what it said, or a RsyncFault. It has a group of its own, and nothing of that outlives this, however it ends: a process of rsync's that is in the midst of a file's checksum
+    hears no stop before the end of that file, and until then the drive cannot be unmounted. runs_on is told the numbers of those that do not end even so."""
     argv = ["rsync", *flags, "--delete", *KEEP, f"{at(MAIN_AT)}/", f"{at(COPY_AT)}/"]
+    child = None
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        with putting_off_stops():          # a stop in this very instant would leave it with nobody who knows of it
+            child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        out, err = child.communicate()
     except OSError as error:
         raise Failed(f"rsync: {error.strerror}") from None
-    if done.returncode != 0:
-        raise RsyncFault(done.stderr, done.returncode)
-    return done.stdout
+    finally:
+        if child:
+            with holding_stops():
+                left = _end_group(child)
+            if left:
+                runs_on(left)
+    if child.returncode != 0:
+        raise RsyncFault(err, child.returncode)
+    return out
+
+
+def _end_group(child):
+    """Have what is left of rsync's group end: asked first, so that it takes its half-written file away, then killed. The numbers of those that run all the same: the kernel lets go of no process that waits for a drive that hangs.
+    A group that was found empty is sent nothing: its number may be anybody's by then."""
+    left = _left_of(child)
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        if not left:
+            break
+        with contextlib.suppress(ProcessLookupError, PermissionError):          # macOS says the second of a group whose last members are ending
+            os.killpg(child.pid, number)
+        until = time.monotonic() + RSYNC_ENDS_WITHIN
+        while left and time.monotonic() < until:
+            time.sleep(0.1)
+            left = _left_of(child)
+    child.stdout.close()
+    child.stderr.close()
+    return left
+
+
+def _left_of(child):
+    """The numbers of the processes of its group that have not ended; where ps does not say, the group's own number, unless the kernel says that there is no such group."""
+    child.poll()
+    found = cardleft.members(child.pid)
+    if found is not None:
+        return [number for number, over in found if not over]
+    try:
+        os.killpg(child.pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return []
+    return [child.pid]
 
 
 class _Run:
@@ -161,11 +212,21 @@ class _Run:
     def _rsync(self, *flags):
         """rsync; where it fails, each file that it names is said, and how to bring back those that the main drive cannot read."""
         try:
-            return _rsync(*flags)
+            return _rsync(*flags, runs_on=self._say_that_rsync_runs_on)
         except RsyncFault as fault:
             for line in fault.lines + (self._to_bring_back(fault.unread) if fault.unread else []):
                 self.say(line)
             raise
+
+    def _say_that_rsync_runs_on(self, numbers):
+        """Which drive the processes of rsync's that do not end still use, as far as that can be told."""
+        used = []
+        for code, place in self.mounted:
+            here = {holder[0] for holder in (*cleanroomchecks.with_files_open(place, writing=False), *cleanroomchecks.standing(place))}.intersection(numbers)
+            if here:
+                used.append(f"{code} is in use by it (process {', '.join(map(str, sorted(here)))})")
+        words = "; ".join(used) or f"{' or '.join(code for code, _ in self.mounted)} may be in use by it (process {', '.join(map(str, numbers))})"
+        self.say(f"rsync was asked to end, then killed, and still runs: {words}, and cannot be locked before it has ended")
 
     def _to_bring_back(self, names):
         return cleanroombackup.lines_to_bring_back(self.main, self.backup, names)
@@ -215,7 +276,7 @@ class _Run:
         if stopped:
             self.say(f"stopped for now: {', '.join(stopped)}")
         cleanroomsteps.remount(COPY_AT, "rw")
-        self.once_locked.move_logs(self.back, f"{COPY_AT}/{LOG}/audit")
+        self.once_locked.move_logs(self.back, f"{COPY_AT}/{LOG}/audit", self.say)
         self.say(f"the command log is on {self.backup} now, and the journal in memory")
         cleanroomchecks.refuse_who_is_left()         # only now: until the command log is moved, auditd writes in /data/work/log
         self.once_locked.close_work()
@@ -279,9 +340,9 @@ class _Run:
         self.mounted = []
         if not cleanroomchecks.is_there(self.backup):
             raise Failed(f"{self.backup} was pulled out before it was locked")
-        for code in reversed(self.unlocked):
+        for code in reversed(list(self.unlocked)):
             cleanroomsteps.lock(code)
-        self.unlocked = []
+            self.unlocked.remove(code)          # one at a time: the way back would find a drive that is locked already not to be one
 
 
 def _locked(run):
@@ -327,7 +388,7 @@ def _backed_up(main, backup, adopt, allow, right, say, settings):
         why = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
         if not copying:
             raise _not_done(run, why) from error
-        raise Stopped(f"{why}{_end_anyway(run) or BOTH_LOCKED}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
+        raise Stopped(f"{why}{_end_anyway(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
     return _ended(run, names, after)
 
 
@@ -345,7 +406,7 @@ def _ended(run, names, after):
             run.write_record(result)
             run.shut(quiet)
     except Exception as error:
-        raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run) or BOTH_LOCKED}; restart the machine", 4) from error
+        raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run)}; restart the machine", 4) from error
     clean = leak_check([main, backup], say)
     marks_away()
     say(f"{main} and {backup} are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot")
@@ -353,12 +414,13 @@ def _ended(run, names, after):
 
 
 def _end_anyway(run):
-    """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, in words: then `close` makes that check, once it is."""
+    """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, or that both are, and what could not be done, in words: where one is not, `close` makes that check, once it is."""
     ignore_stops()
-    cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place) for code, place in run.mounted),
-                         lambda: cleanroomsteps.log_to(cleanroomsteps.MEMORY_LOG)])
+    left = cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place) for code, place in run.mounted),
+                                lambda: cleanroomsteps.log_to_memory(run.say)])
     open_still = _still_unlocked(run)
     if not open_still:
         leak_check([run.main, run.backup], run.say)
         marks_away()
-    return open_still
+    return (open_still or BOTH_LOCKED) + (f" ({'; '.join(left)})" if left else "")
+

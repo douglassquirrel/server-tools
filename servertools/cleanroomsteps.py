@@ -151,10 +151,10 @@ class OnceLocked:
             self.disk.append(work_as_before)
         make_work("ro")
 
-    def move_logs(self, back, folder):
+    def move_logs(self, back, folder, say):
         """Have the command log go to a folder of the drive, and the journal to memory. back: the ways back of the drive's own; the log goes to memory there, so that the drive can be unmounted."""
         before = read_audit_conf()
-        back.append(lambda: log_to(MEMORY_LOG))
+        back.append(lambda: log_off_the_drive(say))
         self.logs.append(lambda: put_audit_conf(before))
         log_to(folder)
         why = _why_no_rule_now()
@@ -299,7 +299,7 @@ def _writable_no_more(place):
 
 
 def umount_if_mounted(code, place):
-    """The way back of a mount that may not have been made. Tried again for some seconds: a stop ends rsync, and its own children a moment later."""
+    """The way back of a mount that may not have been made. Tried again for some seconds: a program that is just ending may still have something open there."""
     for tries_left in reversed(range(TRIES)):
         if not any((device, where) == (f"/dev/mapper/{code}", place) for device, where, _, _ in Machine().mounts):
             return
@@ -506,14 +506,21 @@ def _why_no_rule_now():
     return why
 
 
-def log_to_memory(say):
-    """Have the command log kept in memory, so that a drive can be let go, and say so. Whether it writes programs down is said, and nothing of it holds the drive up, which is to be locked first of all: an auditd that cannot be moved is stopped, and then holds nothing."""
+def log_off_the_drive(say):
+    """Have the command log kept in memory, so that a drive can be let go; whether it is. Nothing of it holds the drive up, which is to be locked first of all: an auditd that cannot be moved is stopped, and then holds nothing, and that is said."""
     try:
         log_to(MEMORY_LOG)
     except Failed as failed:
         say(f"note: the command log cannot be moved off the drive ({failed}): auditd is stopped, so no program is written down until the restart")
         with contextlib.suppress(Failed):          # the unmounting tells whether something still holds the drive
             run("systemctl", "stop", AUDIT)
+        return False
+    return True
+
+
+def log_to_memory(say):
+    """Have the command log kept in memory until the next start, and say so, and whether it writes programs down."""
+    if not log_off_the_drive(say):
         return
     why = _why_no_rule_now()
     say(f"note: the command log is in memory now, but auditd runs, and {why}" if why else "the command log is in memory now, until the next start")

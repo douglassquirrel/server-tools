@@ -162,7 +162,7 @@ class _Opening:
             self.say(f"stopped for now: {', '.join(stopped)}")
 
     def _move_logs(self):
-        self.once_locked.move_logs(self.back, f"{self.held}/log/audit")
+        self.once_locked.move_logs(self.back, f"{self.held}/log/audit", self.say)
         self.say("the command log is on the drive now, and the journal in memory")
 
     def _close_work(self):
