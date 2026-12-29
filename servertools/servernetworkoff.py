@@ -1,12 +1,13 @@
 """server-setup network off: the end of a machine's set-up: every radio blocked, every link down, and both kept so at every later start. At
 the machine's own keyboard only, since it cuts whatever it is run through. What keeps it closed is written before anything is cut.
 PLAN.md, "server-setup network"."""
+import contextlib
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-from servertools import servernetwork, serverplace, serverreport, typed
+from servertools import servernetwork, serverplace, serverreport, stops, typed
 from servertools.serverplace import Place, last_line
 
 ROOT = Path("/")
@@ -58,20 +59,26 @@ def layered():
 
 
 def _run(*argv):
-    """Run a program; why it failed, or None."""
+    """Run a program, in a session of its own, so that the terminal's Ctrl-C does not reach it; why it failed, or None."""
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, start_new_session=True)
     except OSError as error:
         return f"{argv[0]}: {error.strerror}"
     return None if done.returncode == 0 else f"{argv[0]}: {last_line(done.stderr)}"
 
 
 def _write(path, text):
+    """Write one of our files, whole or not at all, and on the disk itself before we go on."""
+    from servertools.cleanroomsteps import keep_whole  # cleanroomsteps imports this module
+
     file = ROOT / path.lstrip("/")
+    new = file.with_name(f"{file.name}.new")
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8")
+        keep_whole(file, text, new)
     except OSError as error:
+        with contextlib.suppress(OSError):
+            new.unlink()
         raise _Failed(f"{path} cannot be written: {error.strerror}") from None
 
 
@@ -82,6 +89,21 @@ def window():
         return file.read_text(encoding="utf-8") if file.exists() else ""
     except OSError as error:
         raise _Failed(f"{servernetwork.WINDOW_FILE} cannot be read: {error.strerror}") from None
+
+
+def mark_image(what):
+    """Note what is in the boot image. A look at our own file alone would call it closed, or free, where the machine went off while the image was made."""
+    _write(servernetwork.IMAGE_MARK, f"{what}\n")
+
+
+def to_its_end(run, work):
+    """The work after the word was given, which no stop cuts off: half way neither the network nor the boot image is what our files say. Its exit code."""
+    with stops.to_its_end() as came:
+        run.place.apart = True
+        code = work()
+        if came:
+            run.fail("a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended", code)
+    return code
 
 
 def modules_text(modules):
@@ -132,7 +154,7 @@ class _Off:
         try:
             return ask(f"This closes every network of this machine, now and at every later start: {names} and {_radios(facts)}. Only "
                        "someone at this keyboard can undo it. Type off to go on: ").strip() == "off"
-        except EOFError:
+        except (EOFError, KeyboardInterrupt):
             return False
 
     def keep_closed(self, facts):
@@ -151,11 +173,14 @@ class _Off:
         """Put LINKS_FILE in the boot image too: dracut's own network file takes an address there, before /etc is read."""
         self.say("making the boot image anew with that file in it: about a minute")
         sys.stdout.flush()
+        mark_image(servernetwork.IMAGE_IN_WORK)
         _write(servernetwork.IMAGE_FILE, IMAGE_TEXT)
         failure = _run("update-initramfs", "-u", "-k", "all")
         if failure:
             (ROOT / servernetwork.IMAGE_FILE.lstrip("/")).unlink()
             raise _Failed(f"the boot image cannot be made anew: {failure}")
+        os.sync()                         # the image is on the disk before the mark says so
+        mark_image(servernetwork.IMAGE_CLOSED)
 
     def cut(self, facts):
         """Close everything now, going on past a step that fails: the read afterwards judges. The failures, in words."""
@@ -201,9 +226,9 @@ class _Off:
         if well:
             self.close_window()
         manager = "sudo nmcli networking on; " if self.manager else ""
-        files, image = (f" {servernetwork.IMAGE_FILE}", "sudo update-initramfs -u -k all; ") if self.image else ("", "")
+        mark, files, image = (f"{servernetwork.IMAGE_MARK} ", f" {servernetwork.IMAGE_FILE}", "sudo update-initramfs -u -k all; ") if self.image else ("", "", "")
         self.say(f"to open it again, at this keyboard: {typed.line('server-setup', 'network', 'reopen', '--here')}; if that will not run, the last resort follows")
-        self.say(f"to undo it, at this keyboard: sudo rm {servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
+        self.say(f"to undo it, at this keyboard: sudo rm {mark}{servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
                  f"for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; {image}sudo reboot")
         self.say("reboot now, so that the Wi-Fi and Bluetooth modules are gone too")
         return 0 if well else 239
@@ -242,7 +267,7 @@ def network_off(dry_run, now):
         return 0
     if not run.confirmed(facts):
         return run.fail("not confirmed: nothing was changed", 238)
-    return _close(run, facts)
+    return to_its_end(run, lambda: _close(run, facts))
 
 
 def _close(run, facts):

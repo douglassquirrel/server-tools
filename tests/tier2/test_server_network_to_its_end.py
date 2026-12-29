@@ -14,7 +14,6 @@ from servertools import servernetworkoff
 
 MARK = "etc/server-tools/boot-image"
 STOPPED = "a stop was asked for meanwhile: nothing was cut off, and what is said above is how it ended\n"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 class PowerCut(BaseException):
@@ -64,7 +63,6 @@ def links_go_down(machine):  # noqa: F811
 
 # What is in the boot image
 
-@waiting
 def test_the_mark_says_what_is_in_the_image(dracut, monkeypatch):
     seen = []
     during_the_image(monkeypatch, lambda: seen.append(dracut.read(MARK)))
@@ -75,7 +73,6 @@ def test_the_mark_says_what_is_in_the_image(dracut, monkeypatch):
     assert seen == ["being made\n"] * 2 and not (dracut.root / MARK).exists()
 
 
-@waiting
 def test_off_cut_off_while_the_image_is_made_is_not_taken_for_closed(dracut, monkeypatch, capfd):
     with monkeypatch.context() as patched:
         during_the_image(patched, cut_the_power)
@@ -88,7 +85,6 @@ def test_off_cut_off_while_the_image_is_made_is_not_taken_for_closed(dracut, mon
     assert dracut.read(MARK) == "closed\n" and dracut.read(WINDOW) == OPENED + CLOSED
 
 
-@waiting
 def test_reopen_cut_off_while_the_image_is_made_is_done_to_the_end_the_next_time(closed, monkeypatch, capfd):
     with monkeypatch.context() as patched:
         during_the_image(patched, cut_the_power)
@@ -107,7 +103,6 @@ def test_reopen_cut_off_while_the_image_is_made_is_done_to_the_end_the_next_time
     assert not (closed.root / MARK).exists() and closed.read(WINDOW) == OPENED + REOPENED
 
 
-@waiting
 def test_an_image_that_an_older_release_made_is_not_proven(closed, capfd):
     """Its file is there, and no mark: `off` makes the image once more, instead of "nothing to do"."""
     (closed.root / MARK).unlink()
@@ -120,7 +115,6 @@ def test_without_dracut_no_mark_is_left(machine):  # noqa: F811
     assert off() == 0 and not (machine.root / MARK).exists()
 
 
-@waiting
 def test_the_lines_of_last_resort_take_the_mark_away_too(dracut, capfd):
     off()
     [undo] = [line for line in capfd.readouterr().out.splitlines() if "to undo it" in line]
@@ -153,7 +147,6 @@ def code_of(verb):
         pytest.fail("it was cut off")
 
 
-@waiting
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl-C", "TERM", "the window closed"])
 def test_a_stop_cuts_neither_off_and_is_answered(dracut, monkeypatch, capfd, number):
     old = signal.signal(number, signal.default_int_handler)          # as Python has it for Ctrl-C: the other two would end the tests themselves
@@ -171,7 +164,6 @@ def test_a_stop_cuts_neither_off_and_is_answered(dracut, monkeypatch, capfd, num
         signal.signal(number, old)
 
 
-@waiting
 def test_the_terminals_ctrl_c_does_not_reach_what_they_start(dracut, monkeypatch):
     seen = []
     real = servernetworkoff.subprocess.run
@@ -184,7 +176,6 @@ def test_the_terminals_ctrl_c_does_not_reach_what_they_start(dracut, monkeypatch
     assert ("update-initramfs", True) in seen and all(apart for _, apart in seen[1:])          # the first is the look before the question
 
 
-@waiting
 @pytest.mark.parametrize("verb", [off, reopen])
 def test_ctrl_c_at_the_question_is_a_no(closed, monkeypatch, capfd, verb):
     if verb is off:
@@ -199,7 +190,6 @@ def test_ctrl_c_at_the_question_is_a_no(closed, monkeypatch, capfd, verb):
 
 # The window's record
 
-@waiting
 def test_a_record_that_cannot_be_written_stays_as_it_was(machine, monkeypatch, capfd):  # noqa: F811
     """On a full disk a file that is opened to be written is empty from then on: the opening and its limit were gone, and the next run found "nothing to do"."""
     machine.write(WINDOW, OPENED)
@@ -218,7 +208,6 @@ def test_a_record_that_cannot_be_written_stays_as_it_was(machine, monkeypatch, c
     assert off() == 0 and machine.read(WINDOW) == OPENED + CLOSED
 
 
-@waiting
 def test_reopen_run_again_does_not_say_reopened_while_the_manager_keeps_it_off(closed, capfd):
     closed.put("systemctl.code", "0")
     closed.put("nmcli.code", "1")
@@ -231,7 +220,6 @@ def test_reopen_run_again_does_not_say_reopened_while_the_manager_keeps_it_off(c
     assert reopen() == 0 and closed.read(WINDOW) == OPENED + REOPENED
 
 
-@waiting
 def test_nor_while_something_else_keeps_a_part_closed(closed, capfd):
     """A links file whose first line somebody changed is left, rightly."""
     closed.write(LINKS, "# mine now\n[Match]\nName=*\n")

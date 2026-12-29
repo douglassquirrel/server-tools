@@ -9,6 +9,8 @@ MODULES_FILE = "/etc/modprobe.d/server-tools-no-radio.conf"
 LINKS_FILE = "/etc/systemd/network/00-server-tools-off.network"
 IMAGE_FILE = "/etc/dracut.conf.d/90-server-tools-off.conf"    # puts LINKS_FILE in the boot image, where dracut makes it
 WINDOW_FILE = "/etc/server-tools/network-window"
+IMAGE_MARK = "/etc/server-tools/boot-image"                    # what is in the boot image: IMAGE_CLOSED once it holds LINKS_FILE; IMAGE_IN_WORK from before it is touched; no mark once it is free of it again
+IMAGE_CLOSED, IMAGE_IN_WORK = "closed", "being made"
 # Kept from loading on any machine, besides the drivers found on this one.
 RADIO_MODULES = ("bluetooth", "btusb", "cfg80211")
 
@@ -35,7 +37,9 @@ echo @@kept@@
 sed -n 's/^install \\([^ ]*\\) .*/\\1/p' "$root{MODULES_FILE}" 2>/dev/null
 echo @@keptdown@@
 if [ -e "$root{LINKS_FILE}" ]; then echo yes; fi
-if [ -d "$root/etc/dracut.conf.d" ] && [ ! -e "$root{IMAGE_FILE}" ]; then echo "@@bootimage@@"; echo open; fi
+mark=$(cat "$root{IMAGE_MARK}" 2>/dev/null)
+if [ -d "$root/etc/dracut.conf.d" ] && {{ [ ! -e "$root{IMAGE_FILE}" ] || [ "$mark" != "{IMAGE_CLOSED}" ]; }}; then echo "@@bootimage@@"; echo open; fi
+if [ -e "$root{IMAGE_MARK}" ] && {{ [ ! -e "$root{IMAGE_FILE}" ] || [ "$mark" != "{IMAGE_CLOSED}" ]; }}; then echo "@@imageinwork@@"; echo yes; fi
 echo @@addresses@@
 ip -o addr show scope global || exit 1
 echo @@routes@@
@@ -73,7 +77,7 @@ def read_facts(text):
     drivers = {link["driver"] for link in links if link["wifi"] and link["driver"]} | set(parts["bluetooth"])
     return {"links": links, "radios": radios, "routes": parts["routes"], "modules": sorted({*RADIO_MODULES, *drivers}),
             "loaded": set(parts["loaded"]), "kept": set(parts["kept"]), "kept_down": bool(parts["keptdown"]),
-            "image_open": bool(parts.get("bootimage"))}
+            "image_open": bool(parts.get("bootimage")), "image_in_work": bool(parts.get("imageinwork"))}
 
 
 def closed_checks(facts):
@@ -133,8 +137,8 @@ def open_checks(facts):
         checks.append(_check(f"the radio {radio['name']} ({radio['type']})", "on", "blocked" if radio["blocked"] else "on", not radio["blocked"]))
     checks.append(_check("the default route", "one", "; ".join(facts["routes"]) or "none", bool(facts["routes"])))
     checks.append(_check("the Wi-Fi and Bluetooth modules", "free to load", _kept_words(facts, "free to load"), not facts["kept"]))
-    checks.append(_check("the links at the next start", "free to come up", "kept down" if facts["kept_down"] else "free to come up",
-                         not facts["kept_down"]))
+    kept = _links_words(facts)
+    checks.append(_check("the links at the next start", FREE_LINKS, kept, kept == FREE_LINKS))
     return checks
 
 
@@ -145,9 +149,18 @@ def reopened_checks(facts, image_there):
                      not radio["soft"]) for radio in facts["radios"]]
     free = "free to load at the next start"
     checks.append(_check("the Wi-Fi and Bluetooth modules", free, _kept_words(facts, free), not facts["kept"]))
-    kept = "kept down" if facts["kept_down"] else "kept down in the boot image" if image_there else "free to come up"
-    checks.append(_check("the links at the next start", "free to come up", kept, kept == "free to come up"))
+    kept = "kept down in the boot image" if image_there and not facts["kept_down"] else _links_words(facts)
+    checks.append(_check("the links at the next start", FREE_LINKS, kept, kept == FREE_LINKS))
     return checks
+
+
+FREE_LINKS = "free to come up"
+
+
+def _links_words(facts):
+    if facts["kept_down"]:
+        return "kept down"
+    return "perhaps kept down in the boot image, which was being made when a run was cut off" if facts.get("image_in_work") else FREE_LINKS
 
 
 def _kept_words(facts, free):

@@ -399,10 +399,11 @@ you to type `off`, and then:
    and cloud-init's files can stay as they are.
 3. **Keeps them down early in a start too**, where the boot image is made by dracut (Ubuntu 26.04): its own network file would bring a cable up and take
    an address for a moment at every start. Our file `/etc/dracut.conf.d/90-server-tools-off.conf` puts the file of step 2 in the image, and
-   `update-initramfs` makes the images anew, in about a minute.
+   `update-initramfs` makes the images anew, in about a minute. `/etc/server-tools/boot-image` says `being made` meanwhile and `closed` after it: after a
+   power cut in that minute nothing calls the links kept down until `network off` has run again. (A machine closed by a release before 29 December 2026 has no such file: run `network off` once more.)
 4. **Cuts the network now:** every radio blocked, every link down, NetworkManager's networking off where it runs.
 
-What keeps it closed is written before anything is cut; if that fails, nothing is cut (239). Run again when all is closed, it writes the closing in the window's record where that is missing, as after a run that ended with 239. Then it reads the machine again, says a line for each
+**Once `off` is typed no stop cuts it off** (Ctrl-C, a closed window, a kill that can be heard): it goes on to its end, and says then that a stop was asked for. Ctrl-C at the question is a no (238). What keeps it closed is written before anything is cut; if that fails, nothing is cut (239). Run again when all is closed, it writes the closing in the window's record where that is missing, as after a run that ended with 239. Then it reads the machine again, says a line for each
 link, radio and route, writes the closing in the set-up window's record (`/etc/server-tools/network-window`), and prints the commands that undo it.
 Reboot afterwards: until then a radio's module may still be loaded, though blocked. Run again with everything closed, it does nothing.
 
@@ -453,8 +454,8 @@ It says what it found, asks you to type `reopen`, and **undoes exactly what `net
 It does **not** touch the firewall, the ssh settings or any network's name or password. Under the read-only root (`read-only on`) it is refused (238),
 nothing changed, and says what to type first: `sudo /data/work/server-tools/current/server-setup read-only off --here`, then `sudo reboot`, since what it does in `/etc` would be lost at
 the next start. If it stops part way (a file it cannot remove, a boot image that cannot be made: the file is put back so that the next run makes it again,
-and it says the network may stay down at the next start), it ends 239, and **run again finishes the job**. With nothing of `network off`'s left, it says so
-and does nothing, but for the reopening in the window's record, which it writes where that still says closed (after a run that could not write it, or after the lines of last resort).
+and it says the network may stay down at the next start), it ends 239, and **run again finishes the job**; so it does after a power cut while the image was made. Like `network off`, no stop cuts it off once the word is typed.
+With nothing of `network off`'s left, it says so and does nothing; but where the window's record still says closed (after a run that could not go to its end, or after the lines of last resort) it tells NetworkManager again, looks, and writes the reopening only if all is open: else 239, with what is still closed.
 Where systemd-networkd does not run it cannot be told, which is a note; a radio that is off by its own switch or in the BIOS is said, and is not `network reopen`'s to change. It is the same program from the T7's `tools/` folder, so it is there if the box's own copy is damaged.
 
 On a throwaway Ubuntu 26.04 machine with one wired link, 20 December 2026 (the wrong word first, then the right one):

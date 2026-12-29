@@ -3,6 +3,7 @@ that the network comes back. It undoes exactly what network off did and nothing 
 first line), the radios' block, NetworkManager's networking where network off turned it off, and the boot image. It never touches the firewall,
 ssh or a network's name or password. It can be run again, and says the reopening in the set-up window's record. PLAN.md, Settled 170 (qiang's
 Request 18)."""
+import contextlib
 import os
 import sys
 from pathlib import Path
@@ -66,40 +67,48 @@ class _Reopen:
             raise _Failed(f"the network cannot be read: {'no answer' if code is None else last_line(err)}")
         return facts
 
-    def found(self, files, radios):
+    def found(self, files, radios, in_work):
         parts = []
         if files:
             parts.append(f"closed by network off: {', '.join(files)}")
         if radios:
             parts.append(f"radios blocked: {', '.join(f'{name} ({kind})' for _, name, kind in radios)}")
+        if in_work:
+            parts.append("the boot image was being made when a run was cut off")
         self.say(f"found: {'; '.join(parts)}")
 
-    def question(self, files, radios):
+    def question(self, files, radios, in_work):
         parts = []
         if files:
             what = {1: "the file that keeps", 2: "the two files that keep"}.get(len(files), f"the {len(files)} files that keep")
             parts.append(f"removes {what} it closed")
         if radios:
             parts.append(f"unblocks {_count(len(radios), 'radio')}")
+        if in_work:
+            parts.append("makes the boot image anew")
         return ("This opens every network of this machine again, undoing what network off did: it " + " and ".join(parts) + ". It does not "
                 f"touch the firewall, ssh or any network's name or password. Type {WORD} to go on: ")
 
-    def confirmed(self, files, radios):
+    def confirmed(self, files, radios, in_work):
         try:
-            return servernetworkoff.ask(self.question(files, radios)).strip() == WORD
-        except EOFError:
+            return servernetworkoff.ask(self.question(files, radios, in_work)).strip() == WORD
+        except (EOFError, KeyboardInterrupt):
             return False
 
-    def would(self, files, radios):
+    def would(self, files, radios, in_work):
         for path in files:
             tail = ", and make the boot image anew" if path == servernetwork.IMAGE_FILE else ""
             self.say(f"would remove {path}{tail}")
         if radios:
             self.say(f"would unblock {_count(len(radios), 'radio')}")
+        if in_work and servernetwork.IMAGE_FILE not in files:
+            self.say("would make the boot image anew")
 
-    def remove(self):
-        """Remove network off's files, each said; (what failed, what was left because it is not ours)."""
+    def remove(self, in_work):
+        """Remove network off's files, each said, and make the boot image anew where it holds one of them, or was being made when a run was cut off; (what failed, what was left because it is not ours)."""
         failures, left = [], []
+        if in_work and not _ours(servernetwork.IMAGE_FILE):
+            failures += self.image()
         for path in FILES:
             if not _file(path).exists():
                 continue
@@ -107,30 +116,43 @@ class _Reopen:
                 self.say(f"note: not removed: {path} was not written by network off")
                 left.append(f"{path} was not written by network off, so it was left: remove it by hand if it keeps the network closed")
                 continue
+            if path == servernetwork.IMAGE_FILE:
+                failures += self.image()
+                continue
             try:
                 _file(path).unlink()
             except OSError as error:
                 failures.append(f"{path} cannot be removed: {error.strerror}")
                 continue
-            if path == servernetwork.IMAGE_FILE:
-                failures += self.image()
-            else:
-                self.say(f"removed {path}")
+            self.say(f"removed {path}")
         return failures, left
 
     def image(self):
-        """Make the boot image anew without our file; what failed. Put the file back if it cannot be made, so that the next run makes it again."""
+        """Make the boot image anew without our file, which goes first if it is there; what failed. The mark goes once it is made: until then a run finds that this is still to be done."""
+        ours, file = _ours(servernetwork.IMAGE_FILE), _file(servernetwork.IMAGE_FILE)
+        try:
+            servernetworkoff.mark_image(servernetwork.IMAGE_IN_WORK)
+            if ours:
+                file.unlink()
+        except _Failed as failed:
+            return [str(failed)]
+        except OSError as error:
+            return [f"{servernetwork.IMAGE_FILE} cannot be removed: {error.strerror}"]
         self.say("making the boot image anew without that file: about a minute")
         sys.stdout.flush()
         failure = servernetworkoff._run("update-initramfs", "-u", "-k", "all")
-        if failure is None:
-            self.say(f"removed {servernetwork.IMAGE_FILE}, and made the boot image anew")
-            return []
+        if failure is not None:
+            if ours:                     # so that a look at the files finds it too
+                with contextlib.suppress(_Failed):
+                    servernetworkoff._write(servernetwork.IMAGE_FILE, servernetworkoff.IMAGE_TEXT)
+            return [f"the boot image cannot be made anew: {failure}; the network may stay down at the next start"]
+        os.sync()                         # the image is on the disk before the mark goes
         try:
-            servernetworkoff._write(servernetwork.IMAGE_FILE, servernetworkoff.IMAGE_TEXT)
-        except _Failed:
-            pass
-        return [f"the boot image cannot be made anew: {failure}; the network may stay down at the next start"]
+            _file(servernetwork.IMAGE_MARK).unlink()
+        except OSError as error:
+            return [f"{servernetwork.IMAGE_MARK} cannot be removed: {error.strerror}"]
+        self.say(f"removed {servernetwork.IMAGE_FILE}, and made the boot image anew" if ours else "made the boot image anew")
+        return []
 
     def unblock(self, radios):
         failures, done = [], 0
@@ -154,9 +176,13 @@ class _Reopen:
             self.say(f"note: {untold}")
         return [failure] if failure else []
 
+    def checks(self):
+        """How the machine is left, read again."""
+        return servernetwork.reopened_checks(self.read(), _file(servernetwork.IMAGE_FILE).exists())
+
     def judge(self):
         """Read the machine again and say how it is left; whether all is well."""
-        checks = servernetwork.reopened_checks(self.read(), _file(servernetwork.IMAGE_FILE).exists())
+        checks = self.checks()
         for check in checks:
             self.say(serverreport.line(check))
         words, well = serverreport.total("network reopen", checks)
@@ -168,7 +194,7 @@ class _Reopen:
         servernetworkoff._write(servernetwork.WINDOW_FILE, servernetwork.reopen_window(servernetworkoff.window(), self.now))
 
     def reopened_already(self, dry_run):
-        """Nothing of network off's is left: write the reopening where the record still says closed, as after a run that could not, or after the lines of last resort; the exit code."""
+        """No file of network off's is left, and no radio blocked: where the record still says closed, as after a run that could not go to its end, or after the lines of last resort, tell the manager again, look, and write the reopening only if all is well; the exit code."""
         if not servernetwork.says_closed(servernetworkoff.window()):
             self.say("nothing to do: nothing network off did is left")
             return 0
@@ -177,6 +203,9 @@ class _Reopen:
             self.say(f"{found} does not say so: would write the reopening")
             self.say("--dry-run: nothing was changed")
             return 0
+        still = [*self.tell_the_manager(), *(serverreport.line(check) for check in self.checks() if check.verdict == "not ok")]
+        if still:
+            return self.fail(f"nothing network off did is left in its files, but the network is not open yet: {'; '.join(still)}: run network reopen again", 239)
         self.write_window()
         self.say(f"{found} did not say so: the reopening is written now")
         self.say(RESTART)
@@ -198,28 +227,28 @@ def network_reopen(dry_run, now):
         return run.fail("the system disk is read-only under a layer in memory, so what it changes in /etc would be gone at the next start: "
                         f"type, first, {typed.line('server-setup', 'read-only', 'off', '--here')} and then sudo reboot; then run this again; nothing was changed", 238)
     try:
-        run.read()
+        in_work = run.read()["image_in_work"]
     except _Failed as failed:
         return run.fail(f"{failed}; nothing was changed", 238)
     files = [path for path in FILES if _ours(path)]
     radios = _blocked_radios()
-    if not files and not radios:
+    if not files and not radios and not in_work:
         try:
             return run.reopened_already(dry_run)
         except _Failed as failed:
             return run.fail(f"nothing network off did is left, but {failed}: run network reopen again", 239)
-    run.found(files, radios)
+    run.found(files, radios, in_work)
     if dry_run:
-        run.would(files, radios)
+        run.would(files, radios, in_work)
         run.say("--dry-run: nothing was changed")
         return 0
-    if not run.confirmed(files, radios):
+    if not run.confirmed(files, radios, in_work):
         return run.fail("not confirmed: nothing was changed", 238)
-    return _open(run, radios)
+    return servernetworkoff.to_its_end(run, lambda: _open(run, radios, in_work))
 
 
-def _open(run, radios):
-    failures, left = run.remove()
+def _open(run, radios, in_work):
+    failures, left = run.remove(in_work)
     failures += run.unblock(radios)
     failures += run.tell_the_manager()
     try:
