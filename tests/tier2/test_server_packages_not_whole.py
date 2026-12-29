@@ -146,3 +146,11 @@ def test_check_asks_for_them_with_the_real_shell(tmp_path):
     ran = subprocess.run(["sh", "-c", serverfacts.COMMANDS["check"]], capture_output=True, text=True, check=False,
                          env={"PATH": f"{STUBS / 'dpkg'}:/usr/bin:/bin", "DPKG_TEST_SAYS": str(tmp_path / "says")})
     assert serverfacts.read_check(ran.stdout)["unwhole"] == ["initramfs-tools"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_line_for_a_missing_package_warns_of_what_apt_would_take_away():
+    """Seen with the real apt, 29 December 2026: where what a package needs is nowhere to be had, `apt-get -f install` offers to remove the package, and Enter says yes."""
+    facts = {"unwhole": ["nvidia-driver-595-server-open"], "anew": []}
+    assert "sudo apt-get -f install, and answer n if it would remove the NVIDIA driver or a kernel, then the same again)" in serverunwhole.words(facts)
+    assert "apt-get" not in serverunwhole.words(facts, folder="/mnt/t7/packages")
