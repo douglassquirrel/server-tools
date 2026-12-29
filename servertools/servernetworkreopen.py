@@ -113,8 +113,7 @@ class _Reopen:
     def remove(self, in_work):
         """Remove network off's files, each said, and make the boot image anew where it holds one of them, or was being made when a run was cut off; (what failed, what was left because it is not ours)."""
         failures, left = [], []
-        if in_work and not _ours(servernetwork.IMAGE_FILE):
-            failures += self.image()
+        image_too = in_work and not _ours(servernetwork.IMAGE_FILE)
         for path in FILES:
             if not _file(path).exists():
                 continue
@@ -131,6 +130,8 @@ class _Reopen:
                 failures.append(f"{path} cannot be removed: {error.strerror}")
                 continue
             self.say(f"removed {path}")
+        if image_too:          # last: dracut copies the files that are there, whether ours of dracut names them or not
+            failures += self.image()
         return failures, left
 
     def image(self):
