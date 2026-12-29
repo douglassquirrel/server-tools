@@ -4,7 +4,7 @@ import os
 import re
 from collections import namedtuple
 
-from servertools import serverreadonly, serverreport, typed
+from servertools import serverreadonly, serverreport, serverunwhole, typed
 from servertools.serverplace import Place
 from servertools.serverreadonly import NEEDS_ROOT, Failed, Machine
 from servertools.serverreport import Check
@@ -219,7 +219,7 @@ def turn_on(dry_run):
     if why:
         return voice.fail(f"{why}; nothing was changed", 252)
     return _change(voice, dry_run, 0, disk.put, left, disk, grub) or voice.say(
-        "--dry-run: nothing was changed" if dry_run else f"restart now: sudo reboot; then: {typed.line('server-setup', 'no-traces', 'status', '--here')}")
+        "--dry-run: nothing was changed" if dry_run else serverunwhole.restart_line(Place("here"), f"restart now: sudo reboot; then: {typed.line('server-setup', 'no-traces', 'status', '--here')}"))
 
 
 def turn_off(dry_run):
@@ -237,7 +237,7 @@ def turn_off(dry_run):
         return voice.say("nothing to do: none of it is set")
     if disk.machine.layered:
         return voice.fail(LAYERED, 252)
-    return _change(voice, dry_run, 1, disk.take, left, disk, grub) or voice.say("--dry-run: nothing was changed" if dry_run else "restart now: sudo reboot")
+    return _change(voice, dry_run, 1, disk.take, left, disk, grub) or voice.say("--dry-run: nothing was changed" if dry_run else serverunwhole.restart_line(Place("here"), "restart now: sudo reboot"))
 
 
 def _read(path, missing=None):

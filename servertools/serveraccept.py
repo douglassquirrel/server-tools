@@ -13,6 +13,7 @@ from servertools import (
     serverlook,
     serverreport,
     serversecureboot,
+    serverunwhole,
 )
 from servertools.serveracceptjudge import judge
 from servertools.serversensors import read_smart
@@ -59,7 +60,7 @@ for r in /sys/class/rfkill/*; do if [ -e "$r/type" ]; then echo "$(cat "$r/name"
 echo @@end@@
 """).lstrip("\n")
 
-READ = _READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + "echo @@end@@\n")
+READ = _READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + serverunwhole.RESTART_READ + "echo @@end@@\n")
 
 
 def read_accept(text):
@@ -88,6 +89,8 @@ def read_accept(text):
     secure_boot = serversecureboot.read_secure_boot(text)
     if secure_boot is not None:
         facts["secure_boot"] = secure_boot
+    if "nextkernel" in sections:
+        facts["restart"] = serverunwhole.read_restart(text)
     return facts
 
 

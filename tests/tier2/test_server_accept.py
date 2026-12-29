@@ -8,7 +8,14 @@ from test_server_accept_read import answer
 from test_server_job_here import Here
 from test_server_log import NOT_ANSWERING, Answers
 
-from servertools import serverclock, serverexposure, serverlook, serversecureboot, serversetup
+from servertools import (
+    serverclock,
+    serverexposure,
+    serverlook,
+    serversecureboot,
+    serversetup,
+    serverunwhole,
+)
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 EXPECT = "PROCESSOR=Example 9000X\nCARD=Example RTX 9\nCARD_POWER=600W\nMEMORY=250G\n"
@@ -53,7 +60,7 @@ echo @@end@@
 """.lstrip("\n")
 # What a box shows to the network and its clock are read too, before the end marker (Settled 164).
 # Secure Boot's state is read last (Settled 227).
-READ = READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + "echo @@end@@\n")
+READ = READ.replace("echo @@end@@\n", serverexposure.READ + serverclock.READ + serverlook.READ + serversecureboot.READ + serverunwhole.RESTART_READ + "echo @@end@@\n")
 
 
 @pytest.fixture

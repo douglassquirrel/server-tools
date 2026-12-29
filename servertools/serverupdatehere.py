@@ -235,12 +235,15 @@ class _Update(serverupdate.Telling):
         held = hold["file"] is not None or any(name in hold["held"] for name in names)
         off = serverhold.change_script("off", names, hold["file"] is not None, serverhold.HOLD_FILE).rstrip("\n") if held else None
         with self.saying_that_it_runs(SAY_AGAIN, "do not restart this machine, and do not switch it off or pull the drive out"):
-            code, _, err = self.place.ask(upgrade_script(off), [self.folder], limit=None)
+            code, out, err = self.place.ask(upgrade_script(off), [self.folder], limit=None)
         if code == 0:
             self.say(f"upgraded {self.alone}")
             return None
         back = "was put back" if self.hold_on() else "is NOT complete"
-        return self.fail(f"the upgrade failed (exit {code}): {serverplace.last_line(err)}; the hold {back}. Do not restart this machine: {AGAIN}", serverupdate.UPGRADE_FAILED)
+        failed = f"the upgrade failed (exit {code}): {serverunwhole.cause(out + err)}; the hold {back}"
+        _, left, _ = self.place.ask(serverunwhole.READ + "true\n")
+        facts = serverunwhole.read(left)
+        return self.fail(self.unwhole(facts, f"{failed}, and", after="") if facts["unwhole"] else f"{failed}. Do not restart this machine: {AGAIN}", serverupdate.UPGRADE_FAILED)
 
     def finish(self):
         """After the upgrade: the machine read again, the next kernel's module matched to the driver, the hold put back; the exit code. Nothing here asks for the folder: its drive may be gone once apt has read all it needs."""
@@ -286,6 +289,7 @@ def update_here(folder, dry_run=False):
     refused = run.refused_at_the_read(code, err, drivers, out)
     if refused is not None:
         return refused
+    run.say_to_finish(facts, hold, "this machine")
     if not serverupdate._check_card(run.place.name, drivers):
         return 212
     if serverupdate.nothing_to_do(facts, hold):
@@ -304,8 +308,6 @@ def update_here(folder, dry_run=False):
     if dry_run:
         run.say_dry_run(facts)
         return 0
-    if facts["unwhole"]:
-        run.say_to_finish(facts, "this machine")
     if not run.confirmed(facts):
         return run.fail("not confirmed: nothing was changed", 213)
     return run.to_its_end(hold)

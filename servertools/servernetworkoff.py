@@ -7,7 +7,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from servertools import servernetwork, serverplace, serverreport, stops, typed
+from servertools import (
+    servernetwork,
+    serverplace,
+    serverreport,
+    serverunwhole,
+    stops,
+    typed,
+)
 from servertools.serverplace import Place, last_line
 
 ROOT = Path("/")
@@ -226,7 +233,7 @@ class _Off:
         self.say(f"to open it again, at this keyboard: {typed.line('server-setup', 'network', 'reopen', '--here')}; if that will not run, the last resort follows")
         self.say(f"to undo it, at this keyboard: sudo rm {mark}{servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
                  f"for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; {image}sudo reboot")
-        self.say("reboot now, so that the Wi-Fi and Bluetooth modules are gone too")
+        self.say(serverunwhole.restart_line(self.place, "reboot now, so that the Wi-Fi and Bluetooth modules are gone too"))
         return 0 if well else 239
 
 

@@ -92,7 +92,7 @@ def test_the_terminals_ctrl_c_does_not_reach_what_they_start(machine, monkeypatc
         return real(argv, **more)
     monkeypatch.setattr(serverreadonly.subprocess, "run", also)
     assert read_only("off") == 0
-    assert {name for name, _ in seen} == {"mount", "chroot", "umount"} and all(apart for _, apart in seen)
+    assert {name for name, _ in seen} == {"mount", "chroot", "umount", "sh"} and all(apart for _, apart in seen)
 
 
 def test_on_after_an_off_that_was_cut_off_does_not_say_that_there_is_nothing_to_do(machine, capfd):  # noqa: F811

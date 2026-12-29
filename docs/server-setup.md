@@ -219,6 +219,9 @@ settings file; the lines are the same. Each is `ok`, `NOT OK` or `to note`. Exit
 **What is expected comes from a file** you write from the machine's order or build sheet, `--expect FILE`: `KEY=VALUE` lines, `#` for a comment. A key
 you leave out is only noted. Without the file only the disks' health and the kernel's errors are judged, and it says so.
 
+**`a restart now`** is a line of its own (29 December 2026): `NOT OK` where packages are not set up whole, or where the kernel booted next has not the driver's NVIDIA module, with the way on. `read-only on` asks the same and refuses (244, nothing changed); `network off`, `network reopen` and `no-traces`
+say `do NOT restart yet: ...` in place of their last line; `read-only off`, which needs the restart, says what may come of it and what to choose in GRUB's menu.
+
 | Key | Example | ok when |
 |---|---|---|
 | `PROCESSOR`, `RELEASE`, `CARD` | `CARD=Example RTX 9` | the text is in what the machine says |
@@ -625,7 +628,7 @@ by `dracut` and can do this by itself; nothing is installed.
 - **`status`** is ok (exit 0) when the system disk is read-only now, will be at the next start, and the layer is less than 80% full. After `read-only off` it is not ok (246) and says `writable: read-only is off`: right while something is being set up, no fault. The layer shares a fifth of the machine's
   memory with everything else in `/run`; a machine that fills it fails in odd ways, and a restart empties it.
 - **`off`** opens the real system disk for a moment, takes our file away, runs `update-grub` there and closes it again. From the next start on the system disk is writable,
-  **until `on` again**. This is the way to change or update anything on it.
+  **until `on` again**. This is the way to change or update anything on it. Neither `on` nor `off` is cut off by Ctrl-C, a closed window or a kill that can be heard; after a power cut between our file and GRUB's settings, `off` again finishes it.
 - **While the layer is there, every command of ours that would change the system disk is refused, with `--dry-run` too** (28 December 2026): `update`, `driver install`, `first-boot`, `log on` and `off`, `hold on` and `off`, `network open`, `log-folders`,
   `folder-links`, `service-account` (244), `network off` and `reopen` (238), `no-traces` (252), and `server-boot add`, `remove`, `mount add` and `mount remove` (247): what they said to be done was gone at the next start. `block`, `names` and `memlog` may go on: what they keep ends with
   the machine's start anyhow. `log-folders status` says in a line that it reads the layer.
@@ -949,7 +952,7 @@ so that the hold never has to be broken by hand. In order, stopping at the first
    the kernel booted next and its NVIDIA module, the driver installed and running, and the hold.
 2. It refuses while a process uses the card (212). With nothing to change and the newest kernel running it says so
    and stops. It looks then at what an update before it may have left: a hold that is off is put back (207 if that fails), and a next kernel without the driver's NVIDIA module is said (216: do not restart). Where packages are not set up whole (`dpkg-query`: unpacked, half configured), as an upgrade that failed or was cut off leaves them, it names them, says not to restart, and ends with 215:
-   `sudo dpkg --configure -a` there (and where that says that a package is missing, `sudo apt-get -f install`, with `n` for an answer if it would remove the NVIDIA driver or a kernel, as it does where the missing one is nowhere to be had; or its .deb from the folder), then `update` again. With something to change too it says so and goes on, as it is to finish them. The same where apt refuses beside them (its own advice, to fetch from the network, is not given), and for one that is only half installed it says to install it anew first.
+   `sudo dpkg --configure -a` there (and where that says that a package is missing, `sudo apt-get -f install`, with `n` for an answer if it would remove the NVIDIA driver or a kernel, as it does where the missing one is nowhere to be had; or its .deb from the folder), then `update` again. With something to change too it says so first of all, before any other refusal and in a dry run, and goes on, as it is to finish them. The same where apt refuses beside them (its own advice, to fetch from the network, is not given), and for one that is only half installed it says to install it anew first.
 3. `--dry-run` says how many packages would change (new, upgraded, removed), each held package with a newer version,
    and that the hold would be let go and put back and the server rebooted; it opens no dialog. (It counts from the
    package lists as last fetched; the update itself fetches them first.)
@@ -958,7 +961,7 @@ so that the hold never has to be broken by hand. In order, stopping at the first
    **So it is where the server is to go down by itself,** as nothing runs in those minutes and the power would go in the midst of the upgrade: a `shutdown` that was asked for (systemd's `/run/systemd/shutdown/scheduled`), or a stop that `card stop-after` planned. The message names `shutdown -c` or `card cancel-stop`. `driver install`, `first-boot` and `update --here` ask the same; where card cannot be asked for its plan these three say so in a note, and go on.
    Then it asks your OK in a dialog on the Mac, naming the server and how many packages change (213 without it).
 5. It lets the hold go, fetches the package lists and makes the full upgrade (`apt-get update`, then `apt-get -y
-   dist-upgrade`, keeping your own config files). It has no limit of its own, and says every five minutes that the upgrade still runs. If it fails, the hold is put back (215).
+   dist-upgrade`, keeping your own config files). It has no limit of its own, and says every five minutes that the upgrade still runs. If it fails, the hold is put back (215), and it says why, by dpkg's own lines (a full `/boot`, say), which packages are not set up whole now, and what is typed to have them so: the same upgrade again would fail in the same way.
    Ctrl-C or a closed window ends it here only: apt may go on there with the hold off, and it says so (130). **After any ending but "done": do not restart the server, run `update` again;** the message says it too.
 6. It checks that the kernel booted next has the NVIDIA module of the installed driver, that the upgrade did not take that driver away, and that no package was left half set up; if not, it puts the hold back
    and does not reboot (216; 215 for the packages).

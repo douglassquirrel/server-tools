@@ -292,7 +292,7 @@ def test_an_upgrade_that_fails_puts_the_hold_back_and_is_215(site, answers, dial
     assert out == said("(hold on)")
     assert err == ("server-setup: gex: update: the upgrade failed on the server (exit 100): E: Sub-process "
                    "/usr/bin/dpkg returned an error code (1); the hold was put back as said above. Do not restart it: run this update again\n")
-    assert holds.asked == ["on"] and len(site.ssh_calls()) == 2
+    assert holds.asked == ["on"] and len(site.ssh_calls()) == 3          # the third: which packages the failed upgrade left not whole
 
 
 # an upgrade or a read after it that is not answered: test_server_update_left.py
@@ -369,7 +369,7 @@ def test_an_upgrade_that_fails_and_a_hold_that_cannot_be_put_back_says_it_may_be
     assert update(site) == 215
     assert capfd.readouterr().err == ("server-setup: gex: update: the upgrade failed on the server (exit 100): E: Sub-process "
                                       f"/usr/bin/dpkg returned an error code (1); {MAY_BE_OFF}. Do not restart it: run this update again\n")
-    assert holds.asked == ["on"] and len(site.ssh_calls()) == 2
+    assert holds.asked == ["on"] and len(site.ssh_calls()) == 3          # the third: which packages the failed upgrade left not whole
 
 
 def test_a_next_kernel_without_the_module_and_a_hold_that_cannot_be_put_back_says_it_may_be_off(site, answers, dialog, holds, capfd):

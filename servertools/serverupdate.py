@@ -39,11 +39,7 @@ READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kern
         "echo @@sim@@; sim=$(apt-get -s -q dist-upgrade 2>&1) || { printf '%s\\n' \"$sim\" | tail -n 1 >&2; exit 1; }; printf '%s\\n' \"$sim\" | grep -E '^(Inst|Remv) '; "
         "echo @@heldnew@@; for p in $(apt-mark showhold); do echo \"$p $(dpkg-query -W -f='${Version}' \"$p\" "
         "2>/dev/null) $(apt-cache policy \"$p\" 2>/dev/null | sed -n 's/^ *Candidate: //p')\"; done; "
-        "k=$(readlink /boot/vmlinuz 2>/dev/null | sed 's|.*vmlinuz-||'); "
-        "echo \"@@nextmodule@@ $(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
-        "echo \"@@driverversion@@ $(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\\n' 'nvidia-headless-no-dkms-*' "
-        "'nvidia-driver-*' 2>/dev/null | grep '^.i' | head -1 | sed 's/^[^ ]* *//; s/-.*//')\"; "
-        + serverdriver.REST)
+        + serverunwhole.NEXT_READ + serverdriver.REST)
 
 
 def read_update(text):
@@ -183,7 +179,8 @@ def _check_card(name, d_facts):
 
 
 def nothing_to_do(u_facts, h_facts):
-    return not u_facts["changes"] and not u_facts["held_newer"] and h_facts["next"] == u_facts["kernel_now"]
+    """Whether apt has nothing to change, and no newer kernel waits for a restart. With packages that are not set up whole that kernel is not waited for: the same upgrade would fail in the same way again."""
+    return not u_facts["changes"] and not u_facts["held_newer"] and (bool(u_facts["unwhole"]) or h_facts["next"] == u_facts["kernel_now"])
 
 
 class Telling:
@@ -237,8 +234,10 @@ class Telling:
         self.say(f"{nothing}; the hold was not complete, and is put back")
         return 0 if self.hold_on(hold) else self.fail(f"the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
 
-    def say_to_finish(self, facts, machine):
-        """Before the OK: packages that an update before this one left not whole."""
+    def say_to_finish(self, facts, hold, machine):
+        """First of all, whatever refusal comes after it: packages that an update before this one left not whole. Not where nothing else is to be done: nothing_new says it then, with the way on."""
+        if not facts["unwhole"] or nothing_to_do(facts, hold):
+            return
         self.say(f"{serverunwhole.not_whole(facts['unwhole'])}, and this one is to finish it: do not restart {machine} before it has")
 
     def left_unwhole(self, facts, hold):
@@ -325,6 +324,15 @@ def _put_back(settings, server, name):
     return f"the hold may be off{why}: look with server-setup hold status, and put it back with server-setup hold on"
 
 
+def _left_after_failure(settings, server):
+    """The packages that a failed upgrade left not whole; none where the server does not say."""
+    try:
+        done = servers.run_ssh(servers.ssh_argv(settings, server, serverunwhole.READ + "true"), TIME_LIMIT, stdin=subprocess.DEVNULL)
+    except servers.SshNotStarted:
+        done = None
+    return serverunwhole.read(done.stdout if done is not None and done.returncode == 0 else "")
+
+
 def _run_upgrade(settings, server, name, script):
     cmd = "sh -s" if server["user"] == "root" else "sudo -n sh -s"
     argv = servers.ssh_argv(settings, server, cmd)
@@ -336,15 +344,11 @@ def _run_upgrade(settings, server, name, script):
         return None, 203
     if done.returncode != 0:
         words = _put_back(settings, server, name)
-        last_line = ""
-        for line in done.stderr.splitlines():
-            if line.strip():
-                last_line = line.strip()
-        if not last_line:
-            last_line = "it said nothing"
         tail = "the hold was put back as said above" if words == "the hold was put back" else words
-        print(f"server-setup: {name}: update: the upgrade failed on the server (exit {done.returncode}): {last_line}; "
-              f"{tail}. Do not restart it: {AGAIN}", file=sys.stderr)
+        failed = f"the upgrade failed on the server (exit {done.returncode}): {serverunwhole.cause(f'{done.stdout}{done.stderr}')}; {tail}"
+        left = _left_after_failure(settings, server)
+        way_on = serverunwhole.words(left, f"{failed}, and", after="") if left["unwhole"] else f"{failed}. Do not restart it: {AGAIN}"
+        print(f"server-setup: {name}: update: {way_on}", file=sys.stderr)
         return None, UPGRADE_FAILED
     return done, 0
 
@@ -435,6 +439,7 @@ def _check_back(name, u_facts, d_facts, h_facts, next_k, ver):
 def _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run):
     """(None, what of the work there cannot be told) where the update may begin; else (the exit code, [])."""
     run = _OverSsh(settings, server, name)
+    run.say_to_finish(u_facts, h_facts, name)
     if not _check_card(name, d_facts):
         return WORK_GOES_ON, []
     if nothing_to_do(u_facts, h_facts):
@@ -444,8 +449,6 @@ def _step_check(settings, server, name, u_facts, d_facts, h_facts, dry_run):
         return run.fail(f"the server restarts at its end, which would cut off {work}: nothing was changed; wait for its end, or ask whose it is", WORK_GOES_ON), []
     if stop:
         return run.fail(f"{stop}; nothing was changed", WORK_GOES_ON), []
-    if u_facts["unwhole"]:
-        run.say_to_finish(u_facts, name)
     if dry_run:
         if unknown:
             run.say(_cannot_be_told(unknown))

@@ -7,7 +7,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from time import sleep
 
-from servertools import servernetwork, serverreport, stops, typed
+from servertools import servernetwork, serverreport, serverunwhole, stops, typed
 from servertools.serverplace import Place, last_line
 from servertools.serverreport import Check
 
@@ -165,7 +165,11 @@ def _off_lines(machine, dry_run):
     """What off did, or would do."""
     took, made = ("would take away", "make") if dry_run else ("took away", "made")
     disk = "is writable from the next start on" if machine.layered else "stays writable"
-    last = "--dry-run: nothing was changed" if dry_run else "restart now: sudo reboot"
+    last = "--dry-run: nothing was changed" if dry_run else ""
+    if machine.layered and not dry_run:
+        place = Place("here")
+        place.apart = True
+        last = serverunwhole.restart_line_under_layer(place, "restart now: sudo reboot")
     return [f"{took} /{OURS}, and {made} GRUB's settings anew: the system disk {disk}, until read-only on",
             *([last] if dry_run or machine.layered else [])]
 
@@ -194,6 +198,9 @@ def turn_on(even_open, dry_run, work_on_system=False):
         why = _why_not_on(even_open, work_on_system)
         if why:
             return voice.fail(why, 244)
+    why = serverunwhole.why_not_restart(Place("here"))          # after it nothing can be mended but by read-only off and a restart, and it takes hold with one
+    if why:
+        return voice.fail(f"{why}, then run read-only on again, and do not restart this machine before that; nothing was changed", 244)
     return voice.say(*_on_lines(machine, dry_run)) if dry_run else stops.unbroken(lambda: _on(voice, machine), voice.fail)
 
 

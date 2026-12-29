@@ -8,7 +8,13 @@ import os
 import sys
 from pathlib import Path
 
-from servertools import servernetwork, servernetworkoff, serverreport, typed
+from servertools import (
+    servernetwork,
+    servernetworkoff,
+    serverreport,
+    serverunwhole,
+    typed,
+)
 from servertools.servernetworkoff import _Failed
 from servertools.serverplace import Place, last_line
 
@@ -208,7 +214,7 @@ class _Reopen:
             return self.fail(f"nothing network off did is left in its files, but the network is not open yet: {'; '.join(still)}: run network reopen again", 239)
         self.write_window()
         self.say(f"{found} did not say so: the reopening is written now")
-        self.say(RESTART)
+        self.say(serverunwhole.restart_line(self.place, RESTART))
         return 0
 
 
@@ -264,5 +270,5 @@ def _open(run, radios, in_work):
         run.write_window()
     except _Failed as failed:
         return run.fail(f"{failed}; the network is open, but the window's record was not written: run network reopen again", 239)
-    run.say(RESTART)
+    run.say(serverunwhole.restart_line(run.place, RESTART))
     return 0

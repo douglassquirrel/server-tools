@@ -6,6 +6,7 @@ from servertools import (
     serverkernellog,
     serverlook,
     serversecureboot,
+    serverunwhole,
 )
 from servertools.serverreport import Check
 
@@ -23,6 +24,8 @@ def judge(facts, expected):
         checks += serverclock.clock_checks(facts["clock"])
     if "look" in facts:
         checks += serverlook.look_checks(facts["look"])
+    if "restart" in facts:
+        checks += serverunwhole.restart_checks(facts["restart"])
     if "secure_boot" in facts:
         checks += serversecureboot.secure_boot_checks(facts["secure_boot"], expected.get("secure_boot"))
     return checks

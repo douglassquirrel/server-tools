@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for dpkg-query -W, for the verbs that ask whether a restart is safe (linked into the stand-ins of network and read-only too): it gives $DPKG_TEST_WHOLE, the state and the name of each package, or, without that, one package that is set up
+# whole. Asked for the NVIDIA driver's packages, it knows of none, as the real one does on a machine without a card: it fails.
+case "$*" in *nvidia-*) echo "dpkg-query: no packages found matching nvidia-driver-*" >&2; exit 1 ;; esac
+printf '%s\n' "${DPKG_TEST_WHOLE:-ii  libc6}"
