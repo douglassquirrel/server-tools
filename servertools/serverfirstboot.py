@@ -405,7 +405,7 @@ def first_boot(settings, server, name, packages=(), dry_run=False, folder=None):
     if stop:
         return run.fail(f"first-boot: {stop}; nothing was changed", serverwork.GOES_DOWN)
     if unknown:
-        run.say(f"first-boot: note: {serverwork.NOT_TOLD.format(unknown)}")
+        run.say(f"first-boot: note: {serverwork.NOT_TOLD.format('the server', unknown)}")
     if dry_run:
         for line in would_lines(facts, steps, folder):
             run.say(f"first-boot: {line}")

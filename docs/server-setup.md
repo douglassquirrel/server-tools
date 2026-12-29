@@ -952,7 +952,7 @@ so that the hold never has to be broken by hand. In order, stopping at the first
    package lists as last fetched; the update itself fetches them first.)
 4. **As it restarts the server, it asks whose work that would cut off** (28 December 2026): a job that runs or waits, a `card hold` (your own too: end it first), a reservation, a run of `server-job`. With any of them it is
    refused (212) before anything is changed, in a dry run too. What cannot be told is said in the dialog.
-   **So it is where the server is to go down by itself,** as nothing runs in those minutes and the power would go in the midst of the upgrade: a `shutdown` that was asked for (systemd's `/run/systemd/shutdown/scheduled`), or a stop that `card stop-after` planned. The message names `shutdown -c` or `card cancel-stop`. `driver install`, `first-boot` and `update --here` ask the same.
+   **So it is where the server is to go down by itself,** as nothing runs in those minutes and the power would go in the midst of the upgrade: a `shutdown` that was asked for (systemd's `/run/systemd/shutdown/scheduled`), or a stop that `card stop-after` planned. The message names `shutdown -c` or `card cancel-stop`. `driver install`, `first-boot` and `update --here` ask the same; where card cannot be asked for its plan these three say so in a note, and go on.
    Then it asks your OK in a dialog on the Mac, naming the server and how many packages change (213 without it).
 5. It lets the hold go, fetches the package lists and makes the full upgrade (`apt-get update`, then `apt-get -y
    dist-upgrade`, keeping your own config files). It has no limit of its own, and says every five minutes that the upgrade still runs. If it fails, the hold is put back (215).

@@ -425,7 +425,7 @@ def _do_install(settings, server, name, facts, hold_facts, wanted, dry_run, fold
         print(f"server-setup: {name}: driver install: {stop}; nothing was installed", file=sys.stderr)
         return serverwork.GOES_DOWN
     if unknown:
-        print(f"server-setup: {name}: driver install: note: {serverwork.NOT_TOLD.format(unknown)}")
+        print(f"server-setup: {name}: driver install: note: {serverwork.NOT_TOLD.format('the server', unknown)}")
     d_facts = driver_facts(chosen)
     looked = None
     if folder:

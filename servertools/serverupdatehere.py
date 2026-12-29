@@ -290,9 +290,11 @@ def update_here(folder, dry_run=False):
         return 212
     if serverupdate.nothing_to_do(facts, hold):
         return run.nothing_new(facts, hold, dry_run)
-    stop = serverwork.stop_coming_here()
+    stop, unknown = serverwork.stop_coming_here()
     if stop:
         return run.fail(f"{stop}; nothing was changed", serverupdate.WORK_GOES_ON)
+    if unknown:
+        run.say(f"note: {serverwork.NOT_TOLD.format('this machine', unknown)}")
     code, _ = serverfromfolder.look(run.place, "update", folder, [], serverfromfolder.NOT_LISTED)
     if code != 0:
         return code

@@ -131,7 +131,6 @@ def test_and_a_stop_that_card_has_planned(here, capfd, monkeypatch):  # noqa: F8
     assert err.startswith("server-setup: here: update: this machine is to be switched off after job 7 (film), as card has planned: call that off first (sudo ") and err.endswith(" cancel-stop), or wait until it has been; nothing was changed\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_that_card_cannot_be_asked_for_its_plan_is_a_note(here, capfd, monkeypatch):  # noqa: F811
     """As the other three say it (gardener's reading of 582901f, 29 December 2026)."""
     def cannot(card):

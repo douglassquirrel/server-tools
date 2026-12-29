@@ -21,7 +21,7 @@ SCHEDULED = "/run/systemd/shutdown/scheduled"          # systemd's, from the mom
 MARK = "@@shutdown@@"
 OR_WAIT = "or wait until it has been"
 GOES_DOWN = 212          # the exit code of each verb that stops at it
-NOT_TOLD = "whether a stop of the server is planned cannot be told ({})"
+NOT_TOLD = "whether a stop of {} is planned cannot be told ({})"
 
 
 def look(settings, server):
@@ -39,18 +39,20 @@ def stop_coming(settings, server):
 
 
 def stop_coming_here():
-    """That this machine is to go down by itself, in words with the way out; "" if that is not known."""
+    """That this machine is to go down by itself, in words with the way out, "" if that is not known; and why card cannot be asked for its plan, "" if it can."""
     try:
         with open(SCHEDULED, encoding="utf-8", errors="replace") as file:
-            return _due_in_words("this machine", _what(file.read()), "")
+            return _due_in_words("this machine", _what(file.read()), ""), ""
     except OSError:
         pass
     card = card_here()
     try:
         planned = cardapart.planned_stop(card) if card else None
-    except Failed:
-        planned = None
-    return f"this machine is to be switched off after job {planned[0]} ({planned[1]}), as card has planned: call that off first ({typed.card(card, 'cancel-stop')}), {OR_WAIT}" if planned else ""
+    except Failed as failed:
+        return "", str(failed)
+    if planned is None:
+        return "", ""
+    return f"this machine is to be switched off after job {planned[0]} ({planned[1]}), as card has planned: call that off first ({typed.card(card, 'cancel-stop')}), {OR_WAIT}", ""
 
 
 def card_here():
