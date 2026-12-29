@@ -33,6 +33,32 @@ def cut_the_power():
     raise PowerCut
 
 
+LEFT = [f"/{REAL}{place}" for place in ("/dev", "/run", "/boot", "/boot/efi")]
+
+
+def left_mounted(machine):  # noqa: F811
+    """Under the layer, with the mounts that an `off` killed outright left on the real disk."""
+    machine.layered()
+    machine.write("proc/mounts", machine.read("proc/mounts") + "".join(f"none {place} tmpfs rw 0 0\n" for place in LEFT))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_off_first_takes_off_what_one_that_was_killed_left_mounted(machine, capfd):  # noqa: F811
+    """Seen on a real machine, 29 December 2026: /run mounted there once more lands on /run itself too, and hides all that is in it until the restart."""
+    left_mounted(machine)
+    assert read_only("off") == 0
+    assert machine.calls()[:5] == [*(f"umount {place}" for place in reversed(LEFT)), f"mount -o remount,rw /{REAL}"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_and_mounts_nothing_there_where_that_cannot_be_taken_off(machine, capfd):  # noqa: F811
+    left_mounted(machine)
+    machine.fails("umount", "umount: /run/rootfsbase/boot/efi: target is busy.", 32)
+    assert read_only("off") == 245
+    assert "a read-only off before this one was cut off, and what it left mounted cannot be taken off (umount: /run/rootfsbase/boot/efi: target is busy.): restart (sudo reboot), then run it again; nothing was changed" in capfd.readouterr().err
+    assert not any(call.startswith("mount") for call in machine.calls())
+
+
 @pytest.mark.parametrize("layered", [True, False], ids=["under the layer", "before the restart"])
 def test_off_that_was_cut_off_is_done_to_its_end_the_next_time(machine, monkeypatch, capfd, layered):  # noqa: F811
     if layered:
