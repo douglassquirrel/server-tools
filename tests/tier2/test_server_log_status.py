@@ -21,6 +21,7 @@ OK_LINES = [
     "ok: the journal's place: a link to /data/work/log/journal (expected a link to /data/work/log/journal)",
     "ok: the drop-ins: all three as written (expected all three as written)",
     "ok: auditd and journald: both running (expected both running)",
+    "ok: our rule, by which programs are written down: loaded (expected loaded)",
     "ok: /data/work: /dev/nvme1n1p1 (expected a disk of its own)",
     "ok: the folders of the logs: root's alone (expected root's alone)",
 ]
@@ -64,7 +65,7 @@ def test_a_machine_log_folders_has_done_passes(box, capfd):
     capfd.readouterr()
     assert status() == 0
     assert capfd.readouterr() == (said(*OK_LINES, "to note: kept there: audit log 2 files, 32 bytes; journal 1 file, 14 bytes",
-                                       "log-folders status passed: 8 ok, 1 to note"), "")
+                                       "log-folders status passed: 9 ok, 1 to note"), "")
 
 
 def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
@@ -76,8 +77,8 @@ def test_a_machine_log_folders_has_not_been_run_on_does_not(box, capfd):
         OK_LINES[2],
         "NOT OK: the journal's place: a folder on the system disk (expected a link to /data/work/log/journal)",
         f"NOT OK: the drop-ins: missing or changed: {DROPINS} (expected all three as written)",
-        OK_LINES[5], OK_LINES[6], "to note: the folders of the logs: not there yet: /data/work/log, /data/work/log/audit, /data/work/log/journal", "to note: kept there: nothing yet",
-        "log-folders status NOT passed: 4 not ok, 3 ok, 2 to note"), "")
+        OK_LINES[5], OK_LINES[6], OK_LINES[7], "to note: the folders of the logs: not there yet: /data/work/log, /data/work/log/audit, /data/work/log/journal", "to note: kept there: nothing yet",
+        "log-folders status NOT passed: 4 not ok, 4 ok, 2 to note"), "")
 
 
 def test_a_folder_of_the_logs_that_is_gone_is_said(box, capfd):
@@ -112,7 +113,6 @@ def test_a_service_that_is_not_running_is_not_ok(box, capfd, down, words):
 RULE = "our rule, by which programs are written down"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_that_our_rule_is_loaded_is_a_line_of_its_own(box, capfd):
     run()
     capfd.readouterr()
@@ -120,7 +120,6 @@ def test_that_our_rule_is_loaded_is_a_line_of_its_own(box, capfd):
     assert f"{PREFIX}ok: {RULE}: loaded (expected loaded)\n" in capfd.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("code,said,words", [
     (0, "No rules", "our rule (key server-tools-exec) is not loaded, so no program is written down: sudo augenrules --load loads it, and systemctl status audit-rules says why it was not; where it was never set up, that is done from the Mac before the network is closed, by server-setup's log on"),
     (4, "You must be root to run this program.", "whether our rule is loaded cannot be told (auditctl -l ended with exit 4: You must be root to run this program.)")])

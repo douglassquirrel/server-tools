@@ -725,7 +725,7 @@ After the second restart: all three marks in `/data/work/log/audit/audit.log`; `
 server-setup log-folders status --here
 ```
 
-A read-only look, at the machine, as root (`sudo`), that changes nothing: whether the log is kept as `log-folders` leaves it. It says, one line each: the audit log's place (`log_file` in auditd's settings); auditd's four settings for a full or failing disk (`ignore`); the audit log's ceiling (10 files of 200 MB, rotated: `log on`'s); the journal's place (a link to `/data/work/log/journal`); the three drop-ins (as written, none missing or changed); whether auditd and journald are running; whether `/data/work` is a disk of its own; and, to note, what is kept there (files and size of the audit log and of the journal). Exit 0 when nothing is not ok; **251** when something is not ok, or when it is not run as root. It takes no `--dry-run` and no `--work-on-the-system-disk` (2). Run it after `log-folders`, after each restart under the read-only root, and whenever the log is in doubt.
+A read-only look, at the machine, as root (`sudo`), that changes nothing: whether the log is kept as `log-folders` leaves it. It says, one line each: the audit log's place (`log_file` in auditd's settings); auditd's four settings for a full or failing disk (`ignore`); the audit log's ceiling (10 files of 200 MB, rotated: `log on`'s); the journal's place (a link to `/data/work/log/journal`); the three drop-ins (as written, none missing or changed); whether auditd and journald are running; whether the kernel holds `log on`'s rule, by which programs are written down (Ubuntu 26.04 loads the rules by a unit of their own, `audit-rules.service`: where that fails auditd runs and writes no program down; `sudo augenrules --load` loads them); whether `/data/work` is a disk of its own; and, to note, what is kept there (files and size of the audit log and of the journal). Exit 0 when nothing is not ok; **251** when something is not ok, or when it is not run as root. It takes no `--dry-run` and no `--work-on-the-system-disk` (2). Run it after `log-folders`, after each restart under the read-only root, and whenever the log is in doubt.
 
 On the Lima machine of the try above (19 December 2026; `log on`'s ceiling had not been set there, so auditd still had Ubuntu's own 8 files of 50 MB: the one line that is not ok), after `log-folders` and `read-only on` and a restart:
 
@@ -737,9 +737,10 @@ server-setup: here: log-folders status: NOT OK: the audit log's ceiling: 8 files
 server-setup: here: log-folders status: ok: the journal's place: a link to /data/work/log/journal (expected a link to /data/work/log/journal)
 server-setup: here: log-folders status: ok: the drop-ins: all three as written (expected all three as written)
 server-setup: here: log-folders status: ok: auditd and journald: both running (expected both running)
+server-setup: here: log-folders status: ok: our rule, by which programs are written down: loaded (expected loaded)
 server-setup: here: log-folders status: ok: /data/work: /dev/vdb1 (expected a disk of its own)
 server-setup: here: log-folders status: to note: kept there: audit log 1 file, 19.1 MiB; journal 13 files, 144.0 MiB
-server-setup: here: log-folders status: log-folders status NOT passed: 1 not ok, 6 ok, 1 to note
+server-setup: here: log-folders status: log-folders status NOT passed: 1 not ok, 7 ok, 1 to note
 ```
 
 Before `log-folders` it said five not ok (the place, the settings, the journal as a folder on the system disk, the drop-ins missing, the ceiling); with the machine started without the `/data/work` disk it said `auditd is not running`, `/data/work: the system disk` and `kept there: nothing yet`.

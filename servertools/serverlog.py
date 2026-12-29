@@ -3,6 +3,7 @@ started), read and judged. `log status` reads only. PLAN.md, "server-setup log (
 says what it does; `log on` and `log off` are serverlogchange's.
 """
 import re
+import subprocess
 import sys
 
 from servertools import serverplace, servers
@@ -42,6 +43,8 @@ TMPFILES_TEXT = ("# server-tools' command log (server-setup log on): tlog needs 
                  " make.\n"
                  "f /run/utmp 0664 root utmp -\n")
 
+RULE_KEY = "server-tools-exec"
+NEVER_SET_UP = "where it was never set up, that is done from the Mac before the network is closed, by server-setup's log on"
 RULES_TEXT = ("## server-tools' command log (server-setup log on): every program started by a logged-in user.\n"
               "-a always,exit -F arch=b64 -S execve,execveat -F auid>=0 -F auid!=unset -k server-tools-exec\n")
 
@@ -61,6 +64,17 @@ READ = (
     "echo @@pam@@\n"
     "grep pam_motd /etc/pam.d/sshd 2>/dev/null\n"
     + serverplace.LAYER_READ + "\ntrue\n")
+
+
+def why_no_rule():
+    """Why programs are not written down at this machine though auditd runs: the kernel does not hold our rule, or that cannot be told; "" where it does. On Ubuntu 26.04 the rules are loaded by a unit of their own, which may fail while auditd runs."""
+    try:
+        done = subprocess.run(["auditctl", "-l"], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    except OSError as error:
+        return f"whether our rule is loaded cannot be told (auditctl: {error.strerror})"
+    if done.returncode != 0:
+        return f"whether our rule is loaded cannot be told (auditctl -l ended with exit {done.returncode}: {serverplace.last_line(done.stderr)})"
+    return "" if f"key={RULE_KEY}" in done.stdout else (f"our rule (key {RULE_KEY}) is not loaded, so no program is written down: sudo augenrules --load loads it, and systemctl status audit-rules says why it was not; {NEVER_SET_UP}")
 
 
 def sshd_text(user):

@@ -163,6 +163,12 @@ def _check_services():
     return serverreport.Check(looked, expected, found, verdict)
 
 
+def _check_rule():
+    """Check that the kernel holds the rule by which programs are written down: auditd runs without it too."""
+    why = serverlog.why_no_rule()
+    return serverreport.Check("our rule, by which programs are written down", "loaded", why or "loaded", "not ok" if why else "ok")
+
+
 def _check_work_mount():
     """Check /data/work is a disk of its own."""
     looked = "/data/work"
@@ -259,6 +265,7 @@ def status():
         _check_journal_place(),
         _check_dropins(),
         _check_services(),
+        _check_rule(),
         _check_work_mount(),
         _check_whose(),
         _check_kept_there(),
