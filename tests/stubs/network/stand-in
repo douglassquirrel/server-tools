@@ -24,5 +24,7 @@ if [ "$name" = ip ]; then
       echo 0x1002 > "$d/root/sys/class/net/$4/flags"; : > "$d/ip.addr"; : > "$d/ip.route"; : > "$d/ip.route6" ;;
   esac
 fi
+# A boot image that is made holds the settings that are there then, whether our dracut file names them or not, as dracut's do (seen on Ubuntu 26.04): their names go to $NETWORK_TEST_DIR/image.
+if [ "$name" = update-initramfs ] && [ "$(cat "$d/$name.code" 2>/dev/null || echo 0)" = 0 ]; then ls "$d/root/etc/systemd/network" "$d/root/etc/modprobe.d" > "$d/image" 2>/dev/null; fi
 number() { v=$2; if [ -e "$1" ]; then read -r v < "$1"; fi; }   # the number in a file, else the second word: in $v (no program started)
 number "$d/$name.code" 0; exit "$v"

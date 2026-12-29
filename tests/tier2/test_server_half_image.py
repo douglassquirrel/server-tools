@@ -129,6 +129,23 @@ def test_so_does_reopen(dracut, capfd):
     assert reopen() == 0 and serverunwhole.why_not_restart(Place("here")) is None
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_reopen_after_an_off_whose_image_failed_makes_one_that_holds_none_of_our_files(dracut):
+    """Seen on the real machine: it made the images before it removed our files, dracut copied them in all the same, and `reopen` said "passed" over images that keep the links down."""
+    dracut.put("update-initramfs.code", "1")
+    assert off() == 239
+    dracut.put("update-initramfs.code", "0")
+    dracut.typed = [WORD]
+    assert reopen() == 0
+    assert "server-tools" not in (dracut.folder / "image").read_text(encoding="utf-8")
+
+
+def test_the_image_of_off_holds_them(dracut):
+    """(A control.)"""
+    assert off() == 0
+    assert "00-server-tools-off.network" in (dracut.folder / "image").read_text(encoding="utf-8")
+
+
 def test_a_failure_before_the_image_says_nothing_of_a_restart(dracut, capfd):
     (dracut.root / MODULES).mkdir()
     assert off() == 239
