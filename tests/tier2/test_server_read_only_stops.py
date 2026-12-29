@@ -42,7 +42,6 @@ def left_mounted(machine):  # noqa: F811
     machine.write("proc/mounts", machine.read("proc/mounts") + "".join(f"none {place} tmpfs rw 0 0\n" for place in LEFT))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_off_first_takes_off_what_one_that_was_killed_left_mounted(machine, capfd):  # noqa: F811
     """Seen on a real machine, 29 December 2026: /run mounted there once more lands on /run itself too, and hides all that is in it until the restart."""
     left_mounted(machine)
@@ -50,7 +49,6 @@ def test_off_first_takes_off_what_one_that_was_killed_left_mounted(machine, capf
     assert machine.calls()[:5] == [*(f"umount {place}" for place in reversed(LEFT)), f"mount -o remount,rw /{REAL}"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_and_mounts_nothing_there_where_that_cannot_be_taken_off(machine, capfd):  # noqa: F811
     left_mounted(machine)
     machine.fails("umount", "umount: /run/rootfsbase/boot/efi: target is busy.", 32)

@@ -119,6 +119,15 @@ def _close_step(step, tries, left_open):
         sleep(1)
 
 
+def _take_off_what_was_left(machine):
+    """Unmount what an off that was killed outright left on the real disk, the last first. Mounted there a second time, /run would land on /run itself too (they share their mounts), and hide all that is in it until the restart."""
+    for place in reversed([place for _, place, _, _ in machine.mounts if place.startswith(f"/{REAL}/")]):
+        try:
+            run("umount", str(ROOT / place.lstrip("/")), apart=True)
+        except Failed as failed:
+            raise Failed(f"a read-only off before this one was cut off, and what it left mounted cannot be taken off ({failed}): restart (sudo reboot), then run it again; nothing was changed") from None
+
+
 @contextmanager
 def _opened(machine):
     """The real system disk open for writing while it lasts, ready for a chroot; gives a list, which holds at the end what could not be closed again."""
@@ -127,6 +136,7 @@ def _opened(machine):
         yield left_open
         return
     real = str(ROOT / REAL)
+    _take_off_what_was_left(machine)
     _open_step("mount", "-o", "remount,rw", real)
     try:
         for place in ("/dev", "/proc", "/sys", "/run", *machine.boots):
