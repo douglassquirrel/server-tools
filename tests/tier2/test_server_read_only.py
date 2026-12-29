@@ -133,7 +133,6 @@ def test_on_dry_run_changes_nothing(machine, capfd):
     assert (machine.calls(), (machine.root / OURS).exists()) == ([], False)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_on_before_the_network_is_closed_is_refused(machine, capfd):
     (machine.root / LINKS).unlink()
     assert read_only("on") == 244

@@ -24,7 +24,6 @@ from test_server_update_here import here, nothing_new, update, whole  # noqa: F4
 from servertools import serveraccept, serverunwhole, typed
 from servertools.serverplace import Place
 
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 MARK = "etc/server-tools/boot-image"
 OFF = typed.line("server-setup", "network", "off", "--here")
 LAYER_OFF = typed.line("server-setup", "read-only", "off", "--here")
@@ -47,7 +46,6 @@ def dracut(net_machine, monkeypatch):  # noqa: F811
 
 # The question
 
-@waiting
 @pytest.mark.parametrize("mark, file, half", [("being made\n", True, True), ("being made\n", False, True), ("closed\n", False, True), ("", True, True), ("closed\n", True, False), (None, False, False)],
                          ids=["being made", "being made, its file taken away", "closed, and its file gone", "an empty mark", "closed", "never touched"])
 def test_the_mark_is_read_on_the_machine_itself(tmp_path, mark, file, half):
@@ -59,7 +57,6 @@ def test_the_mark_is_read_on_the_machine_itself(tmp_path, mark, file, half):
     assert serverunwhole.read_restart(ran.stdout)["half_image"] is half
 
 
-@waiting
 @pytest.mark.parametrize("answer, line", [
     (said() + "@@halfimage@@ yes\n", UNSURE),
     (said(unwhole=["iF  dracut"], module="", driver="") + "@@halfimage@@ yes\n", (f"{UNSURE}; and 1 package is not set up whole (dracut): an upgrade or an install before this one failed or was cut off: sudo dpkg --configure -a (if it says that a package is missing: "
@@ -72,13 +69,11 @@ def test_accept_says_not_ok_with_lines_that_need_no_network(answer, line):
     assert (check.verdict, check.found) == ("not ok", line)
 
 
-@waiting
 def test_a_package_that_is_half_installed_has_a_way_on_without_a_network_too():
     why = serverunwhole.unsafe(serverunwhole.read_restart(said(unwhole=["iHR libc6"])))
     assert "first install libc6 anew (sudo apt-get install --reinstall, or, without a network, sudo dpkg -i its .deb), then sudo dpkg --configure -a (" in why
 
 
-@waiting
 @pytest.mark.parametrize("answer", [said(unwhole=["iF  dracut"]), said(module=""), said() + "@@halfimage@@ yes\n"], ids=["a package", "the module", "the image"])
 def test_under_the_layer_the_layer_goes_first(answer):
     """What dpkg writes there is in memory: accept said "ok" after it, and the restart undid it."""
@@ -86,13 +81,11 @@ def test_under_the_layer_the_layer_goes_first(answer):
     assert UNDER in why and why.index(UNDER) < max(why.find(words) for words in ("sudo dpkg --configure", FROM_FOLDER, OFF))
 
 
-@waiting
 def test_accept_from_the_mac_names_the_release_on_the_server():
     [check] = serverunwhole.restart_checks({**serverunwhole.read_restart(said() + "@@halfimage@@ yes\n"), "here": False})
     assert f"run {typed.there('server-setup', 'network', 'off', '--here')} again" in check.found
 
 
-@waiting
 def test_accept_asks_where_it_is_said(monkeypatch):
     seen = []
     monkeypatch.setattr(serveraccept, "read_accept", lambda _text: {"restart": {}})
@@ -116,7 +109,6 @@ def test_accept_asks_where_it_is_said(monkeypatch):
 
 # network off and reopen
 
-@waiting
 def test_an_image_that_fails_says_not_to_restart_and_accept_agrees(dracut, capfd):
     dracut.put("update-initramfs.code", "1")
     dracut.put("update-initramfs.err", "dracut: no space left\n")
@@ -125,7 +117,6 @@ def test_an_image_that_fails_says_not_to_restart_and_accept_agrees(dracut, capfd
     assert serverunwhole.why_not_restart(Place("here")) == UNSURE
 
 
-@waiting
 def test_so_does_reopen(dracut, capfd):
     assert off() == 0
     dracut.typed = [WORD]
@@ -144,14 +135,12 @@ def test_a_failure_before_the_image_says_nothing_of_a_restart(dracut, capfd):
     assert capfd.readouterr().err.endswith("; the network was not cut\n")
 
 
-@waiting
 def test_the_line_of_last_resort_restarts_only_with_a_whole_image_and_the_mark_goes_last(dracut, capfd):
     assert off() == 0
     [undo] = [line for line in capfd.readouterr().out.splitlines() if "to undo it, at this keyboard: " in line]
     assert undo.endswith(f"done; sudo update-initramfs -u -k all && sudo rm /{MARK} && sudo reboot") and undo.count(MARK) == 1
 
 
-@waiting
 def test_off_says_what_is_to_be_mended_before_it_asks(dracut, monkeypatch, capfd):
     """While there is a network still. A boot image that was cut off is its own work, and no reason."""
     monkeypatch.setenv("DPKG_TEST_WHOLE", HALF)
@@ -187,7 +176,6 @@ def refused(box, capfd, words):
     assert (box.calls(), (box.root / OURS).exists()) == ([], False)
 
 
-@waiting
 @pytest.mark.parametrize("mark, file", [("being made\n", True), ("closed\n", False)])
 def test_the_links_file_alone_does_not_pass_for_a_closed_network(box, capfd, mark, file):
     box.write(MARK, mark)
@@ -196,13 +184,11 @@ def test_the_links_file_alone_does_not_pass_for_a_closed_network(box, capfd, mar
     refused(box, capfd, "the links at the next start: not kept down in the boot image")
 
 
-@waiting
 def test_nor_a_link_that_is_up(box, capfd):
     box.write("sys/class/net/eth0/flags", "0x1003\n")
     refused(box, capfd, "the link eth0: up, no address")
 
 
-@waiting
 def test_nor_one_that_cannot_be_read(box, monkeypatch, capfd):
     (box.folder / "ip.code").write_text("1", encoding="utf-8")
     refused(box, capfd, "it cannot be read")
@@ -212,14 +198,12 @@ def test_a_closed_network_is_enough(box):
     assert (box.root / LINKS_FILE).exists() and read_only("on") == 0
 
 
-@waiting
 def test_with_the_network_open_as_told_a_half_made_image_is_refused_all_the_same(box, capfd):
     box.write(MARK, "being made\n")
     assert read_only("on", "--network-open") == 244
     assert capfd.readouterr().err == f"server-setup: here: read-only on: {UNSURE}, then run read-only on again, and do not restart this machine before that; nothing was changed\n"
 
 
-@waiting
 def test_set_already_it_asks_too_before_it_speaks_of_a_restart(box, capfd):
     """An update that failed may have come between."""
     assert read_only("on") == 0
@@ -231,7 +215,6 @@ def test_set_already_it_asks_too_before_it_speaks_of_a_restart(box, capfd):
 
 # update at the machine
 
-@waiting
 def test_update_here_does_not_say_restart_over_a_half_made_image(here, capfd):  # noqa: F811
     whole(here, after=half(AFTER_UPGRADE))
     assert update() == 216
@@ -239,14 +222,12 @@ def test_update_here_does_not_say_restart_over_a_half_made_image(here, capfd):  
     assert heard.err == f"server-setup: here: update: upgraded, but {UNSURE}: do not restart this machine before that; the hold was put back\n" and "restart this machine now" not in heard.out
 
 
-@waiting
 def test_nor_with_nothing_to_update(here, capfd):  # noqa: F811
     here.answers.call(1, half(nothing_new()))
     assert update("--dry-run") == 216
     assert f"update: nothing to update, but {UNSURE}: do not restart this machine before that; the hold " in capfd.readouterr().err
 
 
-@waiting
 def test_from_the_mac_the_server_is_not_restarted_over_it(site, answers, dialog, holds, capfd):  # noqa: F811
     """reopen may have failed at it, and the machine be on a network again."""
     answers.happy()

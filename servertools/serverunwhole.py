@@ -1,22 +1,25 @@
 """Packages that dpkg has not set up whole: what an upgrade or an install that failed or was cut off leaves, a new kernel without its boot image say. One question and one way on, for whatever installs on a server or says that nothing is to be installed (PLAN.md,
-Settled 347); and whether a restart is safe, for whatever says "restart now" (Settled 363)."""
+Settled 347); and whether a restart is safe, for whatever says "restart now" (Settled 363 and 366)."""
 import re
+from pathlib import Path
 
-from servertools import serverplace
+from servertools import servernetwork, serverplace, typed
 from servertools.serverreport import Check
 
-NAMED = 5          # packages that a line names, before it counts them
+ROOT = Path("/")
+NAMED = 5         # packages that a line names, before it counts them
 CAUSES = 4         # lines of dpkg's that a failure names
 NO_RECORD = "dpkg's record cannot be read"
 # Each package that is neither installed nor taken away, or must be installed again. apt simulates with these packages there and may name no change.
 READ = (f"echo @@unwhole@@; all=$(dpkg-query -W -f='${{db:Status-Abbrev}} ${{Package}}\\n' 2>/dev/null) || all=\"?? {NO_RECORD}\"; "
         "printf '%s\\n' \"$all\" | grep -v '^.[icn]  '; ")
-# The kernel booted next ($k), its NVIDIA module's version, and that of the driver installed.
+# The kernel booted next ($k), its NVIDIA module's version, and that of the driver installed; and whether the boot images may be half made.
 NEXT_READ = ("k=$(readlink /boot/vmlinuz 2>/dev/null | sed 's|.*vmlinuz-||'); "
              "echo \"@@nextmodule@@ $(modinfo -k \"$k\" -F version nvidia 2>/dev/null | head -1)\"; "
              "echo \"@@driverversion@@ $(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\\n' 'nvidia-headless-no-dkms-*' "
-             "'nvidia-driver-*' 2>/dev/null | grep '^.i' | head -1 | sed 's/^[^ ]* *//; s/-.*//')\"; ")
-RESTART_READ = READ + NEXT_READ + 'echo "@@nextkernel@@ $k"\n'
+             "'nvidia-driver-*' 2>/dev/null | grep '^.i' | head -1 | sed 's/^[^ ]* *//; s/-.*//')\"; "
+             f"if {servernetwork.IF_IMAGE_IN_WORK}; then echo '@@halfimage@@ yes'; fi; ")
+RESTART_READ = READ + NEXT_READ + f'echo "@@nextkernel@@ $k"; {serverplace.LAYER_READ}\n'
 OF_BOTH = "an upgrade or an install"
 
 
@@ -61,12 +64,13 @@ def cause(said):
     return "; ".join([*found[:CAUSES], *([] if any(last in line for line in found[:CAUSES]) else [last])])
 
 
-def way_on(facts, folder=None):
-    """What is typed to have them set up whole. folder: where packages are to come from, on a machine that may have no network.
+def way_on(facts, folder=None, from_folder=None):
+    """What is typed to have them set up whole. folder: where packages are to come from, on a machine that may have no network; from_folder: where none is known, the line that takes one.
     dpkg refuses a package for ever while one that it needs is not there, as after an upgrade cut off while it unpacked. Where that one is nowhere to be had, apt's way out is to remove the package that needs it."""
-    how = f" from {folder} (sudo dpkg -i its .deb there)" if folder else " (sudo apt-get install --reinstall)"
+    how = f" from {folder} (sudo dpkg -i its .deb there)" if folder else f" (sudo apt-get install --reinstall{', or, without a network, sudo dpkg -i its .deb' if from_folder else ''})"
     anew = f"first install {', '.join(facts['anew'])} anew{how}, then " if facts["anew"] else ""
-    missing = f"sudo dpkg -i its .deb from {folder}" if folder else "sudo apt-get -f install, and answer n if it would remove the NVIDIA driver or a kernel"
+    missing = f"sudo dpkg -i its .deb from {folder}" if folder else ("sudo apt-get -f install, and answer n if it would remove the NVIDIA driver or a kernel"
+                                                                    + (f", or, without a network, {from_folder}, which says what to type where FOLDER holds it" if from_folder else ""))
     return f"{anew}sudo dpkg --configure -a (if it says that a package is missing: {missing}, then the same again)"
 
 
@@ -85,22 +89,41 @@ def words_for(verb, facts, begins="", folder=None):
 def read_restart(text):
     """RESTART_READ's answer as facts, from the rest of an answer too."""
     said = dict(re.findall(r"^@@(nextmodule|driverversion|nextkernel)@@ *(.*?) *$", text, re.MULTILINE))
-    return {**read(text), "kernel": said.get("nextkernel", ""), "module": said.get("nextmodule", ""), "driver": said.get("driverversion", "")}
+    return {**read(text), "kernel": said.get("nextkernel", ""), "module": said.get("nextmodule", ""), "driver": said.get("driverversion", ""),
+            "half_image": says_half_image(text), "layered": serverplace.says_layered(text)}
+
+
+def says_half_image(text):
+    """Whether NEXT_READ's answer says that the boot images may be half made."""
+    return "@@halfimage@@ yes" in text.splitlines()
+
+
+def half_image(line=typed.line):
+    """Why a machine with such an image is not to be restarted, and what mends it. line: typed.line for this machine, typed.there for one that a Mac asked."""
+    return ("the boot image was being made when network off or network reopen failed or was cut off, so this machine may not start again",
+            f"run {line('server-setup', 'network', 'off', '--here')} again, or network reopen")
 
 
 def unsafe(facts):
-    """Why this machine is not to be restarted now, with the way on, in words; None if nothing speaks against it."""
+    """Why this machine is not to be restarted now, with the way on, in words that need no network; None if nothing speaks against it. facts may have "here": False for a machine that a Mac asked."""
+    line = typed.line if facts.get("here", True) else typed.there
+    from_folder = line("server-setup", "update", "--here", "--packages", "FOLDER")
+    whys = []          # (what is wrong, what mends it)
+    if facts["half_image"]:
+        whys.append(half_image(line))
     if facts["unwhole"]:
-        return f"{not_whole(facts['unwhole'], OF_BOTH)}: {way_on(facts)}"
-    if facts["driver"] and facts["module"] != facts["driver"]:
-        return (f"the kernel booted next, {facts['kernel']}, has the NVIDIA module {facts['module'] or 'none'}, not {facts['driver']} as the driver, and the card would not work after it: "
-                f"its package of modules, linux-modules-nvidia-...-{facts['kernel']}, is to be installed first")
-    return None
+        whys.append((not_whole(facts["unwhole"], OF_BOTH), way_on(facts, from_folder=from_folder)))
+    elif facts["driver"] and facts["module"] != facts["driver"]:
+        whys.append((f"the kernel booted next, {facts['kernel']}, has the NVIDIA module {facts['module'] or 'none'}, not {facts['driver']} as the driver, and the card would not work after it",
+                     f"{from_folder} brings its package of modules, linux-modules-nvidia-...-{facts['kernel']}, where FOLDER holds it"))
+    layer = (f"the system disk is read-only under a layer in memory, where a mend is gone at the next start: first {line('server-setup', 'read-only', 'off', '--here')} and sudo reboot "
+             "(if the newest kernel does not start, choose the one before it in GRUB's menu), then ") if facts["layered"] else ""
+    return "; and ".join(f"{wrong}: {layer}{mend}" for wrong, mend in whys) or None
 
 
 def _ask(place):
     """(RESTART_READ's facts, None), or (None, why they could not be had)."""
-    code, out, err = place.ask(RESTART_READ)
+    code, out, err = place.ask(f"root=$1\n{RESTART_READ}", ["" if ROOT == Path("/") else str(ROOT)])
     if code != 0:
         why = "no answer" if code is None else serverplace.last_line(err)
         return None, f"whether the packages are set up whole could not be asked ({why}): look with sudo dpkg --audit, which says nothing where all is well"
@@ -111,6 +134,12 @@ def why_not_restart(place):
     """Why the machine is not to be restarted now, asked of it; None if nothing speaks against it."""
     facts, unknown = _ask(place)
     return unknown or unsafe(facts)
+
+
+def to_mend_before_the_cut(place):
+    """The same for `network off`, before it closes the network that a mend may need. A half-made boot image it makes anew itself."""
+    facts, unknown = _ask(place)
+    return unknown or unsafe({**facts, "half_image": False})
 
 
 def restart_line(place, line):
@@ -124,7 +153,7 @@ def restart_line_under_layer(place, line):
     facts, unknown = _ask(place)
     if unknown or not facts["unwhole"]:
         return line
-    return f"{line}; but {not_whole(facts['unwhole'], OF_BOTH)}: if the newest kernel does not start, choose the one before it in GRUB's menu; then {way_on(facts)}"
+    return f"{line}; but {not_whole(facts['unwhole'], OF_BOTH)}: if the newest kernel does not start, choose the one before it in GRUB's menu; then {way_on(facts, from_folder=typed.line('server-setup', 'update', '--here', '--packages', 'FOLDER'))}"
 
 
 def restart_checks(facts):

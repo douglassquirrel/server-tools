@@ -14,7 +14,6 @@ from servertools import (
     leakcheck,
     plainfile,
     serverlog,
-    servernetwork,
     servernotraces,
     serverreadonly,
     typed,
@@ -22,7 +21,7 @@ from servertools import (
 from servertools.cardbase import format_name_list
 from servertools.cardhold import going_on
 from servertools.drivemarks import CLOSING, OPENED, WORK
-from servertools.serverplace import Place, last_line
+from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
 from servertools.serverreport import Check
 
@@ -269,12 +268,9 @@ def _memory():
 
 
 def _network(may_be_open):
-    root = str(serverreadonly.ROOT).rstrip("/")
-    code, out, _ = Place("here").ask(servernetwork.READ, [root])
-    facts = servernetwork.read_facts(out) if code == 0 else None
-    if facts is None:
+    wrong = serverreadonly.what_is_open()
+    if wrong == serverreadonly.NOT_READ:
         return _check("the network", "closed", "cannot be read", False)
-    wrong = _problems(servernetwork.closed_checks(facts))
     if wrong and may_be_open:
         return Check("the network", "", f"open, as told: {wrong}", "to note")
     return _check("the network", "closed", wrong or "closed", not wrong)
@@ -599,6 +595,19 @@ def _unit_is_wrong(unit, when):
     return _would_start(unit)
 
 
+ENDED = ("Z", "X")          # the states of a process that has ended, and that nobody has waited for yet
+
+
+def _has_ended(program):
+    """Whether a process, by its folder in /proc, has ended: one that nobody has waited for is there still, with an empty command line."""
+    if not program.exists():
+        return True
+    try:
+        return (program / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].lstrip().startswith(ENDED)
+    except OSError:
+        return False          # then its other files say what it is, or that they cannot be read
+
+
 def _left_of(first):
     """What still runs of a page whose first process, with this number, has ended: the processes that have it as their group or their session, as [(number, name)]. A Failed where that cannot be told: a vLLM's engine holds what was said, and
     has a number that no file names. (The number is given to no new process while one of these is there.)"""
@@ -612,7 +621,7 @@ def _left_of(first):
             raise Failed(f"/proc/{folder.name}/stat cannot be read") from None
         except ValueError:
             raise Failed(f"/proc/{folder.name}/stat is not as the kernel writes it") from None
-        if first in (group, session) and state not in ("Z", "X"):
+        if first in (group, session) and state not in ENDED:
             left.append((folder.name, _read_proc(folder, "comm").strip()))
     return left
 
@@ -648,7 +657,7 @@ def _runs(page, when):
     if not number.isdigit() or int(number) == 0:
         return f"{file} holds no process number"
     program = at("/proc") / number
-    if not program.exists():
+    if _has_ended(program):
         return _what_is_left(str(int(number)), file)
     name = f"{_read_proc(program, 'comm').strip()} ({number})"
     lacks = [word for word in page.words if word not in _read_proc(program, "cmdline")]

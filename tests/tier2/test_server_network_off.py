@@ -327,7 +327,6 @@ def dracut(machine):
     return machine
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_boot_image_keeps_the_links_down_too(dracut, capfd):
     assert off() == 0
     assert dracut.read(IMAGE).splitlines()[1:] == ['install_items+=" /etc/systemd/network/00-server-tools-off.network "']

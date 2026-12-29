@@ -219,7 +219,7 @@ settings file; the lines are the same. Each is `ok`, `NOT OK` or `to note`. Exit
 **What is expected comes from a file** you write from the machine's order or build sheet, `--expect FILE`: `KEY=VALUE` lines, `#` for a comment. A key
 you leave out is only noted. Without the file only the disks' health and the kernel's errors are judged, and it says so.
 
-**`a restart now`** is a line of its own (29 December 2026): `NOT OK` where packages are not set up whole, or where the kernel booted next has not the driver's NVIDIA module, with the way on. `read-only on` asks the same and refuses (244, nothing changed); `network off`, `network reopen` and `no-traces`
+**`a restart now`** is a line of its own (29 December 2026): `NOT OK` where packages are not set up whole, where the kernel booted next has not the driver's NVIDIA module, or where the boot image was being made when `network off` or `reopen` failed or was cut off, with the way on (one for a machine without a network too; under the read-only layer, `read-only off` and a restart first). `read-only on` asks the same and refuses (244, nothing changed); `network off`, `network reopen` and `no-traces`
 say `do NOT restart yet: ...` in place of their last line; `read-only off`, which needs the restart, says what may come of it and what to choose in GRUB's menu.
 
 | Key | Example | ok when |
@@ -403,9 +403,11 @@ you to type `off`, and then:
 3. **Keeps them down early in a start too**, where the boot image is made by dracut (Ubuntu 26.04): its own network file would bring a cable up and take
    an address for a moment at every start. Our file `/etc/dracut.conf.d/90-server-tools-off.conf` puts the file of step 2 in the image, and
    `update-initramfs` makes the images anew, in about a minute. `/etc/server-tools/boot-image` says `being made` meanwhile and `closed` after it: after a
-   power cut in that minute nothing calls the links kept down until `network off` has run again. (A machine closed by a release before 29 December 2026 has no such file: run `network off` once more.)
+   power cut in that minute nothing calls the links kept down until `network off` has run again. (A machine closed by a release before 29 December 2026 has no such file: run `network off` once more.) **While it says `being made`, the machine may not start again:** a run that ends so says not to restart it, and `accept`, `read-only on`, `no-traces` and
+   both updates say so too, until `network off` or `reopen` has run to its end.
 4. **Cuts the network now:** every radio blocked, every link down, NetworkManager's networking off where it runs.
 
+Where packages are not set up whole, or the next kernel has not the driver's NVIDIA module, it says so before it asks: what mends that may need the network.
 **Once `off` is typed no stop cuts it off** (Ctrl-C, a closed window, a kill that can be heard): it goes on to its end, and says then that a stop was asked for. Ctrl-C at the question is a no (238). What keeps it closed is written before anything is cut; if that fails, nothing is cut (239). Run again when all is closed, it writes the closing in the window's record where that is missing, as after a run that ended with 239. Then it reads the machine again, says a line for each
 link, radio and route, writes the closing in the set-up window's record (`/etc/server-tools/network-window`), and prints the commands that undo it.
 Reboot afterwards: until then a radio's module may still be loaded, though blocked. Run again with everything closed, it does nothing.
@@ -426,7 +428,7 @@ server-setup: here: network off: ok: the default route: none (expected none)
 server-setup: here: network off: ok: the Wi-Fi and Bluetooth modules: kept from loading, still loaded until a reboot (expected kept from loading)
 server-setup: here: network off: ok: the links at the next start: kept down (expected kept down)
 server-setup: here: network off: network off passed: 4 ok, 0 to note
-server-setup: here: network off: to undo it, at this keyboard: sudo rm /etc/modprobe.d/server-tools-no-radio.conf /etc/systemd/network/00-server-tools-off.network /etc/dracut.conf.d/90-server-tools-off.conf; for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; sudo update-initramfs -u -k all; sudo reboot
+server-setup: here: network off: to undo it, at this keyboard: sudo rm /etc/modprobe.d/server-tools-no-radio.conf /etc/systemd/network/00-server-tools-off.network /etc/dracut.conf.d/90-server-tools-off.conf; for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; sudo update-initramfs -u -k all && sudo rm /etc/server-tools/boot-image && sudo reboot
 server-setup: here: network off: reboot now, so that the Wi-Fi and Bluetooth modules are gone too
 ```
 
@@ -623,7 +625,7 @@ start. Other disks and partitions that are mounted writable stay so, and what is
 by `dracut` and can do this by itself; nothing is installed.
 
 - **`on`** writes our file `/etc/default/grub.d/90-server-tools-read-only.cfg`, which puts the word `rd.overlay` on the kernel's command line, runs `update-grub`, and says what
-  stays writable. It takes hold **at the next start**. It comes last in a set-up: it is refused before `network off` (or add `--network-open`), since anything set up
+  stays writable. It takes hold **at the next start**. It comes last in a set-up: it is refused unless the network is closed, now and for the next start, as `network status` judges it (or add `--network-open`), since anything set up
   afterwards would be gone at the next start. If GRUB does not take it, our file is taken back. **It is refused when `/data/work` is not a disk of its own** (a mount from a `/dev/` device): everything written there would be in the memory layer and gone at the next start, with no error; `--work-on-the-system-disk` goes on all the same, for a test machine.
 - **`status`** is ok (exit 0) when the system disk is read-only now, will be at the next start, and the layer is less than 80% full. After `read-only off` it is not ok (246) and says `writable: read-only is off`: right while something is being set up, no fault. The layer shares a fifth of the machine's
   memory with everything else in `/run`; a machine that fills it fails in odd ways, and a restart empties it.

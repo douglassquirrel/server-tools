@@ -262,6 +262,8 @@ class _Update(serverupdate.Telling):
                  else "no NVIDIA driver installed: no module to match")
         if facts["unwhole"]:
             return self.left_unwhole(facts, hold)
+        if facts["half_image"]:
+            return self.over_a_half_image("upgraded", "was put back" if self.hold_on(hold) else "is NOT complete")
         if not self.hold_on(hold):
             return self.fail(f"upgraded, but the hold is not complete, as said above: {AGAIN}", NOT_AS_ASKED)
         self.say("done: upgraded, and the hold is on; nothing was restarted: restart this machine now, then "

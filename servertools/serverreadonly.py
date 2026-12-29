@@ -25,6 +25,7 @@ MIB = 1024 * 1024
 TRIES = 10                   # seconds in all for which a busy place is tried again when the real disk is closed
 FULL = 80                    # per cent of the layer used, from which it is not ok
 NEEDS_ROOT = "it needs root: run it with sudo in front; nothing was changed"
+NOT_READ = "it cannot be read"
 
 
 class _Voice:
@@ -156,10 +157,20 @@ def _why_not_on(even_open, work_on_system=False):
     if not work_on_system and not Machine().work_disk:
         return ("/data/work is not a disk of its own: what is written there is in the memory layer, and gone at the next start; mount its disk first "
                 "(to go on all the same: --work-on-the-system-disk); nothing was changed")
-    if not even_open and not (ROOT / servernetwork.LINKS_FILE.lstrip("/")).exists():
-        return ("the network is not closed yet, and network off must come first: what it writes after this would be gone at the next start "
+    wrong = "" if even_open else what_is_open()
+    if wrong:
+        return (f"the network is not closed ({wrong}): run {typed.line('server-setup', 'network', 'off', '--here')} first, again if it was run before: what it writes after this would be gone at the next start "
                 "(to go on all the same: --network-open); nothing was changed")
     return None
+
+
+def what_is_open():
+    """What `network off` did not close, now and for the next start, in words; "" if all is closed. One of its files alone says little: it writes them before the boot image is made."""
+    code, out, _ = Place("here").ask(servernetwork.READ, [str(ROOT).rstrip("/")])
+    facts = servernetwork.read_facts(out) if code == 0 else None
+    if facts is None:
+        return NOT_READ
+    return "; ".join(f"{check.looked}: {check.found}" for check in servernetwork.closed_checks(facts) if check.verdict == "not ok")
 
 
 def _on_lines(machine, dry_run):
@@ -201,7 +212,8 @@ def turn_on(even_open, dry_run, work_on_system=False):
             return voice.say("nothing to do: the system disk is read-only already")
     elif machine.is_set():
         if not ours_is_gone and not machine.starts_without_initramfs():
-            return voice.say("nothing to do: it is set already, and takes hold at the next start: sudo reboot")
+            why = serverunwhole.why_not_restart(Place("here"))
+            return voice.say(f"it is set already; do NOT restart yet: {why}, then sudo reboot" if why else "nothing to do: it is set already, and takes hold at the next start: sudo reboot")
     else:
         if machine.layered:
             return voice.fail("read-only off was run since the last start: restart first (sudo reboot); nothing was changed", 244)

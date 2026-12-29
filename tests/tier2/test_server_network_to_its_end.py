@@ -118,10 +118,9 @@ def test_without_dracut_no_mark_is_left(machine):  # noqa: F811
 def test_the_lines_of_last_resort_take_the_mark_away_too(dracut, capfd):
     off()
     [undo] = [line for line in capfd.readouterr().out.splitlines() if "to undo it" in line]
-    assert f"sudo rm /{MARK} /{MODULES} /{LINKS} /{IMAGE}; " in undo
+    assert f"sudo rm /{MODULES} /{LINKS} /{IMAGE}; " in undo and undo.endswith(f" && sudo rm /{MARK} && sudo reboot")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_boot_image_that_fails_names_the_full_disk(dracut, capfd):
     """As update-initramfs said it on a real machine with /boot full: its last line names no cause."""
     dracut.put("update-initramfs.code", "1")
@@ -182,7 +181,7 @@ def test_the_terminals_ctrl_c_does_not_reach_what_they_start(dracut, monkeypatch
         return real(argv, **more)
     monkeypatch.setattr(servernetworkoff.subprocess, "run", also)
     assert off() == 0
-    assert ("update-initramfs", True) in seen and all(apart for _, apart in seen[1:])          # the first is the look before the question
+    assert ("update-initramfs", True) in seen and all(apart for _, apart in seen[2:])          # the first two are the looks before the question
 
 
 @pytest.mark.parametrize("verb", [off, reopen])

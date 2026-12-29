@@ -162,7 +162,6 @@ def test_one_of_them_that_has_ended_too_and_only_waits_to_be_cleared_away_is_non
     assert look(capfd)[0] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("state", ["Z", "X"])
 @pytest.mark.parametrize("words", ["", " open-webui serve"], ids=["a file alone", "a file and its words"])
 def test_a_first_process_that_has_ended_and_was_not_waited_for_has_ended(named, capfd, state, words):

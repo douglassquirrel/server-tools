@@ -42,7 +42,6 @@ CONFIGURE = ("sudo dpkg --configure -a (if it says that a package is missing: su
              f"{FROM_FOLDER}, which says what to type where FOLDER holds it, then the same again)")
 NOT_YET = f"do NOT restart yet: {NAMES}: {CONFIGURE}, then sudo reboot"
 MODULE_WANTED = f"and the card would not work after it: {FROM_FOLDER} brings its package of modules, linux-modules-nvidia-...-7.0.0-30-generic, where FOLDER holds it"
-waiting = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 # The question
@@ -54,9 +53,9 @@ def said(unwhole=(), module="595.71.05", driver="595.71.05", kernel="7.0.0-30-ge
 @pytest.mark.parametrize("answer, unsafe", [
     (said(), None),
     (said(module="", driver=""), None),
-    pytest.param(said(unwhole=["iF  initramfs-tools"]), f"1 package is not set up whole (initramfs-tools): an upgrade or an install before this one failed or was cut off: {CONFIGURE}", marks=waiting),
-    pytest.param(said(module=""), f"the kernel booted next, 7.0.0-30-generic, has the NVIDIA module none, not 595.71.05 as the driver, {MODULE_WANTED}", marks=waiting),
-    pytest.param(said(module="595.60.01"), f"the kernel booted next, 7.0.0-30-generic, has the NVIDIA module 595.60.01, not 595.71.05 as the driver, {MODULE_WANTED}", marks=waiting)],
+    pytest.param(said(unwhole=["iF  initramfs-tools"]), f"1 package is not set up whole (initramfs-tools): an upgrade or an install before this one failed or was cut off: {CONFIGURE}"),
+    pytest.param(said(module=""), f"the kernel booted next, 7.0.0-30-generic, has the NVIDIA module none, not 595.71.05 as the driver, {MODULE_WANTED}"),
+    pytest.param(said(module="595.60.01"), f"the kernel booted next, 7.0.0-30-generic, has the NVIDIA module 595.60.01, not 595.71.05 as the driver, {MODULE_WANTED}")],
     ids=["all is well", "no driver", "half set up", "no module", "another module"])
 def test_whether_a_restart_is_safe(answer, unsafe):
     assert serverunwhole.unsafe(serverunwhole.read_restart(answer)) == unsafe
@@ -76,7 +75,6 @@ def test_an_answer_that_did_not_come_is_not_safe(monkeypatch):
 
 # read-only
 
-@waiting
 @pytest.mark.parametrize("more", [(), ("--dry-run",)])
 def test_read_only_on_is_refused(machine, monkeypatch, capfd, more):  # noqa: F811
     monkeypatch.setenv("DPKG_TEST_WHOLE", HALF)
@@ -85,7 +83,6 @@ def test_read_only_on_is_refused(machine, monkeypatch, capfd, more):  # noqa: F8
     assert (machine.calls(), (machine.root / OURS).exists()) == ([], False)
 
 
-@waiting
 def test_read_only_off_under_the_layer_must_restart_and_says_what_may_come(machine, monkeypatch, capfd):  # noqa: F811
     """Nothing can be mended before the restart: what dpkg would write is in memory."""
     machine.layered()
@@ -96,7 +93,6 @@ def test_read_only_off_under_the_layer_must_restart_and_says_what_may_come(machi
 
 # The network, and no-traces
 
-@waiting
 def test_network_off_and_reopen_do_not_say_restart(net_machine, monkeypatch, capfd):  # noqa: F811
     monkeypatch.setenv("DPKG_TEST_WHOLE", HALF)
     assert off() == 0
@@ -179,7 +175,7 @@ def test_over_ssh_it_is_said_before_the_card_is_in_the_way(site, answers, dialog
     (said(), "ok: a restart now: packages whole; the kernel booted next, 7.0.0-30-generic, has the NVIDIA module 595.71.05, as the driver (expected packages set up whole, and the next kernel with the driver's module)"),
     (said(module="", driver=""), "ok: a restart now: packages whole; no NVIDIA driver is installed (expected packages set up whole, and the next kernel with the driver's module)"),
     pytest.param(said(unwhole=["iF  initramfs-tools"]), (f"NOT OK: a restart now: 1 package is not set up whole (initramfs-tools): an upgrade or an install before this one failed or was cut off: {CONFIGURE} "
-                                                         "(expected packages set up whole, and the next kernel with the driver's module)"), marks=waiting)], ids=["driver", "no driver", "half"])
+                                                         "(expected packages set up whole, and the next kernel with the driver's module)"))], ids=["driver", "no driver", "half"])
 def test_accept_has_a_line_for_it(answer, line):
     assert [serverreport.line(check) for check in serverunwhole.restart_checks(serverunwhole.read_restart(answer))] == [line]
 

@@ -260,12 +260,12 @@ def _open(run, radios, in_work):
     try:
         well = run.judge()
     except _Failed as failed:
-        return run.fail(f"{failed}; it was changed, so run network reopen again", 239)
+        return run.fail(f"{failed}; it was changed, so run network reopen again{servernetworkoff.no_restart(run, 'reopen')}", 239)
     if not well and not failures:
         failures.append("some of it is still closed (NOT OK above)")
     if failures or left:
         parts = [*failures, *left]
-        return run.fail(f"it went part way: {'; '.join(parts)}{': run network reopen again' if failures else ''}", 239)
+        return run.fail(f"it went part way: {'; '.join(parts)}{': run network reopen again' if failures else ''}{servernetworkoff.no_restart(run, 'reopen')}", 239)
     try:
         run.write_window()
     except _Failed as failed:

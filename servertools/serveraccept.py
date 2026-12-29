@@ -255,6 +255,8 @@ def accept(place, expect, out, now):
     if code != 0 or facts is None:
         return place.read_failed("accept", code, err, 234)
 
+    if "restart" in facts:
+        facts["restart"]["here"] = place.here          # what is to be typed is named as it lies there
     checks = judge(facts, expected)
     lines = [serverreport.line(check) for check in checks]
     if not expect:

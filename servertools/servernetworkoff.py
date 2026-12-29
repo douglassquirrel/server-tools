@@ -71,7 +71,7 @@ def _run(*argv):
         done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, start_new_session=True)
     except OSError as error:
         return f"{argv[0]}: {error.strerror}"
-    return None if done.returncode == 0 else f"{argv[0]}: {last_line(done.stderr)}"
+    return None if done.returncode == 0 else f"{argv[0]}: {serverunwhole.cause(done.stderr)}"
 
 
 def _write(path, text):
@@ -112,6 +112,15 @@ def to_its_end(run, work):
 def modules_text(modules):
     """The file that keeps these modules from loading, asked for by name or by another module."""
     return NOTE.format("the radios' modules load") + "".join(f"blacklist {name}\ninstall {name} /bin/false\n" for name in modules)
+
+
+def no_restart(run, verb):
+    """What is added to the words of a run that failed: not to restart, where the boot image may be half made or that cannot be told; "" where it was not touched."""
+    try:
+        in_work = run.read()["image_in_work"]
+    except _Failed:
+        in_work = True
+    return f"; do NOT restart this machine before network {verb} has run to its end: its boot image may not be whole, and it may not start" if in_work else ""
 
 
 class _Off:
@@ -229,9 +238,9 @@ class _Off:
         if well:
             self.close_window()
         manager = "sudo nmcli networking on; " if self.manager else ""
-        mark, files, image = (f"{servernetwork.IMAGE_MARK} ", f" {servernetwork.IMAGE_FILE}", "sudo update-initramfs -u -k all; ") if self.image else ("", "", "")
+        files, image = (f" {servernetwork.IMAGE_FILE}", f"sudo update-initramfs -u -k all && sudo rm {servernetwork.IMAGE_MARK} && ") if self.image else ("", "")          # the mark last: it says until then that the image is not whole
         self.say(f"to open it again, at this keyboard: {typed.line('server-setup', 'network', 'reopen', '--here')}; if that will not run, the last resort follows")
-        self.say(f"to undo it, at this keyboard: sudo rm {mark}{servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
+        self.say(f"to undo it, at this keyboard: sudo rm {servernetwork.MODULES_FILE} {servernetwork.LINKS_FILE}{files}; {manager}"
                  f"for r in /sys/class/rfkill/*/soft; do echo 0 | sudo tee $r; done; {image}sudo reboot")
         self.say(serverunwhole.restart_line(self.place, "reboot now, so that the Wi-Fi and Bluetooth modules are gone too"))
         return 0 if well else 239
@@ -263,6 +272,9 @@ def network_off(dry_run, now):
             return run.closed_already(dry_run)
         except _Failed as failed:
             return run.fail(f"everything is closed, but {failed}: run it again", 239)
+    why = serverunwhole.to_mend_before_the_cut(run.place)
+    if why:
+        run.say(f"note: mend this first, while there is a network: {why}; then run network off again")
     if dry_run:
         for step in run.steps(facts, "would write", "make", "would block", "would take down"):
             run.say(step)
@@ -277,7 +289,7 @@ def _close(run, facts):
     try:
         steps = run.keep_closed(facts)
     except _Failed as failed:
-        return run.fail(f"{failed}; the network was not cut", 239)
+        return run.fail(f"{failed}; the network was not cut{no_restart(run, 'off')}", 239)
     failures = run.cut(facts)
     for step in steps:
         run.say(step)

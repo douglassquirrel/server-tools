@@ -17,6 +17,7 @@ from servertools import (
     servers,
     serverunwhole,
     serverwork,
+    typed,
 )
 
 TIME_LIMIT = 120
@@ -44,7 +45,7 @@ READ = ("echo \"@@boot@@ $(cat /proc/sys/kernel/random/boot_id)\"; echo \"@@kern
 
 def read_update(text):
     """Read the server's answer into facts."""
-    parts = {"boot": "", "kernel_now": "", "changes": [], "held_newer": [], "next_module": "", "driver_version": "", **serverunwhole.read(text)}
+    parts = {"boot": "", "kernel_now": "", "changes": [], "held_newer": [], "next_module": "", "driver_version": "", "half_image": serverunwhole.says_half_image(text), **serverunwhole.read(text)}
     current = None
     for line in text.splitlines():
         if line.startswith("@@tool@@"):
@@ -216,11 +217,13 @@ class Telling:
         nothing = "nothing to update, and the server runs its newest kernel"
         whole = serverhold.is_whole(hold)
         driver, module = facts["driver_version"], facts["next_module"]
-        wrong = facts["unwhole"] or (driver and module != driver)
+        wrong = facts["unwhole"] or facts["half_image"] or (driver and module != driver)
         if wrong:
             state = "is on" if whole else "is NOT complete" if dry_run else "was put back" if self.hold_on(hold) else "is NOT complete"
         if facts["unwhole"]:
             return self.fail(f"{self.unwhole(facts)}; the hold {state}", UPGRADE_FAILED)
+        if facts["half_image"]:
+            return self.over_a_half_image("nothing to update", state)
         if wrong:
             return self.fail(f"nothing to update, but the kernel booted next, {hold['next']}, has the NVIDIA module {module or 'none'}, not {driver} as the "
                              f"driver: do not restart this machine; the hold {state}", NOT_THE_DRIVERS)
@@ -239,6 +242,11 @@ class Telling:
         if not facts["unwhole"] or nothing_to_do(facts, hold):
             return
         self.say(f"{serverunwhole.not_whole(facts['unwhole'])}, and this one is to finish it: do not restart {machine} before it has")
+
+    def over_a_half_image(self, begins, state):
+        """Said in place of a restart where the boot images may be half made; the exit code. state: how the hold is."""
+        wrong, mend = serverunwhole.half_image(typed.line if self.place.here else typed.there)
+        return self.fail(f"{begins}, but {wrong}: {mend}: do not restart this machine before that; the hold {state}", NOT_THE_DRIVERS)
 
     def left_unwhole(self, facts, hold):
         """After the upgrade: packages that it left not whole; the exit code, the hold put back."""
@@ -486,6 +494,9 @@ def _step_match(settings, server, name, before, u_facts2, h_facts2):
         return NOT_THE_DRIVERS
     if u_facts2["unwhole"]:
         return _OverSsh(settings, server, name).left_unwhole(u_facts2, h_facts2)
+    if u_facts2["half_image"]:
+        run = _OverSsh(settings, server, name)
+        return run.over_a_half_image("upgraded", "was put back" if run.hold_on(h_facts2) else "is NOT complete")
     code_hold = serverhold.hold(settings, server, name, "on")
     if code_hold != 0:
         return _OverSsh(settings, server, name).fail(f"upgraded, but the hold is not complete, as said above, and the server was not restarted: {AGAIN}", code_hold)

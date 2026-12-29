@@ -11,6 +11,8 @@ IMAGE_FILE = "/etc/dracut.conf.d/90-server-tools-off.conf"    # puts LINKS_FILE 
 WINDOW_FILE = "/etc/server-tools/network-window"
 IMAGE_MARK = "/etc/server-tools/boot-image"                    # what is in the boot image: IMAGE_CLOSED once it holds LINKS_FILE; IMAGE_IN_WORK from before it is touched; no mark once it is free of it again
 IMAGE_CLOSED, IMAGE_IN_WORK = "closed", "being made"
+# A test for sh: the boot image was being made anew, by off or by reopen, when that failed or was cut off, so it may be half written. $root: the folder that the machine's files are under; not set for the machine itself.
+IF_IMAGE_IN_WORK = f"""[ -e "${{root:-}}{IMAGE_MARK}" ] && {{ [ ! -e "${{root:-}}{IMAGE_FILE}" ] || [ "$(cat "${{root:-}}{IMAGE_MARK}" 2>/dev/null)" != "{IMAGE_CLOSED}" ]; }}"""
 # Kept from loading on any machine, besides the drivers found on this one.
 RADIO_MODULES = ("bluetooth", "btusb", "cfg80211")
 
@@ -39,7 +41,7 @@ echo @@keptdown@@
 if [ -e "$root{LINKS_FILE}" ]; then echo yes; fi
 mark=$(cat "$root{IMAGE_MARK}" 2>/dev/null)
 if [ -d "$root/etc/dracut.conf.d" ] && {{ [ ! -e "$root{IMAGE_FILE}" ] || [ "$mark" != "{IMAGE_CLOSED}" ]; }}; then echo "@@bootimage@@"; echo open; fi
-if [ -e "$root{IMAGE_MARK}" ] && {{ [ ! -e "$root{IMAGE_FILE}" ] || [ "$mark" != "{IMAGE_CLOSED}" ]; }}; then echo "@@imageinwork@@"; echo yes; fi
+if {IF_IMAGE_IN_WORK}; then echo "@@imageinwork@@"; echo yes; fi
 echo @@addresses@@
 ip -o addr show scope global || exit 1
 echo @@routes@@
