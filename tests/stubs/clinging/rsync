@@ -1,0 +1,17 @@
+#!/bin/bash --posix
+# Stand-in for an rsync that has a process of its own which goes on when rsync is stopped, or fails (seen on a real machine on 29 December 2026: it was in the midst of a file's checksum, and heard no stop before
+# the end of the file). On PATH before tests/stubs/cleanroom only where a test wants it. $CLEANROOM_TEST_DIR/clings has two words: in which phase it is so (look, copy, compare; in the others it is the everyday
+# stand-in), and what its process is. That one writes its number to $CLEANROOM_TEST_DIR/child, and ends by itself after half a minute at most:
+#   deaf: it hears a kill alone     tidy: asked to end, it takes $CLEANROOM_TEST_DIR/half-written away first, as the real one does     left: deaf, and rsync itself fails as soon as it is there
+d=$CLEANROOM_TEST_DIR
+read -r phase how < "$d/clings"
+n=0; if [ -e "$d/rsync-n" ]; then read -r n < "$d/rsync-n"; fi
+case "$1 $n" in "-aHAXnci 0") now=look ;; "-aHAXnci "*) now=compare ;; *) now=copy ;; esac
+[ "$now" = "$phase" ] || exec "${0%/clinging/*}/cleanroom/rsync" "$@"
+there='echo $$ > "$0/child.part"; mv "$0/child.part" "$0/child"'
+case "$how" in
+  tidy) /bin/bash -c "trap 'rm \"\$0/half-written\"; exit' TERM; $there; for i in {1..600}; do sleep 0.05; done" "$d" > /dev/null 2>&1 & ;;
+  *) /bin/bash -c "trap '' TERM INT HUP QUIT; $there; exec sleep 30" "$d" > /dev/null 2>&1 & ;;
+esac
+if [ "$how" = left ]; then while [ ! -e "$d/child" ]; do sleep 0.05; done; echo "rsync: for the test" >&2; exit 23; fi
+wait
