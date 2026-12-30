@@ -8,6 +8,7 @@ from servertools import (
     cardapart,
     cardstate,
     cleanroomchecks,
+    cleanroomlog,
     cleanroomquiet,
     cleanroomservices,
     cleanroomsteps,
@@ -100,6 +101,7 @@ class _Closing:
         self.called_off = None                                       # the planned stop that card was asked to call off: after which job, whose, and why it could not, "" if it was
         self.services_stopped = not over                             # card's are all known to be stopped; without the drive's layer it is a backup, which stopped them itself, or a closing before this one kept what it knew (note_card)
         self.programs_stopped = self.log_moved = self.unwritten = False          # unwritten: not all that was written reached the drive
+        self.log_whole = True
         self.below, self.only_stand = [], set()                      # as last looked at: who stands below the drive's layer, and is passed over; the numbers of those that only stand on the drive
 
     def say(self, line):
@@ -442,6 +444,8 @@ class _Closing:
         self._write_out()                # first: the steps after it may take minutes, and whoever switched the machine off meanwhile would lose the work
         self.let_card_go()
         self._stop_programs()
+        if not self.log_moved:
+            self.log_whole = cleanroomlog.is_whole(self.say)
         self._move_log()
         self._changed()
         self._write_out()
@@ -619,7 +623,7 @@ def _close_one(code, place, way, say):
             _empty_and_shut(closing, way)
         except _PulledOut:
             return _pulled_out(closing)
-    return UNASKED if closing.card_unasked or cleanroomsteps.card_was_unasked() else UNSURE if closing.unwritten else WELL
+    return UNASKED if closing.card_unasked or cleanroomsteps.card_was_unasked() else UNSURE if closing.unwritten or not closing.log_whole else WELL
 
 
 def _close_whatever_comes(code, place, way, say):

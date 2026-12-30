@@ -12,6 +12,7 @@ from servertools import (
     cardleft,
     cleanroombackup,
     cleanroomchecks,
+    cleanroomlog,
     cleanroomquiet,
     cleanroomroom,
     cleanroomsteps,
@@ -432,6 +433,7 @@ def _ended(run, names, after):
     try:
         with cleanroomquiet.Quiet(backup, after=after) as quiet:
             kept = run.write_record(result)
+            kept = cleanroomlog.is_whole(say) and kept
             run.shut(quiet)
     except Exception as error:
         raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run)}; restart the machine", 4) from error
