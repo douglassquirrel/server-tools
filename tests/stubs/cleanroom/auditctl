@@ -1,10 +1,14 @@
 #!/bin/bash --posix
-# Stand-in for auditctl -l and -s, on PATH in the tests of cleanroom and of log-folders status: the kernel holds our rule, and writes down. With $CLEANROOM_TEST_DIR/auditctl there, -l says that instead, with auditctl.after what it holds, once auditd was restarted;
+# Stand-in for auditctl -l, -s and -m, on PATH in the tests of cleanroom and of log-folders status: the kernel holds our rule, and writes down. With $CLEANROOM_TEST_DIR/auditctl there, -l says that instead, with auditctl.after what it holds, once auditd was restarted;
 # with auditctl.code both say that file's second line on stderr and exit with its first. -s says auditctl.status, if there. With auditctl.hangs there it does not answer for three seconds. No call is noted, as it only reads.
+# -m WORD puts a line with the word into the file that the machine's auditd.conf names, as auditd does (4.1.2, seen on 30 December 2026: at once); with auditctl.drops there it does not, and ends well all the same, as on a full disk.
 d=$CLEANROOM_TEST_DIR
 [ -e "$d/auditctl.hangs" ] && exec sleep 3
 if [ -e "$d/auditctl.code" ]; then { read -r code; read -r words; } < "$d/auditctl.code"; echo "$words" >&2; exit "$code"; fi
 case "$*" in
+  "-m "*) [ -e "$d/auditctl.drops" ] && exit 0
+      while IFS= read -r line; do case $line in "log_file = "*) file=$d/root${line#log_file = } ;; esac; done < "$d/root/etc/audit/auditd.conf"
+      [ -d "${file%/*}" ] && echo "type=USER msg=audit(4000000000.123:9): pid=9 uid=0 auid=1000 ses=1 msg='$2 exe=\"/usr/sbin/auditctl\" res=success'" >> "$file" ;;
   -s) if [ -e "$d/auditctl.status" ]; then cat "$d/auditctl.status"; else printf 'enabled 1\nfailure 1\npid 597\n'; fi ;;
   -l) if [ -s "$d/auditctl.late" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then sed -i.bak 1d "$d/auditctl.late"; echo "No rules"          # as many times after the restart as auditctl.late has lines
       elif [ -e "$d/auditctl.after" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then cat "$d/auditctl.after"
