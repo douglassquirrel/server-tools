@@ -13,6 +13,7 @@ from servertools import (
     cleanroombackup,
     cleanroomchecks,
     cleanroomquiet,
+    cleanroomroom,
     cleanroomsteps,
     cleanroomtop,
     cleanroomtyped,
@@ -259,6 +260,11 @@ class _Run:
             for line in self._to_bring_back(c.doubtful) if c.doubtful and not self.right else []:
                 self.say(line)
             raise Failed(f"stopped, before anything was copied: {why}")
+        why, note = cleanroomroom.why_no_room(c, MAIN_AT, COPY_AT, self.backup)
+        if why:
+            raise Failed(f"stopped, before anything was copied: {why}")
+        if note:
+            self.say(note)
         want = f"{self.main} {self.backup}" if self.how == "adopt" else "yes"
         question = (f"Copy {self.main} onto {self.backup} now, and take {self.backup} as its backup? Type the two codes, {want}: " if self.how == "adopt"
                     else f"Copy {self.main} onto {self.backup} now? Type yes: ")
@@ -330,11 +336,19 @@ class _Run:
         return f"run once more: {typed.line('cleanroom', 'backup', self.main, self.backup, *(['--adopt'] if self.adopt else []))}"
 
     def write_record(self, result):
-        """Keep the record of the run on the backup; it is not copied, and never over another."""
+        """Keep the record of the run on the backup; it is not copied, and never over another. Whether it is kept: the copy is made and compared by then, and is no worse without it."""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         text = f"cleanroom backup of {self.main} onto {self.backup}, {stamp}\n" + "\n".join(self.record) + f"\nresult: {result}\n"
-        cleanroomsteps.write(f"{COPY_AT}/{LOG}/backup-{stamp}.txt", text)
+        path = f"{COPY_AT}/{LOG}/backup-{stamp}.txt"
+        try:
+            cleanroomsteps.write(path, text)
+        except Failed as failed:
+            with contextlib.suppress(OSError):
+                at(path).unlink()          # half a record
+            self.say(f"NOT OK: the record of this run cannot be kept on {self.backup} ({failed}): the copy itself is not touched by that; make room on {self.backup}")
+            return False
         self.say(f"the record of this run is on {self.backup}, in {LOG}")
+        return True
 
     def _write_out(self, what):
         try:
@@ -417,14 +431,14 @@ def _ended(run, names, after):
         say(f"NOT the same after the copy: {', '.join(names)}: after the restart, {run.again()}")
     try:
         with cleanroomquiet.Quiet(backup, after=after) as quiet:
-            run.write_record(result)
+            kept = run.write_record(result)
             run.shut(quiet)
     except Exception as error:
         raise Stopped(f"{cleanroomsteps.in_plain_words(error)}{_end_anyway(run)}; restart the machine", 4) from error
     clean = leak_check([main, backup], say)
     marks_away()
     say(f"{main} and {backup} are closed and locked: you can unplug them. Restart the machine before any other work: sudo reboot")
-    return 0 if same and clean else 1
+    return 0 if same and kept and clean else 1
 
 
 def _end_anyway(run):

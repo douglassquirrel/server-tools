@@ -8,6 +8,7 @@ from servertools import (
     cleanroomchecks,
     cleanroomlayer,
     cleanroomquiet,
+    cleanroomroom,
     cleanroomsteps,
     cleanroomtop,
     typed,
@@ -114,6 +115,8 @@ class _Opening:
         try:
             free, total = cleanroomsteps.free_space(self.place)
             self.say(f"{self.code} has {free / 2**30:.1f} GiB free of {total / 2**30:.1f} GiB")
+            if free < cleanroomroom.KEEP_FREE:
+                self.say(f"note: once {self.code} is full the command log stops, and nothing more is saved: {cleanroomroom.KEEP_FREE_WORDS}")
         except OSError as error:
             self.say(f"the free space of {self.code} could not be read: {error.strerror}")
         if named == "first":

@@ -11,7 +11,6 @@ from test_cleanroom_open import opened, ready  # noqa: F401
 from servertools import cleanroomsteps
 
 MIB = 2**20
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -36,7 +35,6 @@ def copied(pair):  # noqa: F811
     return any(call.startswith("rsync -aHAXc ") for call in calls(pair))
 
 
-@waits
 def test_a_copy_that_will_not_fit_is_refused_before_the_question(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "new.mov", 100)
     listed(pair, ">f+++++++++ new.mov")
@@ -46,7 +44,6 @@ def test_a_copy_that_will_not_fit_is_refused_before_the_question(pair, capfd, fr
     assert pair.asked == [] and not copied(pair)
 
 
-@waits
 def test_a_changed_file_needs_room_beside_the_old_one_until_it_is_whole(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "cut.mov", 100)
     film(pair, COPY, "cut.mov", 90)
@@ -59,7 +56,6 @@ def test_a_changed_file_needs_room_beside_the_old_one_until_it_is_whole(pair, ca
     backed_up(capfd)
 
 
-@waits
 def test_what_will_be_deleted_makes_room(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "new.mov", 100)
     film(pair, COPY, "gone.mov", 20)
@@ -72,7 +68,6 @@ def test_what_will_be_deleted_makes_room(pair, capfd, free):  # noqa: F811
     backed_up(capfd)
 
 
-@waits
 def test_a_name_that_rsync_writes_its_own_way_is_found_and_a_file_with_two_names_counts_once(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "a\nb.mov", 100)
     os.link(pair.root / MAIN / "a\nb.mov", pair.root / MAIN / "again.mov")
@@ -82,7 +77,6 @@ def test_a_name_that_rsync_writes_its_own_way_is_found_and_a_file_with_two_names
     assert "needs 132.0 MiB" in err
 
 
-@waits
 def test_little_room_after_the_copy_is_said_before_the_question(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "new.mov", 100)
     listed(pair, ">f+++++++++ new.mov")
@@ -91,7 +85,6 @@ def test_little_room_after_the_copy_is_said_before_the_question(pair, capfd, fre
     assert "note: about 2.0 GiB will be free on c08 after the copy: once it is full the command log stops, so keep 5 GiB free" in lines
 
 
-@waits
 def test_little_room_is_said_as_a_drive_is_opened(ready, capfd, free):  # noqa: F811
     free(3 * 1024)
     lines, _ = opened(capfd)
@@ -106,7 +99,6 @@ def test_enough_room_is_passed_over(pair, capfd):  # noqa: F811
 
 # The record
 
-@waits
 def test_a_record_that_cannot_be_kept_is_told_as_that_and_the_drives_are_closed_as_ever(pair, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.write
 

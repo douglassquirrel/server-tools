@@ -120,9 +120,14 @@ BACK_AT = "/run/cleanroom-back"          # where a backup is mounted by hand: be
 _ESCAPED = re.compile(rb"\\#([0-3][0-7]{2})")          # how rsync writes a byte that it cannot show, and a backslash before such a number
 
 
+def raw_name(path):
+    """The bytes of a name that rsync wrote."""
+    return _ESCAPED.sub(lambda found: bytes([int(found[1], 8)]), path.encode("utf-8", "surrogateescape"))
+
+
 def typed(path):
     """A path that has a name as rsync wrote it, so that it can be typed in a shell as it stands: between quotes, or, where it holds what no screen shows, in the shell's own way of writing that ($'...')."""
-    raw = _ESCAPED.sub(lambda found: bytes([int(found[1], 8)]), path.encode("utf-8", "surrogateescape"))
+    raw = raw_name(path)
     text = raw.decode("utf-8", "surrogateescape")
     if text.isprintable():
         return shlex.quote(text)
