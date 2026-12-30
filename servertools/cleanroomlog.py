@@ -83,7 +83,7 @@ def _is_full(path):
         held = os.statvfs(at(os.path.dirname(path)))
     except OSError:
         return False
-    return held.f_bfree * held.f_frsize < 2**20
+    return held.f_bavail * held.f_frsize < 2**20          # not f_bfree: ext4 keeps blocks back that nobody gets
 
 
 def _gap():

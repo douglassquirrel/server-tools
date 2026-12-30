@@ -41,7 +41,7 @@ def test_a_log_with_no_line_at_all_is_said_too(private, capfd):  # noqa: F811
 
 def test_a_full_drive_is_named_as_the_cause(private, capfd, monkeypatch):  # noqa: F811
     private.write(f"{HELD[1:]}/log/audit/audit.log", drops(private, 1798615570))
-    monkeypatch.setattr("os.statvfs", lambda path: SimpleNamespace(f_bavail=0, f_bfree=0, f_blocks=100, f_frsize=1024))
+    monkeypatch.setattr("os.statvfs", lambda path: SimpleNamespace(f_bavail=0, f_bfree=4096, f_blocks=180_000, f_frsize=1024))          # ext4 keeps some blocks that nobody gets: seen on a full drive
     lines, _ = close(capfd, left=1)
     assert any(line.endswith("is not in it: its disk is full") for line in lines)
 

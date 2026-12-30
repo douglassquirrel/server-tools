@@ -32,7 +32,7 @@ class Terminal:
 
 class Space:
     """What statvfs says of the drive: 100 GiB, 40 GiB of it free for a program."""
-    f_frsize, f_blocks, f_bavail, f_bfree = 4096, 26214400, 10485760, 10485760
+    f_frsize, f_blocks, f_bavail = 4096, 26214400, 10485760
 
 
 @pytest.fixture
