@@ -112,6 +112,8 @@ def test_one_that_not_even_a_kill_ends_is_named_with_its_drive_and_not_waited_fo
     sent, killpg = [], os.killpg
 
     def not_heard(group, number):
+        if number == 0:          # it is asked whether there is such a group: nothing is sent
+            return killpg(group, number)
         if not sent:
             clinging.pair.program(clinging.number(), "rsync", f"/{COPY}/film.mov")
         sent.append((group, number))
@@ -127,7 +129,7 @@ def test_and_where_its_drive_cannot_be_told_both_may_be_in_use(clinging, capfd, 
     clinging.clings("compare", "deaf")
     in_use(monkeypatch, 1_000_000)
     sent, killpg = [], os.killpg
-    monkeypatch.setattr(os, "killpg", lambda group, number: sent.append(group))
+    monkeypatch.setattr(os, "killpg", lambda group, number: sent.append(group) if number else killpg(group, number))
     lines, _ = clinging.stopped(signal.SIGINT, capfd, 4)
     killpg(sent[0], signal.SIGKILL)
     said = next(line for line in lines if line.startswith("rsync"))
@@ -135,8 +137,8 @@ def test_and_where_its_drive_cannot_be_told_both_may_be_in_use(clinging, capfd, 
 
 
 def test_a_group_that_has_gone_is_sent_nothing_as_its_number_may_be_anybodys(pair, capfd, monkeypatch):  # noqa: F811
-    sent = []
-    monkeypatch.setattr(os, "killpg", lambda *one: sent.append(one))
+    sent, killpg = [], os.killpg
+    monkeypatch.setattr(os, "killpg", lambda group, number: sent.append(number) if number else killpg(group, number))
     lines, err = backed_up(capfd)
     assert err == "" and sent == [] and lines[-1].startswith("c07 and c08 are closed and locked")
 

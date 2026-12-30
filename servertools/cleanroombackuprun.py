@@ -2,6 +2,7 @@
 import contextlib
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -35,6 +36,7 @@ MAIN_AT, COPY_AT = f"{PLACES}/main", f"{PLACES}/copy"
 RSYNC_ENDS_WITHIN = 5            # seconds that rsync's processes are given to end once they are asked to, and as many once they are killed
 LISTED = 20                      # names of each kind that are said; the record has all of them
 KEEP = (f"--exclude=/{MARK}", f"--exclude=/{LOG}/")
+HALF_DONE = f"{COPY_AT}/{LOG}/half-done"          # where rsync has a file until it is whole: what a power cut leaves there is not taken for somebody's work on the backup, and the next copy clears it away
 BOTH_LOCKED = "; both drives are locked"
 
 
@@ -65,10 +67,10 @@ class RsyncFault(Failed):
         self.unread = [found[1] for found in (re.search(f'"{MAIN_AT}/(.*)"', line) for line in self.lines) if found]
 
 
-def _rsync(*flags, runs_on):
+def _rsync(*flags, runs_on, more=()):
     """Run rsync from the main drive to its backup; what it said, or a RsyncFault. It has a group of its own, and nothing of that outlives this, however it ends: a process of rsync's that is in the midst of a file's checksum
     hears no stop before the end of that file, and until then the drive cannot be unmounted. runs_on is told the numbers of those that do not end even so."""
-    argv = ["rsync", *flags, "--delete", *KEEP, f"{at(MAIN_AT)}/", f"{at(COPY_AT)}/"]
+    argv = ["rsync", *flags, "--delete", *KEEP, *more, f"{at(MAIN_AT)}/", f"{at(COPY_AT)}/"]
     child = None
     try:
         with putting_off_stops():          # a stop in this very instant would leave it with nobody who knows of it
@@ -106,16 +108,16 @@ def _end_group(child):
 
 
 def _left_of(child):
-    """The numbers of the processes of its group that have not ended; where ps does not say, the group's own number, unless the kernel says that there is no such group."""
+    """The numbers of the processes of its group that have not ended. That there are none is the kernel's word, or that ps shows none but the dead: where ps does not say, or does not show a group that the kernel has, the group's own number."""
     child.poll()
-    found = cardleft.members(child.pid)
-    if found is not None:
-        return [number for number, over in found if not over]
     try:
         os.killpg(child.pid, 0)
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError:
         return []
-    return [child.pid]
+    except PermissionError:          # it is there: macOS says this of one of which only the dead are left
+        pass
+    found = cardleft.members(child.pid)
+    return [number for number, over in found if not over] if found else [child.pid]
 
 
 class _Run:
@@ -209,10 +211,10 @@ class _Run:
         except Failed as failed:
             raise Failed(f"{code}: {failed}") from None
 
-    def _rsync(self, *flags):
+    def _rsync(self, *flags, more=()):
         """rsync; where it fails, each file that it names is said, and how to bring back those that the main drive cannot read."""
         try:
-            return _rsync(*flags, runs_on=self._say_that_rsync_runs_on)
+            return _rsync(*flags, runs_on=self._say_that_rsync_runs_on, more=more)
         except RsyncFault as fault:
             for line in fault.lines + (self._to_bring_back(fault.unread) if fault.unread else []):
                 self.say(line)
@@ -291,7 +293,8 @@ class _Run:
         """Copy, write all of it out to the backup, compare; the names that still differ afterwards. By content (-c), as it is compared: a file that a failed write left wrong at the right size and time would never be mended.
         Written out first, as rsync does not wait for the drive; then what the kernel holds in memory is let go, so that the comparing reads what the drives themselves hold."""
         self.say(f"copying {self.main} onto {self.backup} ...")
-        self._rsync("-aHAXc")
+        self._clear_half_done()
+        self._rsync("-aHAXc", more=[f"--temp-dir={at(HALF_DONE)}"])
         self.say(f"writing it out to {self.backup}: this may take some minutes")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
@@ -303,6 +306,17 @@ class _Run:
         if self.how == "adopt" and not names:
             self._mark()
         return names
+
+    @staticmethod
+    def _clear_half_done():
+        """An empty folder for what rsync has not finished, root's alone."""
+        folder = at(HALF_DONE)
+        try:
+            if folder.exists():
+                shutil.rmtree(folder)
+            folder.mkdir(mode=0o700)
+        except OSError as error:
+            raise Failed(f"{HALF_DONE} cannot be emptied: {error.strerror}") from None
 
     def _mark(self):
         """Mark the drive as the backup, on the drive itself before the two are called the same. It is written first in the log's folder, which is not copied, compared or counted."""

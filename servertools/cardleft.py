@@ -8,6 +8,7 @@ from pathlib import Path
 from servertools.cardbase import CardError
 
 PROC = Path("/proc")
+PS_WITHIN = 5            # seconds that ps is given to answer: a look at every process of a busy machine takes a moment
 
 
 def began(pid):
@@ -22,13 +23,13 @@ def began(pid):
 def members(group):
     """The processes in this group, as [(number, whether it has ended and only waits to be cleared away)]; None if that cannot be told."""
     try:
-        done = subprocess.run(["ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat="], capture_output=True, text=True, check=False)
-    except OSError:
+        done = subprocess.run(["ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat="], capture_output=True, text=True, check=False, timeout=PS_WITHIN)
+        if done.returncode != 0:
+            return None
+        lines = [line.split() for line in done.stdout.splitlines()]
+        return [(int(parts[0]), parts[2].startswith("Z")) for parts in lines if len(parts) >= 3 and int(parts[1]) == group]
+    except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
-    if done.returncode != 0:
-        return None
-    lines = [line.split() for line in done.stdout.splitlines()]
-    return [(int(parts[0]), parts[2].startswith("Z")) for parts in lines if len(parts) >= 3 and int(parts[1]) == group]
 
 
 def group_alive(group):

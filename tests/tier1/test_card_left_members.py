@@ -8,8 +8,6 @@ import pytest
 
 from servertools import cardleft, cleanroombackuprun
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
-
 
 def ps(monkeypatch, says="", code=0):
     """ps says this; the time that it was given."""
@@ -28,14 +26,12 @@ def test_the_members_and_who_of_them_has_ended(monkeypatch):
     assert cardleft.members(70) == [(70, False), (71, True)]
 
 
-@waits
 def test_ps_has_some_seconds_and_no_more(monkeypatch):
     given = ps(monkeypatch)
     cardleft.members(70)
     assert given == [5]
 
 
-@waits
 def test_a_ps_that_does_not_answer_is_not_known(monkeypatch):
     def run(argv, **_more):
         raise subprocess.TimeoutExpired(argv, 5)
@@ -43,7 +39,6 @@ def test_a_ps_that_does_not_answer_is_not_known(monkeypatch):
     assert cardleft.members(70) is None
 
 
-@waits
 @pytest.mark.parametrize("line", ["ps: something is wrong", "70 -- S"])
 def test_a_line_that_cannot_be_read_is_not_known(monkeypatch, line):
     ps(monkeypatch, f"  1     1 Ss\n{line}\n")
@@ -63,14 +58,12 @@ def kernel(monkeypatch, there):
     monkeypatch.setattr(os, "killpg", killpg)
 
 
-@waits
 def test_a_group_that_the_kernel_has_and_ps_does_not_show_has_not_gone(monkeypatch):
     kernel(monkeypatch, there=True)
     ps(monkeypatch, "  1     1 Ss\n")
     assert cleanroombackuprun._left_of(CHILD) == [70]
 
 
-@waits
 def test_the_kernels_word_that_there_is_no_such_group_is_enough(monkeypatch):
     kernel(monkeypatch, there=False)
     ps(monkeypatch, " 70    70 S\n")          # an answer from the moment before

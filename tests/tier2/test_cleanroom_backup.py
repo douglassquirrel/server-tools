@@ -15,7 +15,7 @@ MARK = f"{COPY}/.cleanroom-pair"
 SOURCE, TARGET = f"/{MAIN}/", f"/{COPY}/"
 EXCLUDES = "--exclude=/.cleanroom-pair --exclude=/.cleanroom-backup-log/"
 DRY = f"rsync -aHAXnci --delete {EXCLUDES} {SOURCE} {TARGET}"
-REAL = f"rsync -aHAXc --delete {EXCLUDES} {SOURCE} {TARGET}"
+REAL = f"rsync -aHAXc --delete {EXCLUDES} --temp-dir=/{COPY}/.cleanroom-backup-log/half-done {SOURCE} {TARGET}"
 LISTED = ">f+++++++++ new.txt\n>fc.t...... changed.txt\n*deleting   gone.txt\n.d..t...... ./\n.f..t...... kept.txt\n"
 STEPS = ["cryptsetup open /dev/sda c07", "cryptsetup open /dev/sdb c08", f"mount -o ro,nosuid,nodev /dev/mapper/c07 /{MAIN}", f"mount -o ro,nosuid,nodev /dev/mapper/c08 /{COPY}", DRY, f"mount -o remount,rw /{COPY}",
          "systemctl restart auditd", "systemctl restart systemd-journald", "mount -o remount,ro /data/work", REAL, f"syncfs /{COPY}", DRY, "systemctl restart auditd", f"syncfs /{COPY}",
