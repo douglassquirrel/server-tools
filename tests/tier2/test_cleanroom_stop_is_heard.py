@@ -15,10 +15,8 @@ from test_cleanroom_stops import stop_after, unlocked
 from servertools import cleanroombackuprun
 
 HEARD = "\ncleanroom: stopping: unplug nothing until the last line has come: that may take some minutes\n"
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@waits
 def test_a_stopped_copy_says_so_before_it_waits_for_rsync(clinging, capfd, monkeypatch):  # noqa: F811
     clinging.clings("copy", "deaf")
     shown, end = [], cleanroombackuprun._end_group
@@ -31,7 +29,6 @@ def test_a_stopped_copy_says_so_before_it_waits_for_rsync(clinging, capfd, monke
     assert shown[1].endswith("copying c07 onto c08 ...\n" + HEARD)
 
 
-@waits
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGQUIT])
 def test_a_stopped_opening_says_so_once(ready, capfd, monkeypatch, number):  # noqa: F811
     stop_after(monkeypatch, "", number, step="unlock")

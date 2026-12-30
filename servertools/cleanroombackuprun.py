@@ -383,7 +383,7 @@ def _not_done(run, why):
 
 def backup_drives(main, backup, adopt, allow, right, say, settings):
     """Copy the main drive onto its backup; the exit code. A Stopped if it did not end well."""
-    with stopping_once():
+    with stopping_once(cleanroomsteps.STOPPING):
         return _backed_up(main, backup, adopt, allow, right, say, settings)
 
 

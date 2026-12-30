@@ -302,7 +302,7 @@ def open_drive(code, settings, say, lost=False, pages_stopped=False):
     say("type the drive's passphrase: nothing is shown as you type")
     device = cleanroomchecks.device_of(code)
     opening = _Opening(code, settings, say, lost, pages_stopped)
-    with stopping_once():
+    with stopping_once(cleanroomsteps.STOPPING):
         try:
             return _opened(opening, device)
         except _Beside as undone:         # only now, as in a closing: what says that a step takes long, and the drive may not answer, is over

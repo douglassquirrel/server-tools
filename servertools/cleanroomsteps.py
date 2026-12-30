@@ -61,6 +61,7 @@ def write(path, text):
 
 
 NOT_ASKED_ANY_MORE = "the passphrase is not asked for any more: what you type from now on goes to the shell, so look before you type"
+STOPPING = "cleanroom: stopping: unplug nothing until the last line has come: that may take some minutes"          # shown the moment a stop is heard
 
 
 def unlock(device, code):

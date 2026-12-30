@@ -17,11 +17,21 @@ def _pass_over(_number, _frame):
     """A signal after the first one."""
 
 
-def _stop(_number, _frame):
-    """The first signal ends the run, and is the last one heard: so the locking that follows it is never cut off."""
-    for number in STOPS:
-        signal.signal(number, _pass_over)            # not SIG_IGN: of one that came at the same instant Python would show a traceback
-    raise KeyboardInterrupt
+def _stopping(answer=None):
+    """What the first signal does: it ends the run, and is the last one heard, so that the locking that follows it is never cut off. answer: a line that is shown at once, before anything is undone."""
+    def stop(_number, _frame):
+        for number in STOPS:
+            signal.signal(number, _pass_over)            # not SIG_IGN: of one that came at the same instant Python would show a traceback
+        if answer:
+            _show_at_once(answer)
+        raise KeyboardInterrupt
+    return stop
+
+
+def _show_at_once(line):
+    """Past Python's own stdout, in the midst of whose writing the signal may have come; on a line of its own, as the terminal has just shown ^C. A terminal that is gone cuts nothing off."""
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        os.write(sys.stdout.fileno(), f"\n{line}\n".encode("ascii", "backslashreplace"))
 
 
 @contextlib.contextmanager
@@ -49,16 +59,17 @@ def putting_off_stops(unheard_too=True):
             signal.raise_signal(came[0])
 
 
-def hear_stops():
+def hear_stops(answer=None):
     """The next signal ends the run, once; also after ignore_stops, or after a first one. What each signal did before."""
-    return {number: signal.signal(number, _stop) for number in STOPS}
+    return {number: signal.signal(number, _stopping(answer)) for number in STOPS}
 
 
 @contextlib.contextmanager
-def stopping_once():
-    """Ctrl-C, Ctrl-\\, a closed window or a kill ends the run, once, so that the drive is locked. Ctrl-Z does nothing: a paused run would leave the drive open."""
+def stopping_once(answer=None):
+    """Ctrl-C, Ctrl-\\, a closed window or a kill ends the run, once, so that the drive is locked. Ctrl-Z does nothing: a paused run would leave the drive open.
+    answer: what is shown the moment the stop is heard."""
     before = {signal.SIGTSTP: signal.signal(signal.SIGTSTP, signal.SIG_IGN)}
-    before.update(hear_stops())
+    before.update(hear_stops(answer))
     try:
         yield
     finally:
@@ -73,7 +84,7 @@ def ending_in_words():
     before = {number: signal.getsignal(number) for number in STOPS}
     for number, old in before.items():
         if old is not signal.SIG_IGN:
-            signal.signal(number, _stop)
+            signal.signal(number, _stopping())
     try:
         yield
     finally:
