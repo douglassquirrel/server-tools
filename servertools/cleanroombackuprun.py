@@ -61,11 +61,12 @@ def ask(question):
 
 
 class RsyncFault(Failed):
-    """rsync did not do all: its last line. lines: what it said of files, a line each; unread: the names, as it writes them, of those that it could not read on the main drive."""
+    """rsync did not do all: its last line. lines: what it said of files, a line each; unread: the names, as it writes them, of those that it could not read on the main drive; full: whether it ran out of room."""
 
     def __init__(self, stderr, code):
         super().__init__(last_line(stderr) or f"rsync ended with exit {code}")
         said = stderr.replace(str(at("/")).rstrip("/"), "").splitlines()
+        self.full = os.strerror(errno.ENOSPC) in stderr
         self.lines = [line for line in said if f'"{PLACES}/' in line]
         self.unread = [found[1] for found in (re.search(f'"{MAIN_AT}/(.*)"', line) for line in self.lines) if found]
 
@@ -415,7 +416,7 @@ def _backed_up(main, backup, adopt, allow, right, say, settings):
         why = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
         if not copying:
             raise _not_done(run, why) from error
-        raise Stopped(f"{why}{_end_anyway(run)}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
+        raise Stopped(f"{why}{_end_anyway(run, getattr(error, 'full', False))}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
     return _ended(run, names, after)
 
 
@@ -441,9 +442,11 @@ def _ended(run, names, after):
     return 0 if same and kept and clean else 1
 
 
-def _end_anyway(run):
-    """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, or that both are, and what could not be done, in words: where one is not, `close` makes that check, once it is."""
+def _end_anyway(run, full=False):
+    """Whatever has been done, lock the drives: every step that can be taken, whatever fails; then the leak check. Which drive is not locked, or that both are, and what could not be done, in words: where one is not, `close` makes that check, once it is. full: the copy ran out of room, which stops the command log too; after any other fault the log is not looked at, as the drive may hang."""
     ignore_stops()
+    if full:
+        cleanroomlog.is_whole(run.say)
     left = cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place) for code, place in run.mounted),
                                 lambda: cleanroomsteps.log_to_memory(run.say)])
     open_still = _still_unlocked(run)

@@ -180,7 +180,6 @@ def test_a_second_closing_after_a_whole_log_says_nothing_of_it(private, capfd): 
     assert not any("command log has" in line or "command log is whole" in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_copy_that_ran_out_of_room_says_what_that_did_to_the_log(pair, capfd):  # noqa: F811
     pair.write(f"{COPY}/.cleanroom-backup-log/audit/audit.log", drops(pair, 1798615570))
     (pair.folder / "rsync-err-copy").write_text("rsync: [receiver] write failed on \"/x\": No space left on device (28)\nrsync error: error in file IO (code 11)\n", encoding="utf-8")
