@@ -1,14 +1,17 @@
 #!/bin/bash --posix
 # Stand-in for auditctl -l, -s and -m, on PATH in the tests of cleanroom and of log-folders status: the kernel holds our rule, and writes down. With $CLEANROOM_TEST_DIR/auditctl there, -l says that instead, with auditctl.after what it holds, once auditd was restarted;
 # with auditctl.code both say that file's second line on stderr and exit with its first. -s says auditctl.status, if there. With auditctl.hangs there it does not answer for three seconds. No call is noted, as it only reads.
-# -m WORD puts a line with the word into the file that the machine's auditd.conf names, as auditd does (4.1.2, seen on 30 December 2026: at once); with auditctl.drops there it does not, and ends well all the same, as on a full disk.
+# -m WORD puts two lines with the word, the one that our rule makes of the program and its own, into the file that the machine's auditd.conf names, as auditd does (4.1.2, seen on 30 December 2026: at once); with auditctl.drops there it does not, and ends well all the same, as on a full disk; with auditctl.no-programs only its own, as without our rule; with auditctl.no-login its caller has no login.
 d=$CLEANROOM_TEST_DIR
 [ -e "$d/auditctl.hangs" ] && exec sleep 3
 if [ -e "$d/auditctl.code" ]; then { read -r code; read -r words; } < "$d/auditctl.code"; echo "$words" >&2; exit "$code"; fi
 case "$*" in
   "-m "*) [ -e "$d/auditctl.drops" ] && exit 0
       while IFS= read -r line; do case $line in "log_file = "*) file=$d/root${line#log_file = } ;; esac; done < "$d/root/etc/audit/auditd.conf"
-      [ -d "${file%/*}" ] && echo "type=USER msg=audit(4000000000.123:9): pid=9 uid=0 auid=1000 ses=1 msg='$2 exe=\"/usr/sbin/auditctl\" res=success'" >> "$file" ;;
+      [ -d "${file%/*}" ] || exit 0
+      auid=1000; [ -e "$d/auditctl.no-login" ] && auid=4294967295
+      [ -e "$d/auditctl.no-programs" ] || echo "type=EXECVE msg=audit(4000000000.123:8): argc=3 a0=\"auditctl\" a1=\"-m\" a2=\"$2\"" >> "$file"
+      echo "type=USER msg=audit(4000000000.123:9): pid=9 uid=0 auid=$auid ses=1 subj=unconfined msg='text=$2 exe=\"/usr/sbin/auditctl\" hostname=? addr=? terminal=? res=success'" >> "$file" ;;
   -s) if [ -e "$d/auditctl.status" ]; then cat "$d/auditctl.status"; else printf 'enabled 1\nfailure 1\npid 597\n'; fi ;;
   -l) if [ -s "$d/auditctl.late" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then sed -i.bak 1d "$d/auditctl.late"; echo "No rules"          # as many times after the restart as auditctl.late has lines
       elif [ -e "$d/auditctl.after" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then cat "$d/auditctl.after"

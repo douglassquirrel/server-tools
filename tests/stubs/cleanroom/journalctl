@@ -1,5 +1,6 @@
 #!/bin/bash --posix
 # Stand-in for journalctl, as cleanroom asks it what auditd said since a moment (journalctl -b -t auditd --since @SECONDS -o cat --no-pager): the file journal in $CLEANROOM_TEST_DIR, nothing if there is none; with journal.code there it fails with that.
 d=$CLEANROOM_TEST_DIR
+echo "$* " >> "$d/journal.asked"
 if [ -e "$d/journal.code" ]; then read -r code < "$d/journal.code"; echo "journalctl: for the test" >&2; exit "$code"; fi
 if [ -e "$d/journal" ]; then cat "$d/journal"; fi
