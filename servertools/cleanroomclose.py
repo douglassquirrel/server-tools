@@ -607,7 +607,8 @@ def _close_one(code, place, way, say):
         _say_lost(code, say)
     if place is None:
         _lock_only(code)
-        return UNASKED if cleanroomsteps.card_was_unasked() else UNSURE if lost else WELL
+        whole = cleanroomlog.was_whole(say)
+        return UNASKED if cleanroomsteps.card_was_unasked() else UNSURE if lost or not whole else WELL
     with cleanroomquiet.Quiet(code) as quiet:
         quiet.until_written_out()
         closing = _Closing(code, place, say, quiet)

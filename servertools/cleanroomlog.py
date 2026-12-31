@@ -1,5 +1,6 @@
 """Whether the command log took down all that ran while a private drive was open, asked before the log is moved off it. On a full disk auditd drops what it cannot write, runs on, counts nothing as lost, and goes on once there is room
-(4.1.2 on Ubuntu 26.04, tried on 30 December 2026). So a line of our own is sent and looked for, and the journal is asked what auditd said meanwhile. PLAN.md, 375."""
+(4.1.2 on Ubuntu 26.04, tried on 30 December 2026). So a program of our own is run and looked for in the log, and it is asked whether auditd ran through, and what it said meanwhile. PLAN.md, 375."""
+import contextlib
 import os
 import re
 import secrets
@@ -7,8 +8,9 @@ import subprocess
 import time
 from time import sleep
 
-from servertools import cleanroomsteps
-from servertools.cleanroomchecks import OPENED, at
+from servertools import cleanroomsteps, serverlog
+from servertools.cleanroomchecks import at
+from servertools.drivemarks import LOG_SINCE, LOG_WORD
 from servertools.serverplace import last_line
 from servertools.serverreadonly import Failed
 
@@ -17,31 +19,49 @@ LOOKS = 30                       # one every tenth of a second: a line is there 
 WITHIN = 30                      # seconds that auditctl and journalctl are given
 TAIL = 256 * 1024
 NO_ROOM = "no space left on logging partition"          # auditd's own words, said once each time
+NO_LOGIN = str(2**32 - 1)        # the kernel's number for "unset": our rule passes over such a caller's programs
 
 
 def is_whole(say):
-    """Whether the command log holds all up to now; what is wrong with it is said. It only tells, so no fault of it keeps a drive open."""
+    """Whether the command log holds all up to now; what is wrong with it is said, and kept for a closing that has to be made again, which finds the log off the drive. It only tells, so no fault of it keeps a drive open."""
     try:
-        stopped = _why_stopped()
-        gap = "" if stopped else _gap()
+        path = _log_file()
+        if os.path.dirname(path) == cleanroomsteps.MEMORY_LOG:
+            return was_whole(say)
+        wrong = _why_not_going_on(path) or _gap()
+        word = f"NOT OK: the command log {wrong}" if wrong else ""
     except Exception as error:  # noqa: BLE001
-        say(f"note: whether the command log is whole is not known ({cleanroomsteps.in_plain_words(error)})")
-        return False
-    if stopped:
-        say(f"NOT OK: the command log stopped before the end: {stopped}")
-    elif gap:
-        say(f"NOT OK: the command log has a gap: {gap}")
-    return not (stopped or gap)
+        word = f"note: whether the command log is whole is not known ({cleanroomsteps.in_plain_words(error)})"
+    with contextlib.suppress(Failed):
+        cleanroomsteps.write(LOG_WORD, word)
+    if word:
+        say(word)
+    return not word
+
+
+def was_whole(say):
+    """What is_whole found when the log was on the drive, said again: "" there, or no word at all, is well."""
+    try:
+        word = at(LOG_WORD).read_text(encoding="utf-8")
+    except OSError:
+        word = ""
+    if word:
+        say(word)
+    return not word
 
 
 def _ask(*argv):
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, check=False, timeout=WITHIN)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise Failed(f"{argv[0]}: {getattr(error, 'strerror', None) or f'no answer in {WITHIN} seconds'}") from None
-    if done.returncode != 0:
-        raise Failed(f"{argv[0]}: {last_line(done.stderr)}")
-    return done.stdout
+        child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+        out, err = child.communicate(timeout=WITHIN)
+    except OSError as error:
+        raise Failed(f"{argv[0]}: {error.strerror}") from None
+    except subprocess.TimeoutExpired:
+        child.kill()          # its end is not waited for: it may wait for a disk that hangs, and the private drive is still unlocked
+        raise Failed(f"{argv[0]}: no answer in {WITHIN} seconds") from None
+    if child.returncode != 0:
+        raise Failed(f"{argv[0]}: {last_line(err)}")
+    return out
 
 
 def _log_file():
@@ -63,19 +83,32 @@ def _tail(path):
         raise Failed(f"{path} cannot be read: {error.strerror}") from None
 
 
-def _why_stopped():
-    """Why a line that is sent now is not in the log, in words with the time of its last one; "" where it is."""
-    path, word = _log_file(), f"{PROOF}{secrets.token_hex(8)}"
+def _why_not_going_on(path):
+    """What is wrong with the log at this moment, in words; "" where a program that is run now is in it. `auditctl -m WORD` leaves two lines: its own, which only shows that auditd writes, and before it the one of the program, which our rule has the kernel make."""
+    word = f"{PROOF}{secrets.token_hex(8)}"
     _ask("auditctl", "-m", word)
     for look in range(LOOKS):
         if look:
             sleep(0.1)
         text = _tail(path)
-        if word in text:
-            return ""
+        if word in text and re.search(rf"^type=USER\b.*\b{word}\b", text, re.MULTILINE):
+            return _why_blind(text, word)
     times = re.findall(r"\bmsg=audit\((\d+)\.", text)
     last = f"its last line is of {time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime(int(times[-1])))}, so what was run after that is not in it" if times else "it holds no line, so nothing that was run is in it"
-    return last + (": its disk is full" if _is_full(path) else "")
+    return f"stopped before the end: {last}{': its disk is full' if _is_full(path) else ''}"
+
+
+def _why_blind(text, word):
+    """Why auditd writes and programs are not written down all the same, in words, or ""."""
+    if re.search(rf'^type=EXECVE\b.*"{word}"', text, re.MULTILINE):
+        return ""
+    why = serverlog.why_no_rule()
+    if not why:
+        caller = re.search(rf"^type=USER\b.*\bauid=(\d+)\b.*\b{word}\b", text, re.MULTILINE)
+        if caller and caller[1] == NO_LOGIN:
+            return ""
+        why = "the program that we ran to see it is not in it, though our rule is loaded"
+    return f"takes no program down, though auditd runs: {why}"
 
 
 def _is_full(path):
@@ -87,10 +120,12 @@ def _is_full(path):
 
 
 def _gap():
-    """What auditd said of a time without room since the drive was opened, in words, or ""."""
+    """What was not taken down since the log was moved onto the drive, in words, or ""."""
     try:
-        since = ["--since", f"@{int(at(OPENED).stat().st_mtime)}"]
-    except OSError:
-        since = []
-    said = _ask("journalctl", "-b", "-t", "auditd", *since, "-o", "cat", "--no-pager")
-    return "its disk was full for a time (journalctl -t auditd says when), and what was run then is not in it" if NO_ROOM in said.lower() else ""
+        since, started = at(LOG_SINCE).read_text(encoding="utf-8").split()
+    except (OSError, ValueError):
+        raise Failed(f"when the log was moved onto the drive is not noted in {LOG_SINCE}") from None
+    if cleanroomsteps.audit_started() != started:
+        return "has a gap: auditd was started anew while the drive was open, and what was run while it was away is not in it"
+    said = _ask("journalctl", "-b", "-t", "auditd", "--since", f"@{int(since)}", "-o", "cat", "--no-pager")
+    return "has a gap: its disk was full for a time (journalctl -t auditd says when), and what was run then is not in it" if NO_ROOM in said.lower() else ""

@@ -9,6 +9,7 @@ import stat
 import subprocess
 from pathlib import Path, PurePosixPath
 from time import sleep
+from time import time as now
 
 from servertools import (
     cardapart,
@@ -20,7 +21,7 @@ from servertools import (
 from servertools.cardbase import format_name_list
 from servertools.cleanroomchecks import AUDIT, LOWER, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
-from servertools.drivemarks import OPEN
+from servertools.drivemarks import LOG_SINCE, OPEN
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import holding_stops, putting_off_stops
 
@@ -157,10 +158,13 @@ class OnceLocked:
         before = read_audit_conf()
         back.append(lambda: log_off_the_drive(say))
         self.logs.append(lambda: put_audit_conf(before))
+        self.logs.append(lambda: at(LOG_SINCE).unlink(missing_ok=True))
+        since = int(now())          # before anything of the log is moved: auditd may have no room from its first line on, and says so once
         log_to(folder)
         why = _why_no_rule_now()
         if why:
             raise Failed(f"the command log is not kept on the drive: auditd runs, but {why}")
+        write(LOG_SINCE, f"{since} {audit_started()}\n")
         if not at(JOURNAL_CONF).exists():         # there: a session before left the journal in memory until the restart
             self.logs.append(journal_as_before)
         journal_in_memory()
@@ -481,6 +485,17 @@ def put_audit_conf(text):
         run("systemctl", "restart", AUDIT)
     if not is_active(AUDIT):
         raise Failed("auditd does not run after its log was moved")
+
+
+def audit_started():
+    """When auditd was started, as systemd has it: another number after each start, also where it died and systemd brought it back."""
+    try:
+        said = subprocess.run(["systemctl", "show", "--property=ExecMainStartTimestampMonotonic", "--value", AUDIT], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False).stdout.strip()
+    except OSError as error:
+        raise Failed(f"systemctl: {error.strerror}") from None
+    if not said.strip("0"):
+        raise Failed("systemctl does not say when auditd was started")
+    return said
 
 
 def log_to(folder):

@@ -9,11 +9,10 @@ import pytest
 from test_cleanroom_backup import COPY, backed_up, pair  # noqa: F401
 from test_cleanroom_checks import box  # noqa: F401
 from test_cleanroom_close import CLOSED, close, private  # noqa: F401
-from test_cleanroom_open import HELD, opened, ready  # noqa: F401
+from test_cleanroom_open import HELD, ready  # noqa: F401
 
 from servertools import cleanroomlog, cleanroomsteps
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 FULL = "Audit daemon has no space left on logging partition\n"
 
 
@@ -92,21 +91,18 @@ def test_the_line_that_is_looked_for_is_of_its_own_each_time_and_is_no_word_of_t
 AWAY = "NOT OK: the command log has a gap: auditd was started anew while the drive was open, and what was run while it was away is not in it"
 
 
-@WAITING
 def test_an_auditd_that_died_and_came_back_is_a_gap(private, capfd):  # noqa: F811
     (private.folder / "auditd.again").touch()
     lines, err = close(capfd, left=1)
     assert err == "" and AWAY in lines and lines[-1] == CLOSED[-1]
 
 
-@WAITING
-def test_backup_says_that_auditd_came_back_too(pair, capfd):  # noqa: F811
-    (pair.folder / "auditd.again").touch()
+def test_backup_says_that_auditd_came_back_too(pair, capfd, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cleanroomsteps, "read_anew", (pair.folder / "auditd.again").touch)          # in the midst: before the comparing
     lines, _ = backed_up(capfd, left=1)
     assert AWAY in lines
 
 
-@WAITING
 def test_a_line_that_our_rule_did_not_write_is_no_proof(private, capfd):  # noqa: F811
     """auditctl -m writes a line of its own also where no program is written down any more."""
     (private.folder / "auditctl.no-programs").touch()
@@ -117,7 +113,6 @@ def test_a_line_that_our_rule_did_not_write_is_no_proof(private, capfd):  # noqa
     assert err == "" and lines[-1] == CLOSED[-1]
 
 
-@WAITING
 def test_a_program_that_is_not_there_though_the_rule_is_is_said(private, capfd):  # noqa: F811
     (private.folder / "auditctl.no-programs").touch()
     lines, _ = close(capfd, left=1)
@@ -132,25 +127,22 @@ def test_a_caller_whom_the_rule_passes_over_is_no_fault_of_the_log(private, capf
     assert not any("command log takes" in line for line in lines)
 
 
-@WAITING
-def test_the_journal_is_asked_from_the_moment_before_the_log_was_moved(ready, capfd, monkeypatch):  # noqa: F811
+def test_the_journal_is_asked_from_the_moment_before_the_log_was_moved(monkeypatch, capfd, request):
     """auditd says once that it has no room, and may say it before the drive's mark is made."""
     monkeypatch.setattr(cleanroomsteps, "now", lambda: 1_798_615_000.7)
-    opened(capfd)
-    assert ready.read("run/miao/log-since").split()[0] == "1798615000"
+    held = request.getfixturevalue("private")          # opened only now
+    assert held.read("run/miao/log-since").split()[0] == "1798615000"
     close(capfd)
-    asked = (ready.folder / "journal.asked").read_text(encoding="utf-8")
+    asked = (held.folder / "journal.asked").read_text(encoding="utf-8")
     assert "--since @1798615000 " in asked
 
 
-@WAITING
 def test_a_session_whose_beginning_is_not_noted_is_not_known(private, capfd):  # noqa: F811
     (private.root / "run/miao/log-since").unlink()
     lines, err = close(capfd, left=1)
     assert err == "" and any(line.startswith("note: whether the command log is whole is not known (when the log was moved onto the drive is not noted") for line in lines)
 
 
-@WAITING
 def test_a_journal_that_cannot_even_be_killed_holds_nothing_up(monkeypatch):
     """It may wait for a disk that hangs: then its end is not waited for, as the drive is still unlocked."""
     killed = []
@@ -169,3 +161,20 @@ def test_a_journal_that_cannot_even_be_killed_holds_nothing_up(monkeypatch):
     with pytest.raises(cleanroomlog.Failed, match="journalctl: no answer in 30 seconds"):
         cleanroomlog._ask("journalctl")
     assert killed == [1]
+
+
+def test_a_second_closing_keeps_the_word_of_the_first(private, capfd):  # noqa: F811
+    """The log is off the drive by then, and says nothing of what was wrong with it."""
+    (private.folder / "auditd.again").touch()
+    (private.folder / "fails-once").write_text("cryptsetup close c07\n", encoding="utf-8")
+    lines, _ = close(capfd, left=4)
+    assert AWAY in lines
+    lines, err = close(capfd, left=1)
+    assert err == "" and lines.count(AWAY) == 1 and lines[-1] == CLOSED[-1]
+
+
+def test_a_second_closing_after_a_whole_log_says_nothing_of_it(private, capfd):  # noqa: F811
+    (private.folder / "fails-once").write_text("cryptsetup close c07\n", encoding="utf-8")
+    close(capfd, left=4)
+    lines, _ = close(capfd)
+    assert not any("command log has" in line or "command log is whole" in line for line in lines)
