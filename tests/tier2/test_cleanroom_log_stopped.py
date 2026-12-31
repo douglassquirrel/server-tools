@@ -288,7 +288,6 @@ def test_a_backup_that_looked_and_then_could_not_lock_says_its_word_once(pair, c
     assert not any("command log is whole" in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_journal_that_holds_nothing_of_auditds_makes_a_good_end_no_worse(private, capfd):  # noqa: F811
     """Its line at the start is there most times and not always (seen on a real machine, once in eight good ends, 31 December 2026): a closing that said "not known" then would be read by nobody after a week."""
     (private.folder / "journal").write_text("", encoding="utf-8")

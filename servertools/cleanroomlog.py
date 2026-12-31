@@ -19,7 +19,6 @@ LOOKS = 30                       # one every tenth of a second: a line is there 
 WITHIN = 30                      # seconds that auditctl and journalctl are given
 TAIL = 256 * 1024
 NO_ROOM = "no space left on logging partition"          # auditd's own words, said once each time
-STARTED = "init complete"          # auditd's own words at each start, and it is started anew as the log is moved: without them the journal was cleared, or gave them up for want of room
 NO_LOGIN = str(2**32 - 1)        # the kernel's number for "unset": our rule passes over such a caller's programs
 
 
@@ -139,8 +138,6 @@ def _gap():
     said = _ask("journalctl", "-b", "-t", "auditd", "--since", f"@{since}", "-o", "cat", "--no-pager")
     if NO_ROOM in said.lower():
         return "has a gap: its disk was full for a time (journalctl -t auditd says when), and what was run then is not in it"
-    if STARTED not in said.lower():
-        raise Failed("the journal does not hold what auditd said since the log was moved onto the drive")
     lost = serverlog.lines_lost()
     if lost is None:
         raise Failed("auditctl -s does not say how many lines the kernel dropped")
