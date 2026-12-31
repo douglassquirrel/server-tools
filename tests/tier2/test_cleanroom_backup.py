@@ -87,6 +87,7 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -98,7 +99,7 @@ def test_the_whole_run_in_its_order(pair, capfd):
                      "the command log is on c08 now, and the journal in memory",
                      "/data/work is read-only until the next start",
                      "copying c07 onto c08 ...",
-                     "writing it out to c08: this may take some minutes",
+                     "writing it out to c08: this may take some minutes, and Ctrl-C is heard once it has ended",
                      "comparing the two, both read anew from the drives: this may take as long as the copy",
                      "copied, and compared: the two are the same",
                      "the record of this run is on c08, in .cleanroom-backup-log",

@@ -184,12 +184,13 @@ def test_what_did_not_reach_the_drive_is_said_and_it_is_locked_all_the_same(priv
     assert "NOT all that was written reached c07 (Input/output error): look at its files when it is open again" in lines
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_backup_is_written_out_before_it_is_compared_and_once_more_before_it_is_unmounted(pair, capfd):  # noqa: F811
     lines, _ = backed_up(capfd)
     did = calls(pair)
     assert did[did.index(REAL):did.index(f"umount /{COPY}")] == [REAL, SYNC_COPY, DRY, "systemctl restart auditd", SYNC_COPY]
     at = lines.index("copying c07 onto c08 ...")
-    assert lines[at + 1:at + 4] == ["writing it out to c08: this may take some minutes", "comparing the two, both read anew from the drives: this may take as long as the copy", "copied, and compared: the two are the same"]
+    assert lines[at + 1:at + 4] == ["writing it out to c08: this may take some minutes, and Ctrl-C is heard once it has ended", "comparing the two, both read anew from the drives: this may take as long as the copy", "copied, and compared: the two are the same"]
 
 
 def test_a_copy_that_did_not_reach_the_backup_is_not_called_the_same_and_leaves_no_mark(pair, capfd):  # noqa: F811

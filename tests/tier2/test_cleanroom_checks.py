@@ -362,6 +362,15 @@ def test_help_says_the_verbs_and_the_exit_codes(box, capfd):
     assert all(words in out for words in ("cleanroom open CODE", "cleanroom status", "exit codes:"))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_help_says_what_backup_is_and_how_it_ends(box, capfd):
+    assert cleanroom("--help") == 0
+    out = capfd.readouterr().out
+    assert "usage: cleanroom open CODE | backup MAIN BACKUP | status | close" in out
+    assert "backup: look at what it says: the two are not the same after the copy, its record could not be kept, the command log is not whole, or something was written to the machine's own disks" in out
+    assert "backup: the copy stopped half way, or something could not be put back or locked: restart the machine" in out
+
+
 # SERVICES in the card's own card.conf (qiang's Request 24, round 1, finding F2; Squirrel, 21 December 2026: "2 do as you suggest")
 
 SERVICES_WHY = ("give a whole path of a folder outside /data/work/card-queue: in a session the card's own folder is a new one, "

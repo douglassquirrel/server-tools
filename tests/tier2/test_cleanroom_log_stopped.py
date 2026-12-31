@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from test_cleanroom_backup import COPY, backed_up, pair  # noqa: F401
-from test_cleanroom_checks import box  # noqa: F401
+from test_cleanroom_checks import box, cleanroom  # noqa: F401
 from test_cleanroom_close import CLOSED, close, private  # noqa: F401
 from test_cleanroom_open import HELD, ready  # noqa: F401
 
@@ -193,3 +193,71 @@ def test_a_copy_that_failed_otherwise_asks_nothing_of_a_drive_that_may_hang(pair
     (pair.folder / "rsync-err-copy").write_text("rsync error: received SIGTERM (code 20)\n", encoding="utf-8")
     lines, _ = backed_up(capfd, left=4)
     assert not any("the command log stopped" in line for line in lines)
+
+
+# A word that is missing is no good word (gardener's improvement 1 of 31 December 2026, 14:50Z)
+
+NOT_LOOKED_AT = "note: whether the command log is whole was not looked at before it was moved off the drive"
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_copy_that_failed_otherwise_and_left_a_drive_unlocked_has_its_closing_say_that_nobody_looked(pair, capfd):  # noqa: F811
+    (pair.folder / "rsync-err-copy").write_text("rsync error: received SIGTERM (code 20)\n", encoding="utf-8")
+    (pair.folder / "fails").write_text("cryptsetup close c08\n", encoding="utf-8")
+    _, err = backed_up(capfd, left=4)
+    assert "c08 is NOT locked" in err
+    (pair.folder / "fails").unlink()
+    lines, err = close(capfd, left=1)
+    assert err == "" and lines.count(NOT_LOOKED_AT) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_the_word_stands_from_the_opening_until_the_look(private, capfd):  # noqa: F811
+    word = private.root / "run/miao/log-word"
+    assert word.read_text(encoding="utf-8") == NOT_LOOKED_AT
+    close(capfd)
+    assert word.read_text(encoding="utf-8") == ""
+
+
+def test_an_opening_that_is_put_back_leaves_no_word(ready, capfd):  # noqa: F811
+    (ready.folder / "fails-once").write_text("systemctl restart systemd-journald\n", encoding="utf-8")
+    assert cleanroom("open", "c07") == 3
+    assert not (ready.root / "run/miao/log-word").exists()
+
+
+# What the kernel itself dropped (gardener's improvement 4 of its reading of fc5e797)
+
+def lost(box, count):  # noqa: F811
+    (box.folder / "auditctl.status").write_text(f"enabled 1\nfailure 1\npid 597\nlost {count}\nbacklog 0\n", encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_lines_that_the_kernel_dropped_in_the_session_are_a_gap(private, capfd):  # noqa: F811
+    lost(private, 12)
+    lines, err = close(capfd, left=1)
+    assert err == "" and "NOT OK: the command log has a gap: the kernel dropped 12 of its lines, as more came at once than auditd took down" in lines
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_was_dropped_before_the_drive_was_opened_is_no_gap(ready, capfd, request):  # noqa: F811
+    lost(ready, 12)
+    held = request.getfixturevalue("private")          # opened only now
+    assert held.read("run/miao/log-since").split()[2] == "12"
+    close(capfd)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_count_that_is_not_told_is_not_known(private, capfd):  # noqa: F811
+    (private.folder / "auditctl.status").write_text("enabled 1\n", encoding="utf-8")
+    lines, _ = close(capfd, left=1)
+    assert "note: whether the command log is whole is not known (auditctl -s does not say how many lines the kernel dropped)" in lines
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_systemd_is_given_a_time_to_say_when_auditd_started(monkeypatch):
+    """It is asked while the drive is unlocked."""
+    def hangs(argv, **more):
+        raise subprocess.TimeoutExpired(argv, more["timeout"])
+    monkeypatch.setattr(cleanroomsteps.subprocess, "run", hangs)
+    with pytest.raises(cleanroomsteps.Failed, match="systemctl: no answer in 30 seconds"):
+        cleanroomsteps.audit_started()

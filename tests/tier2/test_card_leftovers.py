@@ -111,3 +111,15 @@ def test_a_job_that_left_nothing_is_not_said_to_where_ps_does_not_tell(clock, fo
     path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep", **({"ps": STUBS / "fails"} if ps == "fails" else {}))
     assert run(clock, folder, "exit 0") == 0
     assert "left processes" not in capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_what_a_kill_did_not_end_is_not_called_ended(clock, folder, leftover, monkeypatch, capsys):
+    """A process that waits for the card's driver does not hear a kill, and keeps the card's memory (gardener, 31 December 2026, 14:50Z)."""
+    from servertools import cardjobs, cardleft
+    monkeypatch.setattr(cardjobs, "signal_group", lambda child, number: None)
+    monkeypatch.setattr(cardleft, "KILL_WITHIN", 0.2)
+    assert run(clock, folder, 'sleep 300 >/dev/null 2>&1 & echo $! > "$1"; echo $$ > "$1.group"', str(leftover)) == 0
+    err, group = capsys.readouterr().err, (leftover.parent / f"{leftover.name}.group").read_text().strip()
+    assert "card ended them" not in err
+    assert f"card: job 1 left processes running in its process group, and they run on after a kill (kill -9): they may keep the card's memory. Their group is {group}: ps -eo pid,pgid,stat,args shows them" in err

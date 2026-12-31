@@ -12,7 +12,7 @@ case "$*" in
       auid=1000; [ -e "$d/auditctl.no-login" ] && auid=4294967295
       [ -e "$d/auditctl.no-programs" ] || echo "type=EXECVE msg=audit(4000000000.123:8): argc=3 a0=\"auditctl\" a1=\"-m\" a2=\"$2\"" >> "$file"
       echo "type=USER msg=audit(4000000000.123:9): pid=9 uid=0 auid=$auid ses=1 subj=unconfined msg='text=$2 exe=\"/usr/sbin/auditctl\" hostname=? addr=? terminal=? res=success'" >> "$file" ;;
-  -s) if [ -e "$d/auditctl.status" ]; then cat "$d/auditctl.status"; else printf 'enabled 1\nfailure 1\npid 597\n'; fi ;;
+  -s) if [ -e "$d/auditctl.status" ]; then cat "$d/auditctl.status"; else printf 'enabled 1\nfailure 1\npid 597\nlost 0\n'; fi ;;
   -l) if [ -s "$d/auditctl.late" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then sed -i.bak 1d "$d/auditctl.late"; echo "No rules"          # as many times after the restart as auditctl.late has lines
       elif [ -e "$d/auditctl.after" ] && grep -q '^systemctl restart auditd' "$d/calls" 2>/dev/null; then cat "$d/auditctl.after"
       elif [ -e "$d/auditctl" ]; then cat "$d/auditctl"
