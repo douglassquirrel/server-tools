@@ -288,8 +288,9 @@ def test_a_backup_that_looked_and_then_could_not_lock_says_its_word_once(pair, c
     assert not any("command log is whole" in line for line in lines)
 
 
-def test_a_journal_without_auditds_own_start_is_not_known(private, capfd):  # noqa: F811
-    """Cleared, or full in memory after days: auditd writes that line each time it starts, and it is started anew as the log is moved."""
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_journal_that_holds_nothing_of_auditds_makes_a_good_end_no_worse(private, capfd):  # noqa: F811
+    """Its line at the start is there most times and not always (seen on a real machine, once in eight good ends, 31 December 2026): a closing that said "not known" then would be read by nobody after a week."""
     (private.folder / "journal").write_text("", encoding="utf-8")
-    lines, _ = close(capfd, left=1)
-    assert "note: whether the command log is whole is not known (the journal does not hold what auditd said since the log was moved onto the drive)" in lines
+    lines, err = close(capfd)
+    assert err == "" and not any("command log" in line and "is not known" in line for line in lines)
