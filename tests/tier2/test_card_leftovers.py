@@ -96,7 +96,6 @@ def path_with(tmp_path, monkeypatch, **links):
     monkeypatch.setenv("PATH", str(folder))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ps", ["fails", "none"])
 def test_what_a_job_left_is_ended_also_where_ps_does_not_tell_of_it(clock, folder, leftover, tmp_path, monkeypatch, capsys, ps):
     path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep", **({"ps": STUBS / "fails"} if ps == "fails" else {}))

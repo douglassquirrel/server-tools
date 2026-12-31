@@ -112,12 +112,8 @@ def _end_group(child):
 def _left_of(child):
     """The numbers of the processes of its group that have not ended. That there are none is the kernel's word, or that ps shows none but the dead: where ps does not say, or does not show a group that the kernel has, the group's own number."""
     child.poll()
-    try:
-        os.killpg(child.pid, 0)
-    except ProcessLookupError:
+    if not cardleft.kernel_has(child.pid):          # macOS says "not permitted" of a group of which only the dead are left: it is there
         return []
-    except PermissionError:          # it is there: macOS says this of one of which only the dead are left
-        pass
     found = cardleft.members(child.pid)
     return [number for number, over in found if not over] if found else [child.pid]
 

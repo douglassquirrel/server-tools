@@ -79,10 +79,7 @@ def test_a_group_of_which_only_the_dead_are_left_has_gone(monkeypatch):
 
 # What card makes of it at a job's end: "nobody" is the kernel's word, or that of a ps that shows only the dead (gardener's reading of fc5e797, 31 December 2026, mend 4)
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@WAITING
 @pytest.mark.parametrize(("says", "code"), [("", 1), ("ps: something is wrong\n 70 -- S\n", 0), ("  1     1 Ss\n", 0)], ids=["ps failed", "not to be read", "not shown"])
 def test_a_group_that_ps_does_not_tell_of_is_alive_while_the_kernel_has_it(monkeypatch, says, code):
     kernel(monkeypatch, there=True)
@@ -90,7 +87,6 @@ def test_a_group_that_ps_does_not_tell_of_is_alive_while_the_kernel_has_it(monke
     assert cardleft.group_alive(70) is True
 
 
-@WAITING
 def test_a_group_that_the_kernel_does_not_have_is_not_alive_whatever_ps_says(monkeypatch):
     kernel(monkeypatch, there=False)
     ps(monkeypatch, " 70    70 S\n")
@@ -103,7 +99,6 @@ def test_a_group_of_which_only_the_dead_are_left_is_not_alive(monkeypatch):
     assert cardleft.group_alive(70) is False
 
 
-@WAITING
 def test_what_a_job_left_is_killed_where_ps_never_answers(monkeypatch, capsys):
     sent = []
 

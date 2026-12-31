@@ -32,9 +32,23 @@ def members(group):
         return None
 
 
+def kernel_has(group):
+    """Whether the kernel knows of any process in the group, one that has ended and waits to be cleared away too."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
 def group_alive(group):
-    """Whether any process is known to be in the group, those that have ended left out."""
-    return any(not over for _, over in members(group) or [])
+    """Whether any process is in the group, those that have ended left out. A ps that does not answer, or does not show what the kernel has, says nothing against it."""
+    if not kernel_has(group):
+        return False
+    found = members(group)
+    return not found or any(not over for _, over in found)
 
 
 def note(job, group, steady):
@@ -49,12 +63,8 @@ def runs_on(job):
     group = job.get("group")
     if job["state"] != "running" or not group:
         return False
-    try:
-        os.killpg(group["id"], 0)
-    except ProcessLookupError:
+    if not kernel_has(group["id"]):
         return False
-    except PermissionError:
-        pass
     found = members(group["id"])
     if not found:                        # the kernel says that it is there, and ps cannot, or may not, show it
         return True
