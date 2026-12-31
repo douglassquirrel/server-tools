@@ -178,3 +178,19 @@ def test_a_second_closing_after_a_whole_log_says_nothing_of_it(private, capfd): 
     close(capfd, left=4)
     lines, _ = close(capfd)
     assert not any("command log has" in line or "command log is whole" in line for line in lines)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_copy_that_ran_out_of_room_says_what_that_did_to_the_log(pair, capfd):  # noqa: F811
+    pair.write(f"{COPY}/.cleanroom-backup-log/audit/audit.log", drops(pair, 1798615570))
+    (pair.folder / "rsync-err-copy").write_text("rsync: [receiver] write failed on \"/x\": No space left on device (28)\nrsync error: error in file IO (code 11)\n", encoding="utf-8")
+    lines, err = backed_up(capfd, left=4)
+    said, = (at for at, line in enumerate(lines) if line.startswith("NOT OK: the command log stopped before the end"))
+    assert said < lines.index("the command log is in memory now, until the next start") and "the copy stopped half way" in err
+
+
+def test_a_copy_that_failed_otherwise_asks_nothing_of_a_drive_that_may_hang(pair, capfd):  # noqa: F811
+    drops(pair)
+    (pair.folder / "rsync-err-copy").write_text("rsync error: received SIGTERM (code 20)\n", encoding="utf-8")
+    lines, _ = backed_up(capfd, left=4)
+    assert not any("the command log stopped" in line for line in lines)
