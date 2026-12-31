@@ -60,6 +60,14 @@ def ask(question):
         return ""
 
 
+class _NoMark(Failed):
+    """The copy is whole and compared, and the mark that makes the drive a backup could not be written. full: for want of room."""
+
+    def __init__(self, words, full):
+        super().__init__(words)
+        self.full = full
+
+
 class RsyncFault(Failed):
     """rsync did not do all: its last line. lines: what it said of files, a line each; unread: the names, as it writes them, of those that it could not read on the main drive; full: whether it ran out of room."""
 
@@ -328,7 +336,7 @@ class _Run:
         try:
             cleanroomsteps.keep_whole(at(f"{COPY_AT}/{MARK}"), cleanroombackup.mark_text(self.main, self.backup), at(f"{COPY_AT}/{LOG}/pair.new"))
         except OSError as error:
-            raise Failed(f"the mark cannot be written on {self.backup}: {error.strerror}") from None
+            raise _NoMark(f"the mark cannot be written on {self.backup}: {error.strerror}", error.errno == errno.ENOSPC) from None
 
     def again(self):
         """How this run is asked for once more."""
@@ -416,7 +424,12 @@ def _backed_up(main, backup, adopt, allow, right, say, settings):
         why = "stopped by hand" if isinstance(error, KeyboardInterrupt) else cleanroomsteps.in_plain_words(error)
         if not copying:
             raise _not_done(run, why) from error
-        raise Stopped(f"{why}{_end_anyway(run, getattr(error, 'full', False))}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
+        full = getattr(error, "full", False)
+        ended = _end_anyway(run, full)
+        if isinstance(error, _NoMark):
+            room = f"{cleanroomroom.way_on(main, backup)}; " if full else ""
+            raise Stopped(f"{why}{ended}; the copy is whole, but without its mark {backup} is not taken as the backup of {main} yet: {room}restart the machine, and {run.again()}", 4) from error
+        raise Stopped(f"{why}{ended}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
     return _ended(run, names, after)
 
 

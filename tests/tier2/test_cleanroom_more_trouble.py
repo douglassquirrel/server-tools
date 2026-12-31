@@ -146,7 +146,6 @@ def test_the_mark_is_on_the_drive_itself_before_the_two_are_called_the_same(pair
     assert flushed == [(f"/{COPY}/.cleanroom-backup-log/pair.new", False), (f"/{COPY}", False)] and pair.read(MARK) == "MAIN=c07 BACKUP=c08\n"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, monkeypatch):  # noqa: F811
     new_backup(pair)
 
@@ -160,7 +159,6 @@ def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, mo
     assert "half way" not in err and err.rstrip().endswith("backup c07 c08 --adopt")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_drive_too_full_for_its_mark_has_the_command_log_looked_at(pair, capfd, monkeypatch):  # noqa: F811
     """It stops for the same want of room (seen on a real machine, 31 December 2026)."""
     new_backup(pair)
