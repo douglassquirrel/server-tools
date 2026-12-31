@@ -96,17 +96,19 @@ def path_with(tmp_path, monkeypatch, **links):
     monkeypatch.setenv("PATH", str(folder))
 
 
-def test_with_ps_failing_card_ends_nothing_and_says_nothing(clock, folder, leftover, tmp_path, monkeypatch, capsys):
-    path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep", ps=STUBS / "fails")
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("ps", ["fails", "none"])
+def test_what_a_job_left_is_ended_also_where_ps_does_not_tell_of_it(clock, folder, leftover, tmp_path, monkeypatch, capsys, ps):
+    path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep", **({"ps": STUBS / "fails"} if ps == "fails" else {}))
     assert run(clock, folder, 'sleep 300 >/dev/null 2>&1 & echo $! > "$1"', str(leftover)) == 0
     err = capsys.readouterr().err
-    assert "left processes" not in err
+    assert "left processes running in its process group; card ended them" in err
     assert "Traceback" not in err
+    assert gone(int(leftover.read_text()))
 
 
-def test_with_no_ps_card_ends_nothing_and_says_nothing(clock, folder, leftover, tmp_path, monkeypatch, capsys):
-    path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep")
-    assert run(clock, folder, 'sleep 300 >/dev/null 2>&1 & echo $! > "$1"', str(leftover)) == 0
-    err = capsys.readouterr().err
-    assert "left processes" not in err
-    assert "Traceback" not in err
+@pytest.mark.parametrize("ps", ["fails", "none"])
+def test_a_job_that_left_nothing_is_not_said_to_where_ps_does_not_tell(clock, folder, tmp_path, monkeypatch, capsys, ps):
+    path_with(tmp_path, monkeypatch, sh="/bin/sh", sleep="/bin/sleep", **({"ps": STUBS / "fails"} if ps == "fails" else {}))
+    assert run(clock, folder, "exit 0") == 0
+    assert "left processes" not in capsys.readouterr().err
