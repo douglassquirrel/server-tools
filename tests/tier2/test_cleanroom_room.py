@@ -11,6 +11,7 @@ from test_cleanroom_open import opened, ready  # noqa: F401
 from servertools import cleanroomsteps
 
 MIB = 2**20
+WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -35,16 +36,17 @@ def copied(pair):  # noqa: F811
     return any(call.startswith("rsync -aHAXc ") for call in calls(pair))
 
 
+@WAITING
 def test_a_copy_that_will_not_fit_is_refused_before_the_question(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "new.mov", 100)
     listed(pair, ">f+++++++++ new.mov")
     free(120)
     _, err = backed_up(capfd, left=3)
-    assert err.startswith("cleanroom: stopped, before anything was copied: c08 has 120.0 MiB free, and the copy with its log needs 132.0 MiB: make room on it, or take a larger drive as the backup; c08 and c07 are locked")
+    assert err.startswith("cleanroom: stopped, before anything was copied: c08 has 120.0 MiB free, and the copy with its log needs 132.0 MiB: take away on c07 what is no longer needed and run this again, or take a larger drive as the backup: delete nothing on c08; c08 and c07 are locked")
     assert pair.asked == [] and not copied(pair)
 
 
-def test_a_changed_file_needs_room_beside_the_old_one_until_it_is_whole(pair, capfd, free):  # noqa: F811
+def test_a_changed_file_that_grew_needs_room_beside_the_old_one_until_it_is_whole(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "cut.mov", 100)
     film(pair, COPY, "cut.mov", 90)
     listed(pair, ">f.st...... cut.mov")
@@ -97,8 +99,51 @@ def test_enough_room_is_passed_over(pair, capfd):  # noqa: F811
     assert not any("GiB free" in line for line in lines)
 
 
+@WAITING
+def test_a_large_file_that_became_small_asks_for_the_room_of_the_small_one(pair, capfd, free):  # noqa: F811
+    film(pair, MAIN, "cut.mov", 1)
+    film(pair, COPY, "cut.mov", 90)
+    listed(pair, ">f.st...... cut.mov")
+    free(32)
+    _, err = backed_up(capfd, left=3)
+    assert "c08 has 32.0 MiB free, and the copy with its log needs 33.0 MiB" in err
+    free(34)
+    (pair.folder / "rsync-n").unlink()
+    backed_up(capfd)
+
+
+@WAITING
+def test_what_a_copy_that_was_cut_off_left_makes_room_as_it_is_cleared_first(pair, capfd, free):  # noqa: F811
+    film(pair, MAIN, "new.mov", 100)
+    film(pair, COPY, ".cleanroom-backup-log/half-done/.new.mov.Ab12Cd", 60)
+    listed(pair, ">f+++++++++ new.mov")
+    free(71)
+    _, err = backed_up(capfd, left=3)
+    assert "c08 has 71.0 MiB free, 60.0 MiB more once what an earlier copy left half done is cleared away, and the copy with its log needs 132.0 MiB" in err
+    free(73)
+    (pair.folder / "rsync-n").unlink()
+    backed_up(capfd)
+
+
+@WAITING
+def test_a_full_backup_with_nothing_to_copy_is_still_compared(pair, capfd, free):  # noqa: F811
+    listed(pair)
+    free(1)
+    lines, _ = backed_up(capfd)
+    assert "note: about 1.0 MiB will be free on c08 after the copy: once it is full the command log stops, so keep 5 GiB free" in lines
+    assert "copied, and compared: the two are the same" in lines
+
+
+@WAITING
+def test_what_goes_goes_before_the_copy_as_its_room_is_counted_on(pair, capfd):  # noqa: F811
+    backed_up(capfd)
+    real, = (call for call in calls(pair) if call.startswith("rsync -aHAXc "))
+    assert " --delete-before " in real
+
+
 # The record
 
+@WAITING
 def test_a_record_that_cannot_be_kept_is_told_as_that_and_the_drives_are_closed_as_ever(pair, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.write
 
@@ -111,6 +156,6 @@ def test_a_record_that_cannot_be_kept_is_told_as_that_and_the_drives_are_closed_
     lines, err = backed_up(capfd, left=1)
     assert err == ""
     assert lines[lines.index("copied, and compared: the two are the same") + 1].startswith("NOT OK: the record of this run cannot be kept on c08 (/mnt/cleanroom-backup/copy/.cleanroom-backup-log/backup-")
-    assert lines[lines.index("copied, and compared: the two are the same") + 1].endswith("No space left on device): the copy itself is not touched by that; make room on c08")
+    assert lines[lines.index("copied, and compared: the two are the same") + 1].endswith("No space left on device): the copy itself is not touched by that; before the next backup, take away on c07 what is no longer needed, or take a larger drive as the backup: delete nothing on c08")
     assert lines[-1].startswith("c07 and c08 are closed and locked: you can unplug them.")
     assert not list((pair.root / COPY / ".cleanroom-backup-log").glob("backup-*"))
