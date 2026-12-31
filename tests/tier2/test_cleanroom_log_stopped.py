@@ -260,10 +260,8 @@ def test_systemd_is_given_a_time_to_say_when_auditd_started(monkeypatch):
 
 # Each end that has not looked says so (gardener's second reading of 64d48bc, 31 December 2026, I2), and a journal that says nothing is no good word (I3)
 
-waits = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
-@waits
 def test_a_copy_that_failed_says_itself_that_nobody_looked_and_so_does_each_close_until_the_restart(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-err-copy").write_text("rsync error: received SIGTERM (code 20)\n", encoding="utf-8")
     lines, _ = backed_up(capfd, left=4)
@@ -272,14 +270,12 @@ def test_a_copy_that_failed_says_itself_that_nobody_looked_and_so_does_each_clos
         assert close(capfd, left=1) == ([NOT_LOOKED_AT, "no private drive is open", "Restart the machine before any other work: sudo reboot"], "")
 
 
-@waits
 def test_a_drive_that_was_pulled_out_says_that_nobody_looked(private, capfd):  # noqa: F811
     private.drives()
     lines, _ = close(capfd, left=1)
     assert lines.count(NOT_LOOKED_AT) == 1 and lines[-1].startswith("c07 is let go")
 
 
-@waits
 def test_an_opening_that_ends_as_a_closing_does_says_that_nobody_looked(ready, capfd, monkeypatch):  # noqa: F811
     stop_after(monkeypatch, f"systemctl start {PAGE}")
     assert cleanroom("open", "c07") == 4
@@ -292,7 +288,6 @@ def test_a_backup_that_looked_and_then_could_not_lock_says_its_word_once(pair, c
     assert not any("command log is whole" in line for line in lines)
 
 
-@waits
 def test_a_journal_without_auditds_own_start_is_not_known(private, capfd):  # noqa: F811
     """Cleared, or full in memory after days: auditd writes that line each time it starts, and it is started anew as the log is moved."""
     (private.folder / "journal").write_text("", encoding="utf-8")

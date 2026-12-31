@@ -60,12 +60,20 @@ def ask(question):
         return ""
 
 
-class _NoMark(Failed):
-    """The copy is whole and compared, and the mark that makes the drive a backup could not be written. full: for want of room."""
+class _OnTheBackup(Failed):
+    """Something of our own could not be written on the backup. full: for want of room."""
 
     def __init__(self, words, full):
         super().__init__(words)
         self.full = full
+
+
+class _NothingCopied(_OnTheBackup):
+    """The folder for half files, without which rsync copies nothing."""
+
+
+class _NoMark(_OnTheBackup):
+    """The mark that makes the drive a backup: the copy is whole and compared by then."""
 
 
 class RsyncFault(Failed):
@@ -136,6 +144,7 @@ class _Run:
         self.back, self.unlocked, self.mounted, self.services, self.stopping = [], [], [], [], []      # services, stopping: the card's that were stopped, and the one whose STOP had begun
         self.once_locked, self.stopped = cleanroomsteps.OnceLocked(), []          # stopped: the programs of server-boot's that were
         self.changes, self.how, self.record = None, None, []
+        self.delete_first = False          # there is room only once what the main drive no longer has is deleted
         self.asked, self.locked = None, []           # asked: the drive that cryptsetup is asked to unlock, while how that ended is not known; locked: those that the way back locked
 
     def _unlock(self, code):
@@ -224,9 +233,17 @@ class _Run:
         try:
             return _rsync(*flags, runs_on=self._say_that_rsync_runs_on, more=more)
         except RsyncFault as fault:
-            for line in fault.lines + (self._to_bring_back(fault.unread) if fault.unread else []):
+            for line in fault.lines + self._of_the_unread(fault.unread):
                 self.say(line)
             raise
+
+    def _of_the_unread(self, names):
+        """What to do about files that the main drive cannot give: the lines that bring back those that the backup has, and where to look for the others, which may have been renamed."""
+        there = [name for name in names if os.path.lexists(os.path.join(os.fsencode(at(COPY_AT)), cleanroombackup.raw_name(name)))]
+        old = (f"its old copy was among what was deleted on {self.backup} to make room" if self.delete_first
+               else f"its good copy is on {self.backup} still, under the old name: look for that before anything else is done with either drive")
+        lost = [f"{self.main} cannot give {name}, and {self.backup} has no file of that name: if it was renamed or moved on {self.main}, {old}" for name in names if name not in there]
+        return lost + (self._to_bring_back(there) if there else [])
 
     def _say_that_rsync_runs_on(self, numbers):
         """Which drive the processes of rsync's that do not end still use, as far as that can be told."""
@@ -267,10 +284,11 @@ class _Run:
             for line in self._to_bring_back(c.doubtful) if c.doubtful and not self.right else []:
                 self.say(line)
             raise Failed(f"stopped, before anything was copied: {why}")
-        why, note = cleanroomroom.why_no_room(c, MAIN_AT, COPY_AT, HALF_DONE, (self.main, self.backup))
-        if why:
-            raise Failed(f"stopped, before anything was copied: {why}")
-        if note:
+        room = cleanroomroom.for_the_copy(c, MAIN_AT, COPY_AT, HALF_DONE, (self.main, self.backup))
+        if room.why:
+            raise Failed(f"stopped, before anything was copied: {room.why}")
+        self.delete_first = room.delete_first
+        for note in room.notes:
             self.say(note)
         want = f"{self.main} {self.backup}" if self.how == "adopt" else "yes"
         question = (f"Copy {self.main} onto {self.backup} now, and take {self.backup} as its backup? Type the two codes, {want}: " if self.how == "adopt"
@@ -306,8 +324,10 @@ class _Run:
         """Copy, write all of it out to the backup, compare; the names that still differ afterwards. By content (-c), as it is compared: a file that a failed write left wrong at the right size and time would never be mended.
         Written out first, as rsync does not wait for the drive; then what the kernel holds in memory is let go, so that the comparing reads what the drives themselves hold."""
         self.say(f"copying {self.main} onto {self.backup} ...")
-        self._clear_half_done()
-        self._rsync("-aHAXc", more=["--delete-before", f"--temp-dir={at(HALF_DONE)}"])          # before: why_no_room counts on the room of what goes
+        if self.delete_first:
+            self._rsync("-aHAX", more=["--existing", "--ignore-existing"])          # deletes, and does nothing else
+        half_done = [f"--temp-dir={at(HALF_DONE)}"] if self._half_done_ready() else []
+        self._rsync("-aHAXc", more=["--delete-after", *half_done])          # after: the old copy of what was renamed stays until the new one is whole, and all of them stay where a file could not be read
         self.say(f"writing it out to {self.backup}: this may take some minutes, and Ctrl-C is heard once it has ended")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
@@ -320,16 +340,23 @@ class _Run:
             self._mark()
         return names
 
-    @staticmethod
-    def _clear_half_done():
-        """An empty folder for what rsync has not finished, root's alone."""
+    def _half_done_ready(self):
+        """An empty folder for what rsync has not finished, root's alone; whether it is there. One that is there is emptied and stays: on a full drive the command log would take its room. Without it nothing can be copied, but where nothing is to be
+        copied, the two can be compared."""
         folder = at(HALF_DONE)
         try:
-            if folder.exists():
-                shutil.rmtree(folder)
-            folder.mkdir(mode=0o700)
+            if folder.is_dir():
+                for path in folder.iterdir():
+                    shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+                folder.chmod(0o700)
+            else:
+                folder.mkdir(mode=0o700)
         except OSError as error:
-            raise Failed(f"{HALF_DONE} cannot be emptied: {error.strerror}") from None
+            full, c = error.errno == errno.ENOSPC, self.changes
+            if full and not (c.new or c.changed or c.doubtful):
+                return False
+            raise _NothingCopied(f"{HALF_DONE} cannot be made ready: {error.strerror}", full) from None
+        return True
 
     def _mark(self):
         """Mark the drive as the backup, on the drive itself before the two are called the same. It is written first in the log's folder, which is not copied, compared or counted."""
@@ -425,12 +452,18 @@ def _backed_up(main, backup, adopt, allow, right, say, settings):
         if not copying:
             raise _not_done(run, why) from error
         full = getattr(error, "full", False)
-        ended = _end_anyway(run, full)
-        if isinstance(error, _NoMark):
-            room = f"{cleanroomroom.way_on(main, backup)}; " if full else ""
-            raise Stopped(f"{why}{ended}; the copy is whole, but without its mark {backup} is not taken as the backup of {main} yet: {room}restart the machine, and {run.again()}", 4) from error
-        raise Stopped(f"{why}{ended}; the copy stopped half way: the main drive is unharmed, and {backup} holds some of it: restart the machine, and {run.again()}", 4) from error
+        room = f"{cleanroomroom.way_on(main, backup)}; " if full else ""
+        raise Stopped(f"{why}{_end_anyway(run, full)}; {_how_far(run, error)}: {room}restart the machine, and {run.again()}", 4) from error
     return _ended(run, names, after)
+
+
+def _how_far(run, error):
+    """How far a copy had come that ended with this."""
+    if isinstance(error, _NothingCopied):
+        return "nothing was copied"
+    if isinstance(error, _NoMark):
+        return f"the copy is whole, but without its mark {run.backup} is not taken as the backup of {run.main} yet"
+    return f"the copy stopped half way: the main drive is unharmed, and {run.backup} holds some of it"
 
 
 def _ended(run, names, after):
@@ -460,6 +493,8 @@ def _end_anyway(run, full=False):
     ignore_stops()
     if full:
         cleanroomlog.is_whole(run.say)
+    else:
+        cleanroomlog.say_if_not_looked(run.say)
     left = cleanroomsteps.undo([*(lambda code=code: cleanroomsteps.lock(code) for code in run.unlocked), *(lambda code=code, place=place: cleanroomsteps.umount_if_mounted(code, place) for code, place in run.mounted),
                                 lambda: cleanroomsteps.log_to_memory(run.say)])
     open_still = _still_unlocked(run)

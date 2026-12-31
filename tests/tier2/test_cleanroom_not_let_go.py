@@ -14,6 +14,7 @@ from servertools import cleanroomsteps
 from servertools.cleanroomclose import NOT_ASKED
 
 EARLIER = "NOT all that was written reached c07: cleanroom found that before, since the machine was started: look at its files when it is open again"
+NOT_LOOKED_AT = "note: whether the command log is whole was not looked at before it was moved off the drive"          # it was gone by then
 RUN_ON = "Card's services may still run with what they read: restart the machine now, before anybody uses it: sudo reboot"
 NOT_WELL = "c07 is closed and locked, but NOT all that was written reached it: restart the machine before any other work (sudo reboot), then look at its files again, before any backup"
 NOT_WELL_NOR_CARD = NOT_WELL.replace("restart the machine before any other work", "card's services may still run with what they read: restart the machine now, before anybody uses it")
@@ -45,8 +46,7 @@ def test_closed_again_once_nothing_uses_it_the_marks_go(private, capfd):  # noqa
     close(capfd, left=1)
     works_again(private)
     lines, err = close(capfd, left=1)
-    not_looked = "note: whether the command log is whole was not looked at before it was moved off the drive"          # it was gone by then
-    assert (lines, err) == ([EARLIER, not_looked, CLOSED[2], NOT_WELL_NOR_CARD], "") and unlocked(private) == [] and marks(private) == []
+    assert (lines, err) == ([EARLIER, NOT_LOOKED_AT, CLOSED[2], NOT_WELL_NOR_CARD], "") and unlocked(private) == [] and marks(private) == []
 
 
 def test_and_each_close_after_that_says_so_until_the_restart(private, capfd):  # noqa: F811
@@ -54,7 +54,7 @@ def test_and_each_close_after_that_says_so_until_the_restart(private, capfd):  #
     private.drives()
     close(capfd, left=1)
     assert unlocked(private) == [] and marks(private) == []
-    assert close(capfd, left=1) == ([EARLIER, "no private drive is open", RUN_ON], "")
+    assert close(capfd, left=1) == ([EARLIER, NOT_LOOKED_AT, "no private drive is open", RUN_ON], "")
 
 
 def test_card_whose_services_were_stopped_before_the_drive_was_pulled_out_is_not_said_to_run_on(private, capfd, monkeypatch):  # noqa: F811

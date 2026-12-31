@@ -7,6 +7,7 @@ from servertools import (
     cleanroombackup,
     cleanroomchecks,
     cleanroomlayer,
+    cleanroomlog,
     cleanroomquiet,
     cleanroomroom,
     cleanroomsteps,
@@ -289,6 +290,7 @@ def _still_open(opening, why, left):
 
 def _closed_after(code, say, why, left):
     """The drive is locked, but programs ran beside it: it ends as a closing does. The leak check goes by the mark that a drive was open, which stays until the restart. left: what could not be undone."""
+    cleanroomlog.say_if_not_looked(say)
     leak_check([code], say)
     marks_away()
     but = f", and not all could be undone ({'; '.join(left)})" if left else ""

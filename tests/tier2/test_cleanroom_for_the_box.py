@@ -181,10 +181,11 @@ UNREAD = ('rsync: [sender] read errors mapping "/mnt/cleanroom-backup/main/a fil
 CODE_23 = "rsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1338) [sender=3.4.1]"
 
 
-@pytest.mark.parametrize(("when", "left"), [("rsync-err-1", 3), pytest.param("rsync-err-copy", 4, marks=pytest.mark.xfail(strict=True, reason="waiting for the code"))])
+@pytest.mark.parametrize(("when", "left"), [("rsync-err-1", 3), ("rsync-err-copy", 4)])
 def test_a_file_that_the_main_drive_cannot_read_is_named_with_the_lines_that_bring_it_back(pair, capfd, when, left):  # noqa: F811
     for name in ("a film/voice.wav", "notes.txt"):
         pair.write(f"mnt/cleanroom-backup/copy/{name}", "good\n")
+        os.utime(pair.root / "mnt/cleanroom-backup/copy" / name, (1_000_000, 1_000_000))
     (pair.folder / when).write_text("\n".join(line.replace("/mnt/", f"{pair.root}/mnt/") for line in (*UNREAD, CODE_23)) + "\n", encoding="utf-8")
     lines, err = backed_up(capfd, left=left)
     assert [line for line in lines if line in UNREAD] == list(UNREAD)

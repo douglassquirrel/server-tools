@@ -129,7 +129,6 @@ def test_a_full_backup_with_nothing_to_copy_is_still_compared(pair, capfd, free)
     assert "copied, and compared: the two are the same" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_goes_goes_last_where_there_is_room(pair, capfd):  # noqa: F811
     backed_up(capfd)
     real, = (call for call in calls(pair) if call.startswith("rsync -aHAXc "))

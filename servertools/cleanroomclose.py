@@ -560,8 +560,9 @@ def _pulled_out(closing):
         closing.say(f"{code} was pulled out while it was open, and put back in: nothing that was written after that is on it, and what was written just before may be lost")
     else:
         closing.say(f"{code} was pulled out while it was open: what was written in its last moments may be lost")
+    cleanroomlog.say_if_not_looked(closing.say)
     left = closing.let_go()
-    held = cleanroomsteps.may_be_unlocked(code)
+    held =cleanroomsteps.may_be_unlocked(code)
     leak_check([code], closing.say)
     of_the_stop = closing.stop_asked_for()
     if of_the_stop:
@@ -748,10 +749,11 @@ def _none_was_open(say):
     lost = cleanroomsteps.unwritten()
     for code in lost:
         _say_lost(code, say)
+    whole = cleanroomlog.was_whole(say)
     unasked = cleanroomsteps.card_was_unasked()
     restart = f"C{RUN_ON}: sudo reboot" if unasked else "Restart the machine before any other work: sudo reboot"
     if not any(at(mark).exists() for mark in LEFT_BEHIND):
-        if not lost and not unasked:
+        if whole and not lost and not unasked:
             say("no private drive is open: nothing to do")
             return 0
         say("no private drive is open")
