@@ -34,6 +34,8 @@ open     Opens the private drive with this code, such as c07, once the machine, 
          The programs that start with the machine (server-boot's, such as the pages) are stopped, and started again with the drive open; with --pages-stopped they stay stopped, for a private training.
 close    Closes the drive that is open: nothing runs on it then, and it is locked; it is never unmounted by force. Plain, it is refused while a job of card runs or waits, or a program
          uses the drive, and names them. --when-done lets what runs end, and starts nothing new. --stop-now stops card's jobs; other programs it only names.
+backup   Brings a backup drive up to date from its main drive, once it has said what it would do and was given the word: both passphrases are asked for, the main drive is only read, the two are
+         compared after the copy, and both are locked. The machine is to be restarted then.
 status   Says which private drive is open.
 
 At the machine itself, as root. /etc/cleanroom.conf names the card's folder (CARD=) and the folders that must hold nothing on the machine's own disk (EMPTY=, a line each), and the
@@ -41,10 +43,12 @@ pages that must not run while a drive is open, a line each: PAGE=WHO/NAME for a 
 EXIT_CODES = """\
 exit codes:
   0  all is well
-  1  open: the drive is open, but look at what it says: a program did not start again, or other accounts can reach something on the drive; close: closed, but look at what it says
+  1  open: the drive is open, but look at what it says: a program did not start again, or other accounts can reach something on the drive; close: closed, but look at what it says;
+     backup: look at what it says: the two are not the same after the copy, its record could not be kept, the command log is not whole, or something was written to the machine's own disks
   2  bad arguments
-  3  refused, not opened, or not closed: all is as it was; status: a drive is only half open, was pulled out, or somebody opened it by hand under another name
-  4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again
+  3  refused, not opened, not closed, or not backed up: all is as it was; status: a drive is only half open, was pulled out, or somebody opened it by hand under another name
+  4  stopped half way: open: restart the machine; close: the drive is NOT locked yet: run it again;
+     backup: the copy stopped half way, or something could not be put back or locked: restart the machine
   5  open: the drive is open, but it hides something of the machine's, such as a newer release: look at what it says
   6  a fault in cleanroom itself: do not unplug anything, and ask cleanroom status what is open"""
 
@@ -211,7 +215,7 @@ def _which_is_open(drives):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="cleanroom", usage="cleanroom open CODE | status | close [--when-done | --stop-now]", description=DESCRIPTION, epilog=EXIT_CODES,
+    parser = argparse.ArgumentParser(prog="cleanroom", usage="cleanroom open CODE | backup MAIN BACKUP | status | close [--when-done | --stop-now]", description=DESCRIPTION, epilog=EXIT_CODES,
                                      formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     verbs = parser.add_subparsers(dest="verb", required=True)
     opening = verbs.add_parser("open", help="open a private drive", allow_abbrev=False)
@@ -231,7 +235,7 @@ def build_parser():
     backing.add_argument("--dry-run", action="store_true", help="look at the machine and the drives' labels, and change nothing")
     backing.set_defaults(work=do_backup)
     verbs.add_parser("status", help="which private drive is open", allow_abbrev=False).set_defaults(work=do_status)
-    closing = verbs.add_parser("close", help="close the private drive that is open", usage="cleanroom open CODE | status | close [--when-done | --stop-now]", allow_abbrev=False)
+    closing = verbs.add_parser("close", help="close the private drive that is open", usage="cleanroom open CODE | backup MAIN BACKUP | status | close [--when-done | --stop-now]", allow_abbrev=False)
     ways = closing.add_mutually_exclusive_group()
     ways.add_argument("--when-done", action="store_true", help="let what runs end, start nothing new, then close")
     ways.add_argument("--stop-now", action="store_true", help="stop the jobs of card, then close")

@@ -99,6 +99,15 @@ def why_no_rule():
     return "" if enabled[1] != "0" else "the kernel's audit is switched off, so no program is written down, though our rule is loaded: sudo auditctl -e 1 switches it on"
 
 
+def lines_lost():
+    """How many lines of audit's the kernel has dropped since the machine was started, as its queue was full or nobody took them; None where that cannot be told."""
+    try:
+        found = re.search(r"^lost (\d+)$", _auditctl("-s"), re.MULTILINE)
+    except _CannotTell:
+        return None
+    return int(found[1]) if found else None
+
+
 def sshd_text(user):
     """The text of the ssh setting file for user."""
     return SSHD_ROOT.replace("Match User root", f"Match User {user}")

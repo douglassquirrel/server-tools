@@ -45,7 +45,8 @@ def test_closed_again_once_nothing_uses_it_the_marks_go(private, capfd):  # noqa
     close(capfd, left=1)
     works_again(private)
     lines, err = close(capfd, left=1)
-    assert (lines, err) == ([EARLIER, CLOSED[2], NOT_WELL_NOR_CARD], "") and unlocked(private) == [] and marks(private) == []
+    not_looked = "note: whether the command log is whole was not looked at before it was moved off the drive"          # it was gone by then
+    assert (lines, err) == ([EARLIER, not_looked, CLOSED[2], NOT_WELL_NOR_CARD], "") and unlocked(private) == [] and marks(private) == []
 
 
 def test_and_each_close_after_that_says_so_until_the_restart(private, capfd):  # noqa: F811

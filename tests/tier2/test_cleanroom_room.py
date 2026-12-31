@@ -154,7 +154,6 @@ def test_a_record_that_cannot_be_kept_is_told_as_that_and_the_drives_are_closed_
     assert not list((pair.root / COPY / ".cleanroom-backup-log").glob("backup-*"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_deleted_name_whose_file_keeps_another_name_makes_no_room(pair, capfd, free):  # noqa: F811
     """gardener's reading of fc5e797, 31 December 2026, small 3."""
     film(pair, MAIN, "new.mov", 100)

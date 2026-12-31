@@ -184,7 +184,6 @@ def test_what_did_not_reach_the_drive_is_said_and_it_is_locked_all_the_same(priv
     assert "NOT all that was written reached c07 (Input/output error): look at its files when it is open again" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_backup_is_written_out_before_it_is_compared_and_once_more_before_it_is_unmounted(pair, capfd):  # noqa: F811
     lines, _ = backed_up(capfd)
     did = calls(pair)

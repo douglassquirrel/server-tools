@@ -21,7 +21,7 @@ from servertools import (
 from servertools.cardbase import format_name_list
 from servertools.cleanroomchecks import AUDIT, LOWER, WORK, at, is_active
 from servertools.cleanroomtop import why_not_ours
-from servertools.drivemarks import LOG_SINCE, OPEN
+from servertools.drivemarks import LOG_SINCE, LOG_WORD, OPEN
 from servertools.serverreadonly import Failed, Machine
 from servertools.stops import holding_stops, putting_off_stops
 
@@ -33,6 +33,8 @@ UNITS = "/etc/systemd/system"
 OUTPUT_TEXT = "# cleanroom: what this program says goes to the private drive until the next start.\n[Service]\nStandardOutput=append:{}\nEnvironment=" + serverbootlog.VARIABLE + "=\n"
 TRIES = 10          # to unmount a drive on the way back, half a second apart
 ENDS_WITHIN = 30          # seconds that cryptsetup is given to end when it is asked to: the longest step of it is the reckoning of the key
+ANSWERS_WITHIN = 30          # seconds that a program is given which is only asked something while a drive is unlocked
+NOT_LOOKED_AT = "note: whether the command log is whole was not looked at before it was moved off the drive"
 MARKS = "/run/miao"
 MEMORY_LOG = f"{MARKS}/audit"         # the folder of the command log once it is off the drive, until the next start
 CLIENT = f"{MARKS}/client"
@@ -159,12 +161,14 @@ class OnceLocked:
         back.append(lambda: log_off_the_drive(say))
         self.logs.append(lambda: put_audit_conf(before))
         self.logs.append(lambda: at(LOG_SINCE).unlink(missing_ok=True))
+        self.logs.append(lambda: at(LOG_WORD).unlink(missing_ok=True))
         since = int(now())          # before anything of the log is moved: auditd may have no room from its first line on, and says so once
+        write(LOG_WORD, NOT_LOOKED_AT)          # until cleanroomlog has looked: a run that ends without that leaves this word, and not none, which is well
         log_to(folder)
         why = _why_no_rule_now()
         if why:
             raise Failed(f"the command log is not kept on the drive: auditd runs, but {why}")
-        write(LOG_SINCE, f"{since} {audit_started()}\n")
+        write(LOG_SINCE, f"{since} {audit_started()} {serverlog.lines_lost()}\n")
         if not at(JOURNAL_CONF).exists():         # there: a session before left the journal in memory until the restart
             self.logs.append(journal_as_before)
         journal_in_memory()
@@ -490,9 +494,11 @@ def put_audit_conf(text):
 def audit_started():
     """When auditd was started, as systemd has it: another number after each start, also where it died and systemd brought it back."""
     try:
-        said = subprocess.run(["systemctl", "show", "--property=ExecMainStartTimestampMonotonic", "--value", AUDIT], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False).stdout.strip()
+        said = subprocess.run(["systemctl", "show", "--property=ExecMainStartTimestampMonotonic", "--value", AUDIT], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, timeout=ANSWERS_WITHIN).stdout.strip()
     except OSError as error:
         raise Failed(f"systemctl: {error.strerror}") from None
+    except subprocess.TimeoutExpired:
+        raise Failed(f"systemctl: no answer in {ANSWERS_WITHIN} seconds") from None
     if not said.strip("0"):
         raise Failed("systemctl does not say when auditd was started")
     return said

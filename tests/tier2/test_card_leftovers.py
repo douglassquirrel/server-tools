@@ -113,7 +113,6 @@ def test_a_job_that_left_nothing_is_not_said_to_where_ps_does_not_tell(clock, fo
     assert "left processes" not in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_a_kill_did_not_end_is_not_called_ended(clock, folder, leftover, monkeypatch, capsys):
     """A process that waits for the card's driver does not hear a kill, and keeps the card's memory (gardener, 31 December 2026, 14:50Z)."""
     from servertools import cardjobs, cardleft

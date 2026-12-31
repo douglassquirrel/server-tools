@@ -3,12 +3,14 @@ for a job's end: what a job starts holds none of its open files where Python sta
 import os
 import signal
 import subprocess
+import time
 from pathlib import Path
 
 from servertools.cardbase import CardError
 
 PROC = Path("/proc")
 PS_WITHIN = 5            # seconds that ps is given to answer: a look at every process of a busy machine takes a moment
+KILL_WITHIN = 5          # seconds of the kernel's own time in which what was killed is gone, unless it waits for a driver or a disk
 
 
 def began(pid):
@@ -49,6 +51,16 @@ def group_alive(group):
         return False
     found = members(group)
     return not found or any(not over for _, over in found)
+
+
+def ends_after_kill(group):
+    """Whether the group is gone soon after it was killed: a process that waits for the card's driver does not hear a kill, and keeps what it holds."""
+    until = time.monotonic() + KILL_WITHIN
+    while group_alive(group):
+        if time.monotonic() >= until:
+            return False
+        time.sleep(0.05)
+    return True
 
 
 def note(job, group, steady):

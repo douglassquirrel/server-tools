@@ -1,5 +1,6 @@
 """Room on a private drive: whether a backup fits, before anything is copied, and the word where little is left. A drive that gets full stops the command log, which is on it, without a word. PLAN.md, 375."""
 import os
+import stat
 
 from servertools.cleanroombackup import raw_name
 from servertools.cleanroomchecks import at
@@ -10,25 +11,37 @@ KEEP_FREE = 5 * 2**30
 KEEP_FREE_WORDS = f"keep {KEEP_FREE // 2**30} GiB free"
 
 
-def _rooms(place, names, block):
-    """{name: the room that its file takes at place, in whole blocks}. A file with two names counts at the first; one that cannot be looked at (a link's name has more in rsync's list) counts nothing."""
-    rooms, seen = {}, set()
+def _files(place, names):
+    """{the file's number: (what the disk says of it, those of these names that it has at place)}. A name that cannot be looked at (a link's name has more in rsync's list) is passed over."""
+    files = {}
     for name in names:
         try:
             found = os.lstat(os.path.join(os.fsencode(at(place)), raw_name(name)))
         except OSError:
             continue
-        if (found.st_dev, found.st_ino) not in seen:
-            seen.add((found.st_dev, found.st_ino))
-            rooms[name] = (found.st_size + block - 1) // block * block
-    return rooms
+        files.setdefault((found.st_dev, found.st_ino), (found, []))[1].append(name)
+    return files
+
+
+def _in_blocks(size, block):
+    return (size + block - 1) // block * block
+
+
+def _rooms(place, names, block):
+    """{name: the room that its file takes at place, in whole blocks}. A file with two names counts at the first."""
+    return {has[0]: _in_blocks(found.st_size, block) for found, has in _files(place, names).values()}
+
+
+def _room_freed(place, names, block):
+    """The room that is free once these names are deleted at place: a file that keeps another name stays."""
+    return sum(_in_blocks(found.st_size, block) for found, has in _files(place, names).values() if len(has) >= found.st_nlink or stat.S_ISDIR(found.st_mode))
 
 
 def _left_half_done(folder, block):
     """The room of what a copy that was cut off left in this folder: it is cleared away before the next copy begins."""
     try:
         names = os.listdir(os.fsencode(at(folder)))
-        return sum((os.lstat(os.path.join(os.fsencode(at(folder)), name)).st_size + block - 1) // block * block for name in names)
+        return sum(_in_blocks(os.lstat(os.path.join(os.fsencode(at(folder)), name)).st_size, block) for name in names)
     except FileNotFoundError:
         return 0
 
@@ -46,7 +59,7 @@ def why_no_room(changes, main_at, copy_at, half_done, codes):
     replaced = [*changes.changed, *changes.doubtful]
     after, before = _rooms(main_at, replaced, block), _rooms(copy_at, replaced, block)
     new, pairs = _rooms(main_at, changes.new, block).values(), [(room, before.get(name, 0)) for name, room in after.items()]
-    gone, cleared = sum(_rooms(copy_at, changes.deleted, block).values()), _left_half_done(half_done, block)
+    gone, cleared = _room_freed(copy_at, changes.deleted, block), _left_half_done(half_done, block)
     need = room_to_copy(new, pairs) + LOG_ROOM
     if (changes.new or replaced) and free + gone + cleared < need:
         files = "1 file is" if len(changes.deleted) == 1 else f"{len(changes.deleted)} files are"

@@ -362,7 +362,6 @@ def test_help_says_the_verbs_and_the_exit_codes(box, capfd):
     assert all(words in out for words in ("cleanroom open CODE", "cleanroom status", "exit codes:"))
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_help_says_what_backup_is_and_how_it_ends(box, capfd):
     assert cleanroom("--help") == 0
     out = capfd.readouterr().out

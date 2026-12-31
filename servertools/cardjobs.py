@@ -32,7 +32,7 @@ from servertools.cardbase import (
 from servertools.cardgone import forget_gone_services, forget_silent_services
 from servertools.cardidle import gives_card_to
 from servertools.cardjoin import join
-from servertools.cardleft import group_alive
+from servertools.cardleft import ends_after_kill, group_alive
 from servertools.cardload import GaveWay, running_user, start_used, stop_unused
 from servertools.cardloaded import answering, note_start, note_waiting
 from servertools.cardservices import (
@@ -470,8 +470,10 @@ def end_leftovers(child, number, grace, clock):
             break
         clock.sleep(POLL)
     else:
-        if group_alive(child.pid):
-            signal_group(child, signal.SIGKILL)
+        signal_group(child, signal.SIGKILL)
+        if not ends_after_kill(child.pid):
+            say(f"job {number} left processes running in its process group, and they run on after a kill (kill -9): they may keep the card's memory. Their group is {child.pid}: ps -eo pid,pgid,stat,args shows them, and nvidia-smi what they hold.")
+            return
     say(f"job {number} left processes running in its process group; card ended them.")
 
 

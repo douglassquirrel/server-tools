@@ -300,7 +300,7 @@ class _Run:
         self.say(f"copying {self.main} onto {self.backup} ...")
         self._clear_half_done()
         self._rsync("-aHAXc", more=["--delete-before", f"--temp-dir={at(HALF_DONE)}"])          # before: why_no_room counts on the room of what goes
-        self.say(f"writing it out to {self.backup}: this may take some minutes")
+        self.say(f"writing it out to {self.backup}: this may take some minutes, and Ctrl-C is heard once it has ended")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
             raise Failed(f"{self.backup} was pulled out")

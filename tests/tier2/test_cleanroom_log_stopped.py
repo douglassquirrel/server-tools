@@ -200,7 +200,6 @@ def test_a_copy_that_failed_otherwise_asks_nothing_of_a_drive_that_may_hang(pair
 NOT_LOOKED_AT = "note: whether the command log is whole was not looked at before it was moved off the drive"
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_copy_that_failed_otherwise_and_left_a_drive_unlocked_has_its_closing_say_that_nobody_looked(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-err-copy").write_text("rsync error: received SIGTERM (code 20)\n", encoding="utf-8")
     (pair.folder / "fails").write_text("cryptsetup close c08\n", encoding="utf-8")
@@ -211,7 +210,6 @@ def test_a_copy_that_failed_otherwise_and_left_a_drive_unlocked_has_its_closing_
     assert err == "" and lines.count(NOT_LOOKED_AT) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_word_stands_from_the_opening_until_the_look(private, capfd):  # noqa: F811
     word = private.root / "run/miao/log-word"
     assert word.read_text(encoding="utf-8") == NOT_LOOKED_AT
@@ -231,14 +229,12 @@ def lost(box, count):  # noqa: F811
     (box.folder / "auditctl.status").write_text(f"enabled 1\nfailure 1\npid 597\nlost {count}\nbacklog 0\n", encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_lines_that_the_kernel_dropped_in_the_session_are_a_gap(private, capfd):  # noqa: F811
     lost(private, 12)
     lines, err = close(capfd, left=1)
     assert err == "" and "NOT OK: the command log has a gap: the kernel dropped 12 of its lines, as more came at once than auditd took down" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_was_dropped_before_the_drive_was_opened_is_no_gap(ready, capfd, request):  # noqa: F811
     lost(ready, 12)
     held = request.getfixturevalue("private")          # opened only now
@@ -246,14 +242,12 @@ def test_what_was_dropped_before_the_drive_was_opened_is_no_gap(ready, capfd, re
     close(capfd)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_count_that_is_not_told_is_not_known(private, capfd):  # noqa: F811
     (private.folder / "auditctl.status").write_text("enabled 1\n", encoding="utf-8")
     lines, _ = close(capfd, left=1)
     assert "note: whether the command log is whole is not known (auditctl -s does not say how many lines the kernel dropped)" in lines
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_systemd_is_given_a_time_to_say_when_auditd_started(monkeypatch):
     """It is asked while the drive is unlocked."""
     def hangs(argv, **more):

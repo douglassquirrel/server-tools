@@ -262,7 +262,7 @@ def test_a_drive_that_was_pulled_out_is_let_go_and_a_restart_asked_for(private, 
 @pytest.mark.parametrize("args", [("close", "c07"), ("close", "--when"), ("close", "--when-done", "--stop-now")])
 def test_wrong_arguments_are_refused(box, capfd, args):  # noqa: F811
     assert cleanroom(*args) == 2
-    assert "usage: cleanroom open CODE | status | close" in capfd.readouterr().err
+    assert "usage: cleanroom open CODE | backup MAIN BACKUP | status | close" in capfd.readouterr().err
 
 
 # What the session changed of the machine's own files

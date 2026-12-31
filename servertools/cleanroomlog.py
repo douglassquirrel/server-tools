@@ -40,7 +40,7 @@ def is_whole(say):
 
 
 def was_whole(say):
-    """What is_whole found when the log was on the drive, said again: "" there, or no word at all, is well."""
+    """What is_whole found when the log was on the drive, said again, or that nobody looked, as stands there from the opening on. "" there is well, and so is no word at all: then no log was ever moved onto a drive."""
     try:
         word = at(LOG_WORD).read_text(encoding="utf-8")
     except OSError:
@@ -122,10 +122,16 @@ def _is_full(path):
 def _gap():
     """What was not taken down since the log was moved onto the drive, in words, or ""."""
     try:
-        since, started = at(LOG_SINCE).read_text(encoding="utf-8").split()
+        since, started, before = at(LOG_SINCE).read_text(encoding="utf-8").split()
+        since, before = int(since), int(before)
     except (OSError, ValueError):
-        raise Failed(f"when the log was moved onto the drive is not noted in {LOG_SINCE}") from None
+        raise Failed(f"when the log was moved onto the drive is not noted in {LOG_SINCE}, or not how many lines the kernel had dropped by then") from None
     if cleanroomsteps.audit_started() != started:
         return "has a gap: auditd was started anew while the drive was open, and what was run while it was away is not in it"
-    said = _ask("journalctl", "-b", "-t", "auditd", "--since", f"@{int(since)}", "-o", "cat", "--no-pager")
-    return "has a gap: its disk was full for a time (journalctl -t auditd says when), and what was run then is not in it" if NO_ROOM in said.lower() else ""
+    said = _ask("journalctl", "-b", "-t", "auditd", "--since", f"@{since}", "-o", "cat", "--no-pager")
+    if NO_ROOM in said.lower():
+        return "has a gap: its disk was full for a time (journalctl -t auditd says when), and what was run then is not in it"
+    lost = serverlog.lines_lost()
+    if lost is None:
+        raise Failed("auditctl -s does not say how many lines the kernel dropped")
+    return f"has a gap: the kernel dropped {lost - before} of its lines, as more came at once than auditd took down" if lost > before else ""

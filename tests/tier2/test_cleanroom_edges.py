@@ -46,9 +46,16 @@ def test_a_stop_during_the_leak_check_does_not_cut_it_off(private, capfd, monkey
 
 def test_a_stop_just_after_a_drive_that_was_only_unlocked_is_locked_does_not_cut_the_rest_off(private, capfd, monkeypatch):  # noqa: F811
     private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "/dev/mapper/" not in line))
+    private.write("run/miao/log-word", "")          # as a closing leaves it that looked at the log, unmounted, and could not lock
     sent = stop_after(monkeypatch, "cryptsetup close")
     lines, err = close(capfd)
     assert sent and err == "" and lines[-1] == CLOSED[-1] and marks(private) == []
+
+
+def test_a_drive_that_was_unmounted_by_hand_is_locked_and_nobody_looked_at_its_log(private, capfd):  # noqa: F811
+    private.write("proc/mounts", "".join(line for line in private.read("proc/mounts").splitlines(True) if "/dev/mapper/" not in line))
+    lines, err = close(capfd, left=1)
+    assert err == "" and "note: whether the command log is whole was not looked at before it was moved off the drive" in lines and unlocked(private) == []
 
 
 def test_letting_go_of_a_drive_that_was_pulled_out_is_not_cut_off(private, capfd, monkeypatch):  # noqa: F811
