@@ -173,6 +173,7 @@ def test_to_allow_deletions_does_not_allow_that(pair, capfd):  # noqa: F811
     assert REAL not in calls(pair)
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_the_word_that_the_main_drive_is_right_they_are_named_and_copied(pair, capfd):  # noqa: F811
     (pair.folder / "rsync-dry-1").write_text(ODD, encoding="utf-8")
     lines, err = backed_up(capfd, RIGHT)
@@ -198,6 +199,7 @@ def test_one_that_still_differs_so_after_the_copy_is_not_the_same(pair, capfd): 
 
 # I1: compared as it is on the drives
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_kernel_lets_go_of_what_it_holds_after_the_writing_out_and_before_the_comparing(pair, capfd, monkeypatch):  # noqa: F811
     done, real = [], cleanroomsteps.read_anew
     monkeypatch.setattr(cleanroomsteps, "read_anew", lambda: (real(), done.append(calls(pair)[-1])))

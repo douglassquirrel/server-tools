@@ -4,6 +4,7 @@ import errno
 import shutil
 import stat
 
+import pytest
 from test_cleanroom_backup import COPY, EXCLUDES, SOURCE, TARGET, backed_up, pair  # noqa: F401
 from test_cleanroom_checks import box  # noqa: F401
 from test_cleanroom_open import calls
@@ -13,9 +14,10 @@ from servertools import cleanroombackuprun
 HALF_DONE = f"{COPY}/.cleanroom-backup-log/half-done"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_what_is_not_finished_has_a_folder_of_its_own_which_only_root_reads(pair, capfd):  # noqa: F811
     backed_up(capfd)
-    assert f"rsync -aHAXc --delete {EXCLUDES} --delete-before --temp-dir=/{HALF_DONE} {SOURCE} {TARGET}" in calls(pair)
+    assert f"rsync -aHAXc --delete {EXCLUDES} --delete-after --temp-dir=/{HALF_DONE} {SOURCE} {TARGET}" in calls(pair)
     assert stat.S_IMODE((pair.root / HALF_DONE).stat().st_mode) == 0o700
 
 
@@ -37,11 +39,12 @@ def test_half_a_file_that_a_power_cut_left_is_no_work_of_anybodys_and_is_gone_be
     assert err == "" and there == [[".film.mov.Ab12Cd"], [], []]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_folder_that_cannot_be_emptied_ends_the_run_in_words(pair, capfd, monkeypatch):  # noqa: F811
-    pair.write(f"{HALF_DONE}/.film.mov.Ab12Cd", "half a film")
+    pair.write(f"{HALF_DONE}/deep/.film.mov.Ab12Cd", "half a film")
 
     def broken(path, *_args, **_more):
         raise OSError(errno.EIO, "Input/output error", str(path))
     monkeypatch.setattr(shutil, "rmtree", broken)
     _, err = backed_up(capfd, left=4)
-    assert err.startswith(f"cleanroom: /{HALF_DONE} cannot be emptied: Input/output error; both drives are locked; the copy stopped half way")
+    assert err.startswith(f"cleanroom: /{HALF_DONE} cannot be made ready: Input/output error; both drives are locked; nothing was copied: restart the machine, and run once more: ")
