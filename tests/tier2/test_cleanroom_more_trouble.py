@@ -35,7 +35,14 @@ from test_cleanroom_open import (  # noqa: F401
 )
 from test_cleanroom_stops import stop, unlocked
 
-from servertools import cardapart, cleanroomclose, cleanroomquiet, cleanroomsteps, typed
+from servertools import (
+    cardapart,
+    cleanroomclose,
+    cleanroomlog,
+    cleanroomquiet,
+    cleanroomsteps,
+    typed,
+)
 
 SYNCFS = f"syncfs {PLACE}"
 OVER_A_MINUTE = "this has taken over a minute: "
@@ -139,6 +146,7 @@ def test_the_mark_is_on_the_drive_itself_before_the_two_are_called_the_same(pair
     assert flushed == [(f"/{COPY}/.cleanroom-backup-log/pair.new", False), (f"/{COPY}", False)] and pair.read(MARK) == "MAIN=c07 BACKUP=c08\n"
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, monkeypatch):  # noqa: F811
     new_backup(pair)
 
@@ -147,7 +155,23 @@ def test_a_mark_that_cannot_be_written_whole_is_not_there_at_all(pair, capfd, mo
     monkeypatch.setattr(cleanroomsteps, "flush", full)
     lines, err = backed_up(capfd, "--adopt", left=4)
     assert not (pair.root / MARK).exists() and unlocked(pair) == [] and not any("the same" in line for line in lines)
-    assert err.startswith("cleanroom: the mark cannot be written on c08: No space left on device; both drives are locked; the copy stopped half way")
+    assert err.startswith("cleanroom: the mark cannot be written on c08: No space left on device; both drives are locked; the copy is whole, but without its mark c08 is not taken as the backup of c07 yet: "
+                          "take away on c07 what is no longer needed, or take a larger drive as the backup: delete nothing on c08; restart the machine, and run once more: ")
+    assert "half way" not in err and err.rstrip().endswith("backup c07 c08 --adopt")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_drive_too_full_for_its_mark_has_the_command_log_looked_at(pair, capfd, monkeypatch):  # noqa: F811
+    """It stops for the same want of room (seen on a real machine, 31 December 2026)."""
+    new_backup(pair)
+    monkeypatch.setattr(cleanroomlog, "sleep", lambda _seconds: None)
+    (pair.folder / "auditctl.drops").touch()
+
+    def full(*_args):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(cleanroomsteps, "keep_whole", full)
+    lines, _ = backed_up(capfd, "--adopt", left=4)
+    assert any(line.startswith("NOT OK: the command log stopped before the end") for line in lines)
 
 
 @pytest.mark.parametrize("mark", ["", "\n"])
