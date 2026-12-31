@@ -87,7 +87,6 @@ def test_a_shortened_flag_is_refused(pair, capfd):
 
 # The run
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_whole_run_in_its_order(pair, capfd):
     lines, err = backed_up(capfd)
     assert err == "" and calls(pair) == STEPS
@@ -184,7 +183,6 @@ def test_too_many_deletions_are_refused_unless_they_are_allowed(pair, capfd):
     refused(pair, capfd, "stopped, before anything was copied: 30 of the backup's 2 files would be deleted: more than 5 in 100 (--allow-deletions goes on all the same)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_allow_deletions_goes_on(pair, capfd):
     (pair.folder / "rsync-dry-1").write_text("".join(f"*deleting   old{number}.txt\n" for number in range(30)), encoding="utf-8")
     lines, _ = backed_up(capfd, "--allow-deletions")
@@ -197,7 +195,6 @@ def test_a_file_on_the_backup_newer_than_all_on_the_main_drive_is_refused(pair, 
     refused(pair, capfd, "stopped, before anything was copied: the backup holds a file newer than any on the main drive (gone.txt): work done on the backup would be lost (--allow-deletions goes on all the same)")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_mark_and_the_record_folder_of_the_backup_are_not_counted_as_work(pair, capfd):
     os.utime(pair.root / MAIN / "kept.txt", (1_000_000, 1_000_000))
     os.utime(pair.root / COPY / "kept.txt", (1_000_000, 1_000_000))
@@ -224,7 +221,6 @@ def test_a_passphrase_that_does_not_open_a_drive_changes_nothing(pair, capfd):
 
 # The first time
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_adopt_takes_a_drive_with_no_mark_as_the_backup_once_the_copy_is_compared(pair, capfd):
     (pair.root / MARK).unlink()
     pair.answers = ["c07 c08"]

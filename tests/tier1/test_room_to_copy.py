@@ -3,10 +3,7 @@ import pytest
 
 from servertools import workbackup
 
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
-
-@WAITING
 @pytest.mark.parametrize(("new", "changed", "room"), [
     ([], [], 0),
     ([5, 7], [], 12),

@@ -1,5 +1,6 @@
 """cleanroom backup: the main drive, opened so that it can only be read, copied onto its backup; both locked after it. PLAN.md, question 117 (qiang's Request 21)."""
 import contextlib
+import errno
 import os
 import re
 import shutil
@@ -257,7 +258,7 @@ class _Run:
             for line in self._to_bring_back(c.doubtful) if c.doubtful and not self.right else []:
                 self.say(line)
             raise Failed(f"stopped, before anything was copied: {why}")
-        why, note = cleanroomroom.why_no_room(c, MAIN_AT, COPY_AT, self.backup)
+        why, note = cleanroomroom.why_no_room(c, MAIN_AT, COPY_AT, HALF_DONE, (self.main, self.backup))
         if why:
             raise Failed(f"stopped, before anything was copied: {why}")
         if note:
@@ -297,7 +298,7 @@ class _Run:
         Written out first, as rsync does not wait for the drive; then what the kernel holds in memory is let go, so that the comparing reads what the drives themselves hold."""
         self.say(f"copying {self.main} onto {self.backup} ...")
         self._clear_half_done()
-        self._rsync("-aHAXc", more=[f"--temp-dir={at(HALF_DONE)}"])
+        self._rsync("-aHAXc", more=["--delete-before", f"--temp-dir={at(HALF_DONE)}"])          # before: why_no_room counts on the room of what goes
         self.say(f"writing it out to {self.backup}: this may take some minutes")
         self._write_out("what was copied")
         if not cleanroomchecks.is_there(self.backup):
@@ -342,7 +343,8 @@ class _Run:
         except Failed as failed:
             with contextlib.suppress(OSError):
                 at(path).unlink()          # half a record
-            self.say(f"NOT OK: the record of this run cannot be kept on {self.backup} ({failed}): the copy itself is not touched by that; make room on {self.backup}")
+            way_on = f"; before the next backup, {cleanroomroom.way_on(self.main, self.backup)}" if os.strerror(errno.ENOSPC) in str(failed) else ""
+            self.say(f"NOT OK: the record of this run cannot be kept on {self.backup} ({failed}): the copy itself is not touched by that{way_on}")
             return False
         self.say(f"the record of this run is on {self.backup}, in {LOG}")
         return True

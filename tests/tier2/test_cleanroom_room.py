@@ -11,7 +11,6 @@ from test_cleanroom_open import opened, ready  # noqa: F401
 from servertools import cleanroomsteps
 
 MIB = 2**20
-WAITING = pytest.mark.xfail(strict=True, reason="waiting for the code")
 
 
 @pytest.fixture
@@ -36,7 +35,6 @@ def copied(pair):  # noqa: F811
     return any(call.startswith("rsync -aHAXc ") for call in calls(pair))
 
 
-@WAITING
 def test_a_copy_that_will_not_fit_is_refused_before_the_question(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "new.mov", 100)
     listed(pair, ">f+++++++++ new.mov")
@@ -99,7 +97,6 @@ def test_enough_room_is_passed_over(pair, capfd):  # noqa: F811
     assert not any("GiB free" in line for line in lines)
 
 
-@WAITING
 def test_a_large_file_that_became_small_asks_for_the_room_of_the_small_one(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "cut.mov", 1)
     film(pair, COPY, "cut.mov", 90)
@@ -112,7 +109,6 @@ def test_a_large_file_that_became_small_asks_for_the_room_of_the_small_one(pair,
     backed_up(capfd)
 
 
-@WAITING
 def test_what_a_copy_that_was_cut_off_left_makes_room_as_it_is_cleared_first(pair, capfd, free):  # noqa: F811
     film(pair, MAIN, "new.mov", 100)
     film(pair, COPY, ".cleanroom-backup-log/half-done/.new.mov.Ab12Cd", 60)
@@ -125,7 +121,6 @@ def test_what_a_copy_that_was_cut_off_left_makes_room_as_it_is_cleared_first(pai
     backed_up(capfd)
 
 
-@WAITING
 def test_a_full_backup_with_nothing_to_copy_is_still_compared(pair, capfd, free):  # noqa: F811
     listed(pair)
     free(1)
@@ -134,7 +129,6 @@ def test_a_full_backup_with_nothing_to_copy_is_still_compared(pair, capfd, free)
     assert "copied, and compared: the two are the same" in lines
 
 
-@WAITING
 def test_what_goes_goes_before_the_copy_as_its_room_is_counted_on(pair, capfd):  # noqa: F811
     backed_up(capfd)
     real, = (call for call in calls(pair) if call.startswith("rsync -aHAXc "))
@@ -143,7 +137,6 @@ def test_what_goes_goes_before_the_copy_as_its_room_is_counted_on(pair, capfd): 
 
 # The record
 
-@WAITING
 def test_a_record_that_cannot_be_kept_is_told_as_that_and_the_drives_are_closed_as_ever(pair, capfd, monkeypatch):  # noqa: F811
     real = cleanroomsteps.write
 

@@ -15,7 +15,7 @@ HALF_DONE = f"{COPY}/.cleanroom-backup-log/half-done"
 
 def test_what_is_not_finished_has_a_folder_of_its_own_which_only_root_reads(pair, capfd):  # noqa: F811
     backed_up(capfd)
-    assert f"rsync -aHAXc --delete {EXCLUDES} --temp-dir=/{HALF_DONE} {SOURCE} {TARGET}" in calls(pair)
+    assert f"rsync -aHAXc --delete {EXCLUDES} --delete-before --temp-dir=/{HALF_DONE} {SOURCE} {TARGET}" in calls(pair)
     assert stat.S_IMODE((pair.root / HALF_DONE).stat().st_mode) == 0o700
 
 

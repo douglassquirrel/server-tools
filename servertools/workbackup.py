@@ -90,6 +90,11 @@ def pieces(size):
     return (size + PIECE - 1) // PIECE * PIECE
 
 
+def room_to_copy(new, changed):
+    """The room that a copy takes at its fullest: new, the rooms of the new files; changed, (now, before) of those that are replaced. The old one stays until the new one is whole, so there is a moment with both, and that of the largest pair counts."""
+    return sum(new) + sum(max(0, now - before) for now, before in changed) + max((min(now, before) for now, before in changed), default=0)
+
+
 def files_words(number):
     return "1 file" if number == 1 else f"{number} files"
 
@@ -333,8 +338,8 @@ class Run:
     def has_room(self, made=0):
         """Whether the drive has room for this run, with `made` more than it has now; said if not."""
         plan, free = self.plan, room(self.drive.top).free
-        old = {item.path: pieces(self.drive.entries[item.path].size) for item in plan.changed}
-        need = sum(pieces(item.size) for item in plan.new) + sum(max(0, pieces(item.size) - old[item.path]) for item in plan.changed) + max(old.values(), default=0)
+        changed = [(pieces(item.size), pieces(self.drive.entries[item.path].size)) for item in plan.changed]
+        need = room_to_copy([pieces(item.size) for item in plan.new], changed)
         if not need or need + SPARE <= free + made:
             return True
         return self.report.check("room on the drive", f"{size_words(need + SPARE)} for this run", f"{size_words(free)} free", False)

@@ -3,7 +3,7 @@ import os
 
 from servertools.cleanroombackup import raw_name
 from servertools.cleanroomchecks import at
-from servertools.workbackup import size_words
+from servertools.workbackup import room_to_copy, size_words
 
 LOG_ROOM = 32 * 2**20             # what a run's command log and record may take
 KEEP_FREE = 5 * 2**30
@@ -24,18 +24,35 @@ def _rooms(place, names, block):
     return rooms
 
 
-def why_no_room(changes, main_at, copy_at, backup):
-    """Why the copy will not fit on the backup, in words, or ""; and a note to say before the question where little will be left, or ""."""
+def _left_half_done(folder, block):
+    """The room of what a copy that was cut off left in this folder: it is cleared away before the next copy begins."""
+    try:
+        names = os.listdir(os.fsencode(at(folder)))
+        return sum((os.lstat(os.path.join(os.fsencode(at(folder)), name)).st_size + block - 1) // block * block for name in names)
+    except FileNotFoundError:
+        return 0
+
+
+def way_on(main, backup, then=""):
+    """What a person can do about a backup that has no room. What is deleted on the backup by hand is a good second copy gone, and the next run needs the same room for it again."""
+    return f"take away on {main} what is no longer needed{then}, or take a larger drive as the backup: delete nothing on {backup}"
+
+
+def why_no_room(changes, main_at, copy_at, half_done, codes):
+    """Why the copy will not fit on the backup, in words, or ""; and a note to say before the question where little will be left, or "". codes: the main drive's and the backup's."""
+    main, backup = codes
     held = os.statvfs(at(copy_at))
     block, free = held.f_frsize, held.f_bavail * held.f_frsize
     replaced = [*changes.changed, *changes.doubtful]
     after, before = _rooms(main_at, replaced, block), _rooms(copy_at, replaced, block)
-    more = sum(_rooms(main_at, changes.new, block).values()) + sum(max(0, room - before.get(name, 0)) for name, room in after.items())
-    gone = sum(_rooms(copy_at, changes.deleted, block).values())
-    need = more + max(before.values(), default=0) + LOG_ROOM          # the old one stays until the new one is whole
-    if free + gone < need:
+    new, pairs = _rooms(main_at, changes.new, block).values(), [(room, before.get(name, 0)) for name, room in after.items()]
+    gone, cleared = sum(_rooms(copy_at, changes.deleted, block).values()), _left_half_done(half_done, block)
+    need = room_to_copy(new, pairs) + LOG_ROOM
+    if (changes.new or replaced) and free + gone + cleared < need:
         files = "1 file is" if len(changes.deleted) == 1 else f"{len(changes.deleted)} files are"
-        freed = f", {size_words(gone)} more once {files} deleted," if gone else ","
-        return f"{backup} has {size_words(free)} free{freed} and the copy with its log needs {size_words(need)}: make room on it, or take a larger drive as the backup", ""
-    left = free + gone - more
+        way = way_on(main, backup, " and run this again")
+        more = [*([f"{size_words(gone)} more once {files} deleted"] if gone else []),
+                *([f"{size_words(cleared)} more once what an earlier copy left half done is cleared away"] if cleared else [])]
+        return f"{', '.join([f'{backup} has {size_words(free)} free', *more])}, and the copy with its log needs {size_words(need)}: {way}", ""
+    left = free + gone + cleared - sum(new) - sum(max(0, now - old) for now, old in pairs)
     return "", (f"note: about {size_words(left)} will be free on {backup} after the copy: once it is full the command log stops, so {KEEP_FREE_WORDS}" if left < KEEP_FREE else "")
